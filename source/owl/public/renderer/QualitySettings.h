@@ -61,6 +61,8 @@ struct OWL_API QualitySettings {
 	float cloudScale = 0.5f;
 	/// Most anisotropic filtering samples of the filtered textures, 1 (off), 2, 4, 8 or 16, within what the GPU allows.
 	uint32_t anisotropy = 16;
+	/// Fraction of the screen height below which an assembly is an impostor, 0 (never) to 1, judged after `lodBias`.
+	float impostorScreenSize = 0.05f;
 
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")

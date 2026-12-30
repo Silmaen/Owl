@@ -57,6 +57,7 @@ const std::array g_entries{
 		ComponentMenuEntry{"Particle Emitter", "Rendering", icon::sparkles},
 		ComponentMenuEntry{"Trail", "Rendering", icon::spline},
 		ComponentMenuEntry{"Decal", "Rendering", icon::image},
+		ComponentMenuEntry{"Assembly Drawing", "Rendering", icon::boxes},
 		ComponentMenuEntry{"Volume", "Rendering", icon::box},
 		ComponentMenuEntry{"Polyline", "Rendering", icon::waypoints},
 		ComponentMenuEntry{"Renderer Tag", "Rendering", icon::tag},

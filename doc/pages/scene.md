@@ -366,6 +366,21 @@ slot's material is shared through the `MaterialLibrary` ([Renderer > Materials](
 is drawn in the pose of the `Animator` of the entity (bind pose without one), and a mesh with levels of detail draws the
 level picked by its screen size ([Skinned meshes](skinned_meshes.md)).
 
+#### AssemblyDrawing {#assembly-drawing}
+
+| Field      | Type   | Default | Description                                                                                            |
+|------------|--------|---------|--------------------------------------------------------------------------------------------------------|
+| `merge`    | `bool` | `true`  | Merge the static parts of the subtree of the entity into one draw per material                         |
+| `impostor` | `bool` | `false` | Far away (`QualitySettings::impostorScreenSize`), draw the merge as a card captured from 24 directions |
+
+YAML key: `AssemblyDrawing`, on the root of an assembly of parts (a vehicle of hundreds of `MeshRenderer` children).
+The parts that do not move relative to the root are drawn as one mesh per material and tint, built again on the workers
+when a part is added, removed, detached or changes its mesh, material, tint or visibility; a part with a body of its
+own, an `Animator`, or one that moved once (a joint, a servo, a script) is drawn on its own. Picking and the outline of
+a part work as without the merge ([Renderer > Static meshes](renderer.md#renderer-meshes)). Owl Nest: *Add Component >
+Rendering > Assembly Drawing*, **Merge Static Parts**, **Impostor When Far**. With `impostor`, identical assemblies
+far away share one atlas of cards and one draw ([Renderer > Static meshes](renderer.md#renderer-meshes)).
+
 #### Animator
 
 | Field         | Type           | Default | Description                                                                                         |

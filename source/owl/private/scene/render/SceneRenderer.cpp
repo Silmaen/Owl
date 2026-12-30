@@ -513,6 +513,7 @@ void SceneRenderer::renderWithStack(const renderer::Camera& iCamera) {
 	prepareVoxelRenderData();
 	prepareTilemapRenderData();
 	prepareMeshRenderData();
+	chooseImpostors(iCamera);
 	rendering().get3D().setTime(static_cast<float>(std::fmod(m_scene.m_materialSeconds, 3600.0)));
 	m_scene.updateSpatialIndex();
 	rendering().getMesh().clearOcclusion();
@@ -656,6 +657,7 @@ auto SceneRenderer::isLayerIsolated(const std::string& iLayerName) const -> bool
 void SceneRenderer::renderTargets() {
 	OWL_PROFILE_FUNCTION()
 
+	captureImpostors();
 	auto* const previous = renderer::gpu::Framebuffer::getBound();
 	const math::mat4 mainInverseViewRotation = m_inverseViewRotation;
 	bool drawn = false;
@@ -2135,6 +2137,7 @@ void SceneRenderer::prepareMeshRenderData() {
 			std::ignore = meshRenderer.mesh->getSubmeshMesh(index, slot.resolved->isBlended());
 		}
 	}
+	prepareMergedAssemblies();
 }
 
 void SceneRenderer::resolveMaterialSlot(component::MeshRenderer& ioMeshRenderer, const size_t iSlot,
@@ -2208,9 +2211,11 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 		const Entity area = m_scene.findEntityByUUID(agent->area);
 		return area && area.hasComponent<component::WalkArea>() && area.getComponent<component::WalkArea>().depthSort;
 	};
+	// The outline mask draws the parts of its subtree one by one, never through their merge.
+	const bool merges = m_meshFilterRoot == entt::null;
 	for (const auto view = m_scene.m_registry.view<component::Transform, component::MeshRenderer>();
 		 const auto entity: view) {
-		if (!Scene::isMarkedVisible(m_scene.m_meshVisible, entity))
+		if ((merges && isMergedPart(entity)) || !Scene::isMarkedVisible(m_scene.m_meshVisible, entity))
 			continue;
 		const Entity ent{entity, &m_scene};
 		if (!m_scene.isEffectivelyVisible(ent, iEditorMode) || !layerAccepts(ent))
@@ -2245,6 +2250,11 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 			else
 				rendering().getMesh().drawSubmesh(mesh, index, lod, model, params);
 		}
+	}
+	if (merges) {
+		renderMergedAssemblies();
+		if (!rendering().get3D().isShadowPass())
+			renderImpostors();
 	}
 	renderPlanetScatter(iEditorMode);
 	renderDebrisFields(iEditorMode);

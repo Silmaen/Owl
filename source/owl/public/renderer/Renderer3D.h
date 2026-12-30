@@ -299,6 +299,8 @@ struct MeshDrawParams {
 	bool blended = false;
 	/// Draw flat at the depth of the model origin: whole in front of or behind any other surface (a walking actor).
 	bool flatDepth = false;
+	/// Opaque instanced draws: the vertices carry their entity id in their tile rect (`packVertexEntityId`, a merge).
+	bool vertexEntityIds = false;
 	/// Without a material: the surface block of the draw, compiled into a variant of the mesh shader (planet terrain).
 	const MaterialProgram* program = nullptr;
 	/// Number parameters the surface block of `program` reads (`g_materialBlockValueCount` vectors at most).
@@ -320,7 +322,11 @@ struct MeshInstance {
 	math::mat4 model = math::identity<float, 4>();
 	/// Colour multiplied with the base colour of the material.
 	math::vec4 tint{1.f, 1.f, 1.f, 1.f};
-	/// x: entity id written for picking (`-1` for none); y: 1 when flat in depth (`MeshDrawParams::flatDepth`).
+	/**
+	 * @brief
+	 *  x: entity id written for picking (`-1` for none); y: 1 when flat in depth (`MeshDrawParams::flatDepth`); z: 1
+	 *  when the vertices carry their entity id (`MeshDrawParams::vertexEntityIds`).
+	 */
 	std::array<int32_t, 4> ids{-1, 0, 0, 0};
 };
 

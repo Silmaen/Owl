@@ -15,13 +15,16 @@
 #include <scene/Scene.h>
 #include <scene/component/components.h>
 
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <variant>
+#include <vector>
 
 using namespace owl;
 using namespace owl::scene;
@@ -299,4 +302,160 @@ end
 	EXPECT_EQ(physics::PhysicCommand::getAssemblyRoot(keptBooster), core::UUID{0});
 	EXPECT_NE(keptBooster.getComponent<component::PhysicBody>().body.bodyId, 0u);
 	scn.onEndRuntime();
+}
+
+namespace {
+// A hull with three parts around it, one of them turned a quarter about Y.
+auto makeAssembly(Scene& ioScene, const std::string& iScript) -> std::array<Entity, 4> {
+	const auto hull = addBody(ioScene, "Hull", {0.f, 0.f, 0.f}, iScript);
+	std::array<Entity, 4> all{hull, {}, {}, {}};
+	const std::array<math::vec3f, 3> places{math::vec3f{0.f, 3.f, 0.f}, {2.f, 0.f, 1.f}, {-1.f, 0.f, -2.f}};
+	for (size_t index = 0; index < places.size(); ++index) {
+		auto part = addBody(ioScene, "Part", places[index], "");
+		part.getComponent<component::PhysicBody>().body.part = true;
+		ioScene.setParent(part, hull);
+		all[index + 1] = part;
+	}
+	all[2].getComponent<component::Transform>().transform.rotation() = {0.f, 1.5707964f, 0.f};
+	return all;
+}
+}// namespace
+
+TEST_F(SceneLuaBodiesTest, ReadPartsMatchesThePerPartCalls) {
+	const auto path = writeScript("read.lua", R"(
+local state = nil
+function on_tick(dt)
+    if entity.get_name(entity_id) ~= "Hull" then
+        return
+    end
+    physics.set_velocity(entity_id, 2, 0, 0)
+    physics.set_angular_velocity(entity_id, 0, 0, 1)
+    local parts = physics.get_parts(entity_id)
+    state = physics.read_parts(entity_id, state)
+    local again = physics.read_parts(entity_id, state)
+    local gap = 0
+    for i = 1, state.count do
+        local x, y, z = transform.get_world_position(parts[i])
+        local vx, vy, vz = physics.get_velocity(parts[i])
+        gap = math.max(gap, math.abs(x - state.x[i]), math.abs(y - state.y[i]), math.abs(z - state.z[i]))
+        gap = math.max(gap, math.abs(vx - state.vx[i]), math.abs(vy - state.vy[i]), math.abs(vz - state.vz[i]))
+        if parts[i] ~= state.part[i] then
+            gap = gap + 100
+        end
+    end
+    gamestate.set("count", state.count)
+    gamestate.set("parts", #parts)
+    gamestate.set("same_table", again == state and 1 or 0)
+    gamestate.set("gap_mm", math.floor(gap * 1000 + 0.5))
+    gamestate.set("density_nil", state.density == nil and 1 or 0)
+end
+)");
+	Scene scn;
+	scn.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	const auto all = makeAssembly(scn, path);
+	scn.onStartRuntime();
+	for (int i = 0; i < 3; ++i) scn.onUpdateRuntime(makeStep(17), false);
+	EXPECT_EQ(getInt(scn, "count"), 4);
+	EXPECT_EQ(getInt(scn, "parts"), 4);
+	EXPECT_EQ(getInt(scn, "same_table"), 1);
+	EXPECT_EQ(getInt(scn, "gap_mm"), 0);
+	EXPECT_EQ(getInt(scn, "density_nil"), 1);
+	// The C++ read gives the root first, every part once, and the world orientation of each.
+	const auto parts = physics::PhysicCommand::getAssemblyParts(all[3]);
+	ASSERT_EQ(parts.size(), 4u);
+	EXPECT_EQ(parts.front(), all[0]);
+	std::vector<physics::PhysicCommand::PartState> states;
+	physics::PhysicCommand::readAssembly(all[1], false, states);
+	ASSERT_EQ(states.size(), 4u);
+	for (const auto& state: states) {
+		const math::quat expected{scn.getWorldTransform(state.part).rotation()};
+		EXPECT_NEAR(std::abs(state.orientation.dot(expected)), 1.f, 1e-4f);
+		if (state.part != all[0])
+			EXPECT_NEAR((state.velocity - physics::PhysicCommand::getVelocity3D(state.part)).norm(), 0.f, 1e-4f);
+	}
+	scn.onEndRuntime();
+}
+
+TEST_F(SceneLuaBodiesTest, ReadPartsSamplesTheAir) {
+	const auto path = writeScript("air.lua", R"(
+function on_tick(dt)
+    if entity.get_name(entity_id) ~= "Hull" then
+        return
+    end
+    local state = physics.read_parts(entity_id, nil, true)
+    local density = physics.get_atmosphere(state.x[2], state.y[2], state.z[2])
+    gamestate.set("density_gap", math.floor(math.abs(density - state.density[2]) * 1e6 + 0.5))
+    gamestate.set("density_milli", math.floor(state.density[2] * 1000 + 0.5))
+    gamestate.set("wind", #state.wind_x)
+end
+)");
+	Scene scn;
+	scn.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	auto planet = scn.createEntity("planet");
+	planet.addComponent<component::WorldPosition>().position = {0.0, -100'000.0, 0.0};
+	auto& source = planet.addComponent<component::GravitySource>();
+	source.strength = 0.f;
+	source.radius = 100'000.f;
+	auto& air = planet.addComponent<component::Atmosphere>();
+	air.surfaceDensity = 1.2f;
+	air.scaleHeight = 1000.f;
+	air.height = 50'000.f;
+	makeAssembly(scn, path);
+	scn.onStartRuntime();
+	scn.onUpdateRuntime(makeStep(17), false);
+	EXPECT_EQ(getInt(scn, "density_gap"), 0);
+	EXPECT_GT(getInt(scn, "density_milli"), 0);
+	EXPECT_EQ(getInt(scn, "wind"), 4);
+	scn.onEndRuntime();
+}
+
+TEST_F(SceneLuaBodiesTest, PartForcesInOneCallMoveTheAssemblyAsPerPartForces) {
+	const auto perPart = writeScript("per_part.lua", R"(
+function on_tick(dt)
+    if entity.get_name(entity_id) ~= "Hull" then
+        return
+    end
+    -- Each part pushed by a force of its place: the order of the parts does not matter.
+    local parts = physics.get_parts(entity_id)
+    for i = 2, #parts do
+        local x, y, z = transform.get_world_position(parts[i])
+        physics.add_force(parts[i], 0, 10 * (x + 3), 5 + z)
+    end
+    physics.add_torque_3d(entity_id, 0, 3, 0)
+end
+)");
+	const auto batch = writeScript("batch.lua", R"(
+function on_tick(dt)
+    if entity.get_name(entity_id) ~= "Hull" then
+        return
+    end
+    local fx, fy, fz, tx, ty, tz = {}, {}, {}, {}, {}, {}
+    local state = physics.read_parts(entity_id)
+    for i = 1, state.count do
+        fx[i], fy[i], fz[i] = 0, i > 1 and 10 * (state.x[i] + 3) or 0, i > 1 and 5 + state.z[i] or 0
+        tx[i], ty[i], tz[i] = 0, i == 1 and 3 or 0, 0
+    end
+    physics.add_part_forces(entity_id, fx, fy, fz, tx, ty, tz)
+end
+)");
+	Scene first;
+	Scene second;
+	first.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	second.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	const auto one = makeAssembly(first, perPart);
+	const auto two = makeAssembly(second, batch);
+	first.onStartRuntime();
+	second.onStartRuntime();
+	for (int i = 0; i < 20; ++i) {
+		first.onUpdateRuntime(makeStep(17), false);
+		second.onUpdateRuntime(makeStep(17), false);
+	}
+	const auto velocity = physics::PhysicCommand::getVelocity3D(one[0]);
+	const auto spin = physics::PhysicCommand::getAngularVelocity3D(one[0]);
+	EXPECT_GT(velocity.norm(), 0.1f);
+	EXPECT_GT(spin.norm(), 0.01f);
+	EXPECT_NEAR((physics::PhysicCommand::getVelocity3D(two[0]) - velocity).norm(), 0.f, 1e-3f * velocity.norm());
+	EXPECT_NEAR((physics::PhysicCommand::getAngularVelocity3D(two[0]) - spin).norm(), 0.f, 1e-3f * spin.norm());
+	first.onEndRuntime();
+	second.onEndRuntime();
 }

@@ -2695,6 +2695,50 @@ Entities:
 
       Widgets'
   Visibility: {gameVisible: true}
+- Entity: 2400000000000000003
+  Tag: {tag: AssemblyDoor}
+  Transform:
+    translation: [39.5, -22.5, 0.6]
+    rotation: [0, 0, 0]
+    scale: [1.6, 1.6, 1]
+  Trigger: {Type: Interaction, InteractionRange: 1.5, CallbackName: on_door_interact}
+  Visibility: {gameVisible: true}
+  LuaScript:
+    scriptPath: gid:c178eb560dc26531:scripts/hub/place_door.owlvs
+    properties:
+    - {name: target_scene, type: string, value: scenes/large_assembly.owl}
+    - {name: transition, type: string, value: fade}
+    - {name: done_key, type: string, value: ''}
+    - {name: on_enter, type: string, value: ''}
+    - {name: minimap_dot, type: string, value: ''}
+  HudMarker:
+    enabled: true
+    color: [0.95, 0.75, 0.3, 1]
+    size: [18, 18]
+    offset: [0, 1.2, 0]
+    label: ''
+    labelColor: [1, 1, 1, 1]
+    fontSize: 18
+    showDistance: false
+    maxDistance: 0
+    offscreenIndicator: true
+    edgeMargin: 28
+- Entity: 2400000000000000004
+  Tag: {tag: PannelAssembly}
+  Transform:
+    translation: [39.5, -20.3, 0.6]
+    rotation: [0, 0, 0]
+    scale: [1.4, 0.6, 1]
+  TextRenderer:
+    color: [1, 1, 1, 1]
+    kerning: 0
+    lineSpacing: 0
+    outlineColor: [0, 0, 0, 1]
+    outlineWidth: 0.08
+    text: 'Large
+
+      Assembly'
+  Visibility: {gameVisible: true}
 - Entity: 2500000000000000001
   Tag: {tag: PlanetWalkPreload}
   Transform:

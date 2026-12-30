@@ -63,6 +63,8 @@ TEST(QualitySettings, ValuesAreClampedIntoTheirRanges) {
 	EXPECT_GT(QualitySettings::fromPreset(QualityPreset::Ultra).volumeSteps, QualitySettings{}.volumeSteps);
 	EXPECT_FLOAT_EQ(clamped.cloudScale, 0.25f);
 	EXPECT_FLOAT_EQ(QualitySettings{.cloudScale = 3.f}.clamped().cloudScale, 1.f);
+	EXPECT_FLOAT_EQ(QualitySettings{.impostorScreenSize = -1.f}.clamped().impostorScreenSize, 0.f);
+	EXPECT_FLOAT_EQ(QualitySettings{.impostorScreenSize = 2.f}.clamped().impostorScreenSize, 1.f);
 	EXPECT_LT(QualitySettings::fromPreset(QualityPreset::Low).cloudScale, QualitySettings{}.cloudScale);
 	EXPECT_FLOAT_EQ(QualitySettings::fromPreset(QualityPreset::Ultra).cloudScale, 1.f);
 }

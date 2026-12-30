@@ -273,6 +273,11 @@ OWL_API void Scene::onComponentAdded<component::Subspace>([[maybe_unused]] const
 														  [[maybe_unused]] component::Subspace& ioComponent) {}
 
 template<>
+OWL_API void
+Scene::onComponentAdded<component::AssemblyDrawing>([[maybe_unused]] const Entity& iEntity,
+													[[maybe_unused]] component::AssemblyDrawing& ioComponent) {}
+
+template<>
 OWL_API void Scene::onComponentAdded<component::Fluid>([[maybe_unused]] const Entity& iEntity,
 													   [[maybe_unused]] component::Fluid& ioComponent) {}
 

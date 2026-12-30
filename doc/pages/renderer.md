@@ -824,6 +824,32 @@ flowchart LR
   entities, `getSpriteSpatialIndex` for `SpriteRenderer` and `AnimatedSpriteRenderer`), refiled when the world matrix
   or the mesh changes; the mesh pass and the 2D sprite loop skip entities outside the frustum of the current
   view-projection (`Scene::getCullingStatistics`).
+- **Merged assemblies** (`scene::component::AssemblyDrawing`, `merge`): the static parts of the subtree of its entity
+  (an assembly of hundreds of parts) are merged into one mesh per material and tint (`mergeMeshes` of
+  `renderer/MeshMerge.h`): each part placed by its local transforms up to the root, built on the workers of the scene
+  and uploaded in `prepareMeshRenderData`, then drawn from the root's transform, so the assembly costs one instanced
+  draw per material instead of one queued instance per part. The merge is built again when the subtree changes (a part
+  added, removed or detached, a mesh, a material, a tint or a visibility changed); a part with a body of its own, an
+  `Animator`, or one that moved relative to the root once (a joint, a servo, a script) is drawn on its own, with
+  everything under it. Blended, skinned and runtime meshes stay separate too. Each merged vertex carries the entity id
+  of its part in its tile rect (`packVertexEntityId`, its uv sub-rect baked into its uv) and the instance says so
+  (`MeshDrawParams::vertexEntityIds`, `MeshInstance::ids.z`): `mesh3d` writes that id, so picking selects the part, and
+  the outline mask, drawn for the outlined subtree alone, draws its parts one by one. `Scene::getCullingStatistics`
+  reports `mergedParts` and `mergedDraws`. An assembly of 500 parts of four meshes (`owl_bench` `assembly/frame`, Null
+  backend) queues 4 draws in place of 500 instances, and its frame takes 0.10 ms of CPU against 0.37 ms part by part.
+- **Impostors** (`AssemblyDrawing::impostor`): a merged assembly whose bounding sphere covers less than
+  `QualitySettings::impostorScreenSize` of the screen height (after `lodBias`) is drawn as one card. Its merge is
+  captured once into an atlas (`renderTargets`, two atlases a frame at most): 8 directions around the Y axis of the root
+  on 3 rows of elevation, each an orthographic view of the base colours without light, in a cell of 128 x 128 texels.
+  Identical assemblies (the same meshes, materials, tints, places of their parts and layer) share one atlas. Each frame,
+  before the passes, the card of each far assembly takes the cell nearest to the direction of the camera in the frame of
+  its root and is laid in that cell's plane, turned with the root; the cards of an atlas form one mesh drawn with an
+  alpha-masked material sampling the atlas, lit by the lights of the scene as a rounded volume (the emissive parts do
+  not glow at that distance), one draw for all of them, each card carrying the entity id of its
+  root for picking. The parts of an impostor are not drawn, in shadow passes neither. `Scene::getCullingStatistics`
+  reports `impostors` and `impostorDraws`. 200 identical assemblies of ten parts 2 km away (`owl_bench`
+  `assembly/frame`, Null backend) take 1 instanced draw in place of 600; the frame takes 0.32 ms of CPU against 0.38 ms,
+  every part being still checked for a change.
 
 The `RendererMesh` layer reads these keys (editable in the Owl Nest Scene Settings, RendererMesh section):
 
@@ -1103,7 +1129,7 @@ flowchart LR
 ## Graphics quality {#renderer-quality}
 
 `renderer::QualitySettings` is what a player chooses: `renderScale`, `shadowScale`, `maxCascades`, `lodBias`,
-`msaaSamples`, `particleScale`, `textureScale`, `volumeSteps`, `cloudScale` and `anisotropy`, with the presets `low`, `medium`, `high` (the defaults: nothing is
+`msaaSamples`, `particleScale`, `textureScale`, `volumeSteps`, `cloudScale`, `anisotropy` and `impostorScreenSize`, with the presets `low`, `medium`, `high` (the defaults: nothing is
 scaled) and `ultra` (`QualitySettings::fromPreset`, `getPreset`, `presetName`, `parsePreset`). `Renderer::setQuality`
 gives it to the renderer and every scene drawn follows it:
 
@@ -1119,6 +1145,7 @@ gives it to the renderer and every scene drawn follows it:
 | `volumeSteps`   | Steps of the march through a volume and a volumetric planet cloud (8 to 256; presets 16, 32, 48, 96) |
 | `cloudScale`    | Volumetric planet clouds are marched at that fraction of the frame (0.25 to 1; presets 0.25, 0.5, 0.5, 1) and filtered back up ([planets](planets.md#planets-shells)) |
 | `anisotropy`    | Anisotropic filtering of the filtered textures: 1 (off), 2, 4, 8 or 16 within the GPU limit (presets 2, 8, 16, 16); the samplers are made again on a change (Vulkan) |
+| `impostorScreenSize` | Screen size (0 to 1, 0.05 by default, 0 for never) below which an assembly with `AssemblyDrawing::impostor` is drawn as an impostor; judged after `lodBias`, so the low preset turns them on nearer |
 
 The render scale reuses the pixel-art path: a 3D layer is drawn into a colour and a depth target of the scaled size,
 then a composite pass filters it up into the scene colour (colours weighted by coverage so a silhouette does not blend
@@ -1146,7 +1173,7 @@ under the settings of the player (the image tests use it).
 
 `SettingsManager` keeps them in the settings (`quality_preset`, `quality_render_scale`, `quality_shadow_scale`,
 `quality_max_cascades`, `quality_lod_bias`, `quality_msaa_samples`, `quality_particle_scale`, `quality_texture_scale`,
-`quality_volume_steps`, `quality_cloud_scale`, `quality_anisotropy`):
+`quality_volume_steps`, `quality_cloud_scale`, `quality_anisotropy`, `quality_impostor_size`):
 the preset gives the values, each key overrides its field, `applyBuiltins` hands the result to the renderer. Lua:
 `settings.get_quality_preset`, `settings.set_quality_preset`, `settings.get_quality`, `settings.set_quality`.
 

@@ -1475,6 +1475,120 @@ auto luaPhysicsGetWorldCenterOfMass(lua_State* iState) -> int {
 					  entity ? physics::PhysicCommand::getWorldCenterOfMass(*entity) : math::vec3d{0.0, 0.0, 0.0});
 }
 
+// The array at a field of the table at a stack index, created when it is missing; left on the stack.
+void pushArrayField(lua_State* iState, const int iTable, const char* iField, const int iCount) {
+	lua_pushstring(iState, iField);
+	lua_rawget(iState, iTable);
+	if (lua_istable(iState, -1) != 0)
+		return;
+	lua_pop(iState, 1);
+	lua_createtable(iState, iCount, 0);
+	lua_pushstring(iState, iField);
+	lua_pushvalue(iState, -2);
+	lua_rawset(iState, iTable);
+}
+
+// Writes one value per part into the array of a field (the entries past the last part cleared).
+template<typename Read>
+void fillPartArray(lua_State* iState, const int iTable, const char* iField,
+				   const std::span<const physics::PhysicCommand::PartState> iStates, Read&& iRead) {
+	const auto count = static_cast<int>(iStates.size());
+	pushArrayField(iState, iTable, iField, count);
+	for (int index = 0; index < count; ++index) {
+		lua_pushnumber(iState, static_cast<lua_Number>(iRead(iStates[static_cast<size_t>(index)])));
+		lua_rawseti(iState, -2, index + 1);
+	}
+	for (int index = static_cast<int>(lua_objlen(iState, -1)); index > count; --index) {
+		lua_pushnil(iState);
+		lua_rawseti(iState, -2, index);
+	}
+	lua_pop(iState, 1);
+}
+
+auto luaPhysicsGetParts(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	const auto parts = entity ? physics::PhysicCommand::getAssemblyParts(*entity) : std::vector<scene::Entity>{};
+	lua_createtable(iState, static_cast<int>(parts.size()), 0);
+	for (size_t index = 0; index < parts.size(); ++index) {
+		pushEntity(iState, parts[index]);
+		lua_rawseti(iState, -2, static_cast<int>(index) + 1);
+	}
+	return 1;
+}
+
+auto luaPhysicsReadParts(lua_State* iState) -> int {
+	using State = physics::PhysicCommand::PartState;
+	thread_local std::vector<State> states;
+	const auto entity = findEntity(iState);
+	const bool air = lua_toboolean(iState, 3) != 0;
+	if (entity)
+		physics::PhysicCommand::readAssembly(*entity, air, states);
+	else
+		states.clear();
+	if (lua_istable(iState, 2) == 0) {
+		lua_settop(iState, 1);
+		lua_createtable(iState, 0, air ? 16 : 12);
+	} else {
+		lua_settop(iState, 2);
+	}
+	constexpr int table = 2;
+	lua_pushstring(iState, "count");
+	lua_pushnumber(iState, static_cast<lua_Number>(states.size()));
+	lua_rawset(iState, table);
+	const auto* boundScene = getBoundScene(iState);
+	fillPartArray(iState, table, "part", states, [boundScene](const State& iPart) -> double {
+		return boundScene != nullptr ? static_cast<double>(getEntityHandle(*boundScene, iPart.part)) : 0.0;
+	});
+	fillPartArray(iState, table, "x", states, [](const State& iPart) -> double { return iPart.position.x(); });
+	fillPartArray(iState, table, "y", states, [](const State& iPart) -> double { return iPart.position.y(); });
+	fillPartArray(iState, table, "z", states, [](const State& iPart) -> double { return iPart.position.z(); });
+	fillPartArray(iState, table, "qx", states, [](const State& iPart) -> float { return iPart.orientation.x(); });
+	fillPartArray(iState, table, "qy", states, [](const State& iPart) -> float { return iPart.orientation.y(); });
+	fillPartArray(iState, table, "qz", states, [](const State& iPart) -> float { return iPart.orientation.z(); });
+	fillPartArray(iState, table, "qw", states, [](const State& iPart) -> float { return iPart.orientation.w(); });
+	fillPartArray(iState, table, "vx", states, [](const State& iPart) -> float { return iPart.velocity.x(); });
+	fillPartArray(iState, table, "vy", states, [](const State& iPart) -> float { return iPart.velocity.y(); });
+	fillPartArray(iState, table, "vz", states, [](const State& iPart) -> float { return iPart.velocity.z(); });
+	if (air) {
+		fillPartArray(iState, table, "density", states, [](const State& iPart) -> double { return iPart.airDensity; });
+		fillPartArray(iState, table, "wind_x", states, [](const State& iPart) -> double { return iPart.wind.x(); });
+		fillPartArray(iState, table, "wind_y", states, [](const State& iPart) -> double { return iPart.wind.y(); });
+		fillPartArray(iState, table, "wind_z", states, [](const State& iPart) -> double { return iPart.wind.z(); });
+	}
+	return 1;
+}
+
+// The vectors of three parallel arrays at stack indices (a missing entry or array reads 0).
+void readVectorArrays(lua_State* iState, const int iFirst, std::vector<math::vec3f>& oVectors) {
+	oVectors.clear();
+	if (lua_istable(iState, iFirst) == 0)
+		return;
+	const auto count = static_cast<int>(lua_objlen(iState, iFirst));
+	oVectors.assign(static_cast<size_t>(count), math::vec3f{0.f, 0.f, 0.f});
+	for (int axis = 0; axis < 3; ++axis) {
+		if (lua_istable(iState, iFirst + axis) == 0)
+			continue;
+		for (int index = 0; index < count; ++index) {
+			lua_rawgeti(iState, iFirst + axis, index + 1);
+			oVectors[static_cast<size_t>(index)][static_cast<size_t>(axis)] =
+					static_cast<float>(lua_tonumber(iState, -1));
+			lua_pop(iState, 1);
+		}
+	}
+}
+
+auto luaPhysicsAddPartForces(lua_State* iState) -> int {
+	thread_local std::vector<math::vec3f> forces;
+	thread_local std::vector<math::vec3f> torques;
+	const auto entity = findEntity(iState);
+	if (!entity)
+		return 0;
+	readVectorArrays(iState, 2, forces);
+	readVectorArrays(iState, 5, torques);
+	physics::PhysicCommand::addAssemblyForces(*entity, forces, torques);
+	return 0;
+}
+
 using enum LuaType;
 
 }// namespace
@@ -1910,6 +2024,23 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "physics", .name = "get_assembly", .function = guarded<luaPhysicsGetAssembly>,
 		 .description = "Entity whose body carries the part, nil when the entity is not a merged part.",
 		 .params = {entityId}, .returns = {{"root_id", Entity, true}}},
+		{.table = "physics", .name = "get_parts", .function = guarded<luaPhysicsGetParts>,
+		 .description = "Root of the assembly of the entity, then its parts: the order of `read_parts` and "
+						"`add_part_forces` (the body alone without parts, empty without a body).",
+		 .params = {entityId}, .returns = {{"parts", Table}}},
+		{.table = "physics", .name = "read_parts", .function = guarded<luaPhysicsReadParts>,
+		 .description = "Every part of the assembly of the entity in one call, as flat arrays in the order of "
+						"`get_parts`: `count`, `part`, world position `x` `y` `z` (as `transform.get_world_position`), "
+						"world orientation `qx` `qy` `qz` `qw`, velocity at the part `vx` `vy` `vz` (as "
+						"`get_velocity`); with `air`, also `density` and `wind_x` `wind_y` `wind_z` (as "
+						"`get_atmosphere` and `get_wind`). Pass the table of the last call as `out` to reuse its arrays.",
+		 .params = {entityId, {"out", Table, true}, {"air", Boolean, true}}, .returns = {{"state", Table}}},
+		{.table = "physics", .name = "add_part_forces", .function = guarded<luaPhysicsAddPartForces>,
+		 .description = "Push the parts of an assembly over the next step in one call: arrays of force (newtons, world "
+						"axes) at each part and, optionally, of torque (newton metres), in the order of `get_parts`; a "
+						"missing entry is zero. The assembly moves as with `add_force` on each part.",
+		 .params = {entityId, {"fx", Table}, {"fy", Table}, {"fz", Table}, {"tx", Table, true}, {"ty", Table, true},
+					{"tz", Table, true}}},
 		{.table = "physics", .name = "get_mass", .function = guarded<luaPhysicsGetMass>,
 		 .description = "Mass of the body the entity moves (its whole assembly for a part), 0 when static.",
 		 .params = {entityId}, .returns = {{"mass", Number}}},

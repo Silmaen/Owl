@@ -3971,6 +3971,119 @@ auto PhysicCommand::getWorldCenterOfMass(const scene::Entity& iEntity) -> math::
 	return world->toWorld(scene, world->jolt->getCenterOfMass(*body));
 }
 
+namespace {
+// The root of the assembly of an entity and its parts, none without a body.
+auto assemblyOf(const PhysicsWorld& iWorld, const scene::Entity& iEntity)
+		-> std::optional<std::pair<entt::entity, std::span<const entt::entity>>> {
+	if (!iEntity.hasComponent<scene::component::PhysicBody>())
+		return std::nullopt;
+	const auto it = iWorld.partRoot.find(static_cast<entt::entity>(iEntity));
+	const entt::entity root = it != iWorld.partRoot.end() ? it->second : static_cast<entt::entity>(iEntity);
+	const auto parts = iWorld.partsOf.find(root);
+	return std::pair{root, parts != iWorld.partsOf.end() ? std::span<const entt::entity>{parts->second}
+														 : std::span<const entt::entity>{}};
+}
+
+// Where a part stands in the frame of the physics world holding its assembly.
+auto placeInWorld(const PhysicsWorld& iWorld, const math::Transform& iWorldTransform, const math::vec3d& iPosition)
+		-> math::vec3f {
+	return iWorld.regionId == 0 ? iWorldTransform.translation()
+								: PhysicsWorld::toFloat(iPosition - iWorld.regionOrigin);
+}
+}// namespace
+
+auto PhysicCommand::getAssemblyParts(const scene::Entity& iEntity) -> std::vector<scene::Entity> {
+	std::vector<scene::Entity> parts;
+	const auto* const world = worldOf(iEntity);
+	const auto assembly = world != nullptr ? assemblyOf(*world, iEntity) : std::nullopt;
+	if (!assembly)
+		return parts;
+	auto* const scene = iEntity.getScene();
+	parts.reserve(assembly->second.size() + 1);
+	parts.emplace_back(assembly->first, scene);
+	for (const auto part: assembly->second) parts.emplace_back(part, scene);
+	return parts;
+}
+
+void PhysicCommand::readAssembly(const scene::Entity& iEntity, const bool iAir, std::vector<PartState>& oStates) {
+	oStates.clear();
+	const auto* const world = worldOf(iEntity);
+	const auto assembly = world != nullptr ? assemblyOf(*world, iEntity) : std::nullopt;
+	if (!assembly)
+		return;
+	auto* const scene = iEntity.getScene();
+	const scene::Entity root{assembly->first, scene};
+	const auto body = movingBody(*world, root);
+	oStates.reserve(assembly->second.size() + 1);
+	// The body's motion read once: the velocity of a part is v + w x (p - c), as Jolt gives it at a point.
+	const math::vec3f linear = body ? world->jolt->getSpaceVelocity(*body) : math::vec3f{0.f, 0.f, 0.f};
+	const math::vec3f angular = body ? world->jolt->getSpaceAngularVelocity(*body) : math::vec3f{0.f, 0.f, 0.f};
+	const math::vec3f centre = body ? world->jolt->getCenterOfMass(*body) : math::vec3f{0.f, 0.f, 0.f};
+	const math::Transform rootTransform = scene->getWorldTransform(root);
+	const math::vec3d rootPosition = scene->getEntityWorldPosition(root);
+	const auto read = [&](const scene::Entity& iPart, const bool iRoot) -> void {
+		auto& state = oStates.emplace_back();
+		state.part = iPart;
+		const math::Transform transform = iRoot ? rootTransform : scene->getWorldTransform(iPart);
+		// A part is placed from the root's world position in double and its offset from the root.
+		state.position =
+				iRoot ? rootPosition
+					  : rootPosition + PhysicsWorld::toDouble(transform.translation() - rootTransform.translation());
+		state.orientation = math::quat{transform.rotation()};
+		if (body)
+			state.velocity =
+					iRoot ? linear : linear + (angular ^ (placeInWorld(*world, transform, state.position) - centre));
+		if (!iAir)
+			return;
+		if (const auto air = getAtmosphereAt(*scene, state.position); air) {
+			state.airDensity = air->density;
+			state.wind = getWindAt(*scene, state.position);
+		}
+	};
+	read(root, true);
+	for (const auto part: assembly->second) read(scene::Entity{part, scene}, false);
+}
+
+void PhysicCommand::addAssemblyForces(const scene::Entity& iEntity, const std::span<const math::vec3f> iForces,
+									  const std::span<const math::vec3f> iTorques) {
+	const auto* const found = worldOf(iEntity);
+	const auto assembly = found != nullptr ? assemblyOf(*found, iEntity) : std::nullopt;
+	if (!assembly)
+		return;
+	auto* const scene = iEntity.getScene();
+	const scene::Entity root{assembly->first, scene};
+	const auto pushed = pushedBody(root, "addAssemblyForces");
+	if (!pushed)
+		return;
+	const auto& [world, body] = *pushed;
+	const bool space = isInSpace(root);
+	const math::vec3f centre = world->jolt->getCenterOfMass(body);
+	math::vec3f force{0.f, 0.f, 0.f};
+	math::vec3f torque{0.f, 0.f, 0.f};
+	// One force and one torque on the body: the sum of each part's force at its place, as Jolt sums them.
+	const auto push = [&](const entt::entity iPart, const size_t iIndex) -> void {
+		if (iIndex < iForces.size()) {
+			math::vec3f partForce = iForces[iIndex];
+			if (!space)
+				partForce.z() = 0.f;
+			if (partForce.normSq() > 0.f) {
+				const scene::Entity part{iPart, scene};
+				const math::Transform transform = scene->getWorldTransform(part);
+				const math::vec3d position =
+						world->regionId == 0 ? math::vec3d{0.0, 0.0, 0.0} : scene->getEntityWorldPosition(part);
+				force += partForce;
+				torque += (placeInWorld(*world, transform, position) - centre) ^ partForce;
+			}
+		}
+		if (iIndex < iTorques.size())
+			torque += iTorques[iIndex];
+	};
+	push(assembly->first, 0);
+	for (size_t index = 0; index < assembly->second.size(); ++index) push(assembly->second[index], index + 1);
+	world->jolt->addForce(body, force, std::nullopt);
+	world->jolt->addTorque(body, space ? torque : math::vec3f{0.f, 0.f, torque.z()});
+}
+
 }// namespace owl::physics
 
 namespace owl::physics {

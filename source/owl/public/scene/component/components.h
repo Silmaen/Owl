@@ -11,6 +11,7 @@
 #include "AdaptiveMusic.h"
 #include "AnimatedSpriteRenderer.h"
 #include "Animator.h"
+#include "AssemblyDrawing.h"
 #include "Atmosphere.h"
 #include "BackgroundTexture.h"
 #include "BehaviourTreeAgent.h"
@@ -133,7 +134,8 @@ using EngineComponents =
 				   ReflectionProbe, FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage,
 				   UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker,
 				   UiWindow, UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle, CharacterController, Fluid,
-				   PhysicsRegion, Frame, Decal, Volume, UiTable, Subspace, UiDragDrop, UiPlot, Star, UnknownComponents>;
+				   PhysicsRegion, Frame, Decal, Volume, UiTable, Subspace, UiDragDrop, UiPlot, Star, AssemblyDrawing,
+				   UnknownComponents>;
 
 namespace detail {
 /**

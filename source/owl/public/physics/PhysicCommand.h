@@ -10,6 +10,7 @@
 
 #include "core/Core.h"
 #include "math/Orbit.h"
+#include "math/quaternion.h"
 #include "physics/PhysicsSettings.h"
 #include "physics/PlanetCollision.h"
 #include "scene/Entity.h"
@@ -553,6 +554,54 @@ public:
 	 *  of the entity without a body.
 	 */
 	[[nodiscard]] static auto getWorldCenterOfMass(const scene::Entity& iEntity) -> math::vec3d;
+
+	/**
+	 * @brief
+	 *  Get the root of the assembly of an entity, then its parts: the order `readAssembly` and `addAssemblyForces` use.
+	 * @param[in] iEntity The root or any part of the assembly; a body without parts gives itself alone.
+	 * @return The root first, then the parts in a stable order; empty without a world or a `PhysicBody`.
+	 */
+	[[nodiscard]] static auto getAssemblyParts(const scene::Entity& iEntity) -> std::vector<scene::Entity>;
+
+	/**
+	 * @brief
+	 *  The state of one part of an assembly, in world coordinates, as `readAssembly` gives it.
+	 */
+	struct PartState {
+		/// The part.
+		scene::Entity part;
+		/// World position, in double (as `Scene::getEntityWorldPosition`).
+		math::vec3d position{0.0, 0.0, 0.0};
+		/// World orientation.
+		math::quat orientation{1.f, 0.f, 0.f, 0.f};
+		/// Velocity of the assembly at the part (at the centre of mass for the root), in metres per second.
+		math::vec3f velocity{0.f, 0.f, 0.f};
+		/// Density of the air at the part, in kilograms per cubic metre; 0 outside every atmosphere.
+		double airDensity = 0.0;
+		/// Velocity of the air at the part, in metres per second (`getWindAt`).
+		math::vec3d wind{0.0, 0.0, 0.0};
+	};
+
+	/**
+	 * @brief
+	 *  Read every part of an assembly at once: its world pose and the velocity of the assembly at its place.
+	 * @param[in] iEntity The root or any part of the assembly.
+	 * @param[in] iAir Also sample the air density and the wind at each part.
+	 * @param[out] oStates The states, in the order of `getAssemblyParts` (its storage is reused).
+	 */
+	static void readAssembly(const scene::Entity& iEntity, bool iAir, std::vector<PartState>& oStates);
+
+	/**
+	 * @brief
+	 *  Push the parts of an assembly over the next step in one call: each force applies at its part, so the assembly
+	 *  turns as with `addForce` on each part, and each torque adds to the assembly's.
+	 * @param[in] iEntity The root or any part of the assembly; a static body is left alone.
+	 * @param[in] iForces Force at each part, in newtons, in the order of `getAssemblyParts` (a shorter list leaves the
+	 *  last parts alone).
+	 * @param[in] iTorques Torque of each part, in newton metres, in the same order (may be empty).
+	 */
+	static void addAssemblyForces(const scene::Entity& iEntity, std::span<const math::vec3f> iForces,
+								  std::span<const math::vec3f> iTorques);
 
 
 	/**

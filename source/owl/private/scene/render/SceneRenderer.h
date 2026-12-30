@@ -18,6 +18,7 @@
 #include "renderer/LensFlare.h"
 #include "renderer/Lighting2D.h"
 #include "renderer/LocalShadows.h"
+#include "renderer/MeshMerge.h"
 #include "renderer/PlanetScatter.h"
 #include "renderer/ReflectionProbes.h"
 #include "renderer/RenderGraph.h"
@@ -1100,6 +1101,205 @@ private:
 	math::mat4 m_lodViewProjection = math::identity<float, 4>();
 	/// Root of the subtree `renderMeshes` draws alone (the outline mask), `entt::null` for every mesh.
 	entt::entity m_meshFilterRoot = entt::null;
+
+	/// The static parts of the subtree of an `AssemblyDrawing` root, drawn as one mesh per material and tint.
+	struct MergedAssembly {
+		/// One entity of the subtree as the last merge saw it: a change of any of these merges it again.
+		struct Member {
+			/// The entity.
+			entt::entity handle = entt::null;
+			/// Its parent.
+			core::UUID parent{0};
+			/// Number of its children.
+			size_t children = 0;
+			/// Its local transform.
+			math::Transform local;
+			/// Its mesh, null without one.
+			const renderer::MeshResource* mesh = nullptr;
+			/// Hash of the resolved materials of its slots.
+			size_t materials = 0;
+			/// Its tint.
+			math::vec4 color{1.f, 1.f, 1.f, 1.f};
+			/// Whether it is drawn.
+			bool visible = false;
+			/// Whether it has a body of its own.
+			bool ownBody = false;
+			/// Whether it has an `Animator`.
+			bool animated = false;
+			/// Whether it moved relative to the root once: drawn on its own from then on.
+			bool moving = false;
+			/// Whether its mesh is in the merge.
+			bool merged = false;
+		};
+		/// One merged mesh: a material and a tint.
+		struct Batch {
+			/// The material.
+			shared<const renderer::Material> material;
+			/// The tint.
+			math::vec4 tint{1.f, 1.f, 1.f, 1.f};
+		};
+		/// The merge a worker built, handed back to the frame.
+		struct Inbox {
+			/// Guards the others.
+			std::mutex mutex;
+			/// Generation the merge was asked for.
+			uint64_t generation = 0;
+			/// The merge, taken by the frame.
+			std::optional<renderer::MergedMesh> done;
+		};
+		/// The subtree, the root first.
+		std::vector<Member> members;
+		/// The batches of the merge, in the order of the submeshes of `mesh`.
+		std::vector<Batch> batches;
+		/// The merged meshes, one submesh per batch.
+		shared<renderer::MeshResource> mesh;
+		/// Where the worker hands the merge back.
+		shared<Inbox> inbox = mkShared<Inbox>();
+		/// Generation of the last merge asked for.
+		uint64_t generation = 0;
+		/// Whether `mesh` holds the merge of `generation`.
+		bool ready = false;
+		/// Hash of the merge: identical assemblies share their impostor atlas.
+		size_t design = 0;
+		/// Whether this frame draws it as an impostor.
+		bool impostor = false;
+	};
+	/// The cards of the identical assemblies of one design: their merge captured from a few directions.
+	struct ImpostorAtlas {
+		/// One card to draw this frame.
+		struct Card {
+			/// Drawn transform of the root.
+			math::mat4 model = math::identity<float, 4>();
+			/// Row of the cell (elevation).
+			uint32_t row = 0;
+			/// Column of the cell (azimuth).
+			uint32_t column = 0;
+			/// Entity id of the root, for picking.
+			int32_t entityId = -1;
+		};
+		/// The merged meshes captured.
+		shared<renderer::MeshResource> source;
+		/// Their batches.
+		std::vector<MergedAssembly::Batch> batches;
+		/// Centre of the bounding sphere of the merge, in the root's frame.
+		math::vec3 centre{0.f, 0.f, 0.f};
+		/// Radius of that sphere.
+		float radius = 1.f;
+		/// The atlas: colour, entity id and depth.
+		shared<renderer::gpu::Framebuffer> framebuffer;
+		/// Texture coordinates of the first texel of the atlas (`Framebuffer::getLowerData`).
+		math::vec2 uvLow{0.f, 0.f};
+		/// Texture coordinates of the last texel of the atlas (`Framebuffer::getUpperData`).
+		math::vec2 uvHigh{1.f, 1.f};
+		/// Unlit, masked material sampling the colour of the atlas.
+		shared<const renderer::Material> material;
+		/// The cards of the frame, one quad each.
+		shared<renderer::MeshResource> cardMesh;
+		/// Cards of the frame.
+		std::vector<Card> cards;
+		/// Root of one of the cards: all of them are on its renderer layer.
+		entt::entity root = entt::null;
+		/// Whether the atlas is captured.
+		bool captured = false;
+		/// Frame an assembly last used it.
+		uint64_t lastUsed = 0;
+	};
+	/// Impostor atlases, by design and renderer layer.
+	std::unordered_map<size_t, ImpostorAtlas> m_impostorAtlases;
+	/// Frames the impostors were chosen in.
+	uint64_t m_impostorFrame = 0;
+	/// Merged assemblies, by root.
+	std::unordered_map<entt::entity, MergedAssembly> m_mergedAssemblies;
+	/// 1 for the entities drawn by a merge, indexed by `entt::to_entity`.
+	std::vector<uint8_t> m_mergedParts;
+
+	/**
+	 * @brief
+	 *  What a merge reads of an entity of the subtree.
+	 * @param[in] iHandle The entity.
+	 * @param[in] iEditorMode Whether the editor visibility applies.
+	 * @return The member, neither moving nor merged.
+	 */
+	[[nodiscard]] auto lookOfMember(entt::entity iHandle, bool iEditorMode) const -> MergedAssembly::Member;
+	/**
+	 * @brief
+	 *  Check one member against the scene; a part that moved relative to the root is marked moving.
+	 * @param[in,out] ioMember The member.
+	 * @param[in] iRoot Whether it is the root (its own transform does not matter).
+	 * @param[in] iEditorMode Whether the editor visibility applies.
+	 * @return True when unchanged, false when it moved, none when anything else changed.
+	 */
+	auto isMergedMemberCurrent(MergedAssembly::Member& ioMember, bool iRoot, bool iEditorMode) const
+			-> std::optional<bool>;
+	/**
+	 * @brief
+	 *  Read the subtree of a root again, keeping the parts known to move.
+	 * @param[in] iRoot The root.
+	 * @param[in,out] ioState Its merge.
+	 * @param[in] iEditorMode Whether the editor visibility applies.
+	 */
+	void collectMembers(entt::entity iRoot, MergedAssembly& ioState, bool iEditorMode);
+	/**
+	 * @brief
+	 *  Ask for the merge of the members: on a worker of the scene, or at once without one.
+	 * @param[in] iRoot The root.
+	 * @param[in,out] ioState Its merge.
+	 */
+	void requestMerge(entt::entity iRoot, MergedAssembly& ioState);
+	/**
+	 * @brief
+	 *  Take the merge a worker built for the current generation and upload it.
+	 * @param[in,out] ioState The merge.
+	 */
+	void takeMerge(MergedAssembly& ioState);
+	/**
+	 * @brief
+	 *  Bring the merges of the `AssemblyDrawing` roots up to date and mark the parts they draw.
+	 */
+	void prepareMergedAssemblies();
+	/**
+	 * @brief
+	 *  Whether a merge draws an entity.
+	 * @param[in] iHandle The entity.
+	 * @return True when its mesh is drawn by the merge of its assembly.
+	 */
+	[[nodiscard]] auto isMergedPart(entt::entity iHandle) const -> bool;
+	/**
+	 * @brief
+	 *  Queue the merged meshes of the assemblies accepted by the current mesh layer.
+	 */
+	void renderMergedAssemblies();
+	/**
+	 * @brief
+	 *  Key of the atlas of a merge: its design and the renderer layer of its root.
+	 * @param[in] iRoot The root of the assembly.
+	 * @param[in] iState The merge.
+	 * @return The key in `m_impostorAtlases`.
+	 */
+	[[nodiscard]] auto impostorKey(entt::entity iRoot, const MergedAssembly& iState) const -> size_t;
+	/**
+	 * @brief
+	 *  Give the atlas of the design of a merge its source, the first time the design is merged.
+	 * @param[in] iRoot The root of the assembly.
+	 * @param[in] iState The merge.
+	 */
+	void updateImpostorSource(entt::entity iRoot, const MergedAssembly& iState);
+	/**
+	 * @brief
+	 *  Choose the assemblies drawn as impostors for a camera, hide their parts and build the cards of each atlas.
+	 * @param[in] iCamera The render camera.
+	 */
+	void chooseImpostors(const renderer::Camera& iCamera);
+	/**
+	 * @brief
+	 *  Capture the atlases not captured yet (two a frame at most), before the views of the frame.
+	 */
+	void captureImpostors();
+	/**
+	 * @brief
+	 *  Queue the cards of the impostors, one draw per atlas.
+	 */
+	void renderImpostors();
 };
 
 }// namespace owl::scene::render

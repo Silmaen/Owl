@@ -430,6 +430,17 @@ INSTANTIATE_TEST_SUITE_P(Skinned, RenderImage,
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });
 
+// An assembly of six cubes merged into one draw per material and tint, drawn from the transform of its root; eighteen
+// identical assemblies far away drawn as impostors, cards of one atlas captured from 24 directions, in one draw.
+INSTANTIATE_TEST_SUITE_P(Assembly, RenderImage,
+						 testing::Values(RenderCase{"assembly_merged", "vulkan"},
+										 RenderCase{"assembly_merged", "opengl"},
+										 RenderCase{"assembly_impostors", "vulkan", {640, 360}},
+										 RenderCase{"assembly_impostors", "opengl", {640, 360}}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.backend;
+						 });
+
 // What a first-person walker aims at is outlined: in full where it shows, dimmed behind the crate in front of it.
 INSTANTIATE_TEST_SUITE_P(Outline, RenderImage,
 						 testing::Values(RenderCase{"outline", "vulkan"}, RenderCase{"outline", "opengl"}),
@@ -629,6 +640,14 @@ INSTANTIATE_TEST_SUITE_P(
 						  {{215, 85}, "TintedCrate"},
 						  {{40, 165}, "Ground"},
 						  {{160, 10}, "none"}}},
+				PickCase{"assembly_merged",
+						 "vulkan",
+						 {{{110, 100}, "PartLeft"}, {{160, 50}, "PartTop"}, {{10, 10}, "none"}}},
+				PickCase{"assembly_merged",
+						 "opengl",
+						 {{{110, 100}, "PartLeft"}, {{160, 50}, "PartTop"}, {{10, 10}, "none"}}},
+				PickCase{"assembly_impostors", "vulkan", {{{104, 67}, "Far20"}, {{5, 5}, "none"}}},
+				PickCase{"assembly_impostors", "opengl", {{{104, 67}, "Far20"}, {{5, 5}, "none"}}},
 				PickCase{"voxel", "vulkan", {{{160, 150}, "ProceduralTerrain"}, {{160, 5}, "none"}}},
 				PickCase{"voxel", "opengl", {{{160, 150}, "ProceduralTerrain"}, {{160, 5}, "none"}}},
 				PickCase{"planet_orbit", "vulkan", {{{160, 90}, "Planet"}, {{47, 28}, "Moon"}, {{5, 175}, "none"}}},

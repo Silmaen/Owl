@@ -1235,6 +1235,15 @@ void renderProps(Decal& ioComponent) {
 				 "angle.");
 }
 
+void renderProps(AssemblyDrawing& ioComponent) {
+	prop::Checkbox("Merge Static Parts", &ioComponent.merge);
+	fieldTooltip("Draw the parts of this subtree that do not move relative to it as one mesh per material, built again "
+				 "when a part changes; a part with a body of its own, an animator or one that moves stays separate.");
+	prop::Checkbox("Impostor When Far", &ioComponent.impostor);
+	fieldTooltip("Draw the merged assembly as a card captured from a few directions once it is smaller on screen than "
+				 "the impostor size of the graphics quality; identical assemblies share their cards and one draw.");
+}
+
 void renderProps(Volume& ioComponent) {
 	const Volume defaults;
 	auto& look = ioComponent.look;

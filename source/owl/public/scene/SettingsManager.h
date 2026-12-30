@@ -286,6 +286,8 @@ public:
 	static constexpr auto KeyQualityCloudScale = "quality_cloud_scale";
 	/// Built-in key: anisotropic filtering of the graphics quality (1 for off, 2, 4, 8, 16).
 	static constexpr auto KeyQualityAnisotropy = "quality_anisotropy";
+	/// Built-in key: screen size below which an assembly is drawn as an impostor (0 for never).
+	static constexpr auto KeyQualityImpostorSize = "quality_impostor_size";
 
 	/**
 	 * @brief

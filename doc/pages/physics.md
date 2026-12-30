@@ -642,6 +642,37 @@ part's own body when it is detached. Removing the `PhysicBody` of a part rebuild
 root's gives each part a body of its own. The type, sensor flag, layers, friction and restitution of a part are the
 root's, and collisions of a part are reported on the root entity.
 
+### Every part in one call {#assembly-batch}
+
+A script that works on each part of an assembly (lift and drag of each wing, heating of each panel) reads and pushes
+all of them in one call rather than one call per part and per value:
+
+| Call                                                                         | Effect                                                                                                                     |
+|------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------|
+| `getAssemblyParts(entity)`, Lua `physics.get_parts(id)`                      | The root, then the parts, in a stable order (the body alone without parts)                                                 |
+| `readAssembly(entity, air, states)`, Lua `physics.read_parts(id, out, air)`  | World position (double), world orientation and velocity at each part; with `air`, the air density and the wind there       |
+| `addAssemblyForces(entity, forces, torques)`, `physics.add_part_forces(...)` | A force at each part and a torque of each part, summed into one force and one torque on the body of the assembly           |
+
+`read_parts` returns flat arrays indexed like `get_parts`: `count`, `part`, `x` `y` `z`, `qx` `qy` `qz` `qw`, `vx` `vy`
+`vz`, and with `air` also `density`, `wind_x` `wind_y` `wind_z`; the values are those of `transform.get_world_position`,
+`physics.get_velocity`, `physics.get_atmosphere` and `physics.get_wind` at each part. Passing back the table of the last
+call as `out` refills its arrays in place, so a script reading every frame allocates nothing. `add_part_forces` takes
+arrays `fx` `fy` `fz` (and `tx` `ty` `tz`) in the same order, a missing entry being zero: the assembly moves exactly as
+with `physics.add_force` on each part.
+
+```lua
+local state, fx, fy, fz = nil, {}, {}, {}
+function on_tick(dt)
+    state = physics.read_parts(entity_id, state, true)
+    for i = 1, state.count do
+        local ax, ay, az = state.vx[i] - state.wind_x[i], state.vy[i] - state.wind_y[i], state.vz[i] - state.wind_z[i]
+        local drag = -0.5 * state.density[i] * 0.8 * math.sqrt(ax * ax + ay * ay + az * az)
+        fx[i], fy[i], fz[i] = drag * ax, drag * ay, drag * az
+    end
+    physics.add_part_forces(entity_id, fx, fy, fz)
+end
+```
+
 ### Large assemblies {#large-assemblies}
 
 Measured on a 200-part assembly (`AssemblyScale_test.cpp`, a 3D box of 1 x 0.5 x 0.5 m per part, release build, one
@@ -653,6 +684,8 @@ core):
 | One `detach`: the compound shape, mass, centre of mass and inertia rebuilt | 0.09 ms on average, 0.11 ms at most           |
 | 50 parts released in one `detach` call, then a step (`owl_bench`)          | 0.92 ms, against 5.8 ms for 50 calls          |
 | `setPartMass` on a 24-part assembly (`owl_bench`), colliders kept          | 1.4 us, against 13 us for a rebuild           |
+| Lua over 500 parts: pose, velocity, a force each (`owl_bench`)              | 0.16 ms in one call each, 0.26 ms per part    |
+| The same with the air density and wind at each part                         | 0.39 ms in one call each, 0.63 ms per part    |
 | Step of the assembly welded once to a static anchor                        | 0.004 ms, no sag under its own weight         |
 | The same beam as 200 bodies welded one to the next, 10 + 2 iterations      | 0.67 ms a step, the tip sags 123 m over 200 m |
 | The same 200 welded bodies, 64 + 64 iterations                             | 7.1 ms a step, the tip sags 119 m             |

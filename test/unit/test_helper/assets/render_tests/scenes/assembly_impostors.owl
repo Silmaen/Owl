@@ -1,0 +1,1135 @@
+Scene: RenderTestAssemblyImpostors
+EnabledRenderers:
+- {Name: world, Enabled: false}
+- {Name: mesh_world, Enabled: true}
+- {Name: ui, Enabled: false}
+Entities:
+- Entity: 3520000000000000001
+  Tag: {tag: ImpostorCamera}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Camera:
+    camera: {projectionType: Perspective, perspectiveFOV: 0.4, perspectiveNear: 0.100000001, perspectiveFar: 5000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: true
+    fixedAspectRatio: false
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+- Entity: 3520000000000000010
+  Tag: {tag: Far00}
+  Transform:
+    translation: [-150.0, -55, -1200]
+    rotation: [0.3, 0.0, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000011
+  Tag: {tag: Far00Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000010}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000012
+  Tag: {tag: Far00Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000010}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000013
+  Tag: {tag: Far00Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000010}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000014
+  Tag: {tag: Far00Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000010}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000020
+  Tag: {tag: Far01}
+  Transform:
+    translation: [-90.0, -55, -1200]
+    rotation: [0.3, 0.6, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000021
+  Tag: {tag: Far01Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000020}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000022
+  Tag: {tag: Far01Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000020}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000023
+  Tag: {tag: Far01Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000020}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000024
+  Tag: {tag: Far01Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000020}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000030
+  Tag: {tag: Far02}
+  Transform:
+    translation: [-30.0, -55, -1200]
+    rotation: [0.3, 1.2, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000031
+  Tag: {tag: Far02Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000030}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000032
+  Tag: {tag: Far02Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000030}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000033
+  Tag: {tag: Far02Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000030}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000034
+  Tag: {tag: Far02Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000030}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000040
+  Tag: {tag: Far03}
+  Transform:
+    translation: [30.0, -55, -1200]
+    rotation: [0.3, 1.7999999999999998, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000041
+  Tag: {tag: Far03Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000040}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000042
+  Tag: {tag: Far03Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000040}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000043
+  Tag: {tag: Far03Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000040}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000044
+  Tag: {tag: Far03Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000040}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000050
+  Tag: {tag: Far04}
+  Transform:
+    translation: [90.0, -55, -1200]
+    rotation: [0.3, 2.4, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000051
+  Tag: {tag: Far04Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000050}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000052
+  Tag: {tag: Far04Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000050}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000053
+  Tag: {tag: Far04Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000050}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000054
+  Tag: {tag: Far04Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000050}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000060
+  Tag: {tag: Far05}
+  Transform:
+    translation: [150.0, -55, -1200]
+    rotation: [0.3, 3.0, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000061
+  Tag: {tag: Far05Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000060}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000062
+  Tag: {tag: Far05Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000060}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000063
+  Tag: {tag: Far05Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000060}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000064
+  Tag: {tag: Far05Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000060}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000070
+  Tag: {tag: Far10}
+  Transform:
+    translation: [-150.0, 0, -1200]
+    rotation: [0.3, 0.0, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000071
+  Tag: {tag: Far10Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000070}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000072
+  Tag: {tag: Far10Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000070}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000073
+  Tag: {tag: Far10Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000070}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000074
+  Tag: {tag: Far10Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000070}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000080
+  Tag: {tag: Far11}
+  Transform:
+    translation: [-90.0, 0, -1200]
+    rotation: [0.3, 0.6, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000081
+  Tag: {tag: Far11Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000080}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000082
+  Tag: {tag: Far11Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000080}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000083
+  Tag: {tag: Far11Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000080}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000084
+  Tag: {tag: Far11Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000080}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000090
+  Tag: {tag: Far12}
+  Transform:
+    translation: [-30.0, 0, -1200]
+    rotation: [0.3, 1.2, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000091
+  Tag: {tag: Far12Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000090}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000092
+  Tag: {tag: Far12Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000090}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000093
+  Tag: {tag: Far12Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000090}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000094
+  Tag: {tag: Far12Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000090}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000100
+  Tag: {tag: Far13}
+  Transform:
+    translation: [30.0, 0, -1200]
+    rotation: [0.3, 1.7999999999999998, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000101
+  Tag: {tag: Far13Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000100}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000102
+  Tag: {tag: Far13Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000100}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000103
+  Tag: {tag: Far13Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000100}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000104
+  Tag: {tag: Far13Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000100}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000110
+  Tag: {tag: Far14}
+  Transform:
+    translation: [90.0, 0, -1200]
+    rotation: [0.3, 2.4, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000111
+  Tag: {tag: Far14Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000110}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000112
+  Tag: {tag: Far14Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000110}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000113
+  Tag: {tag: Far14Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000110}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000114
+  Tag: {tag: Far14Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000110}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000120
+  Tag: {tag: Far15}
+  Transform:
+    translation: [150.0, 0, -1200]
+    rotation: [0.3, 3.0, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000121
+  Tag: {tag: Far15Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000120}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000122
+  Tag: {tag: Far15Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000120}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000123
+  Tag: {tag: Far15Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000120}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000124
+  Tag: {tag: Far15Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000120}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000130
+  Tag: {tag: Far20}
+  Transform:
+    translation: [-150.0, 55, -1200]
+    rotation: [0.3, 0.0, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000131
+  Tag: {tag: Far20Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000130}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000132
+  Tag: {tag: Far20Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000130}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000133
+  Tag: {tag: Far20Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000130}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000134
+  Tag: {tag: Far20Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000130}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000140
+  Tag: {tag: Far21}
+  Transform:
+    translation: [-90.0, 55, -1200]
+    rotation: [0.3, 0.6, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000141
+  Tag: {tag: Far21Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000140}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000142
+  Tag: {tag: Far21Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000140}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000143
+  Tag: {tag: Far21Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000140}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000144
+  Tag: {tag: Far21Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000140}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000150
+  Tag: {tag: Far22}
+  Transform:
+    translation: [-30.0, 55, -1200]
+    rotation: [0.3, 1.2, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000151
+  Tag: {tag: Far22Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000150}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000152
+  Tag: {tag: Far22Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000150}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000153
+  Tag: {tag: Far22Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000150}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000154
+  Tag: {tag: Far22Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000150}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000160
+  Tag: {tag: Far23}
+  Transform:
+    translation: [30.0, 55, -1200]
+    rotation: [0.3, 1.7999999999999998, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000161
+  Tag: {tag: Far23Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000160}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000162
+  Tag: {tag: Far23Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000160}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000163
+  Tag: {tag: Far23Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000160}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000164
+  Tag: {tag: Far23Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000160}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000170
+  Tag: {tag: Far24}
+  Transform:
+    translation: [90.0, 55, -1200]
+    rotation: [0.3, 2.4, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000171
+  Tag: {tag: Far24Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000170}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000172
+  Tag: {tag: Far24Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000170}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000173
+  Tag: {tag: Far24Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000170}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000174
+  Tag: {tag: Far24Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000170}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false
+- Entity: 3520000000000000180
+  Tag: {tag: Far25}
+  Transform:
+    translation: [150.0, 55, -1200]
+    rotation: [0.3, 3.0, 0.1]
+    scale: [5, 5, 5]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000181
+  Tag: {tag: Far25Part0}
+  Transform:
+    translation: [-1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000180}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000182
+  Tag: {tag: Far25Part1}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000180}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 0.6, 0.2, 1]
+    transparent: false
+- Entity: 3520000000000000183
+  Tag: {tag: Far25Part2}
+  Transform:
+    translation: [1.2, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000180}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000184
+  Tag: {tag: Far25Part3}
+  Transform:
+    translation: [0, 1.2, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000180}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.3, 0.6, 1, 1]
+    transparent: false

@@ -54,6 +54,7 @@ auto QualitySettings::clamped() const -> QualitySettings {
 	result.volumeSteps = std::clamp(volumeSteps, 8u, 256u);
 	result.cloudScale = std::clamp(cloudScale, 0.25f, 1.f);
 	result.anisotropy = supportedAnisotropy(anisotropy);
+	result.impostorScreenSize = std::clamp(impostorScreenSize, 0.f, 1.f);
 	return result;
 }
 

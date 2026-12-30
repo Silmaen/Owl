@@ -429,6 +429,8 @@ auto qualityFieldOf(renderer::QualitySettings& ioQuality, const std::string_view
 		return QualityField{.real = &ioQuality.cloudScale};
 	if (iName == "anisotropy")
 		return QualityField{.whole = &ioQuality.anisotropy};
+	if (iName == "impostor_size")
+		return QualityField{.real = &ioQuality.impostorScreenSize};
 	return QualityField{};
 }
 
@@ -689,8 +691,8 @@ void appendGameStateBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {{"preset", String}}, .returns = {{"done", Boolean}}},
 		{.table = "settings", .name = "get_quality", .function = guarded<luaSettingsGetQuality>,
 		 .description = "One graphics quality value: `render_scale`, `shadow_scale`, `max_cascades`, `lod_bias`, "
-						"`msaa_samples`, `particle_scale`, `texture_scale`, `volume_steps`, `cloud_scale` or `anisotropy` "
-						"(nil for another name).",
+						"`msaa_samples`, `particle_scale`, `texture_scale`, `volume_steps`, `cloud_scale`, `anisotropy` or "
+						"`impostor_size` (nil for another name).",
 		 .params = {{"field", String}}, .returns = {{"value", Number}}},
 		{.table = "settings", .name = "set_quality", .function = guarded<luaSettingsSetQuality>,
 		 .description = "Set one graphics quality value (names as `settings.get_quality`), keep it in the settings and "

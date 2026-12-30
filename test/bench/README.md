@@ -41,7 +41,8 @@ cd output/build/linux-clang-release-bench/bin
 Groups (name prefixes): `scene`, `serialize`, `prefab`, `renderer2d`, `hud`, `tilemap`, `frame`, `voxel`,
 `script`, `physics`, `sample` (the Engine Demo scenes), `budget` (Play frames of reference views of the large-world
 scenes, rendering included: the cockpit of the far orbit, the eye 400 m from the free-shaped Pebble, the ground of the
-planet walk; `_eye_offset` checks that the eye stayed where it was placed), `slang`, `iso`, `path`, `mcp`, `culling`, `ai`, `replay`. The first Slang compilation is only "cold" when `slang` is the first group to
+planet walk; `_eye_offset` checks that the eye stayed where it was placed), `assembly` (an assembly of 500 parts drawn part by part,
+merged, and far assemblies as impostors), `slang`, `iso`, `path`, `mcp`, `culling`, `ai`, `replay`. The first Slang compilation is only "cold" when `slang` is the first group to
 compile a shader in the process, which is the case for a full run. `voxel/streaming` streams a procedural world
 through a real `RendererVoxel` layer with frames paced at 60 Hz (about 12 s) and reports the main-thread CPU time per
 frame (p50, p99, peak), the meshing work and the chunk appearance latency.

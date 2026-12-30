@@ -228,4 +228,13 @@ void runAiBenches(Runner& ioRunner);
  */
 void runReplayBenches(Runner& ioRunner);
 
+/**
+ * @brief
+ *  Assemblies of parts: the runtime frame of an assembly of 500 parts drawn part by part, then merged into one draw per
+ *  material (`AssemblyDrawing`), and 200 far assemblies merged or drawn as impostors, with the draws of the last frame
+ *  as metrics.
+ * @param[in,out] ioRunner The runner.
+ */
+void runAssemblyBenches(Runner& ioRunner);
+
 }// namespace owl::bench

@@ -178,6 +178,7 @@ struct PlanetRiver;
 struct DebrisField;
 struct PhysicsRegion;
 struct Subspace;
+struct AssemblyDrawing;
 struct Frame;
 struct Player;
 struct PrefabLink;
@@ -420,6 +421,14 @@ public:
 		uint32_t spritesIndexed = 0;
 		/// Sprite entities the last 2D pass found in its frustum.
 		uint32_t spritesInFrustum = 0;
+		/// Parts the last mesh pass drew through the merged meshes of their assembly (`AssemblyDrawing`).
+		uint32_t mergedParts = 0;
+		/// Draws of merged assembly meshes the last mesh pass queued.
+		uint32_t mergedDraws = 0;
+		/// Assemblies drawn as impostors in the last frame.
+		uint32_t impostors = 0;
+		/// Draws of impostor cards the last mesh pass queued (one per atlas).
+		uint32_t impostorDraws = 0;
 	};
 
 	/**
@@ -3303,6 +3312,10 @@ OWL_API void Scene::onComponentAdded<component::PhysicsRegion>(const Entity& iEn
 
 template<>
 OWL_API void Scene::onComponentAdded<component::Subspace>(const Entity& iEntity, component::Subspace& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::AssemblyDrawing>(const Entity& iEntity,
+																 component::AssemblyDrawing& ioComponent);
 /// @endcond
 
 }// namespace owl::scene

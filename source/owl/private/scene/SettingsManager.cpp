@@ -254,6 +254,7 @@ auto SettingsManager::readQuality() const -> renderer::QualitySettings {
 	number(KeyQualityVolumeSteps, quality.volumeSteps);
 	number(KeyQualityCloudScale, quality.cloudScale);
 	number(KeyQualityAnisotropy, quality.anisotropy);
+	number(KeyQualityImpostorSize, quality.impostorScreenSize);
 	return quality.clamped();
 }
 
@@ -270,6 +271,7 @@ void SettingsManager::writeQuality(const renderer::QualitySettings& iQuality) {
 	set(KeyQualityVolumeSteps, static_cast<int64_t>(quality.volumeSteps));
 	set(KeyQualityCloudScale, quality.cloudScale);
 	set(KeyQualityAnisotropy, static_cast<int64_t>(quality.anisotropy));
+	set(KeyQualityImpostorSize, quality.impostorScreenSize);
 }
 
 void SettingsManager::applyQuality() const {

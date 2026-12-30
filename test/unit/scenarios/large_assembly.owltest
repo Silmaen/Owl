@@ -1,0 +1,21 @@
+# The large assembly: a craft of 500 parts coasting through the air reads all its parts at once each tick (positions,
+# velocities, air density and wind at each part) and pushes them all with their drag in one call: it slows down. Its
+# static parts are drawn merged; the merge is switched off through the editor command and the edit undone. Sixteen craft
+# far away are impostors; one of them is drawn whole through the editor command, the edit undone.
+scene: ../../../engine_demo/scenes/large_assembly.owl
+steps:
+  - frames: 60
+  - {command: component.set, args: {entity: Assembly, component: AssemblyDrawing, values: {merge: false}}}
+  - frames: 10
+  - undo: 1
+  - {command: component.set, args: {entity: FarCraft00, component: AssemblyDrawing, values: {impostor: false}}}
+  - frames: 10
+  - undo: 1
+  - frames: 40
+  - expect: {gamestate: assembly_parts, equals: 500}
+  - expect: {gamestate: assembly_read_count, equals: 500}
+  - expect: {gamestate: assembly_ticks, greater: 60}
+  - expect: {gamestate: assembly_density_milli, greater: 1000}
+  - expect: {gamestate: assembly_speed_cm, less: 1150}
+  - expect: {gamestate: assembly_speed_cm, greater: 200}
+  - expect: {entity: AssemblyDish, rotation.y: {greater: 0.5}}

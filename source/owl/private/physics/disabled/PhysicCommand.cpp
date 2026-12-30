@@ -242,6 +242,19 @@ auto PhysicCommand::getWorldCenterOfMass(const scene::Entity& iEntity) -> math::
 	return iEntity ? iEntity.getScene()->getEntityWorldPosition(iEntity) : math::vec3d{0.0, 0.0, 0.0};
 }
 
+auto PhysicCommand::getAssemblyParts([[maybe_unused]] const scene::Entity& iEntity) -> std::vector<scene::Entity> {
+	return {};
+}
+
+void PhysicCommand::readAssembly([[maybe_unused]] const scene::Entity& iEntity, [[maybe_unused]] const bool iAir,
+								 std::vector<PartState>& oStates) {
+	oStates.clear();
+}
+
+void PhysicCommand::addAssemblyForces([[maybe_unused]] const scene::Entity& iEntity,
+									  [[maybe_unused]] const std::span<const math::vec3f> iForces,
+									  [[maybe_unused]] const std::span<const math::vec3f> iTorques) {}
+
 auto PhysicCommand::getGravityAt(const scene::Scene& iScene, const math::vec3f& iPoint) -> math::vec3f {
 	std::vector<FieldSource> sources;
 	gatherFieldSources(iScene, {}, sources);

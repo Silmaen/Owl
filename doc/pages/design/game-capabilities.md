@@ -232,6 +232,15 @@ A game of large worlds is playable on modest hardware and a handheld only when e
 
 - **Steady far children**: a child of a turning root is drawn and placed from the root's pose in double, so a site
   600 km from the centre of its planet holds to the millimetre ([Large worlds](large-worlds.md)).
+- **Every part in one call**: `physics.read_parts` reads the world pose, the velocity and the air of every part of an
+  assembly into flat arrays and `physics.add_part_forces` pushes them all, in place of one call per part and value
+  ([Physics](../physics.md#assembly-batch)).
+- **One draw per material**: `AssemblyDrawing` merges the static parts of an assembly into one mesh per material, built
+  again on the workers when a part changes, each part still picked and outlined on its own
+  ([Scene](../scene.md#assembly-drawing)).
+- **Far assemblies as cards**: `AssemblyDrawing::impostor` draws an assembly smaller on screen than
+  `QualitySettings::impostorScreenSize` as a card of an atlas captured from 24 directions, shared by identical
+  assemblies and drawn in one call ([Renderer](../renderer.md#renderer-meshes)).
 
 - **Frame budget guards**: the `budget/frame/*` benchmarks play reference views of large worlds (a cockpit by a
   station, the eye by a small free-shaped body, a planet ground), rendering included, in the `bench` job.
@@ -244,8 +253,6 @@ Planned for 1.0:
   a lower render scale, and a dynamic resolution held to a frame time by the GPU timer.
 - **Shadows and memory**: far shadow cascades redrawn every few frames, and the maps and textures of the bodies far
   from every view unloaded and reloaded on the workers.
-- **Large assemblies**: the parts of an assembly merged into one draw per material, impostors for far assemblies, and
-  Lua calls reading and writing every part of an assembly at once.
 
 ## Modest hardware and runtime safety {#game-capabilities-runtime}
 A game looks right and stays playable on a small GPU or a handheld, and a runaway frame does not end it.

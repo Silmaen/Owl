@@ -230,6 +230,13 @@ OWL_API void renderProps(scene::component::Decal& ioComponent);
 
 /**
  * @brief
+ *  Render a Gui for editing how an assembly is drawn: the merge of its static parts.
+ * @param ioComponent The component to edit.
+ */
+OWL_API void renderProps(scene::component::AssemblyDrawing& ioComponent);
+
+/**
+ * @brief
  *  Render a Gui for editing a star: its reference distance, radius and temperature.
  * @param ioComponent The component to edit.
  */
@@ -1026,13 +1033,14 @@ using DrawableComponents = std::tuple<
 		scene::component::IsometricObject, scene::component::PhysicBody, scene::component::PhysicJoint,
 		scene::component::WheeledVehicle, scene::component::CharacterController, scene::component::Fluid,
 		scene::component::PhysicsRegion, scene::component::Subspace, scene::component::Frame, scene::component::Decal,
-		scene::component::Volume, scene::component::Player, scene::component::Trigger, scene::component::RaycastDoor,
-		scene::component::RaycastPushWall, scene::component::EntityLink, scene::component::BackgroundTexture,
-		scene::component::Visibility, scene::component::SoundSource, scene::component::SoundListener,
-		scene::component::ReverbZone, scene::component::AdaptiveMusic, scene::component::LuaScript,
-		scene::component::PrefabLink, scene::component::RendererTag, scene::component::VoxelWorld,
-		scene::component::FlyCamera, scene::component::LightFlicker, scene::component::ParticleEmitter,
-		scene::component::Trail, scene::component::Polyline, scene::component::Planet, scene::component::PlanetRiver,
+		scene::component::AssemblyDrawing, scene::component::Volume, scene::component::Player,
+		scene::component::Trigger, scene::component::RaycastDoor, scene::component::RaycastPushWall,
+		scene::component::EntityLink, scene::component::BackgroundTexture, scene::component::Visibility,
+		scene::component::SoundSource, scene::component::SoundListener, scene::component::ReverbZone,
+		scene::component::AdaptiveMusic, scene::component::LuaScript, scene::component::PrefabLink,
+		scene::component::RendererTag, scene::component::VoxelWorld, scene::component::FlyCamera,
+		scene::component::LightFlicker, scene::component::ParticleEmitter, scene::component::Trail,
+		scene::component::Polyline, scene::component::Planet, scene::component::PlanetRiver,
 		scene::component::DebrisField, scene::component::StreamingSource, scene::component::Oscillator,
 		scene::component::Patrol, scene::component::Spline, scene::component::SplineFollower,
 		scene::component::WalkArea, scene::component::WalkAgent, scene::component::WalkBehind,
