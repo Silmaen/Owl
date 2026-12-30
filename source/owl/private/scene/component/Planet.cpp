@@ -201,6 +201,8 @@ void emitLiquids(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSett
 	}
 	if (iSettings.seabed)
 		ioOut << core::yaml::Key << "seabed" << core::yaml::Value << iSettings.seabed;
+	if (!iSettings.sea)
+		ioOut << core::yaml::Key << "sea" << core::yaml::Value << iSettings.sea;
 }
 
 // The liquids, or the water of an older scene (`seaColor`, `oceanShallowColor`, `oceanDepth`, `seaRoughness`).
@@ -238,6 +240,7 @@ void readLiquids(const core::YamlNode& iNode, renderer::PlanetSettings& ioSettin
 	readValue(iNode["waveLength"], ioSettings.waveLength);
 	readValue(iNode["foamDepth"], ioSettings.foamDepth);
 	readValue(iNode["seabed"], ioSettings.seabed);
+	readValue(iNode["sea"], ioSettings.sea);
 }
 
 // The layers a scatter rule targets: names, or the old bit mask (sand 1, grass 2, rock 4, snow 8; all four is any).
@@ -675,7 +678,7 @@ auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSo
 		return {};
 	}
 	const uint32_t side = std::clamp(iResolution, Planet::minHeightResolution, Planet::maxHeightResolution);
-	const auto result = pcg::evaluate(*graph, {.size = {side, side}, .seed = iSeed});
+	auto result = pcg::evaluate(*graph, {.size = {side, side}, .seed = iSeed});
 	if (!result) {
 		OWL_CORE_WARN("Planet: The graph '{}' failed to evaluate, the planet keeps its detail noise only.", iSourceName)
 		return {};
@@ -685,9 +688,7 @@ auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSo
 					  iSourceName)
 		return {};
 	}
-	renderer::PlanetHeightMap map{.size = result->height.size, .values = result->height.values};
-	for (auto& value: map.values) value = std::clamp(value, 0.f, 1.f);
-	return map;
+	return renderer::PlanetHeightMap::fromValues(result->height.size, std::move(result->height.values));
 }
 
 auto loadPlanetShapeMap(const std::string& iMesh) -> renderer::PlanetShapeMap {

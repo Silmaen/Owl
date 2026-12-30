@@ -120,13 +120,14 @@ needs it.
 | Decision                                                                                                         | Why                                                                                   |
 |------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
 | A render target camera more than 10 km from the origin draws relative to its own eye                             | Below, a float keeps the millimetre; the primary view keeps its path unchanged         |
-| Its draws take the transform rebuilt from the double position of their root minus the eye (`drawnWorld`)         | The hierarchy below a root is small in float, only the root needs the double           |
+| A child is drawn from the double pose of its root (place and turn) with its float transform below the root       | A float turn of a far root times a lever of hundreds of km shakes it by centimetres    |
 | The lights, planets, surface objects and world-space polylines take the same origin                              | Every position of the view is relative to one point                                    |
 | The GPU world matrices of the scene are left out of a far view, each primitive gives its own transform           | The matrices of the scene are uploaded once per frame, in the space of the scene       |
 | The spatial indices are culled with the view-projection moved back to the space of the scene                     | The boxes stay where they are; one float offset suffices for culling                  |
 | Particles and trails are drawn from the eye moved to the space of the scene                                      | They are simulated there; they keep the precision of that space                        |
 
-The cost is a walk up the hierarchy per drawn entity of a far view; the primary view does not pay it.
+The cost is a walk up the hierarchy per drawn child, and per drawn root of a far view. `Scene::getEntityWorldPosition`
+composes a child the same way, so scripts and the physics read the place that is drawn.
 
 ```mermaid
 flowchart LR

@@ -1373,7 +1373,8 @@ public:
 	/**
 	 * @brief
 	 *  World position of an entity in double: its `WorldPosition` for a root that has one, the world origin plus its
-	 *  world transform otherwise.
+	 *  world transform for another root, and for a child its root's pose in double carrying its place below the root
+	 *  (a child far from a turning root keeps its place to the millimetre).
 	 * @param[in] iEntity The entity.
 	 * @return The world position.
 	 */
@@ -2498,6 +2499,15 @@ private:
 		/// Decomposition of `world`, built on demand for the CPU consumers of `getWorldTransform`.
 		math::Transform worldTransform;
 	};
+	/// World axes (scaled, one per column) and place of an entity, composed in double.
+	struct PreciseWorld {
+		/// World directions of the entity's X, Y and Z axes, scaled.
+		std::array<math::vec3d, 3> columns;
+		/// World position.
+		math::vec3d place;
+	};
+	/// The world pose of an entity from its root's pose in double and its float transform below the root.
+	[[nodiscard]] auto composeWorldInDouble(const Entity& iEntity) const -> PreciseWorld;
 	/// World matrix cache, indexed by `entt::to_entity(handle)`; survives frames.
 	mutable std::vector<WorldNode> m_worldNodes;
 	/// Walk stacks of the parallel world preparation, one per chunk of the hierarchy pool; survive frames.

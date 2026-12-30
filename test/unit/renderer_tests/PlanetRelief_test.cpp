@@ -48,7 +48,17 @@ TEST(PlanetRelief, SideFollowsTheHeightMapAndTheDetail) {
 	const PlanetSurface mapped{smoothSettings(), map, 1};
 	EXPECT_EQ(getPlanetReliefSide(mapped), 192u);
 	map = {.size = {2048, 2048}, .values = std::vector<float>(size_t{2048} * 2048, 0.5f)};
-	EXPECT_EQ(getPlanetReliefSide(PlanetSurface{smoothSettings(), map, 1}), g_planetReliefMaxSide);
+	EXPECT_EQ(getPlanetReliefSide(PlanetSurface{smoothSettings(), map, 1}), g_planetReliefSmallSide);
+	// A large body: the side follows its size, up to the widest.
+	auto large = smoothSettings();
+	large.radius = 6.5e5;
+	EXPECT_EQ(getPlanetReliefSide(PlanetSurface{large, map, 1}), 1536u);
+	large.detailAmplitude = 0.1f;
+	large.detailFrequency = 300.f;
+	large.detailOctaves = 6;
+	EXPECT_EQ(getPlanetReliefSide(PlanetSurface{large, map, 1}), g_planetReliefMaxSide);
+	large.radius = 2.5e5;
+	EXPECT_EQ(getPlanetReliefSide(PlanetSurface{large, map, 1}), 800u);
 	auto detailed = smoothSettings();
 	detailed.detailAmplitude = 0.1f;
 	detailed.detailFrequency = 3.f;

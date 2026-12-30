@@ -129,6 +129,8 @@ public:
 		uint32_t planets = 0;
 		/// Terrain chunks drawn.
 		uint32_t chunks = 0;
+		/// Terrain chunks left out of the view of their pass (the camera or a shadow cascade).
+		uint32_t culledChunks = 0;
 		/// Atmosphere shells drawn.
 		uint32_t atmospheres = 0;
 		/// Planets drawn in scaled space.

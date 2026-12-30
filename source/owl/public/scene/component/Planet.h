@@ -235,8 +235,8 @@ struct OWL_API Planet {
 
 	/// Smallest height resolution.
 	static constexpr uint32_t minHeightResolution = 8;
-	/// Largest height resolution.
-	static constexpr uint32_t maxHeightResolution = 2048;
+	/// Largest height resolution (a map wider than 2048 cells is held in 16 bits a cell: 32 MB at 4096).
+	static constexpr uint32_t maxHeightResolution = 4096;
 
 	/**
 	 * @brief

@@ -11,7 +11,9 @@
 #include <renderer/Renderer.h>
 
 #include <core/task/Scheduler.h>
+#include <math/matrixCreation.h>
 #include <renderer/Camera.h>
+#include <renderer/PlanetScatter.h>
 #include <renderer/PlanetTerrain.h>
 #include <renderer/RendererPlanet.h>
 #include <renderer/RendererSet.h>
@@ -214,6 +216,65 @@ TEST(PlanetTerrain, HeightsComeFromTheMapAndTheSeaFlattensTheLowGround) {
 	const PlanetSurface low{settings, map, 7};
 	EXPECT_NEAR(low.getSurfaceRadius({0.0, 0.0, 1.0}), 1000.0, 1e-9);
 	EXPECT_DOUBLE_EQ(low.getHeightOf(0.1f), 0.0);
+}
+
+TEST(PlanetTerrain, ABodyWithoutASeaKeepsItsReliefAndLayersBelowTheSeaLevel) {
+	auto settings = flatSettings();
+	settings.heightScale = 100.f;
+	settings.seaLevel = 0.3f;
+	EXPECT_TRUE(settings.hasSea());
+	// No ocean and no sea liquid: no sea.
+	settings.seaLiquid.clear();
+	EXPECT_FALSE(settings.hasSea());
+	settings.seaLiquid = "water";
+	settings.sea = false;
+	EXPECT_FALSE(settings.hasSea());
+	settings.ocean = true;
+	EXPECT_FALSE(settings.hasSea());
+	settings.ocean = false;
+	const PlanetHeightMap map{.size = {4, 4}, .values = std::vector<float>(16, 0.1f)};
+	const PlanetSurface dry{settings, map, 7};
+	EXPECT_NEAR(dry.getSurfaceRadius({0.0, 0.0, 1.0}), 1000.0 - 20.0, 1e-3);
+	EXPECT_FALSE(dry.hasLiquidMeshes());
+	EXPECT_LE(dry.getMinSurfaceRadius(), 980.0);
+	// The layers, not the sea, below the sea level.
+	const auto weights = computePlanetLayerWeights(
+			settings, {.altitude = -0.3f, .steepness = 0.f, .latitude = 0.f, .biome = 0.5f, .up = {0.f, 1.f, 0.f}});
+	EXPECT_FLOAT_EQ(weights.sea, 0.f);
+	// The colour ramp has no sea colour.
+	const auto ramp = buildPlanetColorRamp(settings, 64);
+	EXPECT_EQ(ramp.front(), ramp[static_cast<size_t>(0.3f * 63.f)]);
+	// The objects stand below the sea level.
+	PlanetScatterRule rule{.mesh = "meshes/rock.glb", .density = 0.01f, .layers = {}, .distance = 200.f, .seed = 5};
+	rule.minAltitude = -1.f;
+	rule.maxSlope = 2.f;
+	const auto cell = PlanetChunkKey{.face = 4, .level = getScatterCellLevel(settings, rule), .x = 0, .y = 0};
+	const auto points = scatterPlanetCell(dry, rule, cell);
+	ASSERT_FALSE(points.empty());
+	for (const auto& point: points) EXPECT_LT(point.position.norm(), 1000.0);
+	settings.sea = true;
+	const PlanetSurface wet{settings, map, 7};
+	EXPECT_TRUE(scatterPlanetCell(wet, rule, cell).empty());
+}
+
+TEST(PlanetTerrain, AMapWiderThan2048CellsIsPackedIn16Bits) {
+	std::vector<float> values;
+	constexpr uint32_t side = 4096;
+	values.reserve(size_t{side} * side);
+	for (uint32_t y = 0; y < side; ++y)
+		for (uint32_t x = 0; x < side; ++x) values.push_back(static_cast<float>(x + y) / (2.f * (side - 1)));
+	const auto wide = PlanetHeightMap::fromValues({side, side}, values);
+	EXPECT_TRUE(wide.values.empty());
+	ASSERT_EQ(wide.packed.size(), size_t{side} * side);
+	EXPECT_FALSE(wide.empty());
+	EXPECT_NEAR(wide.getCell(size_t{side} * 100 + 300), values[size_t{side} * 100 + 300], 1e-5f);
+	EXPECT_NEAR(wide.sampleGrid(0.25f, 0.5f), 0.375f, 1e-4f);
+	EXPECT_NEAR(wide.sampleGrid(1.f, 1.f), 1.f, 1e-5f);
+	// Up to 2048 cells the values stay in single precision, clamped to [0, 1].
+	const auto narrow = PlanetHeightMap::fromValues({2, 2}, {-1.f, 0.25f, 2.f, 0.5f});
+	EXPECT_TRUE(narrow.packed.empty());
+	EXPECT_EQ(narrow.values, (std::vector<float>{0.f, 0.25f, 1.f, 0.5f}));
+	EXPECT_TRUE(PlanetHeightMap{}.empty());
 }
 
 TEST(PlanetTerrain, TheMapIsSampledWithoutSeams) {
@@ -596,4 +657,44 @@ TEST(PlanetTerrain, StampsFlattenRaiseAndDigTheGroundInOrder) {
 	const auto clamped = PlanetStamp{.direction = {0.f, 0.f, 0.f}, .radius = -3.f}.clamped();
 	EXPECT_FLOAT_EQ(clamped.radius, 0.f);
 	EXPECT_FLOAT_EQ(clamped.direction.y(), 1.f);
+}
+
+TEST(PlanetTerrain, AChunkIsHeldByItsExtentAndCulledOutOfTheView) {
+	auto settings = flatSettings();
+	settings.heightScale = 80.f;
+	settings.detailAmplitude = 0.3f;
+	settings.detailFrequency = 20.f;
+	settings.geomorphRange = 1.f;
+	const PlanetSurface surface{settings, {}, 4};
+	const auto mesh = buildPlanetChunk(surface, {.face = 2, .level = 3, .x = 2, .y = 5});
+	ASSERT_FALSE(mesh.vertices.empty());
+	EXPECT_GT(mesh.extent, 0.0);
+	for (const auto& vertex: mesh.vertices) EXPECT_LE(static_cast<double>(vertex.position.norm()), mesh.extent);
+	// A camera at the origin looking down -Z.
+	const auto frustum =
+			math::Frustum::fromViewProjection(math::perspectiveReversedZ(math::radians(90.f), 1.f, 1.f, 1e6f));
+	EXPECT_TRUE(isPlanetChunkInView(frustum, {0.0, 0.0, -100.0}, 10.0));
+	EXPECT_FALSE(isPlanetChunkInView(frustum, {0.0, 0.0, 100.0}, 10.0));
+	EXPECT_FALSE(isPlanetChunkInView(frustum, {500.0, 0.0, -100.0}, 10.0));
+	// A chunk round the eye, or reaching into the view, stays.
+	EXPECT_TRUE(isPlanetChunkInView(frustum, {0.0, 0.0, 5.0}, 10.0));
+	EXPECT_TRUE(isPlanetChunkInView(frustum, {150.0, 0.0, -100.0}, 60.0));
+	// Behind the camera on the ground of a large planet, most of the drawn chunks go.
+	PlanetTerrain terrain;
+	auto large = flatSettings();
+	large.radius = 6.4e6;
+	large.heightScale = 2000.f;
+	large.maxLevel = 12;
+	terrain.setSurface(mkShared<const PlanetSurface>(large, PlanetHeightMap{}, 3));
+	const math::vec3d eye{0.0, 6.4e6 + 1500.0, 0.0};
+	Renderer renderer{gpu::RenderAPI::Type::Null};
+	for (int frame = 0; frame < 60; ++frame) terrain.update(renderer, eye, false, nullptr);
+	ASSERT_FALSE(terrain.getDrawList().empty());
+	size_t kept = 0;
+	for (const auto& chunk: terrain.getDrawList()) {
+		EXPECT_GT(chunk.extent, 0.0);
+		// Looking down -Z from the eye: the chunks relative to it.
+		kept += isPlanetChunkInView(frustum, chunk.center - eye, chunk.extent) ? 1u : 0u;
+	}
+	EXPECT_LT(kept, terrain.getDrawList().size());
 }

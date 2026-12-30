@@ -47,7 +47,8 @@ constexpr uint32_t g_planetMaxScatterPerCell = 2048;
 
 /**
  * @brief
- *  Cells of a rule within its distance of an eye.
+ *  Cells of a rule within its distance of an eye, the ground taken anywhere between the sea radius (or the extent of a
+ *  free shape) and the highest relief the settings allow.
  * @param[in] iSettings The planet settings.
  * @param[in] iRule The rule.
  * @param[in] iEye Eye position relative to the centre of the planet, in the planet frame, in metres.
@@ -55,6 +56,19 @@ constexpr uint32_t g_planetMaxScatterPerCell = 2048;
  */
 OWL_API void selectScatterCells(const PlanetSettings& iSettings, const PlanetScatterRule& iRule,
 								const math::vec3d& iEye, std::vector<PlanetChunkKey>& oCells);
+
+/**
+ * @brief
+ *  Cells of a rule within its distance of an eye on the ground of a surface: none when the eye is beyond the highest
+ *  ground by more than the distance; on a free shape each cell is taken at the base radius in its direction, between
+ *  the lowest and the highest relief.
+ * @param[in] iSurface The surface of the planet.
+ * @param[in] iRule The rule.
+ * @param[in] iEye Eye position relative to the centre of the planet, in the planet frame, in metres.
+ * @param[out] oCells The cells (quadtree nodes at `getScatterCellLevel`), cleared first.
+ */
+OWL_API void selectScatterCells(const PlanetSurface& iSurface, const PlanetScatterRule& iRule, const math::vec3d& iEye,
+								std::vector<PlanetChunkKey>& oCells);
 
 /**
  * @brief

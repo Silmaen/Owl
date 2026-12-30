@@ -140,6 +140,8 @@ void Camera::serialize(const core::Serializer& iOut) const {
 	iOut.getImpl()->emitter << core::yaml::EndMap;// Camera
 	iOut.getImpl()->emitter << core::yaml::Key << "primary" << core::yaml::Value << primary;
 	iOut.getImpl()->emitter << core::yaml::Key << "fixedAspectRatio" << core::yaml::Value << fixedAspectRatio;
+	if (!enabled)
+		iOut.getImpl()->emitter << core::yaml::Key << "enabled" << core::yaml::Value << enabled;
 	iOut.getImpl()->emitter << core::yaml::EndMap;// Camera
 }
 
@@ -168,6 +170,7 @@ void Camera::deserialize(const core::Serializer& iNode) {
 
 	primary = iNode.getImpl()->node["primary"].as<bool>();
 	fixedAspectRatio = iNode.getImpl()->node["fixedAspectRatio"].as<bool>();
+	enabled = iNode.getImpl()->node["enabled"].as<bool>(true);
 }
 
 }// namespace owl::scene::component

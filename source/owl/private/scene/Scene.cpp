@@ -813,10 +813,12 @@ void Scene::runSimulationTicks(const SystemContext& iFrame) {
 
 void Scene::renderRuntimeFrame(const core::Timestep& iTimeStep) {
 	renderer::Camera* mainCamera = nullptr;
+	bool drawsWorld = true;
 	math::Transform camTransform;
 	for (const auto view = m_registry.view<component::Transform, component::Camera>(); const auto entity: view) {
 		if (auto& camera = view.get<component::Camera>(entity); camera.primary) {
 			mainCamera = &camera.camera;
+			drawsWorld = camera.enabled;
 			camTransform = getWorldTransform(Entity{entity, this});
 			break;
 		}
@@ -826,7 +828,10 @@ void Scene::renderRuntimeFrame(const core::Timestep& iTimeStep) {
 	updateVoxelStreaming(camTransform.translation());
 	mainCamera->setTransform(camTransform());
 	mp_sceneRenderer->renderTargets();
-	mp_sceneRenderer->renderView(*mainCamera);
+	if (drawsWorld)
+		mp_sceneRenderer->renderView(*mainCamera);
+	else
+		mp_sceneRenderer->renderHudOnly();
 
 	if (mp_engineContext == nullptr || !m_drawsTransition)
 		return;
@@ -843,12 +848,14 @@ void Scene::onRenderRuntime() {
 
 	// find camera
 	renderer::Camera* mainCamera = nullptr;
+	bool drawsWorld = true;
 	math::mat4 cameraTransform;
 	math::Transform camTransform;
 	for (const auto view = m_registry.view<component::Transform, component::Camera>(); const auto entity: view) {
 		auto [transform, camera] = view.get<component::Transform, component::Camera>(entity);
 		if (camera.primary) {
 			mainCamera = &camera.camera;
+			drawsWorld = camera.enabled;
 			const Entity camEntity{entity, this};
 			camTransform = getWorldTransform(camEntity);
 			cameraTransform = camTransform();
@@ -879,7 +886,10 @@ void Scene::onRenderRuntime() {
 	if (mainCamera != nullptr) {
 		mainCamera->setTransform(cameraTransform);
 		mp_sceneRenderer->renderTargets();
-		mp_sceneRenderer->renderView(*mainCamera);
+		if (drawsWorld)
+			mp_sceneRenderer->renderView(*mainCamera);
+		else
+			mp_sceneRenderer->renderHudOnly();
 		if (mp_engineContext != nullptr && m_drawsTransition)
 			mp_engineContext->getScreenTransition().render(rendering(), static_cast<float>(m_viewportSize.x()),
 														   static_cast<float>(m_viewportSize.y()));
@@ -984,7 +994,36 @@ auto Scene::getEntityWorldPosition(const Entity& iEntity) const -> math::vec3d {
 		iEntity.getComponent<component::Hierarchy>().parentId == core::UUID{0})
 		return iEntity.getComponent<component::WorldPosition>().position +
 			   getFrameOffset(iEntity.getComponent<component::WorldPosition>().frame);
+	const auto* hierarchy = m_registry.try_get<component::Hierarchy>(static_cast<entt::entity>(iEntity));
+	if (hierarchy != nullptr && hierarchy->parentId != core::UUID{0})
+		return composeWorldInDouble(iEntity).place;
 	return m_worldOrigin + toDoubleVector(getWorldTransform(iEntity).translation());
+}
+
+auto Scene::composeWorldInDouble(const Entity& iEntity) const -> PreciseWorld {
+	math::mat4 below = math::identity<float, 4>();
+	Entity root = iEntity;
+	for (int depth = 0; depth < 64; ++depth) {
+		const core::UUID parent = root.getComponent<component::Hierarchy>().parentId;
+		if (parent == core::UUID{0})
+			break;
+		const Entity next = findEntityByUUID(parent);
+		if (!next)
+			break;
+		below = root.getComponent<component::Transform>().transform() * below;
+		root = next;
+	}
+	const auto frame = component::getPlanetFrame(*this, root);
+	const math::vec3& scale = root.getComponent<component::Transform>().transform.scale();
+	const std::array rootColumns{frame.axisX * static_cast<double>(scale.x()),
+								 frame.axisY * static_cast<double>(scale.y()),
+								 frame.axisZ * static_cast<double>(scale.z())};
+	const auto turn = [&rootColumns, &below](const size_t iColumn) -> math::vec3d {
+		return rootColumns[0] * static_cast<double>(below(0, iColumn)) +
+			   rootColumns[1] * static_cast<double>(below(1, iColumn)) +
+			   rootColumns[2] * static_cast<double>(below(2, iColumn));
+	};
+	return {.columns = {turn(0), turn(1), turn(2)}, .place = frame.centre + turn(3)};
 }
 
 auto Scene::isInSubtree(entt::entity iHandle, const entt::entity iRoot) const -> bool {

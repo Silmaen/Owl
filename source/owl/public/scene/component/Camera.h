@@ -19,6 +19,8 @@ namespace owl::scene::component {
 struct OWL_API Camera {
 	/// If camera is the primary one.
 	bool primary = true;
+	/// Whether the camera draws its view; a disabled camera draws no world pass, only the HUD over a cleared frame.
+	bool enabled = true;
 	/// Has camera fixed ratio.
 	bool fixedAspectRatio = false;
 	/// The scene camera.

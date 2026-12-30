@@ -8,17 +8,21 @@
 
 #include "cases/Cases.h"
 
+#include <math/matrixCreation.h>
 #include <physics/PlanetCollision.h>
+#include <renderer/PlanetScatter.h>
 #include <renderer/PlanetTerrain.h>
 #include <renderer/Renderer.h>
 #include <scene/Scene.h>
 #include <scene/WorldStreamer.h>
+#include <scene/component/Planet.h>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -40,9 +44,71 @@ auto benchSurface() -> shared<const renderer::PlanetSurface> {
 	return mkShared<const renderer::PlanetSurface>(settings, std::move(heights), 11);
 }
 
+// A small lump of two blended spheres with bumps, 11 km across, its relief from the detail noise.
+auto lumpSettings() -> renderer::PlanetSettings {
+	renderer::PlanetSettings settings;
+	settings.radius = 11000.0;
+	settings.shape.kind = renderer::PlanetShapeKind::Spheres;
+	settings.shape.spheres = {renderer::PlanetShapeSphere{.centre = {-0.25f, 0.f, 0.05f}, .radius = 0.66f},
+							  renderer::PlanetShapeSphere{.centre = {0.42f, -0.06f, -0.05f}, .radius = 0.48f}};
+	settings.shape.smoothness = 0.4f;
+	settings.shape.noiseAmplitude = 0.08f;
+	settings.shape.noiseFrequency = 4.f;
+	settings.heightScale = 3100.f;
+	settings.seaLevel = 0.f;
+	settings.detailAmplitude = 0.02f;
+	settings.detailFrequency = 300.f;
+	settings.detailOctaves = 8;
+	settings.maxLevel = 11;
+	settings.lodFactor = 4.f;
+	settings.chunkResolution = 32;
+	return settings;
+}
+
+// Surface objects and ground queries on small free-form bodies, the eye a tenth of a radius over the ground.
+void runFreeShapeBenches(Runner& ioRunner) {
+	renderer::PlanetSettings ellipsoid = lumpSettings();
+	ellipsoid.radius = 7000.0;
+	ellipsoid.shape = {.kind = renderer::PlanetShapeKind::Ellipsoid,
+					   .axes = {1.f, 0.7f, 0.6f},
+					   .spheres = {},
+					   .smoothness = 0.2f,
+					   .noiseAmplitude = 0.1f,
+					   .noiseFrequency = 4.f,
+					   .mesh = {}};
+	ellipsoid.heightScale = 1000.f;
+	const renderer::PlanetSurface small{ellipsoid, {}, 62};
+	const math::vec3d up{0.0, 0.0, 1.0};
+	const math::vec3d eye = up * (small.getSurfaceRadius(up) + 700.0);
+	const renderer::PlanetScatterRule pebbles{.mesh = "meshes/pebble.glb",
+											  .density = 0.02f,
+											  .layers = {},
+											  .distance = 70.f,
+											  .seed = 3};
+	std::vector<renderer::PlanetChunkKey> cells;
+	ioRunner.measure("planet/scatter/select_free_shape", 1, [&]() -> void {
+		renderer::selectScatterCells(small, pebbles, eye, cells);
+		doNotOptimize(cells.size());
+	});
+	// The ground under a point of a lump with a crater landform, as `scene.get_planet_ground` reads it.
+	scene::component::Planet lump;
+	lump.settings = lumpSettings();
+	lump.settings.landforms.push_back({.kind = renderer::PlanetLandformKind::Cap,
+									   .axis = {1.f, 2.f, 3.f},
+									   .angle = 25.f,
+									   .width = 8.f,
+									   .height = -0.93f});
+	std::ignore = lump.getSurface();
+	ioRunner.measure("planet/landform/ground_free_shape", 1, [&]() -> void {
+		const auto ground = lump.getGround({0.0, 13000.0, 0.0});
+		doNotOptimize(ground.height);
+	});
+}
+
 }// namespace
 
 void runLargeWorldBenches(Runner& ioRunner) {
+	runFreeShapeBenches(ioRunner);
 	const auto surface = benchSurface();
 	const math::vec3d nearGround{0.0, 6.4e6 + 1500.0, 0.0};
 	std::vector<renderer::PlanetChunkKey> leaves;
@@ -83,6 +149,20 @@ void runLargeWorldBenches(Runner& ioRunner) {
 		terrain.update(engineRenderer(), nearGround, false, nullptr);
 		doNotOptimize(terrain.getDrawList().size());
 	});
+	// The chunks of that frame a camera on the ground looking along the horizon keeps, relative to its eye.
+	const auto frustum =
+			math::Frustum::fromViewProjection(math::perspectiveReversedZ(math::radians(60.f), 16.f / 9.f, 0.1f, 1e8f));
+	size_t kept = 0;
+	for (const auto& chunk: terrain.getDrawList())
+		kept += renderer::isPlanetChunkInView(frustum, chunk.center - nearGround, chunk.extent) ? 1u : 0u;
+	ioRunner.measure("planet/cull/ground_view", kept, [&]() -> void {
+		size_t inView = 0;
+		for (const auto& chunk: terrain.getDrawList())
+			inView += renderer::isPlanetChunkInView(frustum, chunk.center - nearGround, chunk.extent) ? 1u : 0u;
+		doNotOptimize(inView);
+	});
+	ioRunner.metric("planet/cull/ground_view/drawn", static_cast<double>(terrain.getDrawList().size()), "chunks");
+	ioRunner.metric("planet/cull/ground_view/kept", static_cast<double>(kept), "chunks");
 	// The frame of a world partition of 4096 declared cells around one source, nothing to load or unload.
 	scene::Scene world;
 	auto& partition = world.getWorldPartitionSettings();

@@ -777,11 +777,15 @@ auto drawLiquidChoice(const char* iLabel, std::string& ioName, const renderer::P
 
 void renderPlanetLiquids(renderer::PlanetSettings& ioSettings) {
 	const renderer::PlanetSettings defaults;
+	resetCheckbox("Sea", ioSettings.sea, defaults.sea);
+	fieldTooltip("The body has a sea: lower ground is drawn as sea. Off (or no ocean and a dry sea liquid), the ground "
+				 "keeps its relief and its layers at every height.");
 	resettable("Sea Liquid", ioSettings.seaLiquid, defaults.seaLiquid,
 			   [&ioSettings](const char* iId, std::string& ioField) -> bool {
-				   return drawLiquidChoice(iId, ioField, ioSettings, false);
+				   return drawLiquidChoice(iId, ioField, ioSettings, true);
 			   });
-	fieldTooltip("Liquid of the sea: its deep colour is the colour of the sea, an ocean or not.");
+	fieldTooltip("Liquid of the sea: its deep colour is the colour of the sea, an ocean or not; dry without an ocean "
+				 "draws no sea.");
 	resetCheckbox("Ocean", ioSettings.ocean, defaults.ocean);
 	fieldTooltip(
 			"Draw the sea as its liquid: shallow to deep colour with the depth, the sun glint, the sky reflected at "
@@ -1535,6 +1539,13 @@ void renderProps(DebrisField& ioComponent) {
 		resetDouble("Gravitational Parameter", ioComponent.gravitationalParameter, defaults.gravitationalParameter, 0.0,
 					1e25, "%.3g m3/s2");
 		fieldTooltip("Of the body the ring circles; 0 takes the one of a Gravity Source of this entity or its parent.");
+		resetCheckbox("Own Clock", ioComponent.ownClock, defaults.ownClock);
+		fieldTooltip("The orbit runs on the Time below instead of the rails clock: a script writes it on each tick "
+					 "(entity.set_field), the rows drawn between the values of the last two ticks.");
+		ImGui::BeginDisabled(!ioComponent.ownClock);
+		resetDouble("Time", ioComponent.time, defaults.time, -1e15, 1e15, "%.3f s");
+		fieldTooltip("Time of the orbit clock, in seconds.");
+		ImGui::EndDisabled();
 		ImGui::EndDisabled();
 		resetDouble("Wake Length", ioComponent.wakeLength, defaults.wakeLength, 0.0, 1e12, "%.0f m");
 		fieldTooltip(

@@ -70,7 +70,7 @@ auto getBakedPlanetHeightsPath(const std::string_view iKey) -> std::string {
 
 auto encodePlanetHeights(const renderer::PlanetHeightMap& iMap, const std::string_view iKey) -> std::vector<uint8_t> {
 	std::vector<uint8_t> bytes;
-	bytes.reserve(g_headerSize + iMap.values.size() * sizeof(float));
+	bytes.reserve(g_headerSize + iMap.values.size() * sizeof(float) + iMap.packed.size() * sizeof(uint16_t));
 	bytes.insert(bytes.end(), g_magic.begin(), g_magic.end());
 	append(bytes, g_bakeVersion);
 	std::array<char, g_keySize> key{};
@@ -78,7 +78,9 @@ auto encodePlanetHeights(const renderer::PlanetHeightMap& iMap, const std::strin
 	bytes.insert(bytes.end(), key.begin(), key.end());
 	append(bytes, iMap.size.x());
 	append(bytes, iMap.size.y());
+	// A packed map is written in its 16 bits: the size of the payload tells the two apart.
 	for (const float value: iMap.values) append(bytes, value);
+	for (const uint16_t value: iMap.packed) append(bytes, value);
 	return bytes;
 }
 
@@ -98,11 +100,18 @@ auto decodePlanetHeights(const std::span<const uint8_t> iBytes, const std::strin
 	const auto height = read<uint32_t>(iBytes, offset + sizeof(uint32_t));
 	offset += 2 * sizeof(uint32_t);
 	const auto cells = static_cast<size_t>(width) * height;
-	if (width > Planet::maxHeightResolution || height > Planet::maxHeightResolution ||
-		iBytes.size() != offset + cells * sizeof(float))
+	if (width > Planet::maxHeightResolution || height > Planet::maxHeightResolution)
 		return std::nullopt;
-	renderer::PlanetHeightMap map{.size = {width, height}, .values = std::vector<float>(cells)};
-	std::memcpy(map.values.data(), iBytes.data() + offset, cells * sizeof(float));
+	renderer::PlanetHeightMap map{.size = {width, height}, .values = {}, .packed = {}};
+	if (iBytes.size() == offset + cells * sizeof(float)) {
+		map.values.resize(cells);
+		std::memcpy(map.values.data(), iBytes.data() + offset, cells * sizeof(float));
+	} else if (iBytes.size() == offset + cells * sizeof(uint16_t)) {
+		map.packed.resize(cells);
+		std::memcpy(map.packed.data(), iBytes.data() + offset, cells * sizeof(uint16_t));
+	} else {
+		return std::nullopt;
+	}
 	return map;
 }
 

@@ -1274,6 +1274,39 @@
       "max_ns": 8336.5
     },
     {
+      "name": "planet/cull/ground_view",
+      "items": 1,
+      "batch": 100,
+      "samples": 15,
+      "median_ns": 38700.0,
+      "p25_ns": 38506.5,
+      "p75_ns": 38893.5,
+      "min_ns": 38313.0,
+      "max_ns": 39087.0
+    },
+    {
+      "name": "planet/landform/ground_free_shape",
+      "items": 1,
+      "batch": 100,
+      "samples": 15,
+      "median_ns": 13300.0,
+      "p25_ns": 13233.5,
+      "p75_ns": 13366.5,
+      "min_ns": 13167.0,
+      "max_ns": 13433.0
+    },
+    {
+      "name": "planet/scatter/select_free_shape",
+      "items": 1,
+      "batch": 100,
+      "samples": 15,
+      "median_ns": 69500.0,
+      "p25_ns": 69152.5,
+      "p75_ns": 69847.5,
+      "min_ns": 68805.0,
+      "max_ns": 70195.0
+    },
+    {
       "name": "planet/select/near_ground",
       "items": 1048,
       "batch": 98,

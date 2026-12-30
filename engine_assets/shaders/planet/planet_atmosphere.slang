@@ -1,6 +1,7 @@
 // Atmosphere shell of a planet: single scattering of its suns (Rayleigh and Mie, a second sun for a binary star)
 // along the view ray through the shell, stopped by the sea sphere. Seen from outside the front faces are drawn, over the planet disc and its limb; from
-// inside the back faces, the sky dome. Everything is relative to the eye, at the drawn scale.
+// inside the back faces, the sky dome. Everything is relative to the eye, at the drawn scale. A continuous atmosphere
+// tests the depth of the far end of the ray, so a ray the ground meets above the sea sphere is left to the ground.
 //
 // Layout contract (must match `renderer::RendererPlanet`):
 //   binding 0 : UBO - AtmosphereParams
@@ -37,6 +38,7 @@ struct VertexOutput {
 struct FragmentOutput {
 	float4 color : SV_Target0;
 	int entityID : SV_Target1;
+	float depth : SV_Depth;
 };
 
 static const int kViewSamples = 12;
@@ -115,9 +117,10 @@ float3 scatterSun(float3 direction, float start, float stride, float3 toSun, flo
 }
 
 [shader("fragment")]
-FragmentOutput fragmentMain(FragmentInput input) {
+FragmentOutput fragmentMain(FragmentInput input, float4 fragCoord : SV_Position) {
 	FragmentOutput output;
 	output.entityID = gParams.ids.x;
+	output.depth = fragCoord.z;
 	float3 direction = normalize(input.relative);
 	float3 eye = float3(0.0f, 0.0f, 0.0f);
 	// Heights from the CPU: |eye - centre|² - r² = h (h + 2r) keeps its precision near the surface of a large planet.
@@ -133,6 +136,11 @@ FragmentOutput fragmentMain(FragmentInput input) {
 	// A continuous atmosphere: the ground draws the air in front of it, the shell only the sky.
 	if (ground && gParams.ids.z != 0)
 		discard;
+	// The depth of where the ray leaves the shell: any ground in front of it hides the fragment.
+	if (gParams.ids.z != 0) {
+		float4 exit = mul(gParams.viewProjection, float4(direction * end, 1.0f));
+		output.depth = saturate(exit.z / exit.w);
+	}
 	if (ground)
 		end = min(end, sea.x);
 	if (end <= start)

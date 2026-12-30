@@ -12,6 +12,7 @@
 #include "TextureDecoder.h"
 #include "core/Core.h"
 #include "core/Macros.h"
+#include "math/Frustum.h"
 #include "math/PerlinNoise.h"
 #include "math/vectors.h"
 
@@ -155,7 +156,7 @@ struct OWL_API PlanetScatterRule {
 	std::string mesh;
 	/// Objects per square metre of ground, before the limits.
 	float density = 0.002f;
-	/// Lowest land altitude (0 at the sea, 1 at the highest ground).
+	/// Lowest land altitude (0 at the sea, 1 at the highest ground, negative below the sea level of a body without a sea).
 	float minAltitude = 0.f;
 	/// Highest land altitude.
 	float maxAltitude = 1.f;
@@ -538,7 +539,7 @@ struct OWL_API PlanetSettings {
 	PlanetShape shape{};
 	/// Height, in metres, of a height value of 1 above a value of 0.
 	float heightScale = 60.f;
-	/// Height value of the sea surface: lower terrain is drawn as sea (flattened to it unless `seabed`).
+	/// Height value of the sea surface: lower terrain is drawn as sea (flattened to it unless `seabed`), see `hasSea`.
 	float seaLevel = 0.35f;
 	/// Amplitude of the detail noise added to the height map, in height values.
 	float detailAmplitude = 0.08f;
@@ -605,6 +606,12 @@ struct OWL_API PlanetSettings {
 	 *  under the surface sees the fog of the liquid and the surface from below.
 	 */
 	bool seabed = false;
+	/**
+	 * @brief
+	 *  Whether the body has a sea; off, the ground keeps its relief and its layers at every height and nothing is drawn
+	 *  as sea (`seaLevel` is then only the height value of altitude 0), see `hasSea`.
+	 */
+	bool sea = true;
 	/// Colour of the shores and the low land.
 	math::vec3 lowColor{0.33f, 0.47f, 0.2f};
 	/// Colour of the high land.
@@ -703,6 +710,14 @@ struct OWL_API PlanetSettings {
 	 * @return The profile.
 	 */
 	[[nodiscard]] auto getSeaLiquid() const -> const PlanetLiquid&;
+
+	/**
+	 * @brief
+	 *  Whether the body has a sea: `sea` on and either an `ocean` or a `seaLiquid`. Without one the ground keeps its
+	 *  relief and its layers below the sea level, as over a seabed with no sea surface.
+	 * @return True when lower ground is drawn as sea.
+	 */
+	[[nodiscard]] auto hasSea() const -> bool;
 
 	/**
 	 * @brief
@@ -893,8 +908,37 @@ constexpr double g_planetMieScale = 0.015;
 struct OWL_API PlanetHeightMap {
 	/// Size of the grid in cells (zero when the planet has no height map).
 	math::vec2ui size{0, 0};
-	/// Values, row-major from the top-left, `size.x() * size.y()` of them.
+	/// Values, row-major from the top-left, `size.x() * size.y()` of them; empty when the map is `packed`.
 	std::vector<float> values;
+	/// Values of a map wider than `g_floatSide`, in steps of 1/65535 of [0, 1] (half the memory of `values`).
+	std::vector<uint16_t> packed;
+
+	/// Widest map kept in single precision.
+	static constexpr uint32_t g_floatSide = 2048;
+
+	/**
+	 * @brief
+	 *  A map of values in [0, 1]: kept as they are up to `g_floatSide` cells a side, packed in 16 bits beyond.
+	 * @param[in] iSize Size of the grid in cells.
+	 * @param[in] iValues The values, row-major, clamped to [0, 1].
+	 * @return The map.
+	 */
+	[[nodiscard]] static auto fromValues(const math::vec2ui& iSize, std::vector<float> iValues) -> PlanetHeightMap;
+
+	/**
+	 * @brief
+	 *  Whether the map holds no value.
+	 * @return True without values.
+	 */
+	[[nodiscard]] auto empty() const -> bool { return values.empty() && packed.empty(); }
+
+	/**
+	 * @brief
+	 *  Value of a cell.
+	 * @param[in] iIndex Row-major index of the cell.
+	 * @return The value.
+	 */
+	[[nodiscard]] auto getCell(size_t iIndex) const -> float;
 
 	/**
 	 * @brief
@@ -1253,6 +1297,18 @@ OWL_API void selectPlanetChunks(const PlanetSurface& iSurface, const math::vec3d
 
 /**
  * @brief
+ *  Whether a chunk may show in the view of a pass: its bounding sphere against the frustum of a camera or of a shadow
+ *  cascade, both in the frame the chunks are drawn in.
+ * @param[in] iFrustum The frustum of the pass (`math::Frustum::fromViewProjection`).
+ * @param[in] iCentre Centre of the chunk where it is drawn.
+ * @param[in] iRadius Radius of its bounding sphere where it is drawn.
+ * @return False when the sphere is wholly outside one plane of the frustum.
+ */
+[[nodiscard]] OWL_API auto isPlanetChunkInView(const math::Frustum& iFrustum, const math::vec3d& iCentre,
+											   double iRadius) -> bool;
+
+/**
+ * @brief
  *  A chunk meshed on the CPU: vertices relative to its centre, a skirt hiding the cracks between levels.
  */
 struct OWL_API PlanetChunkMesh {
@@ -1270,6 +1326,8 @@ struct OWL_API PlanetChunkMesh {
 	std::vector<uint32_t> indices;
 	/// Lowest and highest ground radius met, in metres.
 	math::vec2d radiusRange{0.0, 0.0};
+	/// Radius of the sphere about `center` holding the ground, the skirts and the liquid surfaces, in metres.
+	double extent = 0.0;
 	/**
 	 * @brief
 	 *  Vertices of the liquid surfaces of the chunk (the sea over a seabed, the rivers), relative to `center`; `uv.x`
@@ -1375,6 +1433,8 @@ public:
 		math::vec3d center{0.0, 0.0, 0.0};
 		/// The chunk.
 		PlanetChunkKey key;
+		/// Radius of the sphere about `center` holding the chunk, in metres (`PlanetChunkMesh::extent`).
+		double extent = 0.0;
 	};
 
 	/// Counters of the last update.

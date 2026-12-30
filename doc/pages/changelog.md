@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Sharper large bodies from afar: the relief map side follows the size of the body up to 2048 texels a face, and `heightResolution` goes up to 4096, a map wider than 2048 cells held in 16 bits a cell (`PlanetHeightMap::packed`, 32 MB at 4096) ([Terrain](planets.md#planets-terrain)).
+- Planet chunks out of the view of a pass are not drawn: each chunk carries its bounding sphere (`PlanetChunkMesh::extent`), tested against the frustum of the camera and of each shadow cascade (`isPlanetChunkInView`, `RendererPlanet::Stats::culledChunks`); a ground view draws 451 of 1048 chunks (bench `planet/cull/ground_view`) ([Terrain](planets.md#planets-terrain)).
+- Planet surface objects are placed on the task workers, at most 16 cells a frame, and a rule out of reach of the highest ground selects no cell; a free shape takes each cell at its own base radius, so a small body costs no more than a sphere (`selectScatterCells` of a `PlanetSurface`, bench `planet/scatter/select_free_shape`) ([Surface objects](planets.md#planets-scatter)).
+- Planet `sea` (`PlanetSettings::hasSea`): a body without a sea (`sea: false`, or no ocean and no sea liquid) keeps its relief, its layers and its surface objects below the sea level, edited in Owl Nest ([Terrain](planets.md#planets-planet-component)).
+- `DebrisField` `ownClock` and `time`: the rows of a ring turn on a clock a script writes on each tick (`entity.set_field`), drawn between its last two values, edited in Owl Nest ([DebrisField](scene.md#debris-field-component)).
+- `Camera` `enabled`, edited in Owl Nest, and Lua `entity.set_camera_enabled` / `is_camera_enabled`: a disabled main camera draws only the HUD, no world or shadow pass ([Camera](scene.md)).
+- `entity.set_field` takes a vector or a colour as a list `{a, b, c}` and returns false when nothing was written ([Scripting](scripting.md)).
 - Physics regions hold vehicles, characters and planet terrain patches, and `PhysicCommand::raycastInRegion` / Lua `physics.raycast_world` cast exact rays from a far world point: a rover and its crew stay loaded far from the vessel ([Physics regions](physics.md#regions)).
 - Subspaces warp on rails (`net.set_subspace_rails`, up to 100000, one closed-form tick per tick), count their own time (`net.get_subspace_time`), merge into another (`net.merge_subspace`) and hold the children of their entities; the subspaces scene warps its fast rock ([Time-rate subspaces](networking.md#networking-subspaces)).
 - `DebrisField` wakes (`wakeLength`, `wakeTilt`, `wakeContrast`) clump a ring in tilted stripes and a lift (`liftEntity`, `liftHeight`, `liftWidth`, `liftLength`) raises it about a moon, edited in Owl Nest; Cinder of the far orbit has a ring with wakes and a shepherd moon ([DebrisField](scene.md#debris-field-component)).
@@ -381,6 +388,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A child far from a turning root (a site on a planet) is drawn and placed from the root's pose in double: buildings 600 km from the centre of their planet stay steady ([Large worlds](design/large-worlds.md)).
+- The shell of a continuous planet atmosphere tests the depth of the far end of its ray, so ground rising above the sea sphere keeps the air its own block draws, without a bright band of limb haze across the slope ([Atmosphere](planets.md#planets-atmosphere)).
+- A planet whose landforms, stamps or layer axes are not unit vectors keeps its surface from frame to frame instead of building it again at each call: a crater on a free-form body no longer costs seconds a frame, nor `scene.get_planet_ground` milliseconds a call (bench `planet/landform/ground_free_shape`).
 - The rows of a `DebrisField` with `orbit` turn at the blended time between two ticks, as `Orbit` and `Spin` poses do: the blocks stay steady around a craft drawn between ticks.
 - The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
 - A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.

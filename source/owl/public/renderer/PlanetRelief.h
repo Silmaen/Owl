@@ -22,8 +22,12 @@ struct PlanetSettings;
 
 /// Fewest texels along a face of a relief map.
 constexpr uint32_t g_planetReliefMinSide = 32;
-/// Most texels along a face of a relief map.
-constexpr uint32_t g_planetReliefMaxSide = 512;
+/// Most texels along a face of the relief map of a small body.
+constexpr uint32_t g_planetReliefSmallSide = 512;
+/// Most texels along a face of a relief map, reached by a body of about 650 km of radius.
+constexpr uint32_t g_planetReliefMaxSide = 2048;
+/// Ground a texel of the relief map spans at most on a large body before the side grows, in metres.
+constexpr double g_planetReliefTexel = 500.0;
 /// Number of faces of a relief map, laid out three across and two down in its atlas.
 constexpr uint32_t g_planetReliefFaces = 6;
 
@@ -31,7 +35,8 @@ constexpr uint32_t g_planetReliefFaces = 6;
  * @brief
  *  Texels along each face of the relief map of a surface: about the cells of its height map over a quarter turn, or
  *  four per cycle of the finest octave of its detail noise, a multiple of 32 from `g_planetReliefMinSide` to
- *  `g_planetReliefMaxSide`.
+ *  `g_planetReliefSmallSide`, or up to `g_planetReliefMaxSide` on a body whose face spans more than
+ *  `g_planetReliefTexel` metres a texel at that side (6 faces of RGBA8 with their mips: 8 MB at 512, 134 MB at 2048).
  * @param[in] iSurface The surface.
  * @return The side, 0 for a surface with neither a height map nor detail noise.
  */

@@ -220,6 +220,7 @@ auto DebrisField::clamped() const -> DebrisField {
 	out.maxScale = std::clamp(finiteOr(maxScale, defaults.maxScale), out.minScale, 1e6f);
 	out.sizeExponent = std::clamp(finiteOr(sizeExponent, defaults.sizeExponent), -10.f, 10.f);
 	out.gravitationalParameter = std::max(finiteOr(gravitationalParameter, 0.0), 0.0);
+	out.time = finiteOr(time, 0.0);
 	out.wakeLength = std::clamp(finiteOr(wakeLength, 0.0), 0.0, 1e12);
 	out.wakeTilt = std::clamp(finiteOr(wakeTilt, defaults.wakeTilt), -89.f, 89.f);
 	out.wakeContrast = std::clamp(finiteOr(wakeContrast, 0.f), 0.f, 1.f);
@@ -253,6 +254,10 @@ void DebrisField::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "seed" << core::yaml::Value << seed;
 	out << core::yaml::Key << "orbit" << core::yaml::Value << orbit;
 	out << core::yaml::Key << "gravitationalParameter" << core::yaml::Value << gravitationalParameter;
+	if (ownClock) {
+		out << core::yaml::Key << "ownClock" << core::yaml::Value << ownClock;
+		out << core::yaml::Key << "time" << core::yaml::Value << time;
+	}
 	if (wakeLength > 0.0) {
 		out << core::yaml::Key << "wakeLength" << core::yaml::Value << wakeLength;
 		out << core::yaml::Key << "wakeTilt" << core::yaml::Value << wakeTilt;
@@ -292,6 +297,8 @@ void DebrisField::deserialize(const core::Serializer& iNode) {
 	seed = node["seed"].as<uint64_t>(seed);
 	orbit = node["orbit"].as<bool>(orbit);
 	gravitationalParameter = node["gravitationalParameter"].as<double>(gravitationalParameter);
+	ownClock = node["ownClock"].as<bool>(ownClock);
+	time = node["time"].as<double>(time);
 	wakeLength = node["wakeLength"].as<double>(wakeLength);
 	wakeTilt = node["wakeTilt"].as<float>(wakeTilt);
 	wakeContrast = node["wakeContrast"].as<float>(wakeContrast);
@@ -300,6 +307,33 @@ void DebrisField::deserialize(const core::Serializer& iNode) {
 	liftWidth = node["liftWidth"].as<float>(liftWidth);
 	liftLength = node["liftLength"].as<float>(liftLength);
 	*this = clamped();
+}
+
+void DebrisClock::update(const double iTime, const uint64_t iTick) {
+	const double time = finiteOr(iTime, 0.0);
+
+	OWL_DIAG_PUSH
+	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
+	const bool same = started && iTick == tick && time == current;
+	OWL_DIAG_POP
+
+	if (same)
+		return;
+	if (!started || iTick == tick) {
+		previous = time;
+		current = time;
+		tick = iTick;
+		started = true;
+		return;
+	}
+	previous = current;
+	current = time;
+	tick = iTick;
+}
+
+auto DebrisClock::at(const double iAlpha) const -> double {
+	const double alpha = std::isfinite(iAlpha) ? std::clamp(iAlpha, 0.0, 1.0) : 1.0;
+	return previous + (current - previous) * alpha;
 }
 
 auto DebrisCellKey::packed() const -> uint64_t {

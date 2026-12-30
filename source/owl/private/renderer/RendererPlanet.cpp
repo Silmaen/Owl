@@ -554,8 +554,10 @@ constexpr uint32_t g_liquidSurface = 2u;
 constexpr uint32_t g_liquidFloor = 4u;
 constexpr uint32_t g_liquidEyeUnder = 8u;
 
-// The liquid modes of the ground: the sea on the flattened ground, or a seabed under its own sea, the eye under it.
+// The liquid modes of the ground: flattened sea, seabed (also a body without a sea), the eye under it.
 static auto groundLiquidModes(const PlanetSettings& iSettings, const PlanetPlacement& iPlacement) -> uint32_t {
+	if (!iSettings.hasSea())
+		return g_liquidFloor;
 	if (!iSettings.ocean || iSettings.heightScale <= 0.f)
 		return 0;
 	if (!iSettings.seabed)
@@ -831,14 +833,21 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 					 1.f};
 	// The merge distance of the quadtree under the level-of-detail bias, which the morph reaches first.
 	const float lodFactor = biased.lodFactor;
+	// The view of the pass: the camera, or the light camera of a shadow cascade.
+	const bool cull = m_renderer.get3D().isReady();
+	const auto frustum = math::Frustum::fromViewProjection(m_renderer.get3D().getViewProjection());
 	for (const auto& chunk: iTerrain.getDrawList()) {
+		const math::vec3d turned =
+				iParams.axisX * chunk.center.x() + iParams.axisY * chunk.center.y() + iParams.axisZ * chunk.center.z();
+		const math::vec3d position = origin + turned * scale;
+		if (cull && chunk.extent > 0.0 && !isPlanetChunkInView(frustum, position, chunk.extent * scale)) {
+			++data.stats.culledChunks;
+			continue;
+		}
 		if (!depthOnly)
 			++data.stats.chunks;
 		if (!chunk.mesh || !m_renderer.get3D().isReady())
 			continue;
-		const math::vec3d turned =
-				iParams.axisX * chunk.center.x() + iParams.axisY * chunk.center.y() + iParams.axisZ * chunk.center.z();
-		const math::vec3d position = origin + turned * scale;
 		MeshDrawParams params{.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = iParams.entityId};
 		params.starReceiver = {static_cast<float>(1. / scale), iParams.starsSeen.x(), iParams.starsSeen.y(),
 							   iParams.starsSeen.z()};

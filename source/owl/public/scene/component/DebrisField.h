@@ -77,6 +77,14 @@ struct OWL_API DebrisField {
 	uint64_t seed = 0;
 	/// Whether the objects of a ring circle its axis at the Kepler speed of their radius.
 	bool orbit = true;
+	/// Whether the orbit of a ring runs on `time` instead of the rails clock of the scene.
+	bool ownClock = false;
+	/**
+	 * @brief
+	 *  Time of the orbit clock with `ownClock`, in seconds: a script writes it on each tick (`entity.set_field`) and
+	 *  the rows are drawn between the values of the last two ticks.
+	 */
+	double time = 0.0;
 	/**
 	 * @brief
 	 *  Gravitational parameter of the body the ring circles, in m³/s²; 0 takes the one of a `GravitySource` of the
@@ -150,6 +158,39 @@ struct OWL_API DebrisField {
 	 * @param[in] iNode Serializer to read from.
 	 */
 	void deserialize(const core::Serializer& iNode);
+};
+
+/**
+ * @brief
+ *  The orbit clock of a field with `ownClock` as it is drawn: the values of `time` at the last two ticks, blended by
+ *  the fraction of a tick, as the poses of the physics bodies and the angle of a `Spin` are.
+ */
+struct OWL_API DebrisClock {
+	/// The time at the tick before the last one, in seconds.
+	double previous = 0.0;
+	/// The time at the last tick, in seconds.
+	double current = 0.0;
+	/// The tick the current time was read at.
+	uint64_t tick = 0;
+	/// Whether a time was read.
+	bool started = false;
+
+	/**
+	 * @brief
+	 *  Read the time of the field: at a new tick the current time becomes the previous one; within the same tick a new
+	 *  time is a jump, drawn at once.
+	 * @param[in] iTime The `time` of the field, in seconds.
+	 * @param[in] iTick The count of ticks of the scene.
+	 */
+	void update(double iTime, uint64_t iTick);
+
+	/**
+	 * @brief
+	 *  The time drawn at a fraction of a tick after the last one.
+	 * @param[in] iAlpha The fraction, 0 at the tick before the last one and 1 at the last one.
+	 * @return The time, in seconds.
+	 */
+	[[nodiscard]] auto at(double iAlpha) const -> double;
 };
 
 /**

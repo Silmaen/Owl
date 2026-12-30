@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -126,6 +127,13 @@ TEST_F(PlanetTest, ABakedHeightMapRoundTripsAndRefusesAnotherKey) {
 	auto badVersion = bytes;
 	badVersion[4] = 0xff;
 	EXPECT_FALSE(component::decodePlanetHeights(badVersion, key));
+	// A map wider than 2048 cells goes in 16 bits a cell.
+	const auto wide = renderer::PlanetHeightMap::fromValues({4096, 2}, std::vector<float>(size_t{4096} * 2, 0.75f));
+	const auto packed = component::encodePlanetHeights(wide, key);
+	EXPECT_LT(packed.size(), size_t{4096} * 2 * sizeof(float));
+	const auto read = component::decodePlanetHeights(packed, key);
+	ASSERT_TRUE(read.has_value());
+	EXPECT_EQ(*read, wide);
 }
 
 TEST_F(PlanetTest, APlanetLoadsItsBakedHeightsAndIgnoresAStaleOne) {
@@ -409,6 +417,28 @@ TEST_F(PlanetTest, ThePlanetCentreIsItsWorldPosition) {
 	EXPECT_DOUBLE_EQ(scene->getEntityWorldPosition(planet).y(), 5.0);
 }
 
+TEST_F(PlanetTest, AChildFarFromATurningPlanetKeepsItsPlaceToTheMillimetre) {
+	auto scene = mkShared<Scene>();
+	auto planet = scene->createEntity("Planet");
+	auto& spin = planet.addComponent<component::Spin>();
+	spin.axis = {0.3f, 1.f, 0.1f};
+	auto site = scene->createEntity("Site");
+	scene->setParent(site, planet);
+	const math::vec3 lever{600'123.f, 1'250.f, -2'000.f};
+	site.getComponent<component::Transform>().transform.translation() = lever;
+	for (int step = 0; step < 50; ++step) {
+		spin.angle = 37.0 + 0.0013 * step;
+		planet.getComponent<component::Transform>().transform.rotation() = spin.getEulerAngles();
+		math::vec3d axisX;
+		math::vec3d axisY;
+		math::vec3d axisZ;
+		spin.getAxes(axisX, axisY, axisZ);
+		const math::vec3d expected = axisX * static_cast<double>(lever.x()) + axisY * static_cast<double>(lever.y()) +
+									 axisZ * static_cast<double>(lever.z());
+		EXPECT_LT((scene->getEntityWorldPosition(site) - expected).norm(), 1e-3) << "step " << step;
+	}
+}
+
 TEST_F(PlanetTest, EveryPlanetCastingEclipsesHidesTheSun) {
 	auto scene = mkShared<Scene>();
 	const auto addPlanet = [&scene](const math::vec3d& iCentre, const bool iEclipses) -> Entity {
@@ -574,6 +604,52 @@ TEST_F(PlanetTest, TheBaseShapeRoundTripsAndShapesTheGround) {
 	const auto plain = mkShared<Scene>();
 	plain->createEntityWithUUID(42, "Round").addComponent<component::Planet>();
 	EXPECT_EQ(SceneSerializer(plain).serializeToString().find("shape:"), std::string::npos);
+}
+
+TEST_F(PlanetTest, ABodyWithoutASeaRoundTripsThroughTheSceneFile) {
+	const auto scene = mkShared<Scene>();
+	auto& planet = scene->createEntityWithUUID(43, "Dry").addComponent<component::Planet>();
+	planet.settings.sea = false;
+	const auto text = SceneSerializer(scene).serializeToString();
+	EXPECT_NE(text.find("sea: false"), std::string::npos);
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
+	EXPECT_FALSE(loaded->findEntityByUUID(43).getComponent<component::Planet>().settings.sea);
+	// A body with a sea writes no key.
+	planet.settings.sea = true;
+	EXPECT_EQ(SceneSerializer(scene).serializeToString().find("sea: "), std::string::npos);
+}
+
+TEST_F(PlanetTest, AFreeShapeWithLandformsKeepsItsSurfaceFromCallToCall) {
+	component::Planet planet;
+	planet.settings.radius = 11000.0;
+	planet.settings.shape.kind = renderer::PlanetShapeKind::Spheres;
+	planet.settings.shape.spheres = {renderer::PlanetShapeSphere{.centre = {-0.25f, 0.f, 0.05f}, .radius = 0.66f},
+									 renderer::PlanetShapeSphere{.centre = {0.42f, -0.06f, -0.05f}, .radius = 0.48f}};
+	planet.settings.shape.smoothness = 0.4f;
+	planet.settings.shape.noiseAmplitude = 0.08f;
+	// Directions that are not unit vectors, as an author types them.
+	for (const auto& axis:
+		 {math::vec3{0.3f, -0.7f, 0.65f}, math::vec3{0.81f, 0.33f, -0.12f}, math::vec3{1.f, 2.f, 3.f}})
+		planet.settings.landforms.push_back({.kind = renderer::PlanetLandformKind::Cap,
+											 .axis = axis,
+											 .angle = 25.f,
+											 .width = 8.f,
+											 .height = -0.93f});
+	planet.settings.stamps.push_back({.kind = renderer::PlanetStampKind::Flatten,
+									  .direction = {0.2f, 0.9f, -0.4f},
+									  .radius = 300.f,
+									  .falloff = 100.f,
+									  .height = 0.f});
+	planet.settings.layers.front().facingAxis = {0.4f, 0.1f, 0.9f};
+	const auto clamped = planet.settings.clamped();
+	EXPECT_EQ(clamped.clamped(), clamped);
+	const auto first = planet.getSurface();
+	ASSERT_TRUE(first);
+	EXPECT_EQ(planet.getSurface(), first);
+	const auto ground = planet.getGround({20000.0, 0.0, 0.0});
+	EXPECT_GT(ground.point.norm(), 0.0);
+	EXPECT_EQ(planet.getSurface(), first);
 }
 
 TEST_F(PlanetTest, AMeshShapeReadsItsRadiusMap) {

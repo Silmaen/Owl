@@ -180,6 +180,20 @@ from the debris, and the menu buttons click.
   of the planets evaluated at export into the pack and the cook cache, loaded when they match.
 - **No flare from an eclipsed star**: the flare of a directional light takes the share of its disc the planets with
   `eclipses` leave to the eye.
+- **Large moons sharp from orbit**: a relief map of up to 2048 texels a face on a large body and height maps of up
+  to 4096 cells in 16 bits, the memory of each stated in the planet page.
+- **Summits out of the air**: the shell of a continuous atmosphere leaves the ground that rises above the sea sphere
+  to the air the ground draws, so a volcano out of the atmosphere shows no seam from orbit.
+- **Terrain culled by the view**: the planet chunks outside the frustum of the camera or of a shadow cascade are
+  left out, so a ground view draws the terrain in front of it.
+- **Landforms on free shapes**: a crater or a ridge on a lump costs what it costs on a sphere, for the drawing and
+  the ground queries alike.
+- **Surface objects on small bodies**: the scatter cells of a free shape follow its base radius and a rule out of reach
+  of the ground costs nothing, the cells placed on the workers, so pebbles stay cheap on a moonlet or a lump.
+- **Dry bodies below their plains**: a `Planet` without a sea (`sea: false`) keeps the relief, the layers and the
+  surface objects of its canyons and basins below the sea level instead of drawing them as a flat sea.
+- **Ring rows on the game clock**: a `DebrisField` with `ownClock` turns its Kepler rows on a `time` a script writes
+  each tick, blended between ticks like a `Spin`, so a clock that runs ahead of the scene keeps the shear of a ring.
 - **Lines at every quality**: the polylines of a reduced or multisampled layer are drawn after its composite, at the
   frame size, proven by render tests over a planet layer.
 
@@ -212,6 +226,35 @@ from the debris, and the menu buttons click.
 
 Each of them is authored in Owl Nest like its neighbours and shown in the Engine Demo.
 
+## Frame budget {#game-capabilities-budget}
+
+A game of large worlds is playable on modest hardware and a handheld only when every frame stays in budget. Planned
+for 1.0:
+
+- **Steady far children**: a child of a turning root is drawn and placed from the root's pose in double
+  ([Large worlds](large-worlds.md)).
+- **Planets in budget**: chunks culled by the view of each camera and shadow cascade, scatter rules skipped beyond
+  their reach and built on the workers, landforms of a free shape as cheap as on a sphere, no sea on a dry body, the
+  atmosphere shell clipped by the ground, a relief map sized to the body, debris rows on a clock set from Lua.
+- **Temporal image**: temporal anti-aliasing, an upscaler from a lower render scale, and a dynamic resolution held
+  to a frame time by the GPU timer.
+- **Shadows and memory**: far shadow cascades redrawn every few frames, and the maps and textures of the bodies far
+  from every view unloaded and reloaded on the workers.
+- **Large assemblies**: the parts of an assembly merged into one draw per material, impostors for far assemblies, and
+  Lua calls reading and writing every part of an assembly at once.
+- **Runtime hygiene**: a camera switched off from Lua, a wall clock in Lua, `set_field` that reports a failed write,
+  a frame cap when the window is in the background, the Vulkan pipeline cache on disk, the present mode, anisotropy
+  and brightness in the settings, a bounded fixed-step catch-up, bodies with a non-finite pose frozen and reported,
+  a backup of the previous save, Luau native code, a voice limit with virtual sources, a screenshot action.
+- **Guards**: a precision test of the views far from a turning root, and reference scenes of `test/bench` with a
+  frame budget each.
+
+## Modest hardware and runtime safety {#game-capabilities-runtime}
+A game looks right and stays playable on a small GPU or a handheld, and a runaway frame does not end it.
+- **Vectors written as lists**: `entity.set_field` reads a vector or a colour by its keys or as a list in order, and
+  returns false when nothing was written.
+- **A camera switched off**: `Camera::enabled` and `entity.set_camera_enabled`; a disabled main camera draws the HUD
+  alone, without its world, light or shadow passes, under a full-screen map.
 ## Freeze of the experimental sets {#game-capabilities-freeze}
 
 *Celestial bodies*, *Vehicles*, *Planets* and *Low-level drawing*, with everything the entries above add, are part of

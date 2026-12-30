@@ -300,6 +300,23 @@ read_period = entity.get_field({0}, "Spin", "period")
 	EXPECT_NEAR(rotation.z(), expected.z(), 1e-6f);
 }
 
+TEST_F(SceneLuaEngineFields, aVectorGivenAsAListIsWrittenAndAnEmptyOneRefused) {
+	auto body = m_scene->createEntity("Body");
+	auto& spin = body.addComponent<component::Spin>();
+	spin.axis = {0.f, 1.f, 0.f};
+	const auto instance = run(std::format(R"(
+listed = entity.set_field({0}, "Spin", "axis", {{0, 0, 1}})
+empty = entity.set_field({0}, "Spin", "axis", {{}})
+unnamed = entity.set_field({0}, "Spin", "axis", {{a = 1}})
+)",
+										  luaId(body)));
+	EXPECT_TRUE(instance->getPropertyBool("listed").value_or(false));
+	EXPECT_FALSE(instance->getPropertyBool("empty").value_or(true));
+	EXPECT_FALSE(instance->getPropertyBool("unnamed").value_or(true));
+	EXPECT_NEAR(spin.axis.x(), 0.f, 1e-6f);
+	EXPECT_NEAR(spin.axis.z(), 1.f, 1e-6f);
+}
+
 TEST_F(SceneLuaEngineFields, aStampIsAddedToAPlanetFromLua) {
 	auto body = m_scene->createEntity("Body");
 	auto& planet = body.addComponent<component::Planet>();

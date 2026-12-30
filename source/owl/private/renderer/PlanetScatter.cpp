@@ -36,23 +36,57 @@ struct ScatterRandom {
 	auto uniform() -> double { return static_cast<double>(next() >> 11u) * 0x1.0p-53; }
 };
 
+// Where the ground of a body can stand: the radii of its base shape and the heights its relief adds to them.
+struct ScatterBounds {
+	// Nearest and farthest radii of the base shape.
+	double lowBase = 0.0;
+	double highBase = 0.0;
+	// Lowest and highest height the relief adds to the base radius.
+	double lowHeight = 0.0;
+	double highHeight = 0.0;
+	// The surface giving the base radius in a direction; none for a sphere.
+	const PlanetSurface* surface = nullptr;
+};
+
 // NOLINTNEXTLINE(misc-no-recursion) a quadtree walk, at most `g_planetMaxLevel` deep
-void selectCell(const PlanetSettings& iSettings, const double iReach, const double iSlack, const uint8_t iLevel,
-				const math::vec3d& iEye, const PlanetChunkKey& iKey, std::vector<PlanetChunkKey>& oCells) {
-	const double size = getChunkSize(iKey, iSettings.radius);
-	const math::vec3d centre = getChunkDirection(iKey) * iSettings.radius;
-	// A free shape moves the ground off the sphere by up to `iSlack`.
-	if ((iEye - centre).norm() - size * 0.75 - iSlack > iReach)
+void selectCell(const ScatterBounds& iBounds, const double iReach, const uint8_t iLevel, const math::vec3d& iEye,
+				const PlanetChunkKey& iKey, std::vector<PlanetChunkKey>& oCells) {
+	// Sized on the farthest radius: a cell of a free shape is never larger than that.
+	const double size = getChunkSize(iKey, iBounds.highBase);
+	const math::vec3d direction = getChunkDirection(iKey);
+	const double relief = iBounds.highHeight - iBounds.lowHeight;
+	const double middle = (iBounds.lowHeight + iBounds.highHeight) * 0.5;
+	const double shapeSpan = iBounds.highBase - iBounds.lowBase;
+	// Cheap first, the whole span of the shape and the relief; the base radius of the cell only for the nodes it keeps.
+	const double shellCentre = (iBounds.lowBase + iBounds.highBase) * 0.5 + middle;
+	if ((iEye - direction * shellCentre).norm() - size * 0.75 - (relief + shapeSpan) * 0.5 > iReach)
 		return;
+	if (iBounds.surface != nullptr) {
+		// The relief across a cell, like the change of a free shape across it, is bounded by its size.
+		const double base = iBounds.surface->getBaseRadius(direction);
+		const double bound = size * 0.75 + std::min(relief, size) * 0.5 + std::min(shapeSpan, size) * 0.5;
+		if ((iEye - direction * (base + middle)).norm() - bound > iReach)
+			return;
+	}
 	if (iKey.level >= iLevel) {
 		oCells.push_back(iKey);
 		return;
 	}
 	const auto level = static_cast<uint8_t>(iKey.level + 1);
 	for (uint32_t child = 0; child < 4; ++child)
-		selectCell(iSettings, iReach, iSlack, iLevel, iEye,
+		selectCell(iBounds, iReach, iLevel, iEye,
 				   {.face = iKey.face, .level = level, .x = iKey.x * 2 + (child & 1u), .y = iKey.y * 2 + (child >> 1u)},
 				   oCells);
+}
+
+void selectCells(const ScatterBounds& iBounds, const uint8_t iLevel, const double iReach, const math::vec3d& iEye,
+				 std::vector<PlanetChunkKey>& oCells) {
+	oCells.clear();
+	// Out of reach of the highest ground: no cell at all.
+	if (iEye.norm() - iBounds.highBase - iBounds.highHeight > iReach)
+		return;
+	for (uint8_t face = 0; face < g_planetFaces; ++face)
+		selectCell(iBounds, iReach, iLevel, iEye, {.face = face, .level = 0, .x = 0, .y = 0}, oCells);
 }
 
 }// namespace
@@ -66,16 +100,35 @@ auto getScatterCellLevel(const PlanetSettings& iSettings, const PlanetScatterRul
 
 void selectScatterCells(const PlanetSettings& iSettings, const PlanetScatterRule& iRule, const math::vec3d& iEye,
 						std::vector<PlanetChunkKey>& oCells) {
-	oCells.clear();
-	const uint8_t level = getScatterCellLevel(iSettings, iRule);
-	// The eye above the ground counts its height in the reach, so the cells stop as it climbs.
-	const double reach = static_cast<double>(std::max(iRule.distance, 0.f));
-	const double slack =
-			iSettings.shape.isSphere()
-					? 0.0
-					: iSettings.radius * static_cast<double>(std::max(iSettings.shape.getMaxExtent() - 1.f, 1.f));
-	for (uint8_t face = 0; face < g_planetFaces; ++face)
-		selectCell(iSettings, reach, slack, level, iEye, {.face = face, .level = 0, .x = 0, .y = 0}, oCells);
+	const auto settings = iSettings.clamped();
+	const double radius = settings.radius;
+	// A sphere of the radius, its relief the height map and the detail noise; a free shape anywhere within its extent.
+	const bool sphere = settings.shape.isSphere();
+	const double top =
+			static_cast<double>(settings.heightScale) * (1.0 + static_cast<double>(settings.detailAmplitude));
+	const ScatterBounds bounds{.lowBase = sphere ? radius : radius * 0.01,
+							   .highBase =
+									   sphere ? radius : radius * static_cast<double>(settings.shape.getMaxExtent()),
+							   .lowHeight = settings.seabed || !settings.hasSea() ? -top : 0.0,
+							   .highHeight = top,
+							   .surface = nullptr};
+	selectCells(bounds, getScatterCellLevel(settings, iRule), static_cast<double>(std::max(iRule.distance, 0.f)), iEye,
+				oCells);
+}
+
+void selectScatterCells(const PlanetSurface& iSurface, const PlanetScatterRule& iRule, const math::vec3d& iEye,
+						std::vector<PlanetChunkKey>& oCells) {
+	OWL_PROFILE_FUNCTION()
+
+	const auto& settings = iSurface.getSettings();
+	const bool sphere = settings.shape.isSphere();
+	const ScatterBounds bounds{.lowBase = iSurface.getMinBaseRadius(),
+							   .highBase = iSurface.getMaxBaseRadius(),
+							   .lowHeight = iSurface.getMinSurfaceRadius() - iSurface.getMinBaseRadius(),
+							   .highHeight = iSurface.getMaxSurfaceRadius() - iSurface.getMaxBaseRadius(),
+							   .surface = sphere ? nullptr : &iSurface};
+	selectCells(bounds, getScatterCellLevel(settings, iRule), static_cast<double>(std::max(iRule.distance, 0.f)), iEye,
+				oCells);
 }
 
 auto scatterPlanetCell(const PlanetSurface& iSurface, const PlanetScatterRule& iRule, const PlanetChunkKey& iCell)
@@ -105,7 +158,7 @@ auto scatterPlanetCell(const PlanetSurface& iSurface, const PlanetScatterRule& i
 		const auto scaleMix = static_cast<float>(random.uniform());
 		const math::vec3d direction = cubeToSphere(iCell.face, u, v);
 		const float value = iSurface.getValue(direction);
-		if (value <= sea)
+		if (value <= sea && settings.hasSea())
 			continue;
 		const float altitude = sea < 1.f ? (value - sea) / (1.f - sea) : 0.f;
 		if (altitude < rule.minAltitude || altitude > rule.maxAltitude)

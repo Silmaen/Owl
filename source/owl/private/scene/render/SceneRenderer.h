@@ -35,10 +35,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace owl::renderer {
@@ -115,6 +118,12 @@ public:
 	 * @param[in] iCamera The camera of the view.
 	 */
 	void renderView(const renderer::Camera& iCamera);
+
+	/**
+	 * @brief
+	 *  Draw the HUD alone over a cleared frame, for a disabled main camera: no world, light or post-process pass.
+	 */
+	void renderHudOnly();
 
 	/**
 	 * @brief
@@ -867,6 +876,17 @@ private:
 			std::vector<renderer::PlanetScatterPoint> points;
 			/// Frame of the last draw.
 			uint64_t lastUsed = 0;
+			/// Whether the objects are placed (a cell asked for is placed on the workers).
+			bool ready = false;
+			/// Whether a worker places it.
+			bool pending = false;
+		};
+		/// Cells the workers placed, handed back to the frame.
+		struct Inbox {
+			/// Guards `done`.
+			std::mutex mutex;
+			/// The placed cells, by packed key.
+			std::vector<std::pair<uint64_t, std::vector<renderer::PlanetScatterPoint>>> done;
 		};
 		/// One rule of the planet.
 		struct Rule {
@@ -876,14 +896,34 @@ private:
 			shared<renderer::MeshResource> mesh;
 			/// Placed cells, by packed key.
 			std::unordered_map<uint64_t, Cell> cells;
+			/// The cells placed on the workers for this rule (a dropped rule drops what they place).
+			shared<Inbox> inbox = mkShared<Inbox>();
 		};
 		/// The surface the cells were placed on (a new one places them again).
-		const renderer::PlanetSurface* surface = nullptr;
+		shared<const renderer::PlanetSurface> surface;
 		/// The rules, in the order of the settings.
 		std::vector<Rule> rules;
 	};
 	/// Scatter state of the planets, by entity.
 	std::unordered_map<entt::entity, PlanetScatterState> m_planetScatter;
+
+	/**
+	 * @brief
+	 *  Take the cells the workers placed for a rule.
+	 * @param[in,out] ioRule The rule.
+	 */
+	void collectScatterCells(PlanetScatterState::Rule& ioRule);
+
+	/**
+	 * @brief
+	 *  Place a cell of a rule: on a worker of the scene, or at once without one.
+	 * @param[in] iSurface The surface of the planet.
+	 * @param[in,out] ioRule The rule.
+	 * @param[in] iKey The cell.
+	 * @param[in,out] ioCell Its state.
+	 */
+	void requestScatterCell(const shared<const renderer::PlanetSurface>& iSurface, PlanetScatterState::Rule& ioRule,
+							const renderer::PlanetChunkKey& iKey, PlanetScatterState::Cell& ioCell) const;
 	/// Objects a debris field lays around the camera: its mesh and its placed cells.
 	struct DebrisState {
 		/// The objects of one cell and when they were last drawn.
@@ -893,12 +933,14 @@ private:
 			/// Frame of the last draw.
 			uint64_t lastUsed = 0;
 		};
-		/// The field the cells were placed with (a change places them again).
+		/// The field the cells were placed with, its `time` left at 0 (a change places them again).
 		component::DebrisField field;
 		/// Its mesh, from the mesh cache.
 		shared<renderer::MeshResource> mesh;
 		/// Placed cells, by packed key.
 		std::unordered_map<uint64_t, Cell> cells;
+		/// The orbit clock of a field with `ownClock`, blended between ticks.
+		component::DebrisClock clock;
 	};
 	/// Debris state of the fields, by entity.
 	std::unordered_map<entt::entity, DebrisState> m_debris;
@@ -908,6 +950,8 @@ private:
 	std::vector<renderer::PlanetChunkKey> m_scatterCells;
 	/// Frames the scatter of the planets was drawn in.
 	uint64_t m_scatterFrame = 0;
+	/// Most scatter cells asked for in a frame, over every planet and rule.
+	static constexpr uint32_t g_scatterBuildBudget = 16;
 	/// Frames the debris fields were drawn in, for the age of their cells.
 	uint64_t m_debrisFrame = 0;
 	/// Multisampled target the 3D layers are drawn into when the graphics quality asks for MSAA (created on demand).

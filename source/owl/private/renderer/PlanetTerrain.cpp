@@ -33,6 +33,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -71,6 +72,16 @@ auto clampFinite(const double iValue, const double iMin, const double iMax, cons
 auto clampColor(const math::vec3& iColor) -> math::vec3 {
 	return {clampFinite(iColor.x(), 0.f, 1.f, 0.f), clampFinite(iColor.y(), 0.f, 1.f, 0.f),
 			clampFinite(iColor.z(), 0.f, 1.f, 0.f)};
+}
+
+// A unit direction, kept as it is when already of unit length: clamping twice then changes nothing.
+auto unitOr(const math::vec3& iDirection, const math::vec3& iFallback) -> math::vec3 {
+	if (!std::isfinite(iDirection.x()) || !std::isfinite(iDirection.y()) || !std::isfinite(iDirection.z()))
+		return iFallback;
+	const float lengthSq = iDirection.normSq();
+	if (std::abs(lengthSq - 1.f) <= 1e-6f)
+		return iDirection;
+	return lengthSq > 1e-12f ? iDirection.normalized() : iFallback;
 }
 
 auto lerp(const math::vec3& iA, const math::vec3& iB, const float iT) -> math::vec3 {
@@ -157,6 +168,7 @@ auto hasSameGround(const PlanetSettings& iA, const PlanetSettings& iB) -> bool {
 		   iA.detailGain == iB.detailGain && iA.detailMask == iB.detailMask && iA.microAmplitude == iB.microAmplitude &&
 		   iA.microWavelength == iB.microWavelength && iA.chunkResolution == iB.chunkResolution &&
 		   iA.seabed == iB.seabed && (iA.ocean == iB.ocean || !iA.seabed) && iA.seaLiquid == iB.seaLiquid &&
+		   iA.sea == iB.sea &&
 		   std::ranges::equal(iA.liquids, iB.liquids, {}, &PlanetLiquid::name, &PlanetLiquid::name) &&
 		   iA.shape == iB.shape && iA.landforms == iB.landforms && iA.stamps == iB.stamps;
 }
@@ -259,6 +271,8 @@ auto PlanetSettings::findLiquid(const std::string_view iName) const -> int32_t {
 	return -1;
 }
 
+auto PlanetSettings::hasSea() const -> bool { return sea && (ocean || !seaLiquid.empty()); }
+
 auto PlanetSettings::getSeaLiquid() const -> const PlanetLiquid& {
 	static const PlanetLiquid sWater;
 	if (liquids.empty())
@@ -270,8 +284,9 @@ auto PlanetScatterRule::clamped() const -> PlanetScatterRule {
 	PlanetScatterRule out = *this;
 	const PlanetScatterRule defaults;
 	out.density = clampFinite(density, 0.f, 100.f, defaults.density);
-	out.minAltitude = clampFinite(minAltitude, 0.f, 1.f, defaults.minAltitude);
-	out.maxAltitude = std::max(clampFinite(maxAltitude, 0.f, 1.f, defaults.maxAltitude), out.minAltitude);
+	out.minAltitude = clampFinite(minAltitude, -g_planetLayerAltitudeLimit, 1.f, defaults.minAltitude);
+	out.maxAltitude =
+			std::max(clampFinite(maxAltitude, -g_planetLayerAltitudeLimit, 1.f, defaults.maxAltitude), out.minAltitude);
 	out.maxSlope = clampFinite(maxSlope, 0.f, 2.f, defaults.maxSlope);
 	std::erase_if(out.layers, [](const std::string& iName) -> bool { return iName.empty(); });
 	out.distance = clampFinite(distance, 1.f, 1e6f, defaults.distance);
@@ -379,8 +394,7 @@ auto PlanetStamp::clamped() const -> PlanetStamp {
 	PlanetStamp out = *this;
 	const PlanetStamp defaults;
 	out.kind = kind == PlanetStampKind::Raise || kind == PlanetStampKind::Dig ? kind : PlanetStampKind::Flatten;
-	const bool finite = std::isfinite(direction.x()) && std::isfinite(direction.y()) && std::isfinite(direction.z());
-	out.direction = finite && direction.norm() > 1e-6f ? direction.normalized() : defaults.direction;
+	out.direction = unitOr(direction, defaults.direction);
 	out.radius = clampFinite(radius, 0.f, 1e8f, defaults.radius);
 	out.falloff = clampFinite(falloff, 0.f, 1e8f, defaults.falloff);
 	out.height = clampFinite(height, -1e7f, 1e7f, 0.f);
@@ -404,8 +418,7 @@ auto PlanetLandform::clamped() const -> PlanetLandform {
 	PlanetLandform out = *this;
 	const PlanetLandform defaults;
 	out.kind = kind == PlanetLandformKind::Band ? kind : PlanetLandformKind::Cap;
-	const bool finiteAxis = std::isfinite(axis.x()) && std::isfinite(axis.y()) && std::isfinite(axis.z());
-	out.axis = finiteAxis && axis.norm() > 1e-6f ? axis.normalized() : defaults.axis;
+	out.axis = unitOr(axis, defaults.axis);
 	out.angle = clampFinite(angle, 0.f, 180.f, defaults.angle);
 	out.width = clampFinite(width, 0.f, 180.f, defaults.width);
 	out.height = clampFinite(height, -2.f, 2.f, defaults.height);
@@ -446,9 +459,7 @@ auto PlanetLayer::clamped() const -> PlanetLayer {
 	band(out.minLatitude, out.maxLatitude, out.latitudeBlend, 0.f, 1.f);
 	band(out.minNoise, out.maxNoise, out.noiseBlend, 0.f, 1.f);
 	band(out.minFacing, out.maxFacing, out.facingBlend, -1.f, 1.f);
-	const bool finiteAxis =
-			std::isfinite(facingAxis.x()) && std::isfinite(facingAxis.y()) && std::isfinite(facingAxis.z());
-	out.facingAxis = finiteAxis && facingAxis.norm() > 1e-6f ? facingAxis.normalized() : defaults.facingAxis;
+	out.facingAxis = unitOr(facingAxis, defaults.facingAxis);
 	out.polarDrop = clampFinite(polarDrop, -2.f, 2.f, 0.f);
 	out.noiseShift = clampFinite(noiseShift, -2.f, 2.f, 0.f);
 	return out;
@@ -569,9 +580,11 @@ auto PlanetLayerWeights::dominant() const -> std::optional<size_t> {
 	return best;
 }
 
-auto PlanetHeightMap::sampleGrid(const float iU, const float iV) const -> float {
-	if (size.x() == 0 || size.y() == 0 || values.size() < static_cast<size_t>(size.x()) * size.y())
-		return 0.5f;
+namespace {
+
+// Bicubic value of a grid of cells, in the units of the cells.
+template<typename Cell>
+auto sampleCells(const math::vec2ui& size, const std::vector<Cell>& iCells, const float iU, const float iV) -> float {
 	const float fx = std::clamp(iU, 0.f, 1.f) * static_cast<float>(size.x() - 1);
 	const float fy = std::clamp(iV, 0.f, 1.f) * static_cast<float>(size.y() - 1);
 	const auto x1 = static_cast<int32_t>(fx);
@@ -585,12 +598,45 @@ auto PlanetHeightMap::sampleGrid(const float iU, const float iV) const -> float 
 	float value = 0.f;
 	for (int32_t j = 0; j < 4; ++j) {
 		const size_t row = static_cast<size_t>(std::clamp(y1 + j - 1, 0, lastY)) * size.x();
-		value += rows[static_cast<size_t>(j)] * (columns[0] * values[row + xs[0]] + columns[1] * values[row + xs[1]] +
-												 columns[2] * values[row + xs[2]] + columns[3] * values[row + xs[3]]);
+		value += rows[static_cast<size_t>(j)] * (columns[0] * static_cast<float>(iCells[row + xs[0]]) +
+												 columns[1] * static_cast<float>(iCells[row + xs[1]]) +
+												 columns[2] * static_cast<float>(iCells[row + xs[2]]) +
+												 columns[3] * static_cast<float>(iCells[row + xs[3]]));
 	}
-	// The cubic may overshoot past a steep step of the map.
-	return std::clamp(value, 0.f, 1.f);
+	// The cubic may overshoot past a steep step of the map (the scale of a packed map applied after).
+	const float top = std::is_same_v<Cell, uint16_t> ? 65535.f : 1.f;
+	return std::clamp(value, 0.f, top);
 }
+
+}// namespace
+
+auto PlanetHeightMap::fromValues(const math::vec2ui& iSize, std::vector<float> iValues) -> PlanetHeightMap {
+	PlanetHeightMap map{.size = iSize, .values = {}, .packed = {}};
+	for (auto& value: iValues) value = std::isfinite(value) ? std::clamp(value, 0.f, 1.f) : 0.f;
+	if (std::max(iSize.x(), iSize.y()) <= g_floatSide) {
+		map.values = std::move(iValues);
+		return map;
+	}
+	map.packed.reserve(iValues.size());
+	for (const float value: iValues) map.packed.push_back(static_cast<uint16_t>(std::lround(value * 65535.f)));
+	return map;
+}
+
+auto PlanetHeightMap::getCell(const size_t iIndex) const -> float {
+	if (!packed.empty())
+		return static_cast<float>(packed[iIndex]) * (1.f / 65535.f);
+	return values[iIndex];
+}
+
+auto PlanetHeightMap::sampleGrid(const float iU, const float iV) const -> float {
+	const auto cells = static_cast<size_t>(size.x()) * size.y();
+	if (cells == 0 || (values.size() < cells && packed.size() < cells))
+		return 0.5f;
+	if (!packed.empty())
+		return sampleCells(size, packed, iU, iV) * (1.f / 65535.f);
+	return sampleCells(size, values, iU, iV);
+}
+
 
 auto PlanetHeightMap::sample(const math::vec3d& iDirection) const -> float {
 	if (size.x() == 0 || size.y() == 0)
@@ -756,7 +802,7 @@ auto PlanetSurface::sampleRivers(const math::vec3d& iDirection) const -> RiverSa
 }
 
 auto PlanetSurface::hasLiquidMeshes() const -> bool {
-	if (m_settings.seabed && m_settings.ocean)
+	if (m_settings.seabed && m_settings.ocean && m_settings.hasSea())
 		return true;
 	return std::ranges::any_of(m_riverCaps, [](const River& iRiver) -> bool { return iRiver.liquid >= 0; });
 }
@@ -817,7 +863,7 @@ auto PlanetSurface::getMicroRelief(const math::vec3d& iDirection) const -> doubl
 }
 
 auto PlanetSurface::getHeightOf(const float iValue) const -> double {
-	if (m_settings.seabed)
+	if (m_settings.seabed || !m_settings.hasSea())
 		return static_cast<double>((iValue - m_settings.seaLevel) * m_settings.heightScale);
 	return static_cast<double>(std::max(iValue - m_settings.seaLevel, 0.f) * m_settings.heightScale);
 }
@@ -972,7 +1018,7 @@ auto sampleLiquidGrid(const PlanetSurface& iSurface, const std::span<const math:
 					  const std::span<const float> iValues, const uint32_t iPadded) -> std::vector<LiquidPoint> {
 	const auto& settings = iSurface.getSettings();
 	const uint32_t side = settings.chunkResolution + 1;
-	const bool sea = settings.seabed && settings.ocean;
+	const bool sea = settings.seabed && settings.ocean && settings.hasSea();
 	const int32_t seaIndex = std::max(settings.findLiquid(settings.seaLiquid), 0);
 	std::vector<LiquidPoint> grid(static_cast<size_t>(side) * side);
 	bool anyWet = false;
@@ -1246,7 +1292,22 @@ auto buildPlanetChunk(const PlanetSurface& iSurface, const PlanetChunkKey& iKey)
 		buildLiquidSurfaces(iSurface, mesh,
 							std::span<const math::vec3d>{points}.subspan(size_t{pad - 1} * (padded + 1)),
 							std::span<const float>{values}.subspan(size_t{pad - 1} * (padded + 1)), padded);
+	float extent = 0.f;
+	for (const auto* vertices: {&mesh.vertices, &mesh.liquidVertices})
+		for (const auto& vertex: *vertices) extent = std::max(extent, vertex.position.normSq());
+	// The geomorph moves a vertex toward its parent surface by at most the relief the chunk spans.
+	mesh.extent = static_cast<double>(std::sqrt(extent)) + (mesh.radiusRange.y() - mesh.radiusRange.x());
 	return mesh;
+}
+
+auto isPlanetChunkInView(const math::Frustum& iFrustum, const math::vec3d& iCentre, const double iRadius) -> bool {
+	// Widened for the single precision of a far chunk.
+	const double radius = iRadius * 1.01 + 1.0 + iCentre.norm() * 1e-6;
+	const math::vec3 low{static_cast<float>(iCentre.x() - radius), static_cast<float>(iCentre.y() - radius),
+						 static_cast<float>(iCentre.z() - radius)};
+	const math::vec3 high{static_cast<float>(iCentre.x() + radius), static_cast<float>(iCentre.y() + radius),
+						  static_cast<float>(iCentre.z() + radius)};
+	return iFrustum.intersects(math::box3f{low, high});
 }
 
 auto buildPlanetColorRamp(const PlanetSettings& iSettings, const uint32_t iWidth) -> std::vector<uint32_t> {
@@ -1257,10 +1318,10 @@ auto buildPlanetColorRamp(const PlanetSettings& iSettings, const uint32_t iWidth
 	for (uint32_t index = 0; index < iWidth; ++index) {
 		const float value = iWidth > 1 ? static_cast<float>(index) / static_cast<float>(iWidth - 1) : 0.f;
 		math::vec3 color;
-		if (value < sea) {
+		if (value < sea && settings.hasSea()) {
 			color = lerp(seaColor * 0.45f, seaColor, sea > 0.f ? value / sea : 1.f);
 		} else {
-			const float land = sea < 1.f ? (value - sea) / (1.f - sea) : 0.f;
+			const float land = sea < 1.f ? std::max((value - sea) / (1.f - sea), 0.f) : 0.f;
 			if (land < 0.55f)
 				color = lerp(settings.lowColor, settings.highColor, land / 0.55f);
 			else if (land < 0.8f)
@@ -1307,7 +1368,7 @@ auto facingOf(const PlanetLayer& iLayer, const math::vec3& iUp) -> float {
 
 auto computePlanetLayerWeights(const PlanetSettings& iSettings, const PlanetLayerInput& iInput) -> PlanetLayerWeights {
 	PlanetLayerWeights weights;
-	if (iInput.altitude <= 0.f) {
+	if (iInput.altitude <= 0.f && iSettings.hasSea()) {
 		weights.sea = 1.f;
 		return weights;
 	}
@@ -1794,7 +1855,8 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 		m_drawList.push_back({.mesh = chunk->gpuMesh,
 							  .liquid = chunk->gpuLiquid,
 							  .center = chunk->mesh.center,
-							  .key = chunk->mesh.key});
+							  .key = chunk->mesh.key,
+							  .extent = chunk->mesh.extent});
 	}
 	std::erase_if(m_cache, [this](const auto& iEntry) -> bool {
 		return iEntry.second.mesh.key.level > 0 && m_frame - iEntry.second.lastUsed > g_cacheFrames;

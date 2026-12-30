@@ -738,12 +738,16 @@ Polyline:
 | Field              | Type                  | Default | Description                                                                |
 |--------------------|-----------------------|---------|----------------------------------------------------------------------------|
 | `primary`          | `bool`                | `true`  | Active camera for rendering                                                |
+| `enabled`          | `bool`                | `true`  | Draws its view; off, no world pass (shadows included), the HUD alone       |
 | `fixedAspectRatio` | `bool`                | `false` | Lock aspect ratio                                                          |
 | `camera`           | `SceneCamera`         | —       | Orthographic or perspective                                                |
 | `toneMapping`      | `ToneMapping`         | `None`  | `None`, `PbrNeutral` or `Aces` (`camera.toneMapping`)                      |
 | `postProcess`      | `PostProcessSettings` | all off | EV100, exposure, bloom, vignette, LUT, lens effects (`camera.postProcess`) |
 
-YAML key: `Camera`. See [Renderer > Camera System](renderer.md).
+YAML key: `Camera`. See [Renderer > Camera System](renderer.md). A disabled main camera (`enabled: false`, Lua
+`entity.set_camera_enabled(id, false)`) draws none of its passes, the lights and shadows included: the frame is
+cleared and the HUD drawn over it, for a full-screen map or menu that covers the scene. A disabled `RenderTarget`
+camera keeps its last image.
 
 | Field                          | Type    | Default     | Description                                                                                      |
 |--------------------------------|---------|-------------|--------------------------------------------------------------------------------------------------|
@@ -1140,7 +1144,10 @@ their last draw. Each object has a random rotation and a scale drawn from a powe
 multiplied across its width by `profile` (evenly spaced points, linear between them). With `orbit`, each row of cells of
 a ring circles the axis at the Kepler speed of its radius (`getDebrisTurn`, the angle of `sqrt(μ / r³)` times the rails
 clock, taken at the drawn instant between two ticks as the `Orbit` and `Spin` poses are), its objects turned with it;
-`gravitationalParameter` sets μ, 0 takes the one of a `GravitySource` of the entity or of its parent.
+`gravitationalParameter` sets μ, 0 takes the one of a `GravitySource` of the entity or of its parent. With `ownClock`
+the rows turn on `time` (seconds, in double) instead of the rails clock: a script writes it on each tick
+(`entity.set_field(id, "DebrisField", "time", t)`, a clock that runs ahead of the scene's), and the rows are drawn
+between the values of the last two ticks (`component::DebrisClock`), so they move as smoothly as a `Spin`.
 
 A ring with `wakeLength` (metres between two wakes, across them) clumps its objects in stripes leaning `wakeTilt`
 degrees from the orbit, `wakeContrast` the share of the density they gather (0 even, 1 empty between them): the mean

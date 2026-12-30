@@ -51,11 +51,11 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 
 | Group      | Fields                                                                                                                                                                                                                                                                                                      |
 |------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 2048 cells), `eclipses` (the planet hides the sun, off by default), `sun` (the directional light of the planet, 0: the brightest) |
+| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 4096 cells), `eclipses` (the planet hides the sun, off by default), `sun` (the directional light of the planet, 0: the brightest) |
 | Shape      | `radius` of the sea surface in metres, `shape` (the base shape below), `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`, `detailOctaves`, `detailLacunarity`, `detailGain`, `detailMask`, `microAmplitude`, `microWavelength`                                                                                                                                                             |
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                                                                          |
 | Colours    | `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height above the sea                                                                                                                                                                                                                         |
-| Liquids    | `liquids` (the profiles), `seaLiquid` (the one of the sea), `ocean`, `waves`, `waveHeight`, `waveLength`, `foamDepth` (metres), `seabed`; see [Liquids](#planets-liquids)                                                                                                                                    |
+| Liquids    | `liquids` (the profiles), `seaLiquid` (the one of the sea), `ocean`, `waves`, `waveHeight`, `waveLength`, `foamDepth` (metres), `seabed`, `sea`; see [Liquids](#planets-liquids)                                                                                                                             |
 | Layers     | `layered` and the terrain layers below                                                                                                                                                                                                                                                                      |
 | Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `atmosphereContinuous`, `nightLights` (image) and `nightIntensity` (nits), `overlay`, `overlayBlend`, `overlayOpacity`, `overlayEmission` ([Overlay](#planets-overlay)) |
 | Objects    | `scatter`, the rules of the surface objects below                                                                                                                                                                                                                                                           |
@@ -63,7 +63,10 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                                                                                                                                                                     |
 
 Heights below `seaLevel` are drawn as sea: flattened to it, or kept as a sea floor under a sea drawn on its own with
-`seabed` ([Below the surface](#planets-below)).
+`seabed` ([Below the surface](#planets-below)). A body without a sea (`sea: false`, or no `ocean` and an empty
+`seaLiquid`, `PlanetSettings::hasSea`) draws no sea at all: the ground keeps its relief and its layers at every height,
+`seaLevel` only marks the height value of altitude 0, and the surface objects stand below it too; a dry moon digs its
+canyons and basins below its lowest plains.
 
 A script reads and writes these fields by their key with `entity.get_field(id, "Planet", key)` and
 `entity.set_field(id, "Planet", key, value)`, and the lists (`shape`, `liquids`, the layers, `scatter`, `shells`) by
@@ -84,7 +87,10 @@ task scheduler and uploaded by the main thread. While a chunk is not built yet t
 parent drawn until its four children are built, a merge keeps the built children until the parent is (a chunk further
 up stands in only when neither is there). The ancestors of every drawn chunk stay cached, so going back up never finds
 them gone. Each chunk carries skirts that hide the cracks between levels, and chunks hidden behind the horizon are not
-drawn.
+drawn. Each pass also leaves out the chunks outside its view: the bounding sphere of a chunk (`PlanetChunkMesh::extent`,
+its ground, skirts, liquid surfaces and geomorph) is tested against the frustum of the camera, or of the shadow
+cascade being drawn (`renderer::isPlanetChunkInView`), so a ground view draws the terrain in front of the camera only;
+`RendererPlanet::Stats::culledChunks` counts what was left out.
 
 With `geomorphRange` above 0 a level switch does not pop: every vertex of a chunk carries the height it would have on
 the surface of its parent level (its parent's vertex, the middle of the parent's edge or of its quad diagonal), and the
@@ -99,8 +105,11 @@ Far from the eye the shading normal comes from a relief map instead of the verti
 a smooth edge in place of the grid of coarse chunks (a crater rim on an airless body, the terminator seen from orbit).
 Once the surface is set the workers bake the ground normals of the six faces of a cube, each face
 `renderer::getPlanetReliefSide` texels across (about three quarters of the height map cells, or four per cycle of the
-finest detail octave, 32 to 512), from the same ground as the chunks without the micro relief; the faces sit three
-across and two down in one RGBA8 texture with mipmaps built face by face (`renderer/PlanetRelief.h`, 6 MB at most). The
+finest detail octave, 32 to 512 on a small body; on a large one the widest side follows the size of the body, so a texel
+spans no more than 500 m, up to 2048 from a radius of about 650 km), from the same ground as the chunks without the
+micro relief; the faces sit three across and two down in one RGBA8 texture with mipmaps built face by face
+(`renderer/PlanetRelief.h`): 8 MB at 512 texels a face, 34 MB at 1024, 134 MB at 2048, built on the workers in a few
+seconds at that side. The
 shader fades from the vertex normals to the map from the distance where a chunk may be coarser than a texel
 (`getPlanetReliefDistance`: `lodFactor × chunkResolution × texel`) to twice it, everywhere when even the deepest chunks
 are coarser; the slope rules of the layers read the same normal. A planet with neither a height map nor detail noise
@@ -248,7 +257,10 @@ the far orbit has a flat pad at its pole with a pit in it.
 ## Heights from a PCG graph {#planets-heights-from-a-pcg-graph}
 
 The `Write Heights` node (`output.height`) of a [PCG graph](pcg_graphs.md) writes the height map: its field, clamped to
-0..1, evaluated on a `heightResolution` square from the `seed` of the component. A graph without that node, or one
+0..1, evaluated on a `heightResolution` square from the `seed` of the component. Up to 2048 cells a side the map is
+held in single precision (16 MB at 2048); a wider one, up to 4096, in 16 bits a cell (`PlanetHeightMap::packed`, steps
+of 1/65535 of the height scale, 32 MB at 4096; the graph evaluates its fields in single precision on the worker while
+it builds). A graph without that node, or one
 that fails, gives no height map (the detail noise alone). The graph is read through the asset search paths and the surface
 is made again when the graph, the seed, the resolution or a shape setting changes.
 
@@ -291,7 +303,9 @@ With `atmosphereContinuous` on (off by default) the atmosphere is one from both 
 integrates the single scattering of the sun and the transmittance of the air along the view ray from the eye to the
 ground, clipped to the shell, whether the eye is inside or outside it (eight samples, four toward the sun, the
 coefficients and the radii in metres in the layer table), dims the lit ground by the transmittance and adds the
-scattered light; the shell then draws only the rays that miss the sea sphere (the sky, the limb). Crossing
+scattered light; the shell then draws only the rays that miss the sea sphere and the ground (the sky, the limb): it
+tests the depth of the point where its ray leaves the shell, so ground that rises above the sea sphere, a volcano out of
+the air, hides it and keeps the air its own block drew, with no bright band across the slope. Crossing
 `atmosphereHeight` keeps the look, and the far mountains seen from the ground get their aerial perspective. It replaces
 `aerialDistance` and gives the sea its sky colour from the same air. The meshes (a craft, the surface objects) are not
 veiled.
@@ -430,7 +444,8 @@ rivers each frame (`component::syncPlanetRivers`) and builds its chunks again wh
 
 `scatter` (at most eight rules) places copies of a mesh on the ground around the camera: rocks, trees, buildings. Each
 rule has a `mesh` (as a `MeshRenderer` takes it), a `density` (objects per square metre), the land altitudes it keeps
-to (`minAltitude`, `maxAltitude`, 0 at the sea and 1 at the highest ground), the steepest ground (`maxSlope`), the
+to (`minAltitude`, `maxAltitude`, 0 at the sea and 1 at the highest ground, down to -10 below the sea level of a body
+without a sea), the steepest ground (`maxSlope`), the
 layers of the ground allowed (`layers`, one bit each: sand 1, grass 2, rock 4, snow 8, the dominant layer of the point
 as the terrain layers weigh it), the `distance` from the camera it covers, a scale range (`minScale`, `maxScale`) and a
 `seed`.
@@ -438,10 +453,13 @@ as the terrain layers weigh it), the `distance` from the camera it covers, a sca
 The objects are placed in fixed cells: the quadtree nodes of the level whose side is about half the distance
 (`renderer::getScatterCellLevel`), selected around the eye by `selectScatterCells`, each filled by
 `scatterPlanetCell` from the seed of the rule and the key of the cell, so they stand at the same places whatever the
-level of detail drawn, on every run and on every machine. A candidate under the sea, outside the altitudes, too steep
+level of detail drawn, on every run and on every machine. A candidate under the sea (on a body with one), outside the altitudes, too steep
 or on another layer is dropped; the others stand on the height function, up along the ground normal, turned and scaled
 at random, their axes taken in the planet frame (`renderer::getScatterAxes`), so an object keeps its turn as the planet
-moves. The cells are kept while drawn and dropped 120 frames after. The objects are drawn by the first mesh layer of
+moves. The selection skips a rule whose `distance` the eye is beyond the highest ground by, and on a free shape takes each
+cell at the base radius in its direction between the lowest and the highest relief, so a small body costs no more than
+a sphere. A new cell is placed on the task workers, at most 16 a frame over every planet and rule, and drawn once
+placed (at once without a scheduler). The cells are kept while drawn and dropped 120 frames after. The objects are drawn by the first mesh layer of
 the stack (`RendererMesh`, `mesh_world` in the templates), so a scene with scattered objects enables one: they are queued
 as opaque submeshes with the materials of their file, grouped into instanced draws, culled, and cast shadows like any
 mesh. They stand on the exact height function: on a coarse level of detail of the terrain they may seem to float or
@@ -564,8 +582,8 @@ precision, which steps the relief by a few centimetres at that radius.
   named layer for the layers a rule targets), then the **Height Graph**
   (a dropped `.owlpcg`), the **Seed**, the **Height Resolution**, **Eclipses** and the **Sun** picker (any directional
   light of the scene, none for the brightest); every edit is an undo step.
-- The **Sea and Liquids** group picks the liquid of the sea, switches the ocean, the waves (height, length, foam depth)
-  and the seabed, edits every field of each liquid, adds one from a preset (water, lava, methane, acid) and removes one.
+- The **Sea and Liquids** group switches the sea, picks the liquid of the sea (or none: dry), switches the ocean, the
+  waves (height, length, foam depth) and the seabed, edits every field of each liquid, adds one from a preset (water, lava, methane, acid) and removes one.
 - On a planet entity, **Scene Hierarchy > Effects > Planet River** (`entity.create_planet_river`: `planet`, `name`, `length`,
   `liquid`) adds a river child, five spline points across the +Y pole of the planet; its points are moved in the
   viewport like the points of any spline, its bed edited in the **Planet River** inspector (also in the World category

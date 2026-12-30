@@ -18,6 +18,7 @@
 #include "scene/SceneSerializer.h"
 #include "scene/component/Planet.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -193,6 +194,34 @@ auto reachNode(core::YamlRef iNode, const std::vector<std::string_view>& iKeys) 
 	return iNode;
 }
 
+// Whether a component kept the value written: numbers to the precision of a float, a map by the keys written.
+auto sameValue(const core::YamlNode& iWritten, const core::YamlNode& iRead) -> bool {
+	if (iWritten.isScalar() && iRead.isScalar()) {
+		if (iWritten.getScalar() == iRead.getScalar())
+			return true;
+		double left = 0;
+		double right = 0;
+		constexpr double floatPrecision = 1e-6;
+		return core::detail::readDouble(iWritten.getScalar(), left) &&
+			   core::detail::readDouble(iRead.getScalar(), right) &&
+			   std::abs(left - right) <= floatPrecision * std::max({1.0, std::abs(left), std::abs(right)});
+	}
+	if (iWritten.isSequence() != iRead.isSequence() || iWritten.isMap() != iRead.isMap() ||
+		(iWritten.isSequence() && iWritten.size() != iRead.size()))
+		return false;
+	if (iWritten.isSequence()) {
+		for (size_t index = 0; index < iWritten.size(); ++index)
+			if (!sameValue(iWritten[index], iRead[index]))
+				return false;
+		return true;
+	}
+	// A key the file leaves out holds its default.
+	for (const auto item: iWritten)
+		if (const auto read = iRead[item.getKey()]; read.isDefined() && !sameValue(item, read))
+			return false;
+	return iWritten.isMap();
+}
+
 void readComponent(const scene::ComponentDescriptor& iDesc, const scene::Entity& iEntity, const core::YamlNode& iNode) {
 	const core::Serializer scratch;
 	scratch.getImpl()->node = iNode;
@@ -241,17 +270,19 @@ auto setComponentYamlField(lua_State* iState, const int iValueIndex, const scene
 		const auto target = reachNode(fields, keys);
 		if (!target || !writeValue(iState, iValueIndex, *target, 0))
 			return false;
-		const bool known = findNode(core::YamlDocument{before}.getRoot()[desc->key], keys).isDefined();
 		readComponent(*desc, iEntity, document.getRoot()[desc->key]);
 		const auto written = scene::SceneSerializer::serializeComponentToString(iEntity, desc->key);
-		// A field the file leaves out at its default reads back absent: kept when it was there or the component changed.
-		if (const core::YamlDocument after{written};
-			known || written != before || findNode(after.getRoot()[desc->key], keys).isDefined())
+		// The field reads back what was written, or is left out of the file (its default) after a change.
+		const core::YamlDocument after{written};
+		const auto readBack = findNode(after.getRoot()[desc->key], keys);
+		if (readBack.isDefined() ? sameValue(target->view(), readBack) : written != before)
 			return true;
-		const core::YamlDocument original{before};
-		readComponent(*desc, iEntity, original.getRoot()[desc->key]);
-		return false;
-	} catch (const core::YamlError&) { return false; }
+	} catch (const core::YamlError&) {
+		// A value the component cannot read may throw half way through: the component is read back whole below.
+	}
+	const core::YamlDocument original{before};
+	readComponent(*desc, iEntity, original.getRoot()[desc->key]);
+	return false;
 }
 
 }// namespace owl::script

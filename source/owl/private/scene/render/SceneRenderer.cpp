@@ -311,21 +311,6 @@ auto toFloat(const math::vec3d& iVector) -> math::vec3 {
 constexpr double g_farViewDistance = 1.e4;
 
 // The local transforms of an entity's ancestors below its root, and that root.
-auto chainBelowRoot(const Scene& iScene, const Entity& iEntity) -> std::pair<Entity, math::mat4> {
-	math::mat4 below = math::identity<float, 4>();
-	Entity current = iEntity;
-	for (int depth = 0; depth < 64; ++depth) {
-		const core::UUID parent = current.getComponent<component::Hierarchy>().parentId;
-		if (parent == core::UUID{0})
-			break;
-		below = current.getComponent<component::Transform>().transform() * below;
-		const Entity next = iScene.findEntityByUUID(parent);
-		if (!next)
-			break;
-		current = next;
-	}
-	return {current, below};
-}
 
 }// namespace
 
@@ -344,6 +329,45 @@ void SceneRenderer::renderView(const renderer::Camera& iCamera) {
 	m_inverseViewRotation = inverse(
 			renderer::toDeviceClipSpace(rendering().getDevice(), iCamera, iCamera.getProjection() * viewRotation));
 	renderWithStack(iCamera);
+}
+
+void SceneRenderer::renderHudOnly() {
+	OWL_PROFILE_FUNCTION()
+
+	using Graph = renderer::RenderGraph;
+	auto& graph = rendering().getRenderGraph();
+	graph.reset();
+	const Graph::Resource display = graph.importTarget("target");
+	const renderer::ColorVisionFilter vision = m_scene.getColorVisionFilter();
+	// A target of the graph is cleared on its first write; the imported one is cleared here.
+	const Graph::Resource target =
+			vision.isActive() ? graph.createTarget("filtered frame", Graph::TargetFormat::Display) : display;
+	graph.addPass(
+			"HUD over a cleared frame", [target](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(target); },
+			[this, clear = !vision.isActive()](const Graph::PassContext&) -> void {
+				if (clear) {
+					rendering().getDevice().setClearColor({0.f, 0.f, 0.f, 1.f});
+					rendering().getDevice().clear();
+					if (auto* const bound = renderer::gpu::Framebuffer::getBound(); bound != nullptr)
+						bound->clearAttachment(1, -1);
+				}
+				ui::HudPass::render(m_scene, m_scene.m_viewportSize, false);
+				renderToast();
+			});
+	if (vision.isActive()) {
+		graph.addPass(
+				"colour vision",
+				[target, display](Graph::PassBuilder& ioBuilder) -> void {
+					ioBuilder.read(target);
+					ioBuilder.write(display);
+				},
+				[target, vision, this](const Graph::PassContext& iContext) -> void {
+					rendering().getColorVision().draw(iContext.getTexture(target), vision, iContext.getSize());
+				});
+	}
+	const auto* const bound = renderer::gpu::Framebuffer::getBound();
+	if (graph.compile())
+		graph.execute(bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize);
 }
 
 auto SceneRenderer::hasDepthTested2DLayer() const -> bool {
@@ -637,7 +661,7 @@ void SceneRenderer::renderTargets() {
 	for (const auto view = m_scene.m_registry.view<component::RenderTarget, component::Camera>();
 		 const auto handle: view) {
 		auto& target = view.get<component::RenderTarget>(handle);
-		if (!target.enabled || target.targetName.empty())
+		if (!target.enabled || target.targetName.empty() || !view.get<component::Camera>(handle).enabled)
 			continue;
 		if (!target.m_framebuffer) {
 			using Attachment = renderer::gpu::AttachmentSpecification;
@@ -800,25 +824,22 @@ auto SceneRenderer::getViewOrigin() const -> const math::vec3d& {
 }
 
 auto SceneRenderer::getPreciseWorldPosition(const Entity& iEntity) const -> math::vec3d {
-	const auto [root, below] = chainBelowRoot(m_scene, iEntity);
-	math::mat4 turn = root.getComponent<component::Transform>().transform();
-	turn(0, 3) = 0.f;
-	turn(1, 3) = 0.f;
-	turn(2, 3) = 0.f;
-	const math::mat4 offset = turn * below;
-	return m_scene.getEntityWorldPosition(root) + toDoubleVector(math::vec3{offset(0, 3), offset(1, 3), offset(2, 3)});
+	return m_scene.getEntityWorldPosition(iEntity);
 }
 
 auto SceneRenderer::drawnWorld(const Entity& iEntity) const -> math::Transform {
-	if (!m_farView)
+	const auto* hierarchy = m_scene.m_registry.try_get<component::Hierarchy>(static_cast<entt::entity>(iEntity));
+	const bool child = hierarchy != nullptr && hierarchy->parentId != core::UUID{0};
+	if (!m_farView && !child)
 		return m_scene.getWorldTransform(iEntity);
-	const auto [root, below] = chainBelowRoot(m_scene, iEntity);
-	math::mat4 world = root.getComponent<component::Transform>().transform();
-	const math::vec3 place = toFloat(m_scene.getEntityWorldPosition(root) - m_viewOrigin);
-	world(0, 3) = place.x();
-	world(1, 3) = place.y();
-	world(2, 3) = place.z();
-	return math::Transform{world * below};
+	const auto [columns, place] = m_scene.composeWorldInDouble(iEntity);
+	const math::vec3d drawn = place - getViewOrigin();
+	math::mat4 world = math::identity<float, 4>();
+	for (size_t row = 0; row < 3; ++row) {
+		for (size_t column = 0; column < 3; ++column) world(row, column) = static_cast<float>(columns[column][row]);
+		world(row, 3) = static_cast<float>(drawn[row]);
+	}
+	return math::Transform{world};
 }
 
 auto SceneRenderer::getCullingViewProjection(const math::mat4& iViewProjection) const -> math::mat4 {
@@ -2239,7 +2260,7 @@ void SceneRenderer::preparePlanetScatter() {
 		if (planet.settings.scatter.empty())
 			continue;
 		auto& state = m_planetScatter[handle];
-		const auto* surface = planet.m_runtime.surface.get();
+		const auto& surface = planet.m_runtime.surface;
 		if (state.surface != surface) {
 			state.surface = surface;
 			state.rules.clear();
@@ -2297,6 +2318,7 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 	++m_scatterFrame;
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	uint32_t budget = g_scatterBuildBudget;
 	for (auto& [handle, state]: m_planetScatter) {
 		const Entity entity{handle, &m_scene};
 		if (state.surface == nullptr || !m_scene.isEffectivelyVisible(entity, iEditorMode))
@@ -2309,13 +2331,18 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 		for (auto& rule: state.rules) {
 			if (!rule.mesh)
 				continue;
-			renderer::selectScatterCells(state.surface->getSettings(), rule.rule, localEye, m_scatterCells);
+			collectScatterCells(rule);
+			renderer::selectScatterCells(*state.surface, rule.rule, localEye, m_scatterCells);
 			const auto reach = static_cast<double>(rule.rule.distance);
 			for (const auto& key: m_scatterCells) {
 				auto& cell = rule.cells[key.packed()];
-				if (cell.lastUsed == 0)
-					cell.points = renderer::scatterPlanetCell(*state.surface, rule.rule, key);
 				cell.lastUsed = m_scatterFrame;
+				if (!cell.ready && !cell.pending && budget > 0) {
+					--budget;
+					requestScatterCell(state.surface, rule, key, cell);
+				}
+				if (!cell.ready)
+					continue;
 				for (const auto& point: cell.points) {
 					if ((point.position - localEye).norm() > reach)
 						continue;
@@ -2324,11 +2351,47 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 					drawScatterMesh(rendering(), *rule.mesh, model, static_cast<int>(handle));
 				}
 			}
+			// A cell a worker places stays until it comes back.
 			std::erase_if(rule.cells, [this](const auto& iCell) -> bool {
-				return iCell.second.lastUsed + renderer::PlanetTerrain::g_cacheFrames < m_scatterFrame;
+				return !iCell.second.pending &&
+					   iCell.second.lastUsed + renderer::PlanetTerrain::g_cacheFrames < m_scatterFrame;
 			});
 		}
 	}
+}
+
+void SceneRenderer::collectScatterCells(PlanetScatterState::Rule& ioRule) {
+	std::vector<std::pair<uint64_t, std::vector<renderer::PlanetScatterPoint>>> done;
+	{
+		const std::lock_guard<std::mutex> lock{ioRule.inbox->mutex};
+		done.swap(ioRule.inbox->done);
+	}
+	for (auto& [packed, points]: done) {
+		auto& cell = ioRule.cells[packed];
+		cell.points = std::move(points);
+		cell.ready = true;
+		cell.pending = false;
+		if (cell.lastUsed == 0)
+			cell.lastUsed = m_scatterFrame;
+	}
+}
+
+void SceneRenderer::requestScatterCell(const shared<const renderer::PlanetSurface>& iSurface,
+									   PlanetScatterState::Rule& ioRule, const renderer::PlanetChunkKey& iKey,
+									   PlanetScatterState::Cell& ioCell) const {
+	auto* scheduler = m_scene.mp_taskScheduler;
+	if (scheduler == nullptr) {
+		ioCell.points = renderer::scatterPlanetCell(*iSurface, ioRule.rule, iKey);
+		ioCell.ready = true;
+		return;
+	}
+	ioCell.pending = true;
+	scheduler->pushTask(
+			core::task::Task{[surface = iSurface, rule = ioRule.rule, inbox = ioRule.inbox, iKey]() -> void {
+				auto points = renderer::scatterPlanetCell(*surface, rule, iKey);
+				const std::lock_guard<std::mutex> lock{inbox->mutex};
+				inbox->done.emplace_back(iKey.packed(), std::move(points));
+			}});
 }
 
 void SceneRenderer::prepareDebrisFields() {
@@ -2339,7 +2402,10 @@ void SceneRenderer::prepareDebrisFields() {
 	});
 	for (const auto [handle, field]: m_scene.m_registry.view<component::DebrisField>().each()) {
 		auto& state = m_debris[handle];
-		if (const auto authored = field.clamped(); state.field != authored) {
+		// The clock moves the rows without placing them again.
+		auto authored = field.clamped();
+		authored.time = 0.0;
+		if (state.field != authored) {
 			state.cells.clear();
 			if (state.field.mesh != authored.mesh)
 				state.mesh.reset();
@@ -2398,12 +2464,26 @@ void SceneRenderer::renderDebrisFields(const bool iEditorMode) {
 		return;
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
-	const double seconds = getDrawnRailsTime(m_scene);
+	const double railsSeconds = getDrawnRailsTime(m_scene);
+	const bool playing = m_scene.status == Scene::Status::Playing;
+	const auto alpha = static_cast<double>(physics::PhysicCommand::getInterpolationAlpha(m_scene));
+	const uint64_t tick = m_scene.getSimulationClock().getTotalTickCount();
 	++m_debrisFrame;
 	for (auto& [handle, state]: m_debris) {
 		const Entity entity{handle, &m_scene};
 		if (!state.mesh || !m_scene.isEffectivelyVisible(entity, iEditorMode))
 			continue;
+		double seconds = railsSeconds;
+		if (state.field.ownClock) {
+			const double time = m_scene.m_registry.get<component::DebrisField>(handle).time;
+			if (playing) {
+				state.clock.update(time, tick);
+				seconds = state.clock.at(alpha);
+			} else {
+				state.clock = {};
+				seconds = time;
+			}
+		}
 		const auto frame = component::getPlanetFrame(m_scene, entity);
 		const double parameter = debrisParameter(m_scene, entity, state.field);
 		const math::vec3d localEye = frame.toLocal(eye);

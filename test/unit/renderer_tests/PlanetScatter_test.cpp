@@ -45,9 +45,13 @@ TEST(PlanetScatter, TheCellsSurroundTheEyeAtTheLevelOfTheRule) {
 	std::vector<PlanetChunkKey> cells;
 	selectScatterCells(settings, rule, {0.0, 2010.0, 0.0}, cells);
 	ASSERT_FALSE(cells.empty());
+	// Within the distance of the eye, the size of a cell and the highest relief.
+	const double cellSize = getChunkSize({.face = 0, .level = level, .x = 0, .y = 0}, settings.radius);
+	const double relief = static_cast<double>(settings.heightScale * (1.f + settings.detailAmplitude));
 	for (const auto& cell: cells) {
 		EXPECT_EQ(cell.level, level);
-		EXPECT_LT((getChunkDirection(cell) * settings.radius - math::vec3d{0.0, 2010.0, 0.0}).norm(), 400.0);
+		EXPECT_LT((getChunkDirection(cell) * settings.radius - math::vec3d{0.0, 2010.0, 0.0}).norm(),
+				  200.0 + cellSize + relief);
 	}
 	// Far above the ground, no cell is within reach.
 	selectScatterCells(settings, rule, {0.0, 9000.0, 0.0}, cells);
@@ -167,4 +171,43 @@ TEST(PlanetScatter, TheObjectsNearAPointAreThoseOfTheCellsAroundIt) {
 				++within;
 	EXPECT_EQ(near.size(), within);
 	EXPECT_TRUE(findScatterObjects(surface, rule, site, -1.0).empty());
+}
+
+TEST(PlanetScatter, ASmallFreeShapeSelectsOnlyTheCellsNearTheEye) {
+	auto settings = hillySettings();
+	settings.radius = 7000.0;
+	settings.heightScale = 1000.f;
+	settings.seaLevel = 0.f;
+	settings.detailAmplitude = 0.01f;
+	settings.shape.kind = PlanetShapeKind::Ellipsoid;
+	settings.shape.axes = {1.f, 0.7f, 0.6f};
+	settings.shape.noiseAmplitude = 0.1f;
+	const PlanetSurface surface{settings, {}, 62};
+	const PlanetScatterRule pebbles{.mesh = "meshes/pebble.glb",
+									.density = 0.02f,
+									.layers = {},
+									.distance = 70.f,
+									.seed = 3};
+	const math::vec3d up{0.0, 0.0, 1.0};
+	const math::vec3d ground = up * surface.getSurfaceRadius(up);
+	std::vector<PlanetChunkKey> cells;
+	// A tenth of a radius over the ground: beyond the reach of the rule, no cell.
+	selectScatterCells(surface, pebbles, ground + up * 700.0, cells);
+	EXPECT_TRUE(cells.empty());
+	// On the ground, a few cells around the eye, each at the base radius in its direction.
+	selectScatterCells(surface, pebbles, ground + up * 2.0, cells);
+	ASSERT_FALSE(cells.empty());
+	EXPECT_LT(cells.size(), 200u);
+	const double cellSize =
+			getChunkSize({.face = 0, .level = cells.front().level, .x = 0, .y = 0}, surface.getMaxBaseRadius());
+	for (const auto& cell: cells) {
+		const math::vec3d direction = getChunkDirection(cell);
+		EXPECT_LT((direction * surface.getBaseRadius(direction) - ground).norm(), 70.0 + cellSize + 1100.0);
+	}
+	// The objects of the cells near the eye are those found around it.
+	size_t placed = 0;
+	for (const auto& cell: cells)
+		for (const auto& point: scatterPlanetCell(surface, pebbles, cell))
+			placed += (point.position - ground).norm() <= 70.0 ? 1u : 0u;
+	EXPECT_EQ(placed, findScatterObjects(surface, pebbles, ground, 70.0).size());
 }

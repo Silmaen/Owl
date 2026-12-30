@@ -43,7 +43,12 @@ auto getPlanetReliefSide(const PlanetSurface& iSurface) -> uint32_t {
 	if (wanted <= 0.0)
 		return 0;
 	const auto side = static_cast<uint32_t>(std::ceil(wanted / 32.0)) * 32u;
-	return std::clamp(side, g_planetReliefMinSide, g_planetReliefMaxSide);
+	// The widest side follows the size of the body: 512 texels a face, more once a texel spans more than 500 m.
+	const double face = settings.radius * std::numbers::pi / 2.0 / g_planetReliefTexel;
+	const auto largest = static_cast<uint32_t>(std::clamp(std::ceil(face / 32.0) * 32.0,
+														  static_cast<double>(g_planetReliefSmallSide),
+														  static_cast<double>(g_planetReliefMaxSide)));
+	return std::clamp(side, g_planetReliefMinSide, largest);
 }
 
 auto getPlanetReliefDirection(const uint8_t iFace, const double iU, const double iV) -> math::vec3d {

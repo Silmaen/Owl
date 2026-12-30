@@ -595,7 +595,9 @@ writes in a scene file, by the YAML key of the component and a path dotted throu
 reads as a table and a list as an array; a list grows by one when the path names the place after its end. A write is
 read back by the component as an edit in Owl Nest during Play, so a field the scene file does not hold (a runtime state)
 is refused. The fields of `Planet`, `GravitySource`, `Environment`, `Light`, `Spin` and the post process of a `Camera`
-also go by their typed keys, a planet rebuilding its ground off the frame after a change.
+also go by their typed keys, a planet rebuilding its ground off the frame after a change. A vector or a colour goes by
+its keys (`{x = 0, y = 0, z = 1}`) or as a list in order (`{0, 0, 1}`); `set_field` returns false when nothing was
+written (an unknown field, a value of another type, an empty table).
 
 ### `tilemap`
 

@@ -148,6 +148,10 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
 - ![Done][done] Sound control from Lua: pitch, position with its Doppler and filter of a playback, `SoundSource`
   of an entity started and stopped, a click sound on buttons and sliders
   ([Game capabilities](design/game-capabilities.md#game-capabilities-sound))
+- ![In Progress][progress] Frame budget: steady far children, planets in budget, temporal anti-aliasing and
+  upscaling with a dynamic resolution, cached far shadows, unloaded far bodies, merged assemblies and impostors, Lua
+  calls per assembly, runtime hygiene, precision and frame-budget guards
+  ([Game capabilities](design/game-capabilities.md#game-capabilities-budget))
 - ![Done][done] Celestial bodies, vehicles, planets and low-level drawing frozen with the rest of the API
   ([Game capabilities](design/game-capabilities.md#game-capabilities-freeze))
 

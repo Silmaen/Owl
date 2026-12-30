@@ -404,6 +404,9 @@ void renderProps(Camera& ioComponent) {
 	auto& camera = ioComponent.camera;
 	prop::Checkbox("Primary", &ioComponent.primary);
 	fieldTooltip("Mark this camera as the primary camera. Only one primary camera per scene at runtime.");
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("Draw the view of this camera. A disabled camera draws no world pass (shadows included), only the "
+				 "HUD over a cleared frame: a full-screen map or menu covering the scene.");
 	if (prop::BeginCombo("Projection", std::string(magic_enum::enum_name(camera.getProjectionType())).c_str())) {
 		for (const SceneCamera::ProjectionType& projType: magic_enum::enum_values<SceneCamera::ProjectionType>()) {
 			const bool isSelected = camera.getProjectionType() == projType;

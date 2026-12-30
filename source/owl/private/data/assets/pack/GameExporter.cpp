@@ -593,7 +593,7 @@ auto bakePlanetHeights(const std::vector<PlanetHeightInputs>& iPlanets,
 		} else {
 			const auto map =
 					scene::component::evaluatePlanetHeights(*text, planet.graph, planet.resolution, planet.seed);
-			if (map.values.empty())
+			if (map.empty())
 				continue;
 			bytes = scene::component::encodePlanetHeights(map, key);
 			if (std::error_code ec; std::filesystem::create_directories(iCache, ec) || !ec)

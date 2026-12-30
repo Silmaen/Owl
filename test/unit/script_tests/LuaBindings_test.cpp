@@ -1496,6 +1496,25 @@ TEST(LuaBindings, hudMarkerSwitchAndLabel) {
 	core::Log::invalidate();
 }
 
+TEST(LuaBindings, aScriptSetsTheOrbitClockOfADebrisFieldInDoublePrecision) {
+	core::Log::init(core::Log::Level::Off);
+	const auto scn = mkShared<scene::Scene>();
+	auto ring = scn->createEntity("Ring");
+	auto& field = ring.addComponent<scene::component::DebrisField>();
+	field.ownClock = true;
+	const std::string script = "function on_create()\n"
+							   "  set = entity.set_field(entity_id, 'DebrisField', 'time', 123456789.125)\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "debris_clock_test", static_cast<uint64_t>(ring.getUUID())));
+	inst.onCreate();
+	EXPECT_TRUE(inst.getPropertyBool("set").value_or(false));
+	EXPECT_DOUBLE_EQ(ring.getComponent<scene::component::DebrisField>().time, 123456789.125);
+	core::Log::invalidate();
+}
+
 TEST(LuaBindings, entityFieldsReachEveryComponentByItsSceneKeys) {
 	core::Log::init(core::Log::Level::Off);
 	const auto scn = mkShared<scene::Scene>();
@@ -1508,6 +1527,8 @@ TEST(LuaBindings, entityFieldsReachEveryComponentByItsSceneKeys) {
 			"  rate = entity.get_field(entity_id, 'ParticleEmitter', 'rate')\n"
 			"  set_rate = entity.set_field(entity_id, 'ParticleEmitter', 'rate', 120)\n"
 			"  set_shape = entity.set_field(entity_id, 'ParticleEmitter', 'shape', 'Sphere')\n"
+			"  same_rate = entity.set_field(entity_id, 'ParticleEmitter', 'rate', 120)\n"
+			"  bad_rate = entity.set_field(entity_id, 'ParticleEmitter', 'rate', 'fast') == false\n"
 			"  bad_key = entity.set_field(entity_id, 'ParticleEmitter', 'noSuchField', 3) == false\n"
 			"  bad_component = entity.get_field(entity_id, 'Decal', 'size') == nil\n"
 			"  local shell = entity.get_field(entity_id, 'Planet', 'shells.1')\n"
@@ -1528,6 +1549,8 @@ TEST(LuaBindings, entityFieldsReachEveryComponentByItsSceneKeys) {
 	EXPECT_FLOAT_EQ(inst.getPropertyFloat("rate").value_or(0.f), 40.f);
 	EXPECT_TRUE(inst.getPropertyBool("set_rate").value_or(false));
 	EXPECT_TRUE(inst.getPropertyBool("set_shape").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("same_rate").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("bad_rate").value_or(false));
 	EXPECT_TRUE(inst.getPropertyBool("bad_key").value_or(false));
 	EXPECT_TRUE(inst.getPropertyBool("bad_component").value_or(false));
 	EXPECT_FLOAT_EQ(inst.getPropertyFloat("shell_opacity").value_or(0.f), 0.8f);

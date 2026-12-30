@@ -257,6 +257,7 @@ constexpr auto g_planetFields = std::to_array<Field<Planet>>({
 		setting<&PlanetSettings::waveLength>("waveLength"),
 		setting<&PlanetSettings::foamDepth>("foamDepth"),
 		setting<&PlanetSettings::seabed>("seabed"),
+		setting<&PlanetSettings::sea>("sea"),
 		settingColor<&PlanetSettings::lowColor>("lowColor"),
 		settingColor<&PlanetSettings::highColor>("highColor"),
 		settingColor<&PlanetSettings::peakColor>("peakColor"),

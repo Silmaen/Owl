@@ -14,6 +14,7 @@
 #include <renderer/utils/shaderFileUtils.h>
 #endif
 
+#include <cstddef>
 #include <filesystem>
 #include <string>
 
@@ -49,6 +50,26 @@ TEST(PlanetTerrainShader, ThePlanetBlocksCompileIntoTheMeshShaderOnEveryTarget) 
 			EXPECT_TRUE(result.success) << block;
 			EXPECT_EQ(result.spirvData.size(), 2u) << block;
 		}
+	}
+	core::Log::invalidate();
+}
+TEST(PlanetTerrainShader, TheContinuousAtmosphereShellTestsTheDepthOfItsRay) {
+	OWL_REQUIRE_SHADER_COMPILER;
+	core::Log::init(core::Log::Level::Off);
+	const auto source =
+			utils::readShaderSource(findRoot() / "engine_assets" / "shaders" / "planet" / "planet_atmosphere.slang");
+	ASSERT_FALSE(source.empty());
+	for (const auto target: {utils::ShaderTarget::Vulkan, utils::ShaderTarget::OpenGl}) {
+		const auto result = utils::compileShader(source, "planet_atmosphere_test", target);
+		ASSERT_TRUE(result.success);
+		const auto fragment = result.spirvData.find(gpu::ShaderType::Fragment);
+		ASSERT_NE(fragment, result.spirvData.end());
+		// OpExecutionMode (3 words, opcode 16) with DepthReplacing (12): the fragment writes its depth.
+		const auto& words = fragment->second;
+		bool replacing = false;
+		for (size_t index = 0; index + 2 < words.size(); ++index)
+			replacing = replacing || (words[index] == ((3u << 16u) | 16u) && words[index + 2] == 12u);
+		EXPECT_TRUE(replacing);
 	}
 	core::Log::invalidate();
 }

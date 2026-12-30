@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
+#include <string>
 #include <vector>
 
 using namespace owl;
@@ -252,4 +253,45 @@ TEST_F(DebrisFieldTest, WakesAndLiftRoundTripThroughTheSceneFile) {
 	const auto loaded = mkShared<Scene>();
 	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
 	EXPECT_EQ(loaded->findEntityByUUID(51).getComponent<DebrisField>(), field);
+}
+
+TEST_F(DebrisFieldTest, TheOwnClockRoundTripsThroughTheSceneFile) {
+	const auto scene = mkShared<Scene>();
+	auto ring = scene->createEntityWithUUID(61, "Ring");
+	auto& field = ring.addComponent<DebrisField>();
+	field = ringField();
+	field.ownClock = true;
+	field.time = 9.87654321e8;
+	const auto text = SceneSerializer(scene).serializeToString();
+	const auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));
+	EXPECT_EQ(loaded->findEntityByUUID(61).getComponent<DebrisField>(), field);
+	// A field on the rails clock writes no clock.
+	field.ownClock = false;
+	EXPECT_EQ(SceneSerializer(scene).serializeToString().find("ownClock"), std::string::npos);
+}
+
+TEST_F(DebrisFieldTest, TheOwnClockIsDrawnBetweenItsLastTwoTicks) {
+	component::DebrisClock clock;
+	clock.update(100.0, 7);
+	EXPECT_DOUBLE_EQ(clock.at(0.5), 100.0);
+	// The next tick: the rows are drawn from the time of the last tick toward the new one.
+	clock.update(160.0, 8);
+	EXPECT_DOUBLE_EQ(clock.at(0.0), 100.0);
+	EXPECT_DOUBLE_EQ(clock.at(0.25), 115.0);
+	EXPECT_DOUBLE_EQ(clock.at(1.0), 160.0);
+	// The same value read again in the frames of that tick keeps the blend.
+	clock.update(160.0, 8);
+	EXPECT_DOUBLE_EQ(clock.at(0.5), 130.0);
+	// A new value within the same tick is a jump.
+	clock.update(500.0, 8);
+	EXPECT_DOUBLE_EQ(clock.at(0.5), 500.0);
+	EXPECT_DOUBLE_EQ(clock.at(2.0), 500.0);
+	// The turn of a row follows the clock.
+	auto field = ringField();
+	field.ownClock = true;
+	const double mu = 3.986e14;
+	const DebrisCellKey row{.a = 3, .b = 0, .c = 0};
+	EXPECT_DOUBLE_EQ(component::getDebrisTurn(field, row, mu, clock.at(1.0)),
+					 component::getDebrisTurn(field, row, mu, 500.0));
 }

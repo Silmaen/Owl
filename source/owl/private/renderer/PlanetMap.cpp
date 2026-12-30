@@ -84,7 +84,7 @@ auto bakePlanetMap(const PlanetSurface& iSurface, const PlanetMapType iType, con
 				continue;
 			}
 			math::vec3 color = settings.getSeaLiquid().deepColor;
-			if (altitude >= 0.f) {
+			if (altitude >= 0.f || !settings.hasSea()) {
 				if (settings.layered) {
 					color = settings.getSeaLiquid().deepColor * weights.sea;
 					const size_t count = std::min(settings.layers.size(), g_planetMaxLayers);

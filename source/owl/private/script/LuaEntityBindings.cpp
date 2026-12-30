@@ -192,18 +192,26 @@ void pushNamedNumbers(lua_State* iState, const std::array<float, Count>& iValues
 	}
 }
 
+// Reads each component by its key or, in a list `{a, b, c}`, by its position; false when none is a number.
 template<size_t Count>
 auto readNamedNumbers(lua_State* iState, const int iIndex, const std::array<const char*, Count>& iKeys,
-					  std::array<float, Count> ioValues) -> std::array<float, Count> {
+					  std::array<float, Count>& ioValues) -> bool {
 	if (lua_type(iState, iIndex) != LUA_TTABLE)
-		return ioValues;
+		return false;
+	bool found = false;
 	for (size_t index = 0; index < Count; ++index) {
 		lua_getfield(iState, iIndex, iKeys[index]);
-		if (lua_isnumber(iState, -1) != 0)
+		if (lua_isnumber(iState, -1) == 0) {
+			lua_pop(iState, 1);
+			lua_rawgeti(iState, iIndex, static_cast<int>(index) + 1);
+		}
+		if (lua_isnumber(iState, -1) != 0) {
 			ioValues[index] = static_cast<float>(lua_tonumber(iState, -1));
+			found = true;
+		}
 		lua_pop(iState, 1);
 	}
-	return ioValues;
+	return found;
 }
 
 constexpr std::array<const char*, 2> g_vec2Keys{"x", "y"};
@@ -287,21 +295,11 @@ auto readFieldValue(lua_State* iState, const int iIndex, script::ScriptProperty&
 			ioField.value = lua_toboolean(iState, iIndex) != 0;
 			return true;
 		case Type::Color:
-			if (lua_type(iState, iIndex) != LUA_TTABLE)
-				return false;
-			ioField.value =
-					readNamedNumbers(iState, iIndex, g_colorKeys, std::get<std::array<float, 4>>(ioField.value));
-			return true;
+			return readNamedNumbers(iState, iIndex, g_colorKeys, std::get<std::array<float, 4>>(ioField.value));
 		case Type::Vec2:
-			if (lua_type(iState, iIndex) != LUA_TTABLE)
-				return false;
-			ioField.value = readNamedNumbers(iState, iIndex, g_vec2Keys, std::get<std::array<float, 2>>(ioField.value));
-			return true;
+			return readNamedNumbers(iState, iIndex, g_vec2Keys, std::get<std::array<float, 2>>(ioField.value));
 		case Type::Vec3:
-			if (lua_type(iState, iIndex) != LUA_TTABLE)
-				return false;
-			ioField.value = readNamedNumbers(iState, iIndex, g_vec3Keys, std::get<std::array<float, 3>>(ioField.value));
-			return true;
+			return readNamedNumbers(iState, iIndex, g_vec3Keys, std::get<std::array<float, 3>>(ioField.value));
 		case Type::Entity:
 			{
 				auto* activeScene = getBoundScene(iState);
@@ -1215,8 +1213,9 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 						"`angle` turns at once and its next tick goes on from it; a `Planet` given a new `graph`, `seed` or `heightResolution` builds its height map "
 						"on the workers and keeps its previous ground until then. Any other component, or a dotted path, "
 						"is written in its scene file form and read back from it, as an edit in Owl Nest during Play "
-						"(a list may grow by one at its end). False when the entity has no such component or field, "
-						"or the value is not of the type of the field.",
+						"(a list may grow by one at its end). A vector or a colour is given by its keys (`{x = 1, y = 0, z = 0}`) "
+						"or as a list in order (`{1, 0, 0}`). False when the entity has no such component or field, "
+						"the value is not of the type of the field, or nothing was written.",
 		 .params = {entityId, {"component", String}, {"field", String}, {"value", Any}},
 		 .returns = {{"set", Boolean}}},
 		{.table = "entity", .name = "sound_play", .function = guarded<luaEntitySoundPlay>,
@@ -1554,6 +1553,17 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Switch the entity's `RenderTarget` on or off (its image keeps the last frame while off); "
 						"false when it has none.",
 		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "set_camera_enabled",
+		 .function = guarded<luaEntitySetBehaviourEnabled<scene::component::Camera>>,
+		 .description = "Switch the entity's `Camera` on or off. A disabled main camera draws none of its passes "
+						"(world, shadows, post process): the frame is cleared and the HUD drawn over it, for a "
+						"full-screen map or menu covering the scene. A disabled `RenderTarget` camera keeps its last "
+						"image. False when it has none.",
+		 .params = {entityId, {"enabled", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "is_camera_enabled",
+		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::Camera>>,
+		 .description = "Whether the entity's `Camera` draws its view; nothing when it has none.",
+		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
 		{.table = "entity", .name = "set_render_target_isolated", .function = guarded<luaEntitySetRenderTargetIsolated>,
 		 .description = "Make the entity's `RenderTarget` draw a renderer-stack layer alone (an isolated view, the main "
 						"view then leaves the layer out), or give it back to the world; false when it has no "
