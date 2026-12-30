@@ -583,7 +583,8 @@ inline constexpr std::string_view g_bakedPlanetHeightsFolder = "baked/planet_hei
 /**
  * @brief
  *  Height map of a planet: the map baked at export when the open pack (or an asset directory) holds the one of this
- *  graph text, resolution and seed, else the graph evaluated now (`evaluatePlanetHeights`).
+ *  graph text, resolution and seed, else the one kept from the last evaluations, else the graph evaluated now
+ *  (`evaluatePlanetHeights`) and kept, within 64 MiB of maps.
  * @param[in] iGraphText The text of the `.owlpcg` file.
  * @param[in] iSourceName Name of the graph in the messages.
  * @param[in] iResolution Side of the region, in cells.
@@ -594,5 +595,13 @@ inline constexpr std::string_view g_bakedPlanetHeightsFolder = "baked/planet_hei
 [[nodiscard]] OWL_API auto loadPlanetHeights(const std::string& iGraphText, const std::string& iSourceName,
 											 uint32_t iResolution, uint64_t iSeed, bool iDistinctSides = false)
 		-> renderer::PlanetHeightMap;
+
+/**
+ * @brief
+ *  Whether `loadPlanetHeights` still holds the evaluated map of a key: loading it again does not evaluate the graph.
+ * @param[in] iKey The key (`getPlanetHeightsKey`).
+ * @return True when the map is held.
+ */
+[[nodiscard]] OWL_API auto isPlanetHeightsKept(std::string_view iKey) -> bool;
 
 }// namespace owl::scene::component

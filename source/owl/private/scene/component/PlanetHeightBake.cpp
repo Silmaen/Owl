@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "core/Core.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "scene/component/Planet.h"
 
@@ -18,6 +19,8 @@
 #include <cstdint>
 #include <cstring>
 #include <format>
+#include <iterator>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -47,6 +50,57 @@ auto read(const std::span<const uint8_t> iBytes, const size_t iOffset) -> T {
 	T value{};
 	std::memcpy(&value, iBytes.data() + iOffset, sizeof(T));
 	return value;
+}
+
+// The maps evaluated last, by key: an edited, undone or played planet does not evaluate its graph again.
+class EvaluatedHeights {
+public:
+	[[nodiscard]] auto find(const std::string_view iKey) -> shared<const renderer::PlanetHeightMap> {
+		const std::scoped_lock<std::mutex> lock{m_mutex};
+		const auto found = std::ranges::find(m_maps, iKey, &Entry::key);
+		if (found == m_maps.end())
+			return nullptr;
+		std::rotate(m_maps.begin(), found, std::next(found));
+		return m_maps.front().map;
+	}
+
+	void keep(const std::string& iKey, const renderer::PlanetHeightMap& iMap) {
+		const auto bytes = bytesOf(iMap);
+		if (iMap.empty() || bytes > g_maxBytes)
+			return;
+		auto map = mkShared<const renderer::PlanetHeightMap>(iMap);
+		const std::scoped_lock<std::mutex> lock{m_mutex};
+		if (std::ranges::contains(m_maps, iKey, &Entry::key))
+			return;
+		m_maps.insert(m_maps.begin(), Entry{.key = iKey, .map = std::move(map)});
+		m_bytes += bytes;
+		while (m_bytes > g_maxBytes) {
+			m_bytes -= bytesOf(*m_maps.back().map);
+			m_maps.pop_back();
+		}
+	}
+
+private:
+	struct Entry {
+		std::string key;
+		shared<const renderer::PlanetHeightMap> map;
+	};
+
+	static constexpr size_t g_maxBytes = size_t{64} * 1024 * 1024;
+
+	static auto bytesOf(const renderer::PlanetHeightMap& iMap) -> size_t {
+		return iMap.values.size() * sizeof(float) + iMap.packed.size() * sizeof(uint16_t);
+	}
+
+	std::mutex m_mutex;
+	// The most recently used first.
+	std::vector<Entry> m_maps;
+	size_t m_bytes = 0;
+};
+
+auto evaluatedHeights() -> EvaluatedHeights& {
+	static EvaluatedHeights heights;
+	return heights;
 }
 
 }// namespace
@@ -128,7 +182,13 @@ auto loadPlanetHeights(const std::string& iGraphText, const std::string& iSource
 			return std::move(*map);
 		OWL_CORE_WARN("Planet: The baked heights of '{}' cannot be read, the graph is evaluated.", iSourceName)
 	}
-	return evaluatePlanetHeights(iGraphText, iSourceName, iResolution, iSeed, iDistinctSides);
+	if (const auto kept = evaluatedHeights().find(key); kept)
+		return *kept;
+	auto map = evaluatePlanetHeights(iGraphText, iSourceName, iResolution, iSeed, iDistinctSides);
+	evaluatedHeights().keep(key, map);
+	return map;
 }
+
+auto isPlanetHeightsKept(const std::string_view iKey) -> bool { return evaluatedHeights().find(iKey) != nullptr; }
 
 }// namespace owl::scene::component

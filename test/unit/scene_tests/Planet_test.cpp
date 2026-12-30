@@ -141,6 +141,19 @@ TEST_F(PlanetTest, TheKeyOfAHeightMapFollowsItsGraphSeedAndResolution) {
 	EXPECT_EQ(component::getBakedPlanetHeightsPath(key), "baked/planet_heights/" + key + ".owlheights");
 }
 
+TEST_F(PlanetTest, AnEvaluatedHeightMapIsKeptForTheNextLoad) {
+	const std::string graph = std::string{g_heightGraph} + "# kept heights test\n";
+	const auto key = component::getPlanetHeightsKey(graph, 16, 5);
+	EXPECT_FALSE(component::isPlanetHeightsKept(key));
+	const auto first = component::loadPlanetHeights(graph, "heights", 16, 5);
+	EXPECT_TRUE(component::isPlanetHeightsKept(key));
+	EXPECT_EQ(component::loadPlanetHeights(graph, "heights", 16, 5), first);
+	EXPECT_FALSE(component::isPlanetHeightsKept(component::getPlanetHeightsKey(graph, 16, 6)));
+	// A graph that fails is not kept: its warning comes back at each load.
+	EXPECT_TRUE(component::loadPlanetHeights("not: [a graph", "broken", 16, 5).empty());
+	EXPECT_FALSE(component::isPlanetHeightsKept(component::getPlanetHeightsKey("not: [a graph", 16, 5)));
+}
+
 TEST_F(PlanetTest, ABakedHeightMapRoundTripsAndRefusesAnotherKey) {
 	const auto map = component::evaluatePlanetHeights(g_heightGraph, "heights", 16, 5);
 	const auto key = component::getPlanetHeightsKey(g_heightGraph, 16, 5);

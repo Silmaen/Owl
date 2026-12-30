@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Planet `distinctSides`: each of the six sides has a relief of its own instead of one repeated as in a mirror, edited in Owl Nest; Cinder of the far orbit uses it ([Heights](planets.md#planets-heights-from-a-pcg-graph)).
+- Changing, undoing or playing a planet no longer evaluates its height graph again: the evaluated maps are kept by graph, seed and resolution, within 64 MiB.
 - `Texture2D::isReady`: whether a texture holds its own pixels, not the placeholder of a load still running.
 - Planet surface objects by the tens of thousands: cells kept with the surface and shared by the drawing, the collision and the scripts, one instanced draw a level of detail, cells out of a pass skipped, objects shrinking at the edge of their distance, `castShadows` and `shadowDistance` a rule, up to 16 rules and 8192 objects a cell, edited in Owl Nest ([Surface objects](planets.md#planets-scatter)).
 - Lua `scene.get_planet_objects` takes a filter (`solid`, `rules`) and keeps its cells between calls, cheap enough for every frame ([Surface objects](planets.md#planets-scatter)).

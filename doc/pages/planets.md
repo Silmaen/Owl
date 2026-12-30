@@ -281,6 +281,8 @@ into `baked/planet_heights/<key>.owlheights`, the key a hash of the graph text, 
 reads the baked map of its key when the pack holds one, and evaluates its graph otherwise: an edited graph, another
 seed or resolution, a planet made at run time or a map baked by another version of the engine
 ([Game export](design/game-export.md#game-export-baked-planet-heights)).
+The evaluated maps are kept in memory by the same key, within 64 MiB: changing another field of a planet, undoing the
+change or playing the scene does not evaluate its graph again.
 
 ## Atmosphere {#planets-atmosphere}
 
