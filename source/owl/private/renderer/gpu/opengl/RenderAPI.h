@@ -214,6 +214,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Get the GPU timing of the last frame read back.
+	 * @return The timing, none before the first one.
+	 */
+	[[nodiscard]] auto getLastGpuFrameTiming() const -> std::optional<GpuFrameTiming> override;
+
+	/**
+	 * @brief
 	 *  Record the swap interval requested through the window.
 	 * @param[in] iEnabled True for a swap interval of 1.
 	 */
@@ -263,6 +270,8 @@ private:
 	std::array<uint64_t, g_slotCount> m_slotFrame{};
 	/// Frames read back and not handed over yet.
 	std::vector<GpuFrameTiming> m_completed;
+	/// Last frame read back.
+	std::optional<GpuFrameTiming> m_lastTiming;
 	/// Number of the frame being recorded.
 	uint64_t m_frameId{0};
 	/// True once the query objects exist.

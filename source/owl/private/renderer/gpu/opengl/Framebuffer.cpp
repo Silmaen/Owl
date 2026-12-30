@@ -257,9 +257,21 @@ void Framebuffer::invalidate() {
 			m_attachmentTextures[i]->setBorrowed(
 					i == 0 && m_resolveTexture != 0 ? m_resolveTexture : m_colorAttachments[i], m_specs.size);
 	}
+	if (m_depthTexture)
+		m_depthTexture->setBorrowed(m_depthAttachment, m_specs.size);
 }
 
 auto Framebuffer::getAttachmentTexture(const uint32_t iIndex) -> shared<renderer::gpu::Texture2D> {
+	if (iIndex < m_specs.attachments.size() && utils::isDepthFormat(m_specs.attachments[iIndex].format)) {
+		if (m_specs.samples > 1 || m_depthAttachment == 0) {
+			OWL_CORE_WARN_ONCE("OpenGL: Framebuffer '{}' has no single-sample depth to sample.", m_specs.debugName)
+			return nullptr;
+		}
+		if (!m_depthTexture)
+			m_depthTexture = mkShared<Texture2D>(m_depthAttachment,
+												 renderer::gpu::Texture2D::Specification{.size = m_specs.size});
+		return m_depthTexture;
+	}
 	if (iIndex >= m_colorAttachments.size() || (m_resolveTexture != 0 && iIndex != 0)) {
 		OWL_CORE_WARN_ONCE("OpenGL: Framebuffer has no colour attachment {} to sample.", iIndex)
 		return nullptr;

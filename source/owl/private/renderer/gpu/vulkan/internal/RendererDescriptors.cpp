@@ -409,7 +409,7 @@ auto RendererDescriptors::collectImageInfos(const std::span<const uint32_t> iBin
 		}
 		m_imageInfos.push_back({.sampler = texData.textureSampler,
 								.imageView = texData.textureImageView,
-								.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+								.imageLayout = texData.sampledLayout});
 	}
 	while (m_imageInfos.size() - first < iCount) m_imageInfos.push_back(fallback);
 	return first;

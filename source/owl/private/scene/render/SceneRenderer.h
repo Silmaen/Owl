@@ -27,6 +27,7 @@
 #include "renderer/RendererPlanet.h"
 #include "renderer/ShadowCascades.h"
 #include "renderer/SunOcclusion.h"
+#include "renderer/TemporalAntiAliasing.h"
 #include "scene/Accessibility.h"
 #include "scene/component/DebrisField.h"
 
@@ -646,8 +647,52 @@ private:
 	 *  display target. Nothing without an outline, or when its subtree holds no mesh.
 	 * @param[in,out] ioGraph The graph of the frame.
 	 * @param[in] iTarget The display target.
+	 * @param[in] iSceneColor The linear scene colour, whose depth hides the line.
 	 */
-	void recordOutlinePasses(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iTarget);
+	void recordOutlinePasses(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iTarget,
+							 renderer::RenderGraph::Resource iSceneColor);
+	/**
+	 * @brief
+	 *  Copy the depth of the scene colour bound by a world pass into the effect depth, when it is made of copies.
+	 * @param[in] iContext The context of the pass.
+	 */
+	void copyEffectDepth(const renderer::RenderGraph::PassContext& iContext) const;
+	/**
+	 * @brief
+	 *  Check whether every drawn layer of the frame draws straight into the scene colour (no pixel art, render scale
+	 *  or multisampling): the effects can then read copies of its depth.
+	 * @param[in] iEditorMode True in the editor.
+	 * @return True when they all do.
+	 */
+	[[nodiscard]] auto drawsEveryLayerInScene(bool iEditorMode) const -> bool;
+	/**
+	 * @brief
+	 *  Check whether the main view is drawn with the temporal anti-aliasing: on in the quality, in Play, not an
+	 *  isometric camera.
+	 * @param[in] iCamera The camera of the view.
+	 * @return True when it is.
+	 */
+	[[nodiscard]] auto usesTemporalAntiAliasing(const renderer::Camera& iCamera) const -> bool;
+	/**
+	 * @brief
+	 *  Add the temporal resolve of a jittered frame, after its depth effects.
+	 * @param[in,out] ioGraph The graph of the frame.
+	 * @param[in] iColor The linear colour after the depth effects.
+	 * @param[in] iSceneColor The scene colour, whose depth reprojects the history.
+	 * @param[in] iFrameSize Size of the frame.
+	 * @return The resolved colour, or `iColor` for a frame without jitter.
+	 */
+	auto recordTemporalResolve(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iColor,
+							   renderer::RenderGraph::Resource iSceneColor, const math::vec2ui& iFrameSize)
+			-> renderer::RenderGraph::Resource;
+	/**
+	 * @brief
+	 *  Find the body the main camera follows: the nearest dynamic body above it in its hierarchy, else the root of
+	 *  that hierarchy, else the dynamic body or assembly root nearest to the eye.
+	 * @param[in] iEye World position of the eye.
+	 * @return The body in its drawn pose, an identifier of 0 for none.
+	 */
+	[[nodiscard]] auto getTemporalAnchor(const math::vec3d& iEye) const -> renderer::TemporalAntiAliasing::Anchor;
 	/**
 	 * @brief
 	 *  Start drawing and prefiltering the procedural sky on a worker when its inputs changed and no drawing runs; the
@@ -1036,10 +1081,18 @@ private:
 	std::vector<renderer::RenderGraph::Resource> m_msaaBlendedDepths;
 	/// Depth of the last multisampled layer recorded this frame, the base of the next one (invalid before the first).
 	renderer::RenderGraph::Resource m_msaaChain;
-	/// Depth of the 3D layers the depth of field and the motion blur read this frame, invalid without them.
+	/// Depth of the scene colour the depth of field, the motion blur and the lens flares read, invalid without them.
 	renderer::RenderGraph::Resource m_postDepth{};
 	/// Depth of the 3D scene the soft particles and the decals of the frame read, invalid when none needs it.
 	renderer::RenderGraph::Resource m_softParticleDepth{};
+	/// Whether `m_softParticleDepth` is a copy of the depth of the scene colour, taken by `copyEffectDepth`.
+	bool m_effectDepthFromScene = false;
+	/// The camera of the view without the jitter of the temporal anti-aliasing, null when the frame has none.
+	const renderer::Camera* mp_unjitteredCamera = nullptr;
+	/// Size of the target the 3D layers of the jittered frame are drawn in.
+	math::vec2ui m_drawnSize{0, 0};
+	/// Jitter of the frame in pixels of that target, along the texture coordinates.
+	math::vec2 m_drawnJitter{0.f, 0.f};
 	/// The copy of the scene before each mesh layer, by layer, when a material reads it.
 	std::vector<renderer::RenderGraph::Resource> m_sceneBehind;
 	/// Lights flaring in the frame being recorded, the brightest first.
@@ -1164,8 +1217,6 @@ private:
 	EnvironmentState m_environment;
 	/// Shadow-map targets of the frame, one per cascade.
 	std::array<renderer::RenderGraph::Resource, renderer::g_maxShadowCascades> m_shadowTargets{};
-	/// Depth of the occluders from the camera this frame (the outline reuses it); invalid without occlusion.
-	renderer::RenderGraph::Resource m_occluderDepth{};
 	/// Token target of the occlusion pyramid pass, read by the 3D passes; invalid without occlusion.
 	renderer::RenderGraph::Resource m_occlusionToken{};
 	/// View-projection of the last main (not shadow) mesh pass, the camera of the level-of-detail pick.

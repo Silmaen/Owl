@@ -145,7 +145,12 @@ void FrameProfiler::harvest(const size_t iSlot) {
 			OWL_CORE_WARN_ONCE("Vulkan: Cannot read the timestamp queries ({}).", resultString(result))
 		}
 	}
+	// Nobody may hand the timings over (the dynamic resolution reads the last one only): the oldest go.
+	if (m_completed.size() >= g_maxPendingTimings)
+		m_completed.erase(m_completed.begin());
 	m_completed.push_back(timing);
+	if (timing.intervalCount > 0)
+		m_lastTiming = timing;
 	m_slotFrame[iSlot] = 0;
 	m_slotUsed[iSlot] = 0;
 }

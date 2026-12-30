@@ -36,6 +36,7 @@
 #include "renderer/RendererTilemap.h"
 #include "renderer/RendererVoxel.h"
 #include "renderer/RendererVoxelLayer.h"
+#include "renderer/TemporalAntiAliasing.h"
 #include "renderer/VolumePass.h"
 
 #include <cstdint>
@@ -61,9 +62,10 @@ Renderer::Renderer(const gpu::RenderAPI::Type iType)
 	  mp_background{mkUniq<BackgroundRenderer>(*this)}, mp_postProcess{mkUniq<PostProcess>(*this)},
 	  mp_lensFlare{mkUniq<LensFlare>(*this)}, mp_reflectionProbes{mkUniq<ReflectionProbes>(*this)},
 	  mp_colorEncoder{mkUniq<ColorEncoder>(*this)}, mp_colorVision{mkUniq<ColorVision>(*this)},
-	  mp_antiAliasing{mkUniq<AntiAliasing>(*this)}, mp_outline{mkUniq<OutlinePass>(*this)},
-	  mp_pixelArt{mkUniq<PixelArtPass>(*this)}, mp_decal{mkUniq<DecalPass>(*this)},
-	  mp_volume{mkUniq<VolumePass>(*this)}, mp_voxel{mkUniq<RendererVoxel>(*this)} {}
+	  mp_antiAliasing{mkUniq<AntiAliasing>(*this)}, mp_temporalAntiAliasing{mkUniq<TemporalAntiAliasing>(*this)},
+	  mp_outline{mkUniq<OutlinePass>(*this)}, mp_pixelArt{mkUniq<PixelArtPass>(*this)},
+	  mp_decal{mkUniq<DecalPass>(*this)}, mp_volume{mkUniq<VolumePass>(*this)}, mp_voxel{mkUniq<RendererVoxel>(*this)} {
+}
 
 Renderer::~Renderer() {
 	if (m_internalState == State::Running)
@@ -94,6 +96,11 @@ void Renderer::initContext() {
 
 void Renderer::setQuality(const QualitySettings& iQuality) {
 	m_quality = iQuality.clamped();
+	// The dynamic resolution keeps its scale across a change of the other values; without GPU timings it cannot step.
+	if (m_quality.dynamicResolution && mp_device && mp_device->hasGpuTimestamps())
+		m_quality.renderScale = m_dynamicResolution.getScale();
+	else
+		m_dynamicResolution.reset();
 	if (mp_device)
 		mp_device->setSamplerAnisotropy(m_quality.anisotropy);
 }
@@ -112,6 +119,7 @@ void Renderer::initShaders(const ShaderProgressCallback& iProgress, const Render
 	mp_colorEncoder->init();
 	mp_colorVision->init();
 	mp_antiAliasing->init();
+	mp_temporalAntiAliasing->init();
 	mp_outline->init();
 	mp_pixelArt->init();
 	mp_decal->init();
@@ -149,6 +157,23 @@ void Renderer::initShaders(const ShaderProgressCallback& iProgress, const Render
 
 auto Renderer::getRendererSet() const -> const RendererSet& { return m_rendererSet; }
 
+void Renderer::updateDynamicResolution() {
+	if (!m_quality.dynamicResolution || !mp_device)
+		return;
+	if (!m_dynamicTimestamps) {
+		if (!mp_device->hasGpuTimestamps())
+			return;
+		mp_device->setGpuTimestampsEnabled(true);
+		m_dynamicTimestamps = true;
+	}
+	const auto timing = mp_device->getLastGpuFrameTiming();
+	if (!timing.has_value() || timing->frameId == m_dynamicFrame)
+		return;
+	m_dynamicFrame = timing->frameId;
+	if (m_dynamicResolution.update(timing->busyMs, m_quality.targetFrameMs))
+		m_quality.renderScale = m_dynamicResolution.getScale();
+}
+
 void Renderer::shutdown() {
 	// A 3D family started by an earlier set is stopped too: the current set may not hold it.
 	if (m_rendererSet.renderer3D || mp_renderer3D->isReady()) {
@@ -168,6 +193,7 @@ void Renderer::shutdown() {
 	mp_decal->shutdown();
 	mp_pixelArt->shutdown();
 	mp_outline->shutdown();
+	mp_temporalAntiAliasing->shutdown();
 	mp_antiAliasing->shutdown();
 	mp_colorVision->shutdown();
 	mp_colorEncoder->shutdown();

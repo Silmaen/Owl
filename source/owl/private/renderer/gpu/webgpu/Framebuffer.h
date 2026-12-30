@@ -154,6 +154,19 @@ private:
 	std::vector<shared<Texture2D>> m_wrappers;
 	/// True for the swapchain framebuffer, whose `Surface` attachment is the canvas.
 	bool m_surface = false;
+	/// `R32Float` copy of the depth, the texture a draw samples for it (a depth texture binds to no float slot).
+	wgpu::Texture m_depthCopy;
+	/// Buffer the depth goes through to reach its copy.
+	wgpu::Buffer m_depthStaging;
+	/// Whether the depth was drawn or copied into since its copy was refreshed.
+	bool m_depthDirty = true;
+
+	/**
+	 * @brief
+	 *  Refresh the sampled copy of the depth attachment when the depth changed since.
+	 * @param[in] iIndex Index of the depth attachment.
+	 */
+	void refreshDepthCopy(uint32_t iIndex);
 };
 
 }// namespace owl::renderer::gpu::webgpu

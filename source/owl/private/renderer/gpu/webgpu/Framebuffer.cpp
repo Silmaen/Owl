@@ -72,6 +72,9 @@ void Framebuffer::create() {
 	m_views.clear();
 	m_formats.clear();
 	m_wrappers.clear();
+	m_depthCopy = nullptr;
+	m_depthStaging = nullptr;
+	m_depthDirty = true;
 	// The swapchain framebuffer draws on the canvas; a `Surface` attachment elsewhere is a texture of its format.
 	m_surface = m_spec.swapChainTarget;
 	if (m_spec.size.surface() == 0)
@@ -119,6 +122,7 @@ auto Framebuffer::getTarget() const -> Target {
 
 void Framebuffer::bind() {
 	auto& context = Context::get();
+	m_depthDirty = true;
 	context.framebuffer = m_surface ? nullptr : this;
 	setBound(m_surface ? nullptr : this);
 }
@@ -174,14 +178,50 @@ auto Framebuffer::getColorAttachmentRendererId(const uint32_t iIndex) const -> u
 auto Framebuffer::getAttachmentTexture(const uint32_t iIndex) -> shared<renderer::gpu::Texture2D> {
 	if (iIndex >= m_textures.size() || m_textures[iIndex] == nullptr)
 		return nullptr;
+	const auto format = m_spec.attachments[iIndex].format;
+	const bool depth = format == Format::Depth32F;
+	if (depth)
+		refreshDepthCopy(iIndex);
 	if (!m_wrappers[iIndex]) {
-		const auto format = m_spec.attachments[iIndex].format;
-		m_wrappers[iIndex] = mkShared<Texture2D>(
-				m_textures[iIndex], renderer::gpu::Texture::Specification{.size = m_spec.size,
+		m_wrappers[iIndex] =
+				mkShared<Texture2D>(depth ? m_depthCopy : m_textures[iIndex],
+									renderer::gpu::Texture::Specification{.size = m_spec.size,
 																		  .format = toImageFormat(format),
 																		  .filterMode = FilterMode::Nearest});
 	}
 	return m_wrappers[iIndex];
+}
+
+void Framebuffer::refreshDepthCopy(const uint32_t iIndex) {
+	auto& context = Context::get();
+	// A texture copy into a buffer needs rows of a multiple of 256 bytes.
+	const uint32_t rowBytes = (m_spec.size.x() * 4 + 255) / 256 * 256;
+	if (m_depthCopy == nullptr) {
+		const wgpu::TextureDescriptor desc{
+				.label = "depth copy",
+				.usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
+				.size = {.width = m_spec.size.x(), .height = m_spec.size.y(), .depthOrArrayLayers = 1},
+				.format = wgpu::TextureFormat::R32Float};
+		m_depthCopy = context.device.CreateTexture(&desc);
+		const wgpu::BufferDescriptor bufferDesc{.label = "depth staging",
+												.usage = wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::CopyDst,
+												.size = static_cast<uint64_t>(rowBytes) * m_spec.size.y()};
+		m_depthStaging = context.device.CreateBuffer(&bufferDesc);
+	}
+	// The draws go on while the framebuffer is bound: its depth is read after its unbind only.
+	if (!m_depthDirty || context.framebuffer == this)
+		return;
+	const wgpu::Extent3D extent{.width = m_spec.size.x(), .height = m_spec.size.y(), .depthOrArrayLayers = 1};
+	const wgpu::TexelCopyTextureInfo depth{.texture = m_textures[iIndex], .aspect = wgpu::TextureAspect::DepthOnly};
+	const wgpu::TexelCopyBufferInfo staging{.layout = {.bytesPerRow = rowBytes, .rowsPerImage = m_spec.size.y()},
+											.buffer = m_depthStaging};
+	const wgpu::TexelCopyTextureInfo copy{.texture = m_depthCopy};
+	const wgpu::CommandEncoder encoder = context.device.CreateCommandEncoder();
+	encoder.CopyTextureToBuffer(&depth, &staging, &extent);
+	encoder.CopyBufferToTexture(&staging, &copy, &extent);
+	const wgpu::CommandBuffer commands = encoder.Finish();
+	context.queue.Submit(1, &commands);
+	m_depthDirty = false;
 }
 
 void Framebuffer::copyAttachment(const uint32_t iIndex, renderer::gpu::Framebuffer& ioTarget) {
@@ -197,6 +237,12 @@ void Framebuffer::copyAttachment(const uint32_t iIndex, renderer::gpu::Framebuff
 	encoder.CopyTextureToTexture(&source, &destination, &extent);
 	const wgpu::CommandBuffer commands = encoder.Finish();
 	context.queue.Submit(1, &commands);
+	// A copied depth already sampled is sampled again before the target is bound: its copy follows at once.
+	if (m_spec.attachments[iIndex].format == Format::Depth32F) {
+		target->m_depthDirty = true;
+		if (target->m_depthCopy != nullptr)
+			target->refreshDepthCopy(iIndex);
+	}
 }
 
 auto Framebuffer::copyAttachmentToCube(const uint32_t iIndex, renderer::gpu::TextureCube& ioTarget,

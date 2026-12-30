@@ -115,6 +115,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Get the last frame read back.
+	 * @return The timing, none before the first one.
+	 */
+	[[nodiscard]] auto getLastTiming() const -> std::optional<GpuFrameTiming> { return m_lastTiming; }
+
+	/**
+	 * @brief
 	 *  Get the number of the frame being recorded.
 	 * @return The frame number, 0 when timing is off.
 	 */
@@ -202,6 +209,8 @@ private:
 	std::vector<std::pair<VkCommandBuffer, uint32_t>> m_openOneShots;
 	/// Frames read back and not handed over yet.
 	std::vector<GpuFrameTiming> m_completed;
+	/// Last frame read back.
+	std::optional<GpuFrameTiming> m_lastTiming;
 	/// Read-back buffer (value + availability per query).
 	std::vector<uint64_t> m_readback;
 	/// Cumulative counters.

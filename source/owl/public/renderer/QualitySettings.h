@@ -63,6 +63,12 @@ struct OWL_API QualitySettings {
 	uint32_t anisotropy = 16;
 	/// Fraction of the screen height below which an assembly is an impostor, 0 (never) to 1, judged after `lodBias`.
 	float impostorScreenSize = 0.05f;
+	/// Temporal anti-aliasing of the main view in Play, an upscaler with a render scale below 1; off in every preset.
+	bool temporalAntiAliasing = false;
+	/// Render scale of the main view in Play held to `targetFrameMs`, in place of `renderScale` (GPU timestamps needed).
+	bool dynamicResolution = false;
+	/// GPU frame time the dynamic resolution holds, in milliseconds, from 4 to 100.
+	float targetFrameMs = 16.667f;
 
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
@@ -96,6 +102,17 @@ struct OWL_API QualitySettings {
 	 * @return The preset whose values are equal after clamping, `Custom` when none.
 	 */
 	[[nodiscard]] auto getPreset() const -> QualityPreset;
+
+	/**
+	 * @brief
+	 *  The values of a preset with those no preset sets (the temporal anti-aliasing, the dynamic resolution and its
+	 *  target) taken from other settings.
+	 * @param[in] iPreset The settings of the preset.
+	 * @param[in] iKept The settings whose values outside the presets are kept.
+	 * @return The merged settings.
+	 */
+	[[nodiscard]] static auto withPresetValues(const QualitySettings& iPreset, const QualitySettings& iKept)
+			-> QualitySettings;
 
 	/**
 	 * @brief

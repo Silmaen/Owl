@@ -14,6 +14,7 @@
 #include "data/assets/AssetLibrary.h"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -326,6 +327,17 @@ public:
 		if (m_renderAPI)
 			return m_renderAPI->popGpuFrameTimings();
 		return {};
+	}
+
+	/**
+	 * @brief
+	 *  Get the GPU timing of the last completed frame (see `RenderAPI::getLastGpuFrameTiming`).
+	 * @return The timing, none before the first one or with timing off.
+	 */
+	[[nodiscard]] auto getLastGpuFrameTiming() const -> std::optional<GpuFrameTiming> {
+		if (m_renderAPI)
+			return m_renderAPI->getLastGpuFrameTiming();
+		return std::nullopt;
 	}
 
 	/**

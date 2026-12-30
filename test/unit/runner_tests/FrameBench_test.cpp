@@ -128,6 +128,7 @@ TEST(FrameBenchRun, NullBackendWritesReport) {
 	EXPECT_EQ(summary["gpu_busy_ms"]["count"].as<uint32_t>(), 0u);
 	EXPECT_EQ(summary["queue_wait_idle"]["max"].as<double>(), 0.0);
 	EXPECT_GT(summary["draw_calls"]["median"].as<double>(), 0.0);
+	EXPECT_DOUBLE_EQ(summary["render_scale"]["median"].as<double>(), 1.0);
 	const auto samples = report["samples"];
 	ASSERT_EQ(samples.size(), 8u);
 	EXPECT_TRUE(samples[0]["gpu_busy_ms"].isNull());

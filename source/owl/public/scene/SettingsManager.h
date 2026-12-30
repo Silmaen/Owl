@@ -288,6 +288,12 @@ public:
 	static constexpr auto KeyQualityAnisotropy = "quality_anisotropy";
 	/// Built-in key: screen size below which an assembly is drawn as an impostor (0 for never).
 	static constexpr auto KeyQualityImpostorSize = "quality_impostor_size";
+	/// Built-in key: temporal anti-aliasing of the graphics quality (a boolean, kept across the presets).
+	static constexpr auto KeyQualityTemporal = "quality_temporal";
+	/// Built-in key: dynamic resolution of the graphics quality (a boolean, kept across the presets).
+	static constexpr auto KeyQualityDynamicResolution = "quality_dynamic_resolution";
+	/// Built-in key: GPU frame time the dynamic resolution holds, in milliseconds (kept across the presets).
+	static constexpr auto KeyQualityTargetFrameMs = "quality_target_frame_ms";
 
 	/**
 	 * @brief

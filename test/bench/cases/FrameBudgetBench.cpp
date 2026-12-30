@@ -87,7 +87,8 @@ void runFrameBudgetBenches(Runner& ioRunner) {
 			placeCamera(*scn, view.camera, *view.eye);
 		for (uint32_t index = 0; index < g_settleFrames; ++index) scn->onUpdateRuntime(frame);
 		if (view.eye)
-			ioRunner.metric(name + "_eye_offset", (eyeOf(*scn, view.camera) - *view.eye).norm(), "m from the placed eye");
+			ioRunner.metric(name + "_eye_offset", (eyeOf(*scn, view.camera) - *view.eye).norm(),
+							"m from the placed eye");
 		ioRunner.measure(name, 1, [&]() -> void { scn->onUpdateRuntime(frame); });
 		scn->onEndRuntime();
 	}

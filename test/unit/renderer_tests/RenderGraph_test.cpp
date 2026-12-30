@@ -165,3 +165,39 @@ TEST_F(RenderGraphTest, reusesAReleasedTransientInTheSameFrame) {
 	graph.execute({4, 4});
 	EXPECT_EQ(graph.getPooledTargetCount(), 1);
 }
+
+TEST_F(RenderGraphTest, namesTheDepthOfATarget) {
+	Graph graph(rend().getDevice());
+	const auto scene = graph.createTarget("scene", Graph::TargetFormat::Linear);
+	const auto depth = Graph::getDepth(scene);
+	EXPECT_EQ(depth.index, scene.index);
+	EXPECT_EQ(depth.attachment, Graph::g_depthAttachment);
+	EXPECT_EQ(scene.attachment, 0u);
+	EXPECT_FALSE(Graph::getDepth(Graph::Resource{}).isValid());
+}
+
+TEST_F(RenderGraphTest, ordersAReadOfADepthAfterTheWritesOfItsTarget) {
+	Graph graph(rend().getDevice());
+	const auto target = graph.importTarget("target");
+	const auto scene = graph.createTarget("scene", Graph::TargetFormat::Linear);
+	const auto flare = graph.createTarget("flare", Graph::TargetFormat::Linear);
+	graph.addPass("world", writes(scene), {});
+	graph.addPass("flare",
+				  [scene, flare](Graph::PassBuilder& ioBuilder) -> void {
+					  ioBuilder.read(scene);
+					  ioBuilder.read(Graph::getDepth(scene));
+					  ioBuilder.write(flare);
+				  },
+				  {});
+	graph.addPass("sprites", writes(scene), {});
+	graph.addPass("encode", copies(flare, target), {});
+	ASSERT_TRUE(graph.compile());
+	// The flare reads the depth before the sprites write the scene again; a pass reading the depth of the target it
+	// writes is a feedback loop.
+	EXPECT_EQ(graph.getCompiledPasses(), (std::vector<std::string>{"world", "flare", "encode"}));
+	Graph loop(rend().getDevice());
+	const auto display = loop.importTarget("target");
+	loop.addPass("clear", writes(display), {});
+	loop.addPass("feedback", copies(Graph::getDepth(display), display), {});
+	EXPECT_FALSE(loop.compile());
+}

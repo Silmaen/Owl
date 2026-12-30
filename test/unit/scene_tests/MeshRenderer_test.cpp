@@ -19,6 +19,7 @@
 #include <renderer/RenderStack.h>
 #include <renderer/Renderer.h>
 #include <renderer/RendererMesh.h>
+#include <renderer/TemporalAntiAliasing.h>
 #include <scene/ComponentRegistry.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
@@ -304,8 +305,44 @@ TEST_F(MeshRendererTest, theMotionBlurFollowsTheCameraInPlayOnly) {
 	EXPECT_EQ(passCount("motion blur"), 0u);
 	sc->onRenderRuntime();
 	EXPECT_EQ(passCount("motion blur"), 1u);
-	EXPECT_EQ(passCount("post depth"), 1u);
+	// The effects read the depth of the scene colour: no pass draws the scene again for them.
+	EXPECT_EQ(passCount("post depth"), 0u);
 	sc->onEndRuntime();
+}
+
+TEST_F(MeshRendererTest, theTemporalResolveFollowsTheBodyOfTheCamera) {
+	useStack(true);
+	auto& engineRenderer = app::Application::get().getRenderer();
+	const auto quality = engineRenderer.getQuality();
+	engineRenderer.setQuality({.temporalAntiAliasing = true});
+	const auto sc = makeScene(false);
+	const auto addBody = [&sc](const std::string& iName, const float iX, const bool iPart) -> scene::Entity {
+		auto entity = sc->createEntity(iName);
+		entity.getComponent<scene::component::Transform>().transform.translation() = {iX, 0.f, 0.f};
+		auto& body = entity.addComponent<scene::component::PhysicBody>().body;
+		body.dimension = scene::SceneBody::Dimension::Space;
+		body.gravityScale = 0.f;
+		body.part = iPart;
+		return entity;
+	};
+	auto near = addBody("Near", 20.f, false);
+	auto far = addBody("Far", 60.f, false);
+	auto part = addBody("Part", 1.f, true);
+	sc->setParent(part, far);
+	const auto anchor = [&]() -> uint64_t {
+		sc->onRenderRuntime();
+		return engineRenderer.getTemporalAntiAliasing().getAnchorId();
+	};
+	sc->onStartRuntime();
+	// The nearest body of its own: a part counts for its root.
+	EXPECT_EQ(anchor(), static_cast<uint64_t>(near.getUUID()));
+	// A camera on a turret of the far craft follows that craft.
+	auto turret = sc->createEntity("Turret");
+	sc->setParent(turret, far);
+	sc->setParent(sc->getPrimaryCamera(), turret);
+	EXPECT_EQ(anchor(), static_cast<uint64_t>(far.getUUID()));
+	sc->onEndRuntime();
+	engineRenderer.setQuality(quality);
 }
 
 TEST_F(MeshRendererTest, anActorOfADepthSortedWalkAreaIsDrawnFlatInDepth) {
@@ -340,13 +377,12 @@ TEST_F(MeshRendererTest, aPixelArtLayerIsDrawnSmallThenCompositedInPlay) {
 	sc->onRenderRuntime();
 	const auto passes = app::Application::get().getRenderer().getRenderGraph().getCompiledPasses();
 	const auto meshes = std::ranges::find(passes, "mesh_world");
-	const auto depth = std::ranges::find(passes, "pixel art depth");
 	const auto composite = std::ranges::find(passes, "pixel art composite");
 	ASSERT_NE(meshes, passes.end());
-	ASSERT_NE(depth, passes.end());
 	ASSERT_NE(composite, passes.end());
 	EXPECT_LT(meshes, composite);
-	EXPECT_LT(depth, composite);
+	// The composite reads the depth of the layer target: the layer is not drawn again for it.
+	EXPECT_EQ(std::ranges::find(passes, "pixel art depth"), passes.end());
 	sc->onEndRuntime();
 	// While editing the layer is drawn at full resolution, so that its entities stay pickable.
 	renderer::CameraEditor camera{45.f, 1.778f, 0.1f, 1000.f};

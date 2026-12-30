@@ -21,7 +21,8 @@
 -- same orbit (physics.set_orbit, the elements read back by physics.get_orbit). M opens the map: the cockpit
 -- stops steering and the camera stands high over Cinder, whose marker, the satellite's and the satellite's orbit
 -- drawn as a `Polyline` show, the lens flare of the sun dimmed; M again puts the camera back where it was. N switches the multisampling of the graphics
--- quality between 1 and 4 samples, smoothing the horizon of Cinder and the edges of the station. When the mooring of
+-- quality between 1 and 4 samples, smoothing the horizon of Cinder and the edges of the station; H switches the
+-- temporal anti-aliasing, which smooths them over the frames instead. When the mooring of
 -- the salvage tug snaps, the scene script hears it too (`on_joint_break(a, b)`, `a` the entity of the joint). The sun
 -- is a `Star` one astronomical unit away, lighting each body from where it stands for it, and a red dwarf companion
 -- adds a second colour to the sky of Cinder. V shows the relay camera on the HUD: 400 000 km from the floating origin,
@@ -581,7 +582,11 @@ function on_update(dt)
     if input.is_action_just_pressed("orbit_msaa") then
         settings.set_quality("msaa_samples", settings.get_quality("msaa_samples") > 1 and 1 or 4)
     end
+    if input.is_action_just_pressed("orbit_temporal") then
+        settings.set_quality("temporal", settings.get_quality("temporal") > 0 and 0 or 1)
+    end
     gamestate.set("orbit_msaa", settings.get_quality("msaa_samples"))
+    gamestate.set("orbit_temporal", settings.get_quality("temporal"))
     local satellite_orbit = physics.get_orbit(satellite_id)
     gamestate.set("orbit_satellite_anomaly", satellite_orbit ~= nil and satellite_orbit.mean_anomaly or -1)
     if site ~= nil then

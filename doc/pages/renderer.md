@@ -233,6 +233,12 @@ caller's framebuffer back.
   targets are `Linear` (`Rgba16F` colour) or `Display` (`Surface`), both with the engine layout (colour, `RedInteger`
   entity id and `Depth32F`), or `Depth` (a single `RedFloat` attachment, for shadow maps). A target can carry an
   explicit size instead of the size of the frame.
+- **Depth.** `RenderGraph::getDepth(target)` names the `Depth32F` attachment of a target (`g_depthAttachment`): a pass
+  that reads it runs after the passes writing the target, and `PassContext::getTexture` gives the depth the draws into
+  the target tested and wrote. A pass never reads the depth of the target it writes. Every backend samples it after
+  the target is unbound: Vulkan moves the image to `DEPTH_STENCIL_READ_ONLY_OPTIMAL` once it is sampled (a nearest
+  sampler, never a comparison), OpenGL samples the depth texture, WebGPU an `R32Float` copy refreshed when the depth
+  changed (a depth texture binds to no float slot). A multisampled depth is never sampled.
 - **Pool.** Transients come from a pool kept between frames and released after 120 idle runs; a transient released
   earlier in the frame is reused. A transient is cleared on its first write of a frame (clear colour decoded to linear
   for a `Linear` one, entity id -1).
@@ -259,17 +265,18 @@ flowchart LR
   and adapts the exposure ([Post-process](#renderer-post-process)).
 - **bloom down / up** (`renderer::PostProcess::recordBloom`) build the bloom image from the scene colour
   ([Post-process](#renderer-post-process)).
-- **post depth**, **depth of field** and **motion blur** (`renderer::PostProcess::recordDepthOfField` /
-  `recordMotionBlur`, `depth_effects/depth_effects.slang`), when the camera asks for them: the depth of the 3D layers, then the
-  blurred scene colour the bloom and the encode read ([Post-process](#renderer-post-process)).
+- **depth of field**, **motion blur** and **lens flares** (`renderer::PostProcess::recordDepthOfField` /
+  `recordMotionBlur`, `depth_effects/depth_effects.slang`, `LensFlare::recordLensFlares`), when the camera asks for
+  them: they read the depth of the scene colour, then give the scene colour the bloom and the encode read
+  ([Post-process](#renderer-post-process)).
 - **colour encode** (`renderer::ColorEncoder`, `color_encode.slang`) turns the linear scene colour into the display
   target: chromatic aberration, exposure, bloom, tone mapping, vignette, film grain, sRGB encoding, then the
   colour-grading LUT.
-- **outline mask**, **outline scene depth** and **outline** (`renderer::OutlinePass`, `outline.slang`), when the scene
+- **outline mask** and **outline** (`renderer::OutlinePass`, `outline.slang`), when the scene
   has an outline (`Scene::setOutline`: the Owl Nest selection, what a first-person walker aims at; `Scene::setOutlines`
   adds a list of entities, each with its colour and its own mask and outline passes, Lua `scene.set_outlines`): the meshes of the
-  outlined subtree alone, then the whole 3D scene (the **post depth** of the frame, else the **occluder depth** when
-  the occlusion culling made one), are drawn into depth targets, and the line is blended over the target
+  outlined subtree alone are drawn into a depth target, the depth of the scene colour tells what stands in front, and
+  the line is blended over the target
   around the silhouette, in full where it shows, dimmed where other geometry hides it; gaps thinner than the line close.
 - **entity ids and depth** copies the id and depth attachments into the target, so picking and depth-tested editor
   overlays keep working; skipped when the target is the window surface.
@@ -818,7 +825,8 @@ flowchart LR
   `instancedBatchCount`, `visibleInstanceCount` and `occlusionLevelCount`.
 - **Occlusion culling**: with `OcclusionCulling` on, `Scene` records two frame-graph passes before the world: the
   occluder depth (mesh and voxel layers drawn in shadow mode with the render camera) and a farthest-depth Hi-Z pyramid
-  built by compute shaders (each texel keeps the smallest depth, the farthest with reversed-Z). `mesh_culling` then drops
+  built by compute shaders (each texel keeps the smallest depth, the farthest with reversed-Z). The occluders are drawn
+  on their own: the culling of a frame runs before its draws, so the depth of the frame does not exist yet. `mesh_culling` then drops
   the instances whose projected box lies behind the farthest occluder depth of the texels it covers; boxes crossing the camera plane are kept.
 - **Spatial indexes**: `Scene` keeps two `data::geometry::LooseOctree`s (`getMeshSpatialIndex` for `MeshRenderer`
   entities, `getSpriteSpatialIndex` for `SpriteRenderer` and `AnimatedSpriteRenderer`), refiled when the world matrix
@@ -1081,9 +1089,8 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
   (`engine_assets/shaders/particles/particle.slang`, dead slots collapse), ribbons of up to 128 points
   (`engine_assets/shaders/particles/particle_trail.slang`), depth tested without depth write, `BlendMode::Additive`
   or `Alpha`.
-- **Soft particles.** An emitter with `softDistance` above 0 fades its particles against the 3D geometry: the frame
-  records a `effect depth` pass (the opaque meshes and voxels, as the outline's scene depth) read by the particle
-  layers, which bind it as the second texture of the block (binding 1 holds two). The fragment shader rebuilds the world
+- **Soft particles.** An emitter with `softDistance` above 0 fades its particles against the 3D geometry: the particle
+  layers read the effect depth ([Decals](#renderer-decals)) as the second texture of the block (binding 1 holds two). The fragment shader rebuilds the world
   position of the scene depth and of the particle from their reversed-Z depths (`inverseViewProjection`) and fades the
   opacity over the gap along the view direction. No emitter soft, no extra pass.
 - **Emissive.** The colour is decoded from sRGB and multiplied by `1 + emissive · exposure` on a linear target only, so
@@ -1096,8 +1103,12 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
 ## Decals {#renderer-decals}
 
 `renderer::DecalPass` (`engine_assets/shaders/decal/decal.slang`) projects the image of a `Decal` component onto the 3D
-scene. The frame records the `effect depth` pass (opaque meshes and voxels, shared with the soft particles) when a
-decal or a soft emitter exists; a mesh layer reads it and, after drawing its meshes, draws each decal routed to it
+scene. The frame keeps an `effect depth` target when a decal, a volume, a soft emitter or a material reading the scene
+exists. When every drawn layer draws into the scene colour, it holds copies of the depth of the scene colour
+(`Framebuffer::copyAttachment`, no geometry drawn again): a particle layer copies it before its particles, a mesh layer
+before its meshes and again once its opaque meshes are drawn (`RendererMesh::setAfterOpaque`), before its volumes, its
+blended meshes and its decals. With a layer drawn elsewhere (pixel art, a render scale, multisampling) the `effect
+depth` pass draws the opaque meshes and voxels into it instead. A mesh layer draws each decal routed to it
 (`RendererTag`, else the first mesh layer) as one full-frame quad: the fragment shader rebuilds the world position of
 the scene depth (`inverseViewProjection`, reversed-Z), takes it into the box (`inverse` of the entity transform) and
 discards what lies outside, fades by the depth inside the box and, with `angleFade`, by the angle between the surface
@@ -1129,9 +1140,12 @@ flowchart LR
 ## Graphics quality {#renderer-quality}
 
 `renderer::QualitySettings` is what a player chooses: `renderScale`, `shadowScale`, `maxCascades`, `lodBias`,
-`msaaSamples`, `particleScale`, `textureScale`, `volumeSteps`, `cloudScale`, `anisotropy` and `impostorScreenSize`, with the presets `low`, `medium`, `high` (the defaults: nothing is
-scaled) and `ultra` (`QualitySettings::fromPreset`, `getPreset`, `presetName`, `parsePreset`). `Renderer::setQuality`
-gives it to the renderer and every scene drawn follows it:
+`msaaSamples`, `particleScale`, `textureScale`, `volumeSteps`, `cloudScale`, `anisotropy`, `impostorScreenSize`,
+`temporalAntiAliasing`, `dynamicResolution` and `targetFrameMs`, with the presets `low`, `medium`, `high` (the defaults: nothing is
+scaled) and `ultra` (`QualitySettings::fromPreset`, `getPreset`, `presetName`, `parsePreset`). No preset sets the
+temporal anti-aliasing nor the dynamic resolution: `getPreset` does not look at them and choosing a preset keeps them
+(`withPresetValues`).
+`Renderer::setQuality` gives it to the renderer and every scene drawn follows it:
 
 | Field           | Effect                                                                                              |
 |-----------------|-----------------------------------------------------------------------------------------------------|
@@ -1146,9 +1160,12 @@ gives it to the renderer and every scene drawn follows it:
 | `cloudScale`    | Volumetric planet clouds are marched at that fraction of the frame (0.25 to 1; presets 0.25, 0.5, 0.5, 1) and filtered back up ([planets](planets.md#planets-shells)) |
 | `anisotropy`    | Anisotropic filtering of the filtered textures: 1 (off), 2, 4, 8 or 16 within the GPU limit (presets 2, 8, 16, 16); the samplers are made again on a change (Vulkan) |
 | `impostorScreenSize` | Screen size (0 to 1, 0.05 by default, 0 for never) below which an assembly with `AssemblyDrawing::impostor` is drawn as an impostor; judged after `lodBias`, so the low preset turns them on nearer |
+| `temporalAntiAliasing` | Temporal anti-aliasing of the main view in Play, the upscaler of a render scale below 1 ([Temporal anti-aliasing](#renderer-temporal-aa)) |
+| `dynamicResolution` | The render scale follows the GPU frame time in Play, in place of `renderScale` ([Dynamic resolution](#renderer-dynamic-resolution)) |
+| `targetFrameMs` | GPU frame time the dynamic resolution holds, 4 to 100 ms (16.667 by default) |
 
-The render scale reuses the pixel-art path: a 3D layer is drawn into a colour and a depth target of the scaled size,
-then a composite pass filters it up into the scene colour (colours weighted by coverage so a silhouette does not blend
+The render scale reuses the pixel-art path: a 3D layer is drawn into a target of the scaled size, then a composite
+pass reads its colour and its depth attachment and filters it up into the scene colour (colours weighted by coverage so a silhouette does not blend
 with the empty texels, depth written nearest so the layers after it test against it). 2D layers, the HUD, the editor and
 layers already drawn as pixel art keep their own size. A planet layer starts from a reduced copy of the scene and its
 composite writes every pixel, so its sky and atmosphere, blended over what is behind them, are not lost. Another layer
@@ -1173,9 +1190,70 @@ under the settings of the player (the image tests use it).
 
 `SettingsManager` keeps them in the settings (`quality_preset`, `quality_render_scale`, `quality_shadow_scale`,
 `quality_max_cascades`, `quality_lod_bias`, `quality_msaa_samples`, `quality_particle_scale`, `quality_texture_scale`,
-`quality_volume_steps`, `quality_cloud_scale`, `quality_anisotropy`, `quality_impostor_size`):
+`quality_volume_steps`, `quality_cloud_scale`, `quality_anisotropy`, `quality_impostor_size`, `quality_temporal`,
+`quality_dynamic_resolution`, `quality_target_frame_ms`):
 the preset gives the values, each key overrides its field, `applyBuiltins` hands the result to the renderer. Lua:
 `settings.get_quality_preset`, `settings.set_quality_preset`, `settings.get_quality`, `settings.set_quality`.
+
+### Temporal anti-aliasing {#renderer-temporal-aa}
+
+`QualitySettings::temporalAntiAliasing` (off in every preset, setting `quality_temporal`, Lua `temporal`) smooths the
+edges of the main view in Play over several frames; with a render scale below 1 it is the upscaler of the 3D layers.
+Render targets, the editor viewport and an `IsometricCamera` keep their plain image.
+
+- **Jitter.** `SceneRenderer::renderView` draws the frame with a copy of the camera whose projection moves every clip
+  position by a sub-pixel offset (`clip.xy += jitter * clip.w`, `TemporalAntiAliasing::jitterProjection`): the
+  Halton (2, 3) sequence over 8 frames (`getJitter`), in pixels of the target the 3D layers are drawn in (the reduced
+  one at a render scale). The motion blur and the resolve reproject with the projection without jitter.
+- **Resolve.** `TemporalAntiAliasing::recordResolve` runs after the depth effects (depth of field, motion blur, lens
+  flares), before the exposure, the bloom and the encode (`engine_assets/shaders/post_process/temporal_aa.slang`). Each pixel finds where its
+  surface was in the previous frame from the nearest depth around it and `getReprojection` (the camera offset between
+  the two frames taken from the eyes in double, so a shift of the floating origin does not move the history), fetches
+  the history there through a Catmull-Rom filter, clips it to the colour box of its 3x3 neighbourhood (mean and
+  standard deviation in YCoCg) and blends one tenth of the new colour into it, both weighted by the inverse of their
+  luminance; a history outside the frame keeps the new colour alone.
+- **Anchor.** A craft the camera follows moves by tens of metres a frame in the world and hardly at all on screen: a
+  second reprojection (`getAnchorReprojection`) takes the surface as still relative to an anchor, the drawn pose of a
+  body in both frames (`TemporalAntiAliasing::Anchor`, its position in double). `SceneRenderer` takes the nearest
+  dynamic body above the camera in its hierarchy, else the root of that hierarchy, else the dynamic body or assembly
+  root nearest to the eye. The resolve reads one texel of each history and filters the one nearest to the colour box;
+  an anchor at rest, or none, leaves the world reprojection alone at no cost.
+- **History.** Two `Linear` framebuffers of the frame size owned by the pass, imported into the graph
+  (`RenderGraph::importFramebuffer`): the previous output is read while the other is written. It starts over
+  after a resize, a cut, and when the option was off; turning it off releases the two
+  framebuffers. A cut (`getReuse`) is a jump relative to both the world and the anchor: in the world, a move of more
+  than 50 m that also departs from the move of the frame before by more than 50 m and three times that move (a steady
+  7 km/s, or a long frame, is no jump); relative to the anchor, more than 50 m; or a turn of more than 60°.
+- **Upscaling.** At a render scale below 1 the layers are drawn small and composited into the scene colour without
+  filtering, one sample per texel; the jitter in their pixels makes each frame sample other points of the surfaces.
+  The resolve weighs the colour of the frame by the distance of the pixel to where the sample of its texel lies this
+  frame, and takes the colour box over neighbouring texels, so the history at the frame size accumulates the samples.
+  The textures keep the mip levels of the reduced size (no level bias).
+
+The image test `temporal_aa` draws the scene of `antialiasing` with the option on (`OWL_TEMPORAL_AA=1`, which turns it
+on for a run under the settings of the player) after 60 frames, at full scale and at the render scale of `low`; the
+test `FollowedCraft` compares a craft followed at 2 km/s (`temporal_follow`) to the same craft at rest.
+
+### Dynamic resolution {#renderer-dynamic-resolution}
+
+With `QualitySettings::dynamicResolution` (setting `quality_dynamic_resolution`, Lua `dynamic_resolution`) the render
+scale of the 3D layers follows the GPU time in Play: `SceneRenderer::renderView` calls
+`Renderer::updateDynamicResolution` once per frame of the main view, which starts the GPU timestamps
+(`RenderDevice::getLastGpuFrameTiming`, the last timing of the Vulkan `FrameProfiler` or of the OpenGL queries, read
+without handing it over) and gives each new one to `renderer::DynamicResolution`:
+
+- the scale steps down by 0.05 after 6 frames in a row over `targetFrameMs`, up by 0.05 after 30 frames in a row
+  under 80 % of it (a step up draws about 10 % more pixels), between 0.5 and 1;
+- the 3 frames after a step do not count (they may be drawn at the scale before);
+- the scale goes to `getQuality().renderScale`, kept across a change of the other values, back to the `renderScale`
+  of the settings when the option is off or the backend times no frame (WebGPU, Null); the temporal history, at the
+  frame size, is kept across the steps.
+
+Below 1 each 3D layer pays a fixed cost at the frame size (a copy of the scene into its target, one or two
+composites), so the first steps under 1 may cost more than they save in a scene of several 3D layers: the scale then
+goes on down until the target is met. `OwlRunner --frame-bench` reports the scale of each frame (`render_scale`).
+
+A backend keeps at most `g_maxPendingTimings` (1024) timings for `popGpuFrameTimings` when nobody hands them over.
 
 ## Post-process {#renderer-post-process}
 
@@ -1235,8 +1313,7 @@ component under `camera.postProcess`.
   each time, then 9-tap tent upsamples that add each level back, ending on the half-size target the encode pass reads.
   `getBloomLevelCount` gives at most `g_maxBloomLevels` (6) levels, stopping when a side would fall under 8 pixels
   (0 for a frame too small, which disables the bloom). The shader is `post_process/bloom.slang`.
-- **Depth of field.** `PostProcess::recordDepthOfField` reads the scene colour and a depth of the 3D layers drawn
-  for it (**post depth**, which the outline then reuses): the blur radius of a pixel grows with its distance to
+- **Depth of field.** `PostProcess::recordDepthOfField` reads the scene colour and its depth: the blur radius of a pixel grows with its distance to
   `focusDistance` up to `bokehRadius` at `focusRange`; 32 taps on a disc gather the neighbours whose own radius covers
   the pixel, those behind it only within its radius, so a sharp object keeps its edges over a blurred background.
   The 2D layers have no depth and blur as the far plane.
@@ -1249,7 +1326,7 @@ component under `camera.postProcess`.
   `lensFlare` and a light has a `flare` strength: the pass copies the colour into a target of its own (the entity ids of
   the scene colour stay untouched), then adds, per source (the 8 brightest), a glow with streaks, a halo and the ghosts,
   in one instanced additive draw (`engine_assets/shaders/lens_flare/lens_flare.slang`). The vertex stage tests 16
-  depth taps of the post depth around the source, so a covered light does not flare. See [Particles and effects](particles.md#lens-flares).
+  depth taps of the scene depth around the source, so a covered light does not flare. See [Particles and effects](particles.md#lens-flares).
 - **Encode order.** `color_encode.slang` reads the scene colour (the red and blue channels moved apart along the
   radius by `chromaticAberrationIntensity`), then applies exposure, bloom (times `bloomIntensity`), tone mapping,
   clamp, vignette (towards the linearised `vignetteColor`), film grain (a hash per cell of `filmGrainSize` pixels,
@@ -1398,7 +1475,9 @@ sequenceDiagram
   colour attachment and the depth inside the pass (`vkCmdClearAttachments`), except right after that clearing pass
   began with the same colour and nothing drawn (a second full-screen clear costs 40 µs per frame on Intel).
 - **Off-screen colour images** stay in the attachment layout between passes and go to the sampled layout at
-  `Framebuffer::unbind`; the transitions are barriers in the frame command buffer.
+  `Framebuffer::unbind`; a depth once sampled (`getAttachmentTexture` of the depth) goes to the depth read-only layout
+  there and back to the attachment layout before its next pass; the transitions are barriers in the frame command
+  buffer.
 - **Uniform blocks and streamed storage buffers** (any SSBO the CPU wrote) are copied into a per-frame VMA ring at the
   first draw after each change; a buffer only the GPU writes (compute output) stays in one persistent mapped buffer.
 - **Uploads** (vertex, index, texture data) are recorded in the frame with a staging region; outside a frame they go

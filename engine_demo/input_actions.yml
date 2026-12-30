@@ -39,6 +39,10 @@ actions:
     type: button
     bindings:
       - {key: N}
+  - name: orbit_temporal
+    type: button
+    bindings:
+      - {key: H}
   - name: orbit_warp_up
     type: button
     bindings:

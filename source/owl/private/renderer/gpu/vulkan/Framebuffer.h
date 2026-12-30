@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -233,9 +234,9 @@ public:
 
 	/**
 	 * @brief
-	 *  A colour attachment as a texture (see the base class).
-	 * @param[in] iIndex Index of the colour attachment.
-	 * @return The texture, null for the swapchain, a depth or a bad index.
+	 *  An attachment as a texture (see the base class): a depth is sampled in the depth read-only layout.
+	 * @param[in] iIndex Index of the attachment.
+	 * @return The texture, null for the swapchain, a multisampled depth or a bad index.
 	 */
 	[[nodiscard]] auto getAttachmentTexture(uint32_t iIndex) -> shared<renderer::gpu::Texture2D> override;
 
@@ -309,14 +310,16 @@ public:
 
 	/**
 	 * @brief
-	 *  Record the transitions of the off-screen colour images to the attachment layout (before a render pass).
+	 *  Record the transitions of the off-screen colour and sampled depth images to the attachment layouts (before a
+	 *  render pass).
 	 * @param[in] iCmd Command buffer.
 	 */
 	void prepareForRendering(VkCommandBuffer iCmd);
 
 	/**
 	 * @brief
-	 *  Record the transitions of the off-screen colour images to the sampled layout (after the last render pass).
+	 *  Record the transitions of the off-screen colour images to the sampled layout, and of the depth to the depth
+	 *  read-only layout once it is sampled (after the last render pass).
 	 * @param[in] iCmd Command buffer.
 	 */
 	void prepareForSampling(VkCommandBuffer iCmd);
@@ -400,6 +403,24 @@ private:
 	void createResolveImage();
 	/// Wrappers of the colour attachments handed to `getAttachmentTexture`, repointed by `invalidate`.
 	std::vector<shared<Texture2D>> m_attachmentTextures;
+	/// Wrapper of the depth attachment handed to `getAttachmentTexture`, repointed by `invalidate`.
+	shared<Texture2D> m_depthTexture;
+	/// Whether the depth is sampled: it then leaves each render pass for the depth read-only layout.
+	bool m_depthSampled = false;
+
+	/**
+	 * @brief
+	 *  Index of the depth image in `m_images`.
+	 * @return The index, `m_images.size()` without a depth attachment.
+	 */
+	[[nodiscard]] auto depthImageIndex() const -> size_t;
+
+	/**
+	 * @brief
+	 *  Record the transition of the depth image to the depth read-only layout, from the attachment layout.
+	 * @param[in] iCmd Command buffer.
+	 */
+	void recordDepthForSampling(VkCommandBuffer iCmd);
 	/// The framebuffers, one per swapchain image (one off-screen).
 	std::vector<VkFramebuffer> m_framebuffers;
 

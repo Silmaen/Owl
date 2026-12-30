@@ -71,6 +71,10 @@ void Texture2D::setBorrowed(VkImageView iView, VkSampler iSampler, const math::v
 	m_specification.size = iSize;
 }
 
+void Texture2D::setSampledLayout(const VkImageLayout iLayout) {
+	internal::Descriptors::get().getTextureData(m_textureId).sampledLayout = iLayout;
+}
+
 Texture2D::Texture2D(std::filesystem::path iPath) : renderer::gpu::Texture2D{std::move(iPath)} {
 	const auto decoded = decodeImageFile(m_path);
 	if (!decoded.valid) {

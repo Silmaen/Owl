@@ -41,6 +41,8 @@ struct TextureData {
 	VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
 	/// View and sampler owned elsewhere (a framebuffer attachment): `freeTexture` forgets them without destroying.
 	bool borrowed = false;
+	/// Layout the image is in when a draw samples it (a sampled depth attachment is in the depth read-only layout).
+	VkImageLayout sampledLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	/// Debug label propagated to the Vulkan objects so validation-layer leak reports name the owning texture.
 	std::string debugName;
 

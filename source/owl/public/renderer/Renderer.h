@@ -14,6 +14,7 @@
 #include "gpu/Shader.h"
 #include "gpu/Texture.h"
 #include "renderer/CameraOrtho.h"
+#include "renderer/DynamicResolution.h"
 #include "renderer/QualitySettings.h"
 #include "renderer/RenderGraph.h"
 #include "renderer/RenderStack.h"
@@ -56,6 +57,7 @@ class ReflectionProbes;
 class ColorEncoder;
 class ColorVision;
 class AntiAliasing;
+class TemporalAntiAliasing;
 class OutlinePass;
 class PixelArtPass;
 class DecalPass;
@@ -319,6 +321,21 @@ public:
 
 	/**
 	 * @brief
+	 *  Step the render scale of the dynamic resolution from the GPU time of the last frame the device timed (once per
+	 *  frame of the main view in Play): with the option on, `getQuality().renderScale` follows it, from
+	 *  `DynamicResolution::g_floor` to 1. The first call starts the GPU timestamps.
+	 */
+	void updateDynamicResolution();
+
+	/**
+	 * @brief
+	 *  The controller of the dynamic resolution.
+	 * @return The controller.
+	 */
+	[[nodiscard]] auto getDynamicResolution() const -> const DynamicResolution& { return m_dynamicResolution; }
+
+	/**
+	 * @brief
 	 *  Set the player's brightness and gamma, applied to the world of the main view by the colour encoding.
 	 * @param[in] iAdjust The adjustment, clamped to its ranges.
 	 */
@@ -393,6 +410,13 @@ public:
 	 * @return The pass.
 	 */
 	[[nodiscard]] auto getAntiAliasing() -> AntiAliasing& { return *mp_antiAliasing; }
+
+	/**
+	 * @brief
+	 *  The temporal anti-aliasing of the main view.
+	 * @return The pass.
+	 */
+	[[nodiscard]] auto getTemporalAntiAliasing() -> TemporalAntiAliasing& { return *mp_temporalAntiAliasing; }
 
 	/**
 	 * @brief
@@ -473,6 +497,12 @@ private:
 	uniq<RendererParticles> mp_particles;
 	/// The graphics quality of the scenes drawn.
 	QualitySettings m_quality;
+	/// Render scale held to the target frame time of the quality.
+	DynamicResolution m_dynamicResolution;
+	/// Frame of the last GPU timing the dynamic resolution counted.
+	uint64_t m_dynamicFrame = 0;
+	/// Whether the dynamic resolution started the GPU timestamps.
+	bool m_dynamicTimestamps = false;
 	/// Brightness and gamma of the main view.
 	DisplayAdjust m_displayAdjust;
 	/// The planet renderer.
@@ -491,6 +521,8 @@ private:
 	uniq<ColorVision> mp_colorVision;
 	/// The post-process anti-aliasing.
 	uniq<AntiAliasing> mp_antiAliasing;
+	/// Temporal anti-aliasing of the main view.
+	uniq<TemporalAntiAliasing> mp_temporalAntiAliasing;
 	/// The selection outline pass.
 	uniq<OutlinePass> mp_outline;
 	/// The pixel-art pass.

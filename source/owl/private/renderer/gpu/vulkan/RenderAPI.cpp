@@ -209,6 +209,10 @@ void RenderAPI::setGpuTimestampsEnabled(const bool iEnabled) { internal::FramePr
 
 auto RenderAPI::getGpuFrameId() const -> uint64_t { return internal::FrameProfiler::get().getFrameId(); }
 
+auto RenderAPI::getLastGpuFrameTiming() const -> std::optional<GpuFrameTiming> {
+	return internal::FrameProfiler::get().getLastTiming();
+}
+
 auto RenderAPI::popGpuFrameTimings() -> std::vector<GpuFrameTiming> {
 	return internal::FrameProfiler::get().popTimings();
 }

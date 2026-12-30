@@ -338,6 +338,8 @@ void RendererMesh::endScene() {
 	if (skin)
 		flushSkinned(*mp_data);
 	data.polylines.flush(m_renderer.get3D().getExposure());
+	if (m_afterOpaque && !m_renderer.get3D().isShadowPass())
+		m_afterOpaque();
 	if (!m_renderer.get3D().isShadowPass())
 		m_renderer.getVolume().flush();
 	std::ranges::sort(data.transparent,

@@ -659,8 +659,9 @@ void renderPlanetScatter(renderer::PlanetSettings& ioSettings) {
 		fieldTooltip(
 				"Ground layers the objects stand on (the dominant layer of the point); none checked is any layer.");
 		resetFloat("Distance", rule.distance, defaults.distance, 1.f, 1.f, 1e6f, "%.0f m");
-		fieldTooltip("Distance from the camera within which the objects are placed and drawn; they shrink to nothing over "
-					 "its last tenth.");
+		fieldTooltip(
+				"Distance from the camera within which the objects are placed and drawn; they shrink to nothing over "
+				"its last tenth.");
 		resetFloat("Min Scale", rule.minScale, defaults.minScale, 0.01f, 0.001f, 1000.f);
 		resetFloat("Max Scale", rule.maxScale, defaults.maxScale, 0.01f, 0.001f, 1000.f);
 		fieldTooltip("Range of the random uniform scale of the objects.");

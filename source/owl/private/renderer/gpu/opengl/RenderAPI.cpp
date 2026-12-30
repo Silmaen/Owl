@@ -335,9 +335,16 @@ void RenderAPI::harvest(const size_t iSlot) {
 			timing.intervalCount = 1;
 		}
 	}
+	// Nobody may hand the timings over (the dynamic resolution reads the last one only): the oldest go.
+	if (m_completed.size() >= g_maxPendingTimings)
+		m_completed.erase(m_completed.begin());
 	m_completed.push_back(timing);
+	if (timing.intervalCount > 0)
+		m_lastTiming = timing;
 	m_slotFrame[iSlot] = 0;
 }
+
+auto RenderAPI::getLastGpuFrameTiming() const -> std::optional<GpuFrameTiming> { return m_lastTiming; }
 
 auto RenderAPI::popGpuFrameTimings() -> std::vector<GpuFrameTiming> {
 	std::vector<GpuFrameTiming> out;

@@ -406,6 +406,7 @@ auto luaSettingsSet(lua_State* iState) -> int {
 struct QualityField {
 	float* real = nullptr;
 	uint32_t* whole = nullptr;
+	bool* flag = nullptr;
 };
 
 auto qualityFieldOf(renderer::QualitySettings& ioQuality, const std::string_view iName) -> QualityField {
@@ -431,6 +432,12 @@ auto qualityFieldOf(renderer::QualitySettings& ioQuality, const std::string_view
 		return QualityField{.whole = &ioQuality.anisotropy};
 	if (iName == "impostor_size")
 		return QualityField{.real = &ioQuality.impostorScreenSize};
+	if (iName == "temporal")
+		return QualityField{.flag = &ioQuality.temporalAntiAliasing};
+	if (iName == "dynamic_resolution")
+		return QualityField{.flag = &ioQuality.dynamicResolution};
+	if (iName == "target_frame_ms")
+		return QualityField{.real = &ioQuality.targetFrameMs};
 	return QualityField{};
 }
 
@@ -449,7 +456,8 @@ auto luaSettingsSetQualityPreset(lua_State* iState) -> int {
 		lua_pushboolean(iState, 0);
 		return 1;
 	}
-	settings->writeQuality(renderer::QualitySettings::fromPreset(*preset));
+	settings->writeQuality(renderer::QualitySettings::withPresetValues(renderer::QualitySettings::fromPreset(*preset),
+																	   settings->readQuality()));
 	settings->applyQuality();
 	lua_pushboolean(iState, 1);
 	return 1;
@@ -466,6 +474,8 @@ auto luaSettingsGetQuality(lua_State* iState) -> int {
 		lua_pushnumber(iState, static_cast<double>(*field.real));
 	else if (field.whole != nullptr)
 		lua_pushnumber(iState, static_cast<double>(*field.whole));
+	else if (field.flag != nullptr)
+		lua_pushnumber(iState, *field.flag ? 1.0 : 0.0);
 	else
 		return 0;
 	return 1;
@@ -485,6 +495,8 @@ auto luaSettingsSetQuality(lua_State* iState) -> int {
 		*field.real = static_cast<float>(value);
 	else if (field.whole != nullptr)
 		*field.whole = static_cast<uint32_t>(std::max(value, 0.0));
+	else if (field.flag != nullptr)
+		*field.flag = value > 0.5;
 	else {
 		lua_pushboolean(iState, 0);
 		return 1;
@@ -687,12 +699,14 @@ void appendGameStateBindings(std::vector<LuaBinding>& ioBindings) {
 		 .returns = {{"preset", String}}},
 		{.table = "settings", .name = "set_quality_preset", .function = guarded<luaSettingsSetQualityPreset>,
 		 .description = "Choose a graphics quality preset (`low`, `medium`, `high`, `ultra`), keep it in the settings "
-						"and apply it to the renderer at once; false for another name.",
+						"and apply it to the renderer at once (the temporal anti-aliasing and the dynamic resolution "
+						"stay as they are); false for another name.",
 		 .params = {{"preset", String}}, .returns = {{"done", Boolean}}},
 		{.table = "settings", .name = "get_quality", .function = guarded<luaSettingsGetQuality>,
 		 .description = "One graphics quality value: `render_scale`, `shadow_scale`, `max_cascades`, `lod_bias`, "
-						"`msaa_samples`, `particle_scale`, `texture_scale`, `volume_steps`, `cloud_scale`, `anisotropy` or "
-						"`impostor_size` (nil for another name).",
+						"`msaa_samples`, `particle_scale`, `texture_scale`, `volume_steps`, `cloud_scale`, `anisotropy`, "
+						"`impostor_size`, `temporal` or `dynamic_resolution` (1 on, 0 off), or `target_frame_ms` (nil for "
+						"another name).",
 		 .params = {{"field", String}}, .returns = {{"value", Number}}},
 		{.table = "settings", .name = "set_quality", .function = guarded<luaSettingsSetQuality>,
 		 .description = "Set one graphics quality value (names as `settings.get_quality`), keep it in the settings and "

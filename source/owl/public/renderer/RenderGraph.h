@@ -85,6 +85,8 @@ public:
 	struct Resource {
 		/// Index of the target, `invalid` when unset.
 		uint32_t index = std::numeric_limits<uint32_t>::max();
+		/// Attachment of the target a pass samples through this handle: 0 the colour, `g_depthAttachment` the depth.
+		uint32_t attachment = 0;
 
 		/**
 		 * @brief
@@ -147,12 +149,20 @@ public:
 
 		/**
 		 * @brief
-		 *  A colour attachment of a target as a texture to sample.
+		 *  The attachment of a target its handle names (the colour, or the depth of `getDepth`) as a texture to sample.
 		 * @param[in] iResource The target, declared read by the pass.
-		 * @param[in] iAttachment Index of the colour attachment.
 		 * @return The texture, null when the target cannot be sampled.
 		 */
-		[[nodiscard]] auto getTexture(Resource iResource, uint32_t iAttachment = 0) const -> shared<gpu::Texture2D>;
+		[[nodiscard]] auto getTexture(Resource iResource) const -> shared<gpu::Texture2D>;
+
+		/**
+		 * @brief
+		 *  An attachment of a target as a texture to sample.
+		 * @param[in] iResource The target, declared read by the pass.
+		 * @param[in] iAttachment Index of the attachment, `g_depthAttachment` for the depth.
+		 * @return The texture, null when the target cannot be sampled.
+		 */
+		[[nodiscard]] auto getTexture(Resource iResource, uint32_t iAttachment) const -> shared<gpu::Texture2D>;
 
 		/**
 		 * @brief
@@ -213,6 +223,20 @@ public:
 	 * @return The target.
 	 */
 	auto createTarget(std::string_view iName, TargetFormat iFormat, const math::vec2ui& iSize = {0, 0}) -> Resource;
+
+	/// Index of the depth attachment in every target of the graph (colour, entity ids, depth).
+	static constexpr uint32_t g_depthAttachment = 2;
+
+	/**
+	 * @brief
+	 *  The depth attachment of a target, as a handle a pass reads and samples: reading it orders the pass after the
+	 *  writes of the target, its texture is the depth the draws into the target tested and wrote.
+	 * @param[in] iTarget The target.
+	 * @return The handle of its depth, invalid for an invalid target.
+	 */
+	[[nodiscard]] static auto getDepth(const Resource iTarget) -> Resource {
+		return {.index = iTarget.index, .attachment = g_depthAttachment};
+	}
 
 	/**
 	 * @brief

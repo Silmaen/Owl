@@ -83,6 +83,10 @@ auto RenderGraph::PassContext::getFramebuffer(const Resource iResource) const ->
 	return m_graph.m_targets[iResource.index].framebuffer;
 }
 
+auto RenderGraph::PassContext::getTexture(const Resource iResource) const -> shared<gpu::Texture2D> {
+	return getTexture(iResource, iResource.attachment);
+}
+
 auto RenderGraph::PassContext::getTexture(const Resource iResource, const uint32_t iAttachment) const
 		-> shared<gpu::Texture2D> {
 	auto* const framebuffer = getFramebuffer(iResource);

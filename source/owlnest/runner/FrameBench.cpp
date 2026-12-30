@@ -154,6 +154,7 @@ auto makeSeries() -> std::vector<Series> {
 					 return std::nullopt;
 				 return iS.gpu->spanMs;
 			 }},
+			{"render_scale", [](const S& iS) -> std::optional<double> { return iS.renderScale; }},
 			{"draw_calls", counter(&S::drawCalls)},
 			{"submits", counter(&S::submits)},
 			{"queue_wait_idle", counter(&S::queueWaitIdles)},
@@ -335,6 +336,7 @@ void FrameBench::onFrameStart() {
 		auto& sample = m_samples[*m_current];
 		sample.cpuTotalMs = std::chrono::duration<double, std::milli>(now - m_frameStart).count();
 		sample.app = app::Application::get().getLastFrameTimings();
+		sample.renderScale = static_cast<double>(appRenderer().getQuality().renderScale);
 		sample.drawCalls = counters.drawCalls - m_counters.drawCalls;
 		sample.submits = counters.submits - m_counters.submits;
 		sample.queueWaitIdles = counters.queueWaitIdles - m_counters.queueWaitIdles;

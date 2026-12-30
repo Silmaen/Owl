@@ -55,6 +55,7 @@ auto QualitySettings::clamped() const -> QualitySettings {
 	result.cloudScale = std::clamp(cloudScale, 0.25f, 1.f);
 	result.anisotropy = supportedAnisotropy(anisotropy);
 	result.impostorScreenSize = std::clamp(impostorScreenSize, 0.f, 1.f);
+	result.targetFrameMs = std::clamp(targetFrameMs, 4.f, 100.f);
 	return result;
 }
 
@@ -100,12 +101,22 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 }
 
 auto QualitySettings::getPreset() const -> QualityPreset {
-	const auto self = clamped();
+	// The values a preset leaves alone do not tell it.
+	const auto self = withPresetValues(*this, QualitySettings{}).clamped();
 	for (const auto preset: g_presets) {
 		if (fromPreset(preset).clamped() == self)
 			return preset;
 	}
 	return QualityPreset::Custom;
+}
+
+auto QualitySettings::withPresetValues(const QualitySettings& iPreset, const QualitySettings& iKept)
+		-> QualitySettings {
+	QualitySettings result = iPreset;
+	result.temporalAntiAliasing = iKept.temporalAntiAliasing;
+	result.dynamicResolution = iKept.dynamicResolution;
+	result.targetFrameMs = iKept.targetFrameMs;
+	return result;
 }
 
 auto QualitySettings::presetName(const QualityPreset iPreset) -> std::string_view {

@@ -135,9 +135,9 @@ public:
 
 	/**
 	 * @brief
-	 *  A colour attachment as a texture (see the base class).
-	 * @param[in] iIndex Index of the colour attachment.
-	 * @return The texture, null for a bad index.
+	 *  An attachment as a texture (see the base class), the depth included.
+	 * @param[in] iIndex Index of the attachment.
+	 * @return The texture, null for a bad index or a multisampled depth.
 	 */
 	[[nodiscard]] auto getAttachmentTexture(uint32_t iIndex) -> shared<renderer::gpu::Texture2D> override;
 
@@ -189,6 +189,8 @@ private:
 
 	/// Wrappers of the colour attachments handed to `getAttachmentTexture`, repointed by `invalidate`.
 	std::vector<shared<Texture2D>> m_attachmentTextures;
+	/// Wrapper of the depth attachment handed to `getAttachmentTexture`, repointed by `invalidate`.
+	shared<Texture2D> m_depthTexture;
 	/// The renderer ID.
 	uint32_t m_rendererId = 0;
 	/// The colour attachment.

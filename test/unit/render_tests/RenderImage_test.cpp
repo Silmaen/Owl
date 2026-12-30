@@ -48,6 +48,8 @@ struct RenderCase {
 	// Graphics quality preset the runner starts with (`OWL_QUALITY`); empty keeps the settings of the project.
 	// NOLINTNEXTLINE(readability-redundant-member-init) GCC warns on `RenderCase{scene, backend}` without it
 	std::string quality{};
+	// Temporal anti-aliasing on (`OWL_TEMPORAL_AA`), a `_temporal` suffix to the reference name.
+	bool temporal = false;
 };
 
 // Readable case names in the gtest output (the default prints the object bytes).
@@ -55,11 +57,14 @@ struct RenderCase {
 	*oStream << iCase.scene << " on " << iCase.backend << " at " << iCase.size.x() << "x" << iCase.size.y();
 	if (!iCase.quality.empty())
 		*oStream << " in " << iCase.quality << " quality";
+	if (iCase.temporal)
+		*oStream << " with temporal anti-aliasing";
 }
 
 // Reference and capture stem of a case: the scene, plus the size when it is not the default one.
 auto getCaseStem(const RenderCase& iCase) -> std::string {
-	const auto quality = iCase.quality.empty() ? std::string{} : "_" + iCase.quality;
+	const auto quality = (iCase.quality.empty() ? std::string{} : "_" + iCase.quality) +
+						 (iCase.temporal ? std::string{"_temporal"} : std::string{});
 	if (iCase.size == g_captureSize)
 		return iCase.scene + quality;
 	return std::format("{}_{}x{}{}", iCase.scene, iCase.size.x(), iCase.size.y(), quality);
@@ -79,7 +84,7 @@ constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},      std::strin
 								  std::string_view{"planet_normals"}, std::string_view{"planet_continuous"},
 								  std::string_view{"planet_liquids"}, std::string_view{"planet_underwater"},
 								  std::string_view{"planet_biomes"},  std::string_view{"planet_freeshape"},
-								  std::string_view{"voxel"}};
+								  std::string_view{"voxel"},          std::string_view{"temporal_aa"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
 	return std::ranges::contains(g_slowScenes, iScene) ? 60 : g_warmupFrames;
@@ -134,6 +139,40 @@ auto getDriverEnvironment(const std::string& iBackend) -> std::string {
 
 class RenderImage : public testing::TestWithParam<RenderCase> {};
 
+#ifdef OWL_RUNNER_EXECUTABLE
+// The capture of a scene file by a run of its own, empty (with a test failure) when the run or its validation fails.
+auto captureScene(const std::filesystem::path& iSceneFile, const std::string& iEnvironment, const std::string& iBackend,
+				  const math::vec2ui& iSize, const uint32_t iWarmup, const std::filesystem::path& iCapture)
+		-> renderer::DecodedImage {
+	const auto fixtures = test::getTestAssetsPath("render_tests");
+	auto logFile = iCapture;
+	logFile.replace_extension(".log");
+	std::filesystem::remove(iCapture);
+	const auto command =
+			std::format(R"(env -u OWL_OPENGL_SHADERS {}{} "{}" --frame-bench "{}" --project "{}" )"
+						R"(--assets "{}" --backend {} --frames 2 --warmup {} --size {}x{} --validation )"
+						R"(--capture "{}" > "{}" 2>&1)",
+						iEnvironment, getDriverEnvironment(iBackend), OWL_RUNNER_EXECUTABLE, iSceneFile.string(),
+						(test::getRootPath() / "engine_demo").string(), fixtures.string(), iBackend, iWarmup, iSize.x(),
+						iSize.y(), iCapture.string(), logFile.string());
+	// NOLINTNEXTLINE(bugprone-command-processor) The runner must run in its own process (one GPU context).
+	const int status = std::system(command.c_str());
+	const auto log = readFile(logFile);
+	EXPECT_EQ(status, 0) << "OwlRunner failed, log: " << logFile << "\n" << getLogTail(log);
+	if (status != 0)
+		return {};
+	EXPECT_NE(log.find("llvmpipe"), std::string::npos) << "Not rendered by a software driver, log: " << logFile;
+	EXPECT_EQ(log.find("VUID-"), std::string::npos) << "Vulkan validation messages, log: " << logFile;
+	EXPECT_EQ(log.find("SYNC-HAZARD"), std::string::npos) << "Vulkan synchronization hazards, log: " << logFile;
+	EXPECT_EQ(log.find("could not start, falling back"), std::string::npos)
+			<< "The requested backend did not start, log: " << logFile;
+	if (iBackend == "vulkan") {
+		EXPECT_NE(log.find("Vulkan: Using llvmpipe"), std::string::npos) << "lavapipe not selected, log: " << logFile;
+	}
+	return renderer::decodeImageFile(iCapture, 4);
+}
+#endif
+
 }// namespace
 
 TEST(RenderImageCompare, identicalImagesMatch) {
@@ -176,13 +215,12 @@ TEST_P(RenderImage, matchesReference) {
 #ifndef OWL_RUNNER_EXECUTABLE
 	GTEST_SKIP() << "OwlRunner is not built (OWL_BUILD_NEST=OFF).";
 #else
-	const auto& [scene, backend, size, quality] = GetParam();
+	const auto& [scene, backend, size, quality, temporal] = GetParam();
 	if (backend == "vulkan" && !exists(getVulkanIcd()))
 		GTEST_SKIP() << "lavapipe not found (" << getVulkanIcd() << "); set OWL_RENDER_TESTS_VK_ICD.";
 	if (getEnv("DISPLAY").empty() && getEnv("WAYLAND_DISPLAY").empty())
 		GTEST_SKIP() << "No display: run the render tests under xvfb-run (ctest does it when xvfb-run exists).";
 
-	const auto root = test::getRootPath();
 	const auto fixtures = test::getTestAssetsPath("render_tests");
 	const auto sceneFile = fixtures / "scenes" / (scene + ".owl");
 	const auto reference = fixtures / "references" / backend / (getCaseStem(GetParam()) + ".png");
@@ -191,31 +229,12 @@ TEST_P(RenderImage, matchesReference) {
 	const auto stem = std::format("{}.{}", getCaseStem(GetParam()), backend);
 	const auto actualFile = outDir / (stem + ".actual.png");
 	const auto diffFile = outDir / (stem + ".diff.png");
-	const auto logFile = outDir / (stem + ".log");
-	std::filesystem::remove(actualFile);
+	const auto logFile = outDir / (stem + ".actual.log");
 	std::filesystem::remove(diffFile);
 
-	const auto qualityEnv = quality.empty() ? std::string{} : std::format("OWL_QUALITY={} ", quality);
-	const auto command = std::format(R"(env -u OWL_OPENGL_SHADERS {}{} "{}" --frame-bench "{}" --project "{}" )"
-									 R"(--assets "{}" --backend {} --frames 2 --warmup {} --size {}x{} --validation )"
-									 R"(--capture "{}" > "{}" 2>&1)",
-									 qualityEnv, getDriverEnvironment(backend), OWL_RUNNER_EXECUTABLE,
-									 sceneFile.string(), (root / "engine_demo").string(), fixtures.string(), backend,
-									 getWarmupFrames(scene), size.x(), size.y(), actualFile.string(), logFile.string());
-	// NOLINTNEXTLINE(bugprone-command-processor) The runner must run in its own process (one GPU context).
-	const int status = std::system(command.c_str());
-	const auto log = readFile(logFile);
-	ASSERT_EQ(status, 0) << "OwlRunner failed, log: " << logFile << "\n" << getLogTail(log);
-	EXPECT_NE(log.find("llvmpipe"), std::string::npos) << "Not rendered by a software driver, log: " << logFile;
-	EXPECT_EQ(log.find("VUID-"), std::string::npos) << "Vulkan validation messages, log: " << logFile;
-	EXPECT_EQ(log.find("SYNC-HAZARD"), std::string::npos) << "Vulkan synchronization hazards, log: " << logFile;
-	EXPECT_EQ(log.find("could not start, falling back"), std::string::npos)
-			<< "The requested backend did not start, log: " << logFile;
-	if (backend == "vulkan") {
-		EXPECT_NE(log.find("Vulkan: Using llvmpipe"), std::string::npos) << "lavapipe not selected, log: " << logFile;
-	}
-
-	const auto actual = renderer::decodeImageFile(actualFile, 4);
+	const auto qualityEnv = (quality.empty() ? std::string{} : std::format("OWL_QUALITY={} ", quality)) +
+							(temporal ? std::string{"OWL_TEMPORAL_AA=1 "} : std::string{});
+	const auto actual = captureScene(sceneFile, qualityEnv, backend, size, getWarmupFrames(scene), actualFile);
 	ASSERT_TRUE(actual.valid) << "No capture written, log: " << logFile;
 	ASSERT_EQ(actual.size.x(), size.x());
 	ASSERT_EQ(actual.size.y(), size.y());
@@ -243,6 +262,59 @@ TEST_P(RenderImage, matchesReference) {
 		std::filesystem::remove(actualFile);
 #endif
 }
+
+// A craft at 2 km/s with the camera hanging from it, over a large world ball and by still blocks: after the same number
+// of frames it stands where the still craft does, and its edges through the temporal anti-aliasing are the same.
+namespace {
+class FollowedCraft : public testing::TestWithParam<std::string> {};
+}// namespace
+
+TEST_P(FollowedCraft, convergesLikeAStillOne) {
+#ifndef OWL_RUNNER_EXECUTABLE
+	GTEST_SKIP() << "OwlRunner is not built (OWL_BUILD_NEST=OFF).";
+#else
+	if (GetParam() == "vulkan" && !exists(getVulkanIcd()))
+		GTEST_SKIP() << "lavapipe not found (" << getVulkanIcd() << "); set OWL_RENDER_TESTS_VK_ICD.";
+	if (getEnv("DISPLAY").empty() && getEnv("WAYLAND_DISPLAY").empty())
+		GTEST_SKIP() << "No display: run the render tests under xvfb-run (ctest does it when xvfb-run exists).";
+	const auto text = readFile(test::getTestAssetsPath("render_tests") / "scenes" / "temporal_follow.owl");
+	const auto folder = getOutputDir();
+	std::filesystem::create_directories(folder);
+	// The still craft waits where the moving one is captured, after 34 ticks of 33.33 m.
+	const auto capture = [&](const bool iMoving) -> renderer::DecodedImage {
+		auto scene = text;
+		for (const std::string value: {"-1133.33333", "2000, 0, 0]"}) {
+			const auto at = scene.find(value);
+			EXPECT_NE(at, std::string::npos);
+			if (!iMoving && at != std::string::npos)
+				scene.replace(at, value.size(), value.front() == '-' ? "0" : "0, 0, 0]");
+		}
+		const auto stem = std::format("temporal_follow_{}.{}", iMoving ? "moving" : "still", GetParam());
+		std::ofstream(folder / (stem + ".owl"), std::ios::binary) << scene;
+		return captureScene(folder / (stem + ".owl"), "OWL_TEMPORAL_AA=1 ", GetParam(), g_captureSize, 30,
+							folder / (stem + ".png"));
+	};
+	const auto moving = capture(true);
+	const auto still = capture(false);
+	ASSERT_TRUE(moving.valid && still.valid);
+	ASSERT_EQ(moving.pixels.size(), still.pixels.size());
+	// The part of the frame the hull and its pod fill; rows from the bottom of the image.
+	const auto craftOf = [](const renderer::DecodedImage& iImage) -> std::vector<uint8_t> {
+		std::vector<uint8_t> pixels;
+		for (size_t row = g_captureSize.y() - 114; row < g_captureSize.y() - 70; ++row) {
+			const auto* const start = iImage.pixels.data() + (row * g_captureSize.x() + 76) * 4;
+			pixels.insert(pixels.end(), start, start + 128 * 4);
+		}
+		return pixels;
+	};
+	const auto result = compareImages({128, 44}, craftOf(moving), craftOf(still), {.channel = 24, .ratio = 0.001});
+	EXPECT_TRUE(result.match) << std::format("{:.3f} % of the pixels differ, largest {}", result.ratio * 100.0,
+											 result.maxDifference);
+#endif
+}
+
+INSTANTIATE_TEST_SUITE_P(TemporalAntiAliasing, FollowedCraft, testing::Values("vulkan", "opengl"),
+						 [](const testing::TestParamInfo<std::string>& iInfo) -> std::string { return iInfo.param; });
 
 INSTANTIATE_TEST_SUITE_P(
 		Scenes, RenderImage,
@@ -547,6 +619,19 @@ INSTANTIATE_TEST_SUITE_P(AntiAliasing, RenderImage,
 						 testing::Values(RenderCase{"antialiasing", "vulkan"}, RenderCase{"antialiasing", "opengl"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
+						 });
+
+// The scene of the anti-aliasing case through the temporal anti-aliasing, settled over 60 frames of a jittered
+// projection: the edges blend as a supersampled image would; at the render scale of `low` the history at the frame
+// size accumulates the samples of the half-size layer (the upscaler).
+INSTANTIATE_TEST_SUITE_P(TemporalAntiAliasing, RenderImage,
+						 testing::Values(RenderCase{"temporal_aa", "vulkan", g_captureSize, "", true},
+										 RenderCase{"temporal_aa", "opengl", g_captureSize, "", true},
+										 RenderCase{"temporal_aa", "vulkan", g_captureSize, "low", true},
+										 RenderCase{"temporal_aa", "opengl", g_captureSize, "low", true}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + (iInfo.param.quality.empty() ? "" : "_" + iInfo.param.quality) +
+									"_" + iInfo.param.backend;
 						 });
 
 // The lights scene moved 2^20 m away on x and z: camera-relative rendering keeps the meshes, lights and shadows as

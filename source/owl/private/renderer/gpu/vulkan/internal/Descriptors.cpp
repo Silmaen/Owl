@@ -319,7 +319,7 @@ void Descriptors::updateDescriptor(const size_t iFrame) {
 		}
 		const VkDescriptorImageInfo info{.sampler = texData->textureSampler,
 										 .imageView = texData->textureImageView,
-										 .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+										 .imageLayout = texData->sampledLayout};
 		if (fallbackImageInfo.sampler == nullptr)
 			fallbackImageInfo = info;
 		imageInfos.push_back(info);

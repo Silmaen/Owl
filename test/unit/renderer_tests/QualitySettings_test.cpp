@@ -40,6 +40,18 @@ TEST(QualitySettings, EveryPresetIsFoundAgainByItsValues) {
 	EXPECT_FALSE(QualitySettings::parsePreset("potato").has_value());
 }
 
+TEST(QualitySettings, ThePresetsLeaveTheTemporalAntiAliasingAlone) {
+	for (const auto preset: {QualityPreset::Low, QualityPreset::Medium, QualityPreset::High, QualityPreset::Ultra})
+		EXPECT_FALSE(QualitySettings::fromPreset(preset).temporalAntiAliasing);
+	auto temporal = QualitySettings::fromPreset(QualityPreset::Ultra);
+	temporal.temporalAntiAliasing = true;
+	EXPECT_EQ(temporal.getPreset(), QualityPreset::Ultra);
+	const auto merged = QualitySettings::withPresetValues(QualitySettings::fromPreset(QualityPreset::Low), temporal);
+	EXPECT_TRUE(merged.temporalAntiAliasing);
+	EXPECT_EQ(merged.getPreset(), QualityPreset::Low);
+	EXPECT_FLOAT_EQ(merged.renderScale, 0.5f);
+}
+
 TEST(QualitySettings, ValuesAreClampedIntoTheirRanges) {
 	const auto clamped = QualitySettings{.renderScale = 9.f,
 										 .shadowScale = 0.f,
@@ -102,6 +114,35 @@ TEST(QualitySettings, TheLodBiasMakesMeshesLookSmallerOrLarger) {
 	EXPECT_FLOAT_EQ(QualitySettings{}.biasedScreenSize(0.2f), 0.2f);
 	EXPECT_FLOAT_EQ(QualitySettings{.lodBias = 1.f}.biasedScreenSize(0.2f), 0.1f);
 	EXPECT_FLOAT_EQ(QualitySettings{.lodBias = -1.f}.biasedScreenSize(0.2f), 0.4f);
+}
+
+TEST(QualitySettings, TheDynamicResolutionHoldsAClampedTargetOutsideThePresets) {
+	EXPECT_FALSE(QualitySettings{}.dynamicResolution);
+	EXPECT_FLOAT_EQ(QualitySettings{.targetFrameMs = 1.f}.clamped().targetFrameMs, 4.f);
+	EXPECT_FLOAT_EQ(QualitySettings{.targetFrameMs = 500.f}.clamped().targetFrameMs, 100.f);
+	auto dynamic = QualitySettings::fromPreset(QualityPreset::Medium);
+	dynamic.dynamicResolution = true;
+	dynamic.targetFrameMs = 33.f;
+	EXPECT_EQ(dynamic.getPreset(), QualityPreset::Medium);
+	const auto merged = QualitySettings::withPresetValues(QualitySettings::fromPreset(QualityPreset::Ultra), dynamic);
+	EXPECT_TRUE(merged.dynamicResolution);
+	EXPECT_FLOAT_EQ(merged.targetFrameMs, 33.f);
+}
+
+TEST(QualitySettings, TheDynamicResolutionLeavesTheRenderScaleWithoutGpuTimings) {
+	core::Log::init(core::Log::Level::Off);
+	{
+		Renderer renderer{gpu::RenderAPI::Type::Null};
+		renderer.getDevice().init();
+		renderer.setQuality({.renderScale = 0.7f, .dynamicResolution = true});
+		// The null backend times no frame: the render scale of the settings stays.
+		EXPECT_FLOAT_EQ(renderer.getQuality().renderScale, 0.7f);
+		renderer.updateDynamicResolution();
+		EXPECT_FLOAT_EQ(renderer.getQuality().renderScale, 0.7f);
+		renderer.setQuality({.renderScale = 0.7f});
+		EXPECT_FLOAT_EQ(renderer.getQuality().renderScale, 0.7f);
+	}
+	core::Log::invalidate();
 }
 
 TEST(QualitySettings, TheRendererKeepsTheQualityItIsGiven) {

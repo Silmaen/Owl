@@ -241,8 +241,7 @@ TEST(PlanetScatter, TheCellsOfHighGroundStandAtItsHeight) {
 	selectScatterCells(surface, rule, eye, wider, 20.0);
 	const math::vec3d moved = eye + (up ^ math::vec3d{1.0, 0.0, 0.0}).normalized() * 19.0;
 	selectScatterCells(surface, rule, moved, cells);
-	for (const auto& cell: cells)
-		EXPECT_TRUE(std::ranges::contains(wider, cell.packed(), &PlanetChunkKey::packed));
+	for (const auto& cell: cells) EXPECT_TRUE(std::ranges::contains(wider, cell.packed(), &PlanetChunkKey::packed));
 }
 
 TEST(PlanetScatter, ACellIsPlacedOnceAndSharedByTheRulesPlacingTheSame) {
@@ -279,9 +278,9 @@ TEST(PlanetScatter, TheInstancesOfACellStandWhereItsObjectsDo) {
 		ASSERT_EQ(cell->instances.size(), cell->points.size());
 		for (size_t index = 0; index < cell->points.size(); ++index, ++checked) {
 			const auto& offset = cell->instances[index].offset;
-			const math::vec3d place = cell->centre + math::vec3d{static_cast<double>(offset.x()),
-																 static_cast<double>(offset.y()),
-																 static_cast<double>(offset.z())};
+			const math::vec3d place =
+					cell->centre + math::vec3d{static_cast<double>(offset.x()), static_cast<double>(offset.y()),
+											   static_cast<double>(offset.z())};
 			EXPECT_NEAR((place - cell->points[index].position).norm(), 0.0, 1e-3);
 			EXPECT_LE((cell->points[index].position - cell->centre).norm(), cell->extent);
 			EXPECT_NEAR(cell->instances[index].axes[1].norm(), cell->points[index].scale, 1e-4f);

@@ -1,6 +1,6 @@
 # The far orbit, one load for the keys of the cockpit: the path of the moonlet is a closed `Polyline` of 360 points; O puts
 # the satellite half a turn on along its `Orbit`; V shows the relay camera on the HUD, 400 000 km away; N switches the
-# multisampling, kept in the settings, the debris halo on a layer of its own; M opens the map (orbit drawn, flare and
+# multisampling and H the temporal anti-aliasing, kept in the settings, the debris halo on a layer of its own; M opens the map (orbit drawn, flare and
 # clouds dimmed, scan grid) and closes it; Period warps the time to 1000, the moonlets on rails, Comma brings it back;
 # J jumps to the relay, which demotes the moonlets, and back; W raises the pitch of the engine with the throttle.
 scene: ../../../engine_demo/scenes/far_orbit.owl
@@ -48,6 +48,14 @@ steps:
   - input: {key: N, frames: 1}
   - frames: 10
   - expect: {gamestate: orbit_msaa, equals: 1}
+  - expect: {gamestate: orbit_temporal, equals: 0}
+  - input: {key: H, frames: 1}
+  - frames: 10
+  - expect: {setting: quality_temporal, equals: true}
+  - expect: {gamestate: orbit_temporal, equals: 1}
+  - input: {key: H, frames: 1}
+  - frames: 2
+  - expect: {gamestate: orbit_temporal, equals: 0}
   - expect: {gamestate: orbit_launched, equals: 1}
   - expect: {gamestate: orbit_rails, equals: 0}
   - input: {key: Period, frames: 1}

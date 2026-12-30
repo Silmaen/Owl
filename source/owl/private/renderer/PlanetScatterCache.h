@@ -58,9 +58,17 @@ private:
 		/// The cells, by packed key.
 		std::unordered_map<uint64_t, Entry> cells;
 	};
-	/// Slot of a rule, null when it has none.
+	/**
+	 * @brief
+	 *  Slot of a rule.
+	 * @param[in] iRule The rule.
+	 * @return The slot, null when the rule has none.
+	 */
 	[[nodiscard]] auto findSlot(const PlanetScatterRule& iRule) -> Slot*;
-	/// Drops the least recently used cells past the limit.
+	/**
+	 * @brief
+	 *  Drops the least recently used cells past the limit.
+	 */
 	void trim();
 	/// Guards everything below.
 	std::mutex m_mutex;

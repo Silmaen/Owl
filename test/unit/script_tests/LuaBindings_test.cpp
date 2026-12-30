@@ -1148,6 +1148,34 @@ TEST(LuaBindings, graphicsQualityIsReadAndWrittenThroughTheSettings) {
 	core::Log::invalidate();
 }
 
+TEST(LuaBindings, temporalAntiAliasingIsAQualityValueThePresetsKeep) {
+	core::Log::init(core::Log::Level::Off);
+	auto scn = mkShared<scene::Scene>();
+	app::EngineContext context;
+	scn->setEngineContext(&context);
+	context.getSettings().resetAllToDefaults();
+	const std::string script = "before = nil\n"
+							   "after = nil\n"
+							   "preset = nil\n"
+							   "function on_create()\n"
+							   "  before = settings.get_quality('temporal')\n"
+							   "  settings.set_quality('temporal', 1)\n"
+							   "  settings.set_quality_preset('medium')\n"
+							   "  after = settings.get_quality('temporal')\n"
+							   "  preset = settings.get_quality_preset()\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "temporal_test", 1));
+	inst.onCreate();
+	EXPECT_FLOAT_EQ(inst.getPropertyFloat("before").value_or(-1.f), 0.f);
+	EXPECT_FLOAT_EQ(inst.getPropertyFloat("after").value_or(-1.f), 1.f);
+	EXPECT_EQ(inst.getPropertyString("preset").value_or(""), "medium");
+	EXPECT_TRUE(context.getSettings().readQuality().temporalAntiAliasing);
+	core::Log::invalidate();
+}
+
 TEST(LuaBindings, settingsKeepAStringReadingAsANumber) {
 	core::Log::init(core::Log::Level::Off);
 	auto scn = mkShared<scene::Scene>();

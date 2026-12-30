@@ -62,6 +62,13 @@ public:
 	 */
 	void setBorrowed(VkImageView iView, VkSampler iSampler, const math::vec2ui& iSize);
 
+	/**
+	 * @brief
+	 *  Set the layout the borrowed image is in when a draw samples it.
+	 * @param[in] iLayout The layout (the depth read-only layout for a depth attachment).
+	 */
+	void setSampledLayout(VkImageLayout iLayout);
+
 	~Texture2D() override;
 
 	/**

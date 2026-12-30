@@ -31,6 +31,7 @@
 #include "renderer/PostProcess.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer2DLayer.h"
+#include "renderer/RendererIsometric.h"
 #include "renderer/RendererIsometricLayer.h"
 #include "renderer/RendererMesh.h"
 #include "renderer/RendererParticles.h"
@@ -40,6 +41,7 @@
 #include "renderer/RendererRaycastLayer.h"
 #include "renderer/RendererTilemap.h"
 #include "renderer/RendererVoxel.h"
+#include "renderer/TemporalAntiAliasing.h"
 #include "renderer/TextureDecoder.h"
 #include "renderer/VolumePass.h"
 #include "renderer/gpu/Framebuffer.h"
@@ -329,7 +331,118 @@ void SceneRenderer::renderView(const renderer::Camera& iCamera) {
 	viewRotation(2, 3) = 0.0f;
 	m_inverseViewRotation = inverse(
 			renderer::toDeviceClipSpace(rendering().getDevice(), iCamera, iCamera.getProjection() * viewRotation));
-	renderWithStack(iCamera);
+	// The main view in Play holds the frame time: its render scale follows the GPU time of the last timed frame.
+	if (m_scene.status != Scene::Status::Editing && !m_drawingRenderTarget)
+		rendering().updateDynamicResolution();
+	auto& temporal = rendering().getTemporalAntiAliasing();
+	if (!usesTemporalAntiAliasing(iCamera)) {
+		temporal.releaseHistory();
+		renderWithStack(iCamera);
+		return;
+	}
+	// The frame is drawn with a sub-pixel offset of the pixels of the 3D layers (the reduced ones at a render scale).
+	const auto* const bound = renderer::gpu::Framebuffer::getBound();
+	const math::vec2ui frameSize = bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize;
+	const float scale = rendering().getQuality().clamped().renderScale;
+	const auto drawn = [scale](const uint32_t iSize) -> uint32_t {
+		return std::max(1u, static_cast<uint32_t>(std::lround(static_cast<float>(iSize) * scale)));
+	};
+	const auto jitter = renderer::TemporalAntiAliasing::getJitter(temporal.getFrameIndex(),
+																  {drawn(frameSize.x()), drawn(frameSize.y())});
+	renderer::Camera jittered{renderer::TemporalAntiAliasing::jitterProjection(iCamera.getProjection(), jitter)};
+	// The offset in pixels of the drawn target, along the texture coordinates (the device may flip the Y axis).
+	const float flip = renderer::toDeviceClipSpace(rendering().getDevice(), iCamera, math::identity<float, 4>())(1, 1);
+	m_drawnSize = {drawn(frameSize.x()), drawn(frameSize.y())};
+	m_drawnJitter = {jitter.x() * 0.5f * static_cast<float>(m_drawnSize.x()),
+					 jitter.y() * flip * 0.5f * static_cast<float>(m_drawnSize.y())};
+	jittered.setTransform(inverse(iCamera.getView()));
+	jittered.setToneMapping(iCamera.getToneMapping());
+	jittered.setPostProcess(iCamera.getPostProcess());
+	mp_unjitteredCamera = &iCamera;
+	renderWithStack(jittered);
+	mp_unjitteredCamera = nullptr;
+}
+
+auto SceneRenderer::usesTemporalAntiAliasing(const renderer::Camera& iCamera) const -> bool {
+	return rendering().getQuality().temporalAntiAliasing && m_scene.status != Scene::Status::Editing &&
+		   !m_drawingRenderTarget && dynamic_cast<const renderer::IsometricCamera*>(&iCamera) == nullptr;
+}
+
+auto SceneRenderer::recordTemporalResolve(renderer::RenderGraph& ioGraph, const renderer::RenderGraph::Resource iColor,
+										  const renderer::RenderGraph::Resource iSceneColor,
+										  const math::vec2ui& iFrameSize) -> renderer::RenderGraph::Resource {
+	if (mp_unjitteredCamera == nullptr)
+		return iColor;
+	const auto& camera = *mp_unjitteredCamera;
+	const math::mat4 world = inverse(camera.getView());
+	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{world(0, 3), world(1, 3), world(2, 3)});
+	return rendering().getTemporalAntiAliasing().recordResolve(
+			ioGraph, iColor, renderer::RenderGraph::getDepth(iSceneColor),
+			{.projection = renderer::toDeviceClipSpace(rendering().getDevice(), camera, camera.getProjection()),
+			 .view = camera.getView(),
+			 .eye = eye,
+			 .frameSize = iFrameSize,
+			 .drawnSize = m_drawnSize,
+			 .drawnJitter = m_drawnJitter,
+			 .anchor = getTemporalAnchor(eye)});
+}
+
+auto SceneRenderer::getTemporalAnchor(const math::vec3d& iEye) const -> renderer::TemporalAntiAliasing::Anchor {
+	const auto isDynamic = [this](const Entity& iEntity) -> bool {
+		const auto* const physic =
+				m_scene.m_registry.try_get<component::PhysicBody>(static_cast<entt::entity>(iEntity));
+		return physic != nullptr && physic->body.type == SceneBody::BodyType::Dynamic && !physic->body.part;
+	};
+	// The nearest dynamic body above the camera, else the root of its hierarchy.
+	Entity carrier;
+	if (const auto camera = m_scene.getPrimaryCamera(); camera) {
+		const auto parentOf = [this](const Entity& iEntity) -> Entity {
+			const auto* const link =
+					m_scene.m_registry.try_get<component::Hierarchy>(static_cast<entt::entity>(iEntity));
+			return link == nullptr || link->parentId == core::UUID{0} ? Entity{}
+																	  : m_scene.findEntityByUUID(link->parentId);
+		};
+		for (auto parent = parentOf(camera); parent; parent = parentOf(parent)) {
+			carrier = parent;
+			if (isDynamic(parent))
+				break;
+		}
+	}
+	if (!carrier) {
+		// The body nearest to the eye; the last anchor stays until another is clearly nearer.
+		const uint64_t last = rendering().getTemporalAntiAliasing().getAnchorId();
+		double nearest = std::numeric_limits<double>::max();
+		for (const auto handle: m_scene.m_registry.view<component::PhysicBody, component::Transform>()) {
+			const Entity entity{handle, &m_scene};
+			if (!isDynamic(entity))
+				continue;
+			const double distance =
+					(getViewOrigin() + toDoubleVector(drawnWorld(entity).translation()) - iEye).normSq() *
+					(static_cast<uint64_t>(entity.getUUID()) == last ? 0.64 : 1.0);
+			if (distance < nearest) {
+				nearest = distance;
+				carrier = entity;
+			}
+		}
+	}
+	if (!carrier)
+		return {};
+	// A body welded into an assembly moves with its root, the same anchor for every part.
+	if (const auto root = physics::PhysicCommand::getAssemblyRoot(carrier); root != core::UUID{0}) {
+		if (const auto entity = m_scene.findEntityByUUID(root); entity)
+			carrier = entity;
+	}
+	const math::mat4 world = drawnWorld(carrier)();
+	math::mat4 rotation = math::identity<float, 4>();
+	for (size_t column = 0; column < 3; ++column) {
+		const float length = math::vec3{world(0, column), world(1, column), world(2, column)}.norm();
+		if (length <= 0.f)
+			return {};
+		for (size_t row = 0; row < 3; ++row) rotation(row, column) = world(row, column) / length;
+	}
+	return {.id = static_cast<uint64_t>(carrier.getUUID()),
+			.position = getViewOrigin() + toDoubleVector(math::vec3{world(0, 3), world(1, 3), world(2, 3)}),
+			.rotation = rotation};
 }
 
 void SceneRenderer::renderHudOnly() {
@@ -621,7 +734,8 @@ void SceneRenderer::renderWithStack(const renderer::Camera& iCamera) {
 	const auto* const bound = renderer::gpu::Framebuffer::getBound();
 	const math::vec2ui frameSize = bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize;
 	const auto& post = iCamera.getPostProcess();
-	const Graph::Resource postColor = recordDepthEffects(graph, sceneColor, frameSize);
+	const Graph::Resource postColor =
+			recordTemporalResolve(graph, recordDepthEffects(graph, sceneColor, frameSize), sceneColor, frameSize);
 	m_postTargets.sceneColor = postColor;
 	m_postTargets.exposure = rendering().getPostProcess().recordExposure(graph, postColor, post, frameSize);
 	m_postTargets.bloom =
@@ -671,7 +785,7 @@ void SceneRenderer::renderWithStack(const renderer::Camera& iCamera) {
 				});
 	}
 	if (!m_drawingRenderTarget)
-		recordOutlinePasses(graph, target);
+		recordOutlinePasses(graph, target, sceneColor);
 	// The display target takes the entity ids and the depth of the world, for picking and the depth-tested overlays.
 	graph.addPass("entity ids and depth", encodeSetup,
 				  [sceneColor, target](const Graph::PassContext& iContext) -> void {
@@ -1137,12 +1251,20 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 	m_msaaBlendedDepths.clear();
 	const bool sceneReaders = hasSceneReaders();
 	m_sceneBehind.assign(layers.size(), {});
+	m_effectDepthFromScene = false;
 	if ((!editorMode && hasSoftParticles()) || hasDecals() || hasVolumes() || sceneReaders) {
-		m_softParticleDepth = ioGraph.createTarget("effect depth", Graph::TargetFormat::Depth);
-		ioGraph.addPass(
-				"effect depth",
-				[depth = m_softParticleDepth](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(depth); },
-				[this](const Graph::PassContext&) -> void { renderShadowCasters(*mp_renderCamera); });
+		const Graph::Resource effect = ioGraph.createTarget("effect depth", Graph::TargetFormat::Depth);
+		// Every layer drawn into the scene colour: the effects read a copy of its depth, taken in the world passes.
+		m_effectDepthFromScene = drawsEveryLayerInScene(editorMode);
+		m_softParticleDepth = m_effectDepthFromScene ? Graph::getDepth(effect) : effect;
+		if (m_effectDepthFromScene)
+			ioGraph.addPass(
+					"effect depth", [effect](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(effect); },
+					[](const Graph::PassContext&) -> void {});
+		else
+			ioGraph.addPass(
+					"effect depth", [effect](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(effect); },
+					[this](const Graph::PassContext&) -> void { renderShadowCasters(*mp_renderCamera); });
 	}
 	for (size_t index = 0; index < layers.size(); ++index) {
 		const auto& layer = layers[index];
@@ -1155,10 +1277,18 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 		// Two pointer-sized captures at most: the body stays in the small buffer of `std::function`, no allocation.
 		const auto body = [this, index](const Graph::PassContext& iContext) -> void {
 			const auto& stackLayer = rendering().getRenderStack().getLayers()[index];
-			if (const std::string_view layerType{stackLayer->getTypeKey()}; isThreeDLayerType(layerType))
+			const std::string_view layerType{stackLayer->getTypeKey()};
+			if (isThreeDLayerType(layerType))
 				useShadowMaps(iContext);
-			else if (layerType == "RendererParticles" && m_softParticleDepth.isValid())
+			if (layerType == "RendererParticles" && m_softParticleDepth.isValid()) {
+				copyEffectDepth(iContext);
 				rendering().getParticles().setSceneDepth(iContext.getTexture(m_softParticleDepth));
+			}
+			// A mesh layer reads the depth of the layers before, then its own once its opaque meshes are drawn.
+			if (layerType == "RendererMesh" && m_effectDepthFromScene) {
+				copyEffectDepth(iContext);
+				rendering().getMesh().setAfterOpaque([this, &iContext]() -> void { copyEffectDepth(iContext); });
+			}
 			bindSceneBehind(iContext, index);
 			stackLayer->setViewport(m_scene.m_viewportSize);
 			stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
@@ -1173,6 +1303,7 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			stackLayer->onEndFrame(rendering());
 			if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
 				renderDecals(iContext.getTexture(m_softParticleDepth));
+			rendering().getMesh().setAfterOpaque({});
 			rendering().getParticles().setSceneDepth(nullptr);
 			rendering().get3D().setSceneTextures(nullptr, nullptr);
 			m_currentLayerName.clear();
@@ -1229,6 +1360,31 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 				break;
 		}
 	}
+}
+
+void SceneRenderer::copyEffectDepth(const renderer::RenderGraph::PassContext& iContext) const {
+	if (!m_effectDepthFromScene)
+		return;
+	auto* const scene = renderer::gpu::Framebuffer::getBound();
+	auto* const effect = iContext.getFramebuffer(m_softParticleDepth);
+	if (scene != nullptr && effect != nullptr && scene != effect)
+		scene->copyAttachment(renderer::RenderGraph::g_depthAttachment, *effect);
+}
+
+auto SceneRenderer::drawsEveryLayerInScene(const bool iEditorMode) const -> bool {
+	const auto& quality = rendering().getQuality();
+	return std::ranges::none_of(rendering().getRenderStack().getLayers(), [&](const auto& iLayer) -> bool {
+		if (isLayerSkipped(*iLayer, iEditorMode))
+			return false;
+		const auto pass = selectWorldPass({.threeD = isThreeDLayerType(iLayer->getTypeKey()),
+										   .editorMode = iEditorMode,
+										   .pixelArt = iLayer->getPixelArt().isActive(),
+										   .renderScale = quality.renderScale,
+										   .msaaSamples = quality.clamped().msaaSamples,
+										   .effectDepth = false,
+										   .particles = false});
+		return pass == WorldPass::PixelArt || pass == WorldPass::Scaled || pass == WorldPass::Msaa;
+	});
 }
 
 auto SceneRenderer::hasSceneReaders() const -> bool {
@@ -1431,7 +1587,8 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 		m_pixelArtTargets.resize(iIndex + 1);
 	auto& targets = m_pixelArtTargets[iIndex];
 	targets.color = ioGraph.createTarget("pixel art colour", Graph::TargetFormat::Linear, size);
-	targets.depth = ioGraph.createTarget("pixel art depth", Graph::TargetFormat::Depth, size);
+	// The composite reads the depth the layer drew its colour with (the cover of a copied scene stays empty there).
+	targets.depth = Graph::getDepth(targets.color);
 	// A reduced planet layer starts from the scene and its composite covers every pixel: its sky is blended, not drawn.
 	const bool overScene = iRenderScale > 0.f && std::string_view{layer->getTypeKey()} == "RendererPlanet";
 	// Another reduced layer starts from the scene too, so its blended meshes blend over it where they land.
@@ -1486,10 +1643,6 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 				mp_currentLayer = nullptr;
 				m_polylinesAfterComposite = false;
 			});
-	ioGraph.addPass(
-			"pixel art depth",
-			[this, iIndex](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(m_pixelArtTargets[iIndex].depth); },
-			[this, iIndex](const Graph::PassContext&) -> void { renderLayerDepth(iIndex); });
 	if (blendedOver)
 		ioGraph.addPass(
 				"pixel art blended depth",
@@ -1531,7 +1684,8 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 												.size = scaledTargetSize(settings, iContext.getSize(), iRenderScale),
 												.frameSize = iContext.getSize(),
 												.settings = settings,
-												.smooth = iRenderScale > 0.f,
+												// The temporal upscaler reads one sample per texel.
+												.smooth = iRenderScale > 0.f && mp_unjitteredCamera == nullptr,
 												.cover = overScene,
 												.coverRank = static_cast<uint32_t>(iIndex)});
 			});

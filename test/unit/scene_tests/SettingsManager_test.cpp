@@ -369,6 +369,18 @@ TEST(SettingsManager, QualityIsWrittenAndReadBack) {
 	EXPECT_EQ(reloaded.readQuality(), quality);
 }
 
+TEST(SettingsManager, TheTemporalAntiAliasingIsKeptOutsideThePresets) {
+	SettingsGuard guard;
+	EXPECT_FALSE(guard.settings.readQuality().temporalAntiAliasing);
+	auto quality = renderer::QualitySettings::fromPreset(renderer::QualityPreset::Low);
+	quality.temporalAntiAliasing = true;
+	guard.settings.writeQuality(quality);
+	EXPECT_EQ(guard.settings.getAs<std::string>(SettingsManager::KeyQualityPreset), "low");
+	EXPECT_EQ(guard.settings.getAs<bool>(SettingsManager::KeyQualityTemporal), true);
+	EXPECT_EQ(guard.settings.readQuality(), quality);
+	EXPECT_EQ(guard.settings.readQuality().getPreset(), renderer::QualityPreset::Low);
+}
+
 TEST(SettingsManager, QualityReachesTheRendererOnApply) {
 	auto application = makeWindowApp();
 	SettingsGuard guard;

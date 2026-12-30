@@ -11,6 +11,7 @@
 #include "renderer/gpu/RenderAPI.h"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -208,6 +209,13 @@ public:
 	 * @return The completed timings, oldest first.
 	 */
 	auto popGpuFrameTimings() -> std::vector<GpuFrameTiming> override;
+
+	/**
+	 * @brief
+	 *  Get the GPU timing of the last frame read back.
+	 * @return The timing, none before the first one.
+	 */
+	[[nodiscard]] auto getLastGpuFrameTiming() const -> std::optional<GpuFrameTiming> override;
 
 	/**
 	 * @brief

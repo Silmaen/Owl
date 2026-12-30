@@ -539,27 +539,26 @@ auto SceneRenderer::recordDepthEffects(renderer::RenderGraph& ioGraph,
 	const auto& camera = *mp_renderCamera;
 	const auto& post = camera.getPostProcess();
 	const bool tracked = m_scene.status != Scene::Status::Editing && !m_drawingRenderTarget;
+	// The motion of the camera, not its jitter: the projection without the sub-pixel offset of the temporal resolve.
+	const auto& steady = mp_unjitteredCamera != nullptr ? *mp_unjitteredCamera : camera;
 	std::optional<math::mat4> reprojection;
 	if (tracked && post.motionBlur && !m_frameAccessibility.reducedMotion && m_previousView) {
 		const math::vec4 eye = inverse(camera.getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 		const math::vec4 previousEye = inverse(m_previousView->view) * math::vec4{0.f, 0.f, 0.f, 1.f};
 		if ((eye - previousEye).normSq() < jump * jump)
 			reprojection = rendering().getPostProcess().getReprojection(
-					renderer::toDeviceClipSpace(rendering().getDevice(), camera, camera.getProjection()),
+					renderer::toDeviceClipSpace(rendering().getDevice(), camera, steady.getProjection()),
 					camera.getView(),
 					renderer::toDeviceClipSpace(rendering().getDevice(), camera, m_previousView->projection),
 					m_previousView->view);
 	}
 	if (tracked)
-		m_previousView = PreviousView{.projection = camera.getProjection(), .view = camera.getView()};
+		m_previousView = PreviousView{.projection = steady.getProjection(), .view = camera.getView()};
 	const size_t flares = post.lensFlare ? collectFlareSources() : 0;
 	if (!post.depthOfField && !reprojection && flares == 0)
 		return iSceneColor;
-	// The occluder depth may be smaller than the frame: the effects take a depth of their own, the outline reuses it.
-	m_postDepth = ioGraph.createTarget("post depth", Graph::TargetFormat::Depth);
-	ioGraph.addPass(
-			"post depth", [depth = m_postDepth](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(depth); },
-			[this](const Graph::PassContext&) -> void { renderShadowCasters(*mp_renderCamera); });
+	// The effects read the depth the world passes tested and wrote: no pass draws the scene again for them.
+	m_postDepth = Graph::getDepth(iSceneColor);
 	Graph::Resource color = iSceneColor;
 	if (const auto focused = rendering().getPostProcess().recordDepthOfField(ioGraph, color, m_postDepth, post,
 																			 camera.getProjection(), iFrameSize);
@@ -897,7 +896,6 @@ void SceneRenderer::renderProbeFace(const renderer::Camera& iCamera, const uint3
 void SceneRenderer::recordOcclusionPasses(renderer::RenderGraph& ioGraph) {
 	using Graph = renderer::RenderGraph;
 	m_occlusionToken = {};
-	m_occluderDepth = {};
 	const auto& layers = rendering().getRenderStack().getLayers();
 	float scale = 0.f;
 	for (const auto& layer: layers) {
@@ -912,7 +910,6 @@ void SceneRenderer::recordOcclusionPasses(renderer::RenderGraph& ioGraph) {
 	const math::vec2ui size{std::max(1u, static_cast<uint32_t>(static_cast<float>(frameSize.x()) * scale)),
 							std::max(1u, static_cast<uint32_t>(static_cast<float>(frameSize.y()) * scale))};
 	const Graph::Resource depth = ioGraph.createTarget("occluder depth", Graph::TargetFormat::Depth, size);
-	m_occluderDepth = depth;
 	ioGraph.addPass(
 			"occluder depth", [depth](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(depth); },
 			[this](const Graph::PassContext&) -> void { renderShadowCasters(*mp_renderCamera); });
@@ -1140,7 +1137,8 @@ void SceneRenderer::useShadowMaps(const renderer::RenderGraph::PassContext& iCon
 	rendering().get3D().setShadow(m_shadowSettings);
 }
 
-void SceneRenderer::recordOutlinePasses(renderer::RenderGraph& ioGraph, const renderer::RenderGraph::Resource iTarget) {
+void SceneRenderer::recordOutlinePasses(renderer::RenderGraph& ioGraph, const renderer::RenderGraph::Resource iTarget,
+										const renderer::RenderGraph::Resource iSceneColor) {
 	using Graph = renderer::RenderGraph;
 	std::vector<Scene::Outline> wanted;
 	if (m_scene.m_outline)
@@ -1160,15 +1158,8 @@ void SceneRenderer::recordOutlinePasses(renderer::RenderGraph& ioGraph, const re
 	}
 	if (drawn.empty())
 		return;
-	// The occluder depth of the frame, when the occlusion culling made one, spares a depth pass of the whole scene.
-	const Graph::Resource known = m_postDepth.isValid() ? m_postDepth : m_occluderDepth;
-	const bool reuse = known.isValid();
-	const Graph::Resource depth =
-			reuse ? known : ioGraph.createTarget("outline scene depth", Graph::TargetFormat::Depth);
-	if (!reuse)
-		ioGraph.addPass(
-				"outline scene depth", [depth](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(depth); },
-				[this](const Graph::PassContext&) -> void { renderShadowCasters(*mp_renderCamera); });
+	// The depth of the scene colour hides the line behind what stands in front.
+	const Graph::Resource depth = Graph::getDepth(iSceneColor);
 	for (const auto& [rootHandle, color]: drawn) {
 		const Graph::Resource mask = ioGraph.createTarget("outline mask", Graph::TargetFormat::Depth);
 		ioGraph.addPass(

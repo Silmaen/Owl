@@ -13,6 +13,7 @@
 #include "Texture.h"
 #include "math/vectors.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -37,6 +38,9 @@ class Texture2D;
  * at runtime by `RenderCommand::create(Type)`. See the *Owl RHI* section of the renderer documentation.
  */
 namespace owl::renderer::gpu {
+/// Most GPU timings a backend keeps for `popGpuFrameTimings` when nobody hands them over.
+constexpr size_t g_maxPendingTimings = 1024;
+
 /**
  * @brief
  *  GPU time of one rendered frame, measured with timestamp queries.
@@ -338,6 +342,13 @@ public:
 	 * @return The completed timings, oldest first.
 	 */
 	virtual auto popGpuFrameTimings() -> std::vector<GpuFrameTiming> { return {}; }
+
+	/**
+	 * @brief
+	 *  Get the GPU timing of the last completed frame, whether `popGpuFrameTimings` handed it over or not.
+	 * @return The timing, none before the first one or with timing off.
+	 */
+	[[nodiscard]] virtual auto getLastGpuFrameTiming() const -> std::optional<GpuFrameTiming> { return std::nullopt; }
 
 	/**
 	 * @brief

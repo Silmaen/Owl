@@ -115,6 +115,8 @@ struct FrameSample {
 	uint64_t fenceWaits{0};
 	/// CPU time of the frame blocked by the frame pacing (Vulkan frame fence and image acquisition).
 	double paceWaitMs{0.0};
+	/// Render scale of the 3D layers of the frame.
+	double renderScale{1.0};
 	/// GPU timing of the frame, when read back.
 	std::optional<renderer::gpu::GpuFrameTiming> gpu;
 };

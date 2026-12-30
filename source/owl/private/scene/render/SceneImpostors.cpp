@@ -262,11 +262,10 @@ void SceneRenderer::captureImpostors() {
 				rendering().getMesh().beginScene(camera, {});
 				const auto count = std::min(atlas.source->getSubmeshes().size(), atlas.batches.size());
 				for (size_t index = 0; index < count; ++index)
-					rendering().getMesh().drawSubmesh(
-							*atlas.source, index, 0, math::identity<float, 4>(),
-							{.tint = atlas.batches[index].tint,
-							 .material = atlas.batches[index].material.get(),
-							 .vertexEntityIds = true});
+					rendering().getMesh().drawSubmesh(*atlas.source, index, 0, math::identity<float, 4>(),
+													  {.tint = atlas.batches[index].tint,
+													   .material = atlas.batches[index].material.get(),
+													   .vertexEntityIds = true});
 				rendering().getMesh().endScene();
 			}
 		}

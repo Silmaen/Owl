@@ -255,6 +255,14 @@ auto SettingsManager::readQuality() const -> renderer::QualitySettings {
 	number(KeyQualityCloudScale, quality.cloudScale);
 	number(KeyQualityAnisotropy, quality.anisotropy);
 	number(KeyQualityImpostorSize, quality.impostorScreenSize);
+	// The environment turns the temporal anti-aliasing on for a run (image tests), under the settings of the player.
+	if (const char* const temporal = std::getenv("OWL_TEMPORAL_AA"); temporal != nullptr)
+		quality.temporalAntiAliasing = std::string_view{temporal} == "1";
+	if (const auto temporal = getAs<bool>(KeyQualityTemporal); temporal.has_value())
+		quality.temporalAntiAliasing = *temporal;
+	if (const auto dynamic = getAs<bool>(KeyQualityDynamicResolution); dynamic.has_value())
+		quality.dynamicResolution = *dynamic;
+	number(KeyQualityTargetFrameMs, quality.targetFrameMs);
 	return quality.clamped();
 }
 
@@ -272,6 +280,9 @@ void SettingsManager::writeQuality(const renderer::QualitySettings& iQuality) {
 	set(KeyQualityCloudScale, quality.cloudScale);
 	set(KeyQualityAnisotropy, static_cast<int64_t>(quality.anisotropy));
 	set(KeyQualityImpostorSize, quality.impostorScreenSize);
+	set(KeyQualityTemporal, quality.temporalAntiAliasing);
+	set(KeyQualityDynamicResolution, quality.dynamicResolution);
+	set(KeyQualityTargetFrameMs, quality.targetFrameMs);
 }
 
 void SettingsManager::applyQuality() const {

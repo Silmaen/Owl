@@ -18,8 +18,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
+#include <utility>
 
 namespace owl::renderer {
 class Renderer;
@@ -251,6 +253,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Run a callback in each `endScene`, once the opaque meshes are drawn, before the volumes and the blended meshes
+	 *  (the scene renderer copies the depth they read there).
+	 * @param[in] iCallback The callback, empty for none.
+	 */
+	void setAfterOpaque(std::function<void()> iCallback) { m_afterOpaque = std::move(iCallback); }
+
+	/**
+	 * @brief
 	 *  Get the counters of the last pass.
 	 * @return The counters.
 	 */
@@ -263,6 +273,8 @@ private:
 	Renderer& m_renderer;
 	/// The state (GPU resources, batches).
 	uniq<Data> mp_data;
+	/// Run by `endScene` between the opaque meshes and the volumes.
+	std::function<void()> m_afterOpaque;
 };
 
 }// namespace owl::renderer

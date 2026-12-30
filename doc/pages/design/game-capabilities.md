@@ -247,13 +247,18 @@ A game of large worlds is playable on modest hardware and a handheld only when e
 
 - **Frame budget guards**: the `budget/frame/*` benchmarks play reference views of large worlds (a cockpit by a
   station, the eye by a small free-shaped body, a planet ground), rendering included, in the `bench` job.
+- **Depth read once**: the depth attachment of a frame sampled by the post process, the outline and the composite of a
+  reduced layer, and copied for the effects, in place of the depth passes that drew the scene again; the occluders of
+  the occlusion culling, the multisampled layers and the cloud depth keep a pass of their own
+  ([Frame graph](../renderer.md#renderer-frame-graph)).
+- **Temporal image**: temporal anti-aliasing from the depth reprojection and a jittered projection, sharp on the craft
+  the camera follows at orbital speed too, the upscaler of a lower render scale
+  ([Temporal anti-aliasing](../renderer.md#renderer-temporal-aa)).
+- **Dynamic resolution**: the render scale held to a GPU frame time by the GPU timers, in steps of 0.05
+  ([Dynamic resolution](../renderer.md#renderer-dynamic-resolution)).
 
 Planned for 1.0:
 
-- **Depth read once**: the depth attachment of a frame sampled by the effects, the post process, the occlusion, the
-  outline and the composite of a reduced layer, in place of the depth passes that draw the scene again.
-- **Temporal image**: temporal anti-aliasing from the depth reprojection and a jittered projection, an upscaler from
-  a lower render scale, and a dynamic resolution held to a frame time by the GPU timer.
 - **Shadows and memory**: far shadow cascades redrawn every few frames, and the maps and textures of the bodies far
   from every view unloaded and reloaded on the workers.
 

@@ -135,6 +135,8 @@ void Framebuffer::invalidate() {
 			if (m_attachmentTextures[i])
 				m_attachmentTextures[i]->setBorrowed(image.imageView, image.imageSampler, m_specs.size);
 		}
+		if (const size_t depth = depthImageIndex(); m_depthTexture && depth < m_images.size())
+			m_depthTexture->setBorrowed(m_images[depth].imageView, m_images[depth].imageSampler, m_specs.size);
 	}
 	m_passSerial = 0;
 	m_pickSerial.fill(0);
@@ -168,9 +170,13 @@ void Framebuffer::unbind() {
 		vkh.recordTransfer([this](VkCommandBuffer iCmd) -> void { recordResolve(iCmd); });
 		return;
 	}
-	const bool needed = std::ranges::any_of(m_images, [](const Image& iImage) -> bool {
-		return iImage.layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-	});
+	const size_t depth = depthImageIndex();
+	const bool needed = std::ranges::any_of(m_images,
+											[](const Image& iImage) -> bool {
+												return iImage.layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+											}) ||
+						(m_depthSampled && depth < m_images.size() &&
+						 m_images[depth].layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
 	if (needed)
 		vkh.recordTransfer([this](VkCommandBuffer iCmd) -> void { prepareForSampling(iCmd); });
 }
@@ -213,7 +219,22 @@ void Framebuffer::recordResolve(VkCommandBuffer iCmd) {
 void Framebuffer::prepareForRendering(VkCommandBuffer iCmd) {
 	if (isMainTarget())
 		return;
-	for (auto& img: m_images) {
+	const size_t depth = depthImageIndex();
+	for (size_t index = 0; index < m_images.size(); ++index) {
+		auto& img = m_images[index];
+		if (index == depth) {
+			// The render pass leaves the depth in the attachment layout; a sampled depth goes back to it first.
+			if (img.layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL)
+				internal::imageBarrier(
+						iCmd, img.image, VK_IMAGE_ASPECT_DEPTH_BIT, img.layout,
+						VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+						VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+						VK_ACCESS_2_NONE,
+						VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+						VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+			img.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+			continue;
+		}
 		if (img.layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL || img.layout == VK_IMAGE_LAYOUT_UNDEFINED)
 			continue;
 		internal::imageBarrier(iCmd, img.image, VK_IMAGE_ASPECT_COLOR_BIT, img.layout,
@@ -229,6 +250,8 @@ void Framebuffer::prepareForRendering(VkCommandBuffer iCmd) {
 void Framebuffer::prepareForSampling(VkCommandBuffer iCmd) {
 	if (isMainTarget())
 		return;
+	if (m_depthSampled)
+		recordDepthForSampling(iCmd);
 	for (auto& img: m_images) {
 		if (img.layout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
 			continue;
@@ -239,6 +262,28 @@ void Framebuffer::prepareForSampling(VkCommandBuffer iCmd) {
 							   VK_ACCESS_SHADER_READ_BIT);
 		img.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	}
+}
+
+void Framebuffer::recordDepthForSampling(VkCommandBuffer iCmd) {
+	const size_t depth = depthImageIndex();
+	if (depth >= m_images.size() || m_images[depth].layout != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+		return;
+	auto& img = m_images[depth];
+	internal::imageBarrier(iCmd, img.image, VK_IMAGE_ASPECT_DEPTH_BIT, img.layout,
+						   VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+						   VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+						   VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+						   VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+						   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+	img.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+}
+
+auto Framebuffer::depthImageIndex() const -> size_t {
+	for (uint32_t index = 0; index < m_specs.attachments.size(); ++index) {
+		if (m_specs.attachments[index].format == AttachmentSpecification::Format::Depth32F)
+			return attToImgIdx(index);
+	}
+	return m_images.size();
 }
 
 auto Framebuffer::acquirePassRenderPass(const uint64_t iFrameSerial) -> VkRenderPass {
@@ -524,11 +569,11 @@ void Framebuffer::createImages() {
 		m_images[i].layout = VK_IMAGE_LAYOUT_UNDEFINED;
 		const uint32_t attIndex = imgIdxToAtt(i);
 		const bool isDepth = m_specs.attachments[attIndex].format == AttachmentSpecification::Format::Depth32F;
-		// A multisampled colour image is never sampled: its resolve is.
+		// A multisampled image is never sampled: the resolve of its colour is.
 		const VkImageUsageFlags sampled = isMultisampled() ? 0 : VK_IMAGE_USAGE_SAMPLED_BIT;
 		const VkImageUsageFlags usage =
 				isDepth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-								  VK_IMAGE_USAGE_TRANSFER_DST_BIT
+								  VK_IMAGE_USAGE_TRANSFER_DST_BIT | sampled
 						: VK_IMAGE_USAGE_TRANSFER_DST_BIT | sampled | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
 								  VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 		const VkImageCreateInfo imageInfo{
@@ -858,10 +903,22 @@ auto Framebuffer::getColorAttachmentFormats() const -> std::vector<VkFormat> {
 }
 
 auto Framebuffer::getAttachmentTexture(const uint32_t iIndex) -> shared<renderer::gpu::Texture2D> {
-	if (isMainTarget() || iIndex >= m_specs.attachments.size() || (isMultisampled() && iIndex != 0) ||
-		m_specs.attachments[iIndex].format == AttachmentSpecification::Format::Depth32F) {
-		OWL_CORE_WARN_ONCE("Vulkan: Framebuffer '{}' has no colour attachment {} to sample.", m_specs.debugName, iIndex)
+	if (isMainTarget() || iIndex >= m_specs.attachments.size() || (isMultisampled() && iIndex != 0)) {
+		OWL_CORE_WARN_ONCE("Vulkan: Framebuffer '{}' has no attachment {} to sample.", m_specs.debugName, iIndex)
 		return nullptr;
+	}
+	if (m_specs.attachments[iIndex].format == AttachmentSpecification::Format::Depth32F) {
+		const auto& image = m_images[attToImgIdx(iIndex)];
+		if (!m_depthTexture) {
+			m_depthTexture = mkShared<Texture2D>(image.imageView, image.imageSampler, m_specs.size);
+			m_depthTexture->setSampledLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+		}
+		m_depthSampled = true;
+		// Asked after the unbind of the framebuffer: its depth leaves the attachment layout now.
+		if (auto& vkh = internal::VulkanHandler::get();
+			vkh.getCurrentFramebuffer() != this && image.layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+			vkh.recordTransfer([this](VkCommandBuffer iCmd) -> void { recordDepthForSampling(iCmd); });
+		return m_depthTexture;
 	}
 	if (m_attachmentTextures.size() <= iIndex)
 		m_attachmentTextures.resize(iIndex + 1);
@@ -939,14 +996,19 @@ void Framebuffer::copyAttachment(const uint32_t iIndex, renderer::gpu::Framebuff
 	internal::VulkanHandler::get().recordTransfer([&source, &destination, depth,
 												   size = m_specs.size](VkCommandBuffer iCmd) -> void {
 		const VkImageAspectFlags aspect = depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
-		// Depth layouts are not tracked: between passes a depth image stays in the attachment layout.
-		const VkImageLayout sourceLayout = depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : source.layout;
-		const VkImageLayout destinationLayout =
-				depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : destination.layout;
-		constexpr VkPipelineStageFlags stages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-												VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT |
-												VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+		// A depth never drawn yet is taken as in the attachment layout, where a render pass leaves it.
+		const auto tracked = [depth](const VkImageLayout iLayout) -> VkImageLayout {
+			return depth && iLayout == VK_IMAGE_LAYOUT_UNDEFINED ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+																 : iLayout;
+		};
+		const VkImageLayout sourceLayout = tracked(source.layout);
+		const VkImageLayout destinationLayout = tracked(destination.layout);
+		constexpr VkPipelineStageFlags stages =
+				VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+				VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
 		constexpr VkAccessFlags access = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+										 VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
 										 VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
 		internal::imageBarrier(iCmd, source.image, aspect, sourceLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, stages,
 							   access, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
@@ -1025,6 +1087,22 @@ void Framebuffer::createDescriptorSets() {
 		if (const auto format = m_specs.attachments[imgIdxToAtt(imgIdx)].format;
 			format != AttachmentSpecification::Format::Depth32F)
 			sampled.emplace_back(&m_images[imgIdx], format);
+	}
+	// A sampled depth is read texel for texel, never compared: a nearest sampler, no set (ImGui never shows it).
+	if (const size_t depth = depthImageIndex(); !isMultisampled() && depth < m_images.size()) {
+		VkSamplerCreateInfo depthSampler = samplerInfo;
+		depthSampler.magFilter = VK_FILTER_NEAREST;
+		depthSampler.minFilter = VK_FILTER_NEAREST;
+		depthSampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+		depthSampler.anisotropyEnable = VK_FALSE;
+		depthSampler.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+		depthSampler.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+		depthSampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+		if (const VkResult result =
+					vkCreateSampler(core.getLogicalDevice(), &depthSampler, nullptr, &m_images[depth].imageSampler);
+			result != VK_SUCCESS) {
+			OWL_CORE_ERROR("Vulkan: Cannot create the depth sampler ({}).", internal::resultString(result))
+		}
 	}
 	for (const auto& [image, format]: sampled) {
 		auto& img = *image;

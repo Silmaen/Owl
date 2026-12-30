@@ -191,8 +191,7 @@ auto PlanetScatterCache::findSlot(const PlanetScatterRule& iRule) -> Slot* {
 	return found == m_slots.end() ? nullptr : &*found;
 }
 
-auto PlanetScatterCache::find(const PlanetScatterRule& iRule, const uint64_t iCell)
-		-> shared<const PlanetScatterCell> {
+auto PlanetScatterCache::find(const PlanetScatterRule& iRule, const uint64_t iCell) -> shared<const PlanetScatterCell> {
 	const auto rule = placementOf(iRule);
 	const std::lock_guard<std::mutex> lock{m_mutex};
 	auto* slot = findSlot(rule);

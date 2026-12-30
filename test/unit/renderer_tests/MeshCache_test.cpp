@@ -209,6 +209,35 @@ TEST_F(MeshCacheTest, rendererMeshDrawsOpaqueThenBlendedAtTheEnd) {
 	EXPECT_NE(rend().get3D().getWhiteTexture(), nullptr);
 }
 
+TEST_F(MeshCacheTest, rendererMeshRunsItsCallbackBetweenTheOpaqueAndTheBlendedMeshes) {
+	const auto resource = (*mp_cache).get(cubePath());
+	ASSERT_NE(resource, nullptr);
+	const CameraOrtho camera{-1.f, 1.f, -1.f, 1.f};
+	uint32_t calls = 0;
+	uint32_t blendedSeen = 1;
+	rend().getMesh().setAfterOpaque([&]() -> void {
+		++calls;
+		blendedSeen = rend().getMesh().getStatistics().transparentDrawCount;
+	});
+	rend().getMesh().beginScene(camera, {});
+	const auto model = math::identity<float, 4>();
+	rend().getMesh().drawMesh(*resource, model, nullptr, {.entityId = 3}, false);
+	rend().getMesh().drawMesh(*resource, model, nullptr, {.tint = {1.f, 1.f, 1.f, 0.5f}, .entityId = 5}, true);
+	rend().getMesh().endScene();
+	EXPECT_EQ(calls, 1u);
+	EXPECT_EQ(blendedSeen, 0u);
+	// A shadow pass draws no volume nor blended mesh: the callback stays out of it.
+	rend().get3D().setShadowPass(true);
+	rend().getMesh().beginScene(camera, {});
+	rend().getMesh().drawMesh(*resource, model, nullptr, {.entityId = 3}, false);
+	rend().getMesh().endScene();
+	rend().get3D().setShadowPass(false);
+	rend().getMesh().setAfterOpaque({});
+	rend().getMesh().beginScene(camera, {});
+	rend().getMesh().endScene();
+	EXPECT_EQ(calls, 1u);
+}
+
 TEST_F(MeshCacheTest, rendererMeshQueuesPolylinesOutsideTheShadowPass) {
 	const CameraOrtho camera{-1.f, 1.f, -1.f, 1.f};
 	rend().getMesh().beginScene(camera, {});
