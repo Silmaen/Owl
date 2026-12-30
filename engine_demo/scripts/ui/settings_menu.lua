@@ -3,7 +3,8 @@
 --               ui.set_text, ui.set_slider_value, ui.get_slider_value,
 --               ui.get_focus, UiFocus callback, input.is_action_just_pressed("ui_cancel"),
 --               the accessibility settings (color_blind_mode, reduced_motion, subtitles) and ui.show_subtitle,
---               the display settings (vsync, frame_rate_limit) applied to the window by settings.apply,
+--               the display settings (vsync, frame_rate_limit, present_mode, background_frame_rate_limit,
+--               brightness, sound_max_voices) applied by settings.apply, settings.get_quality / set_quality (anisotropy),
 --               settings.get_quality_preset / set_quality_preset (graphics quality),
 --               scene.transition_to (engine-driven scene-load orchestration),
 --               the controls row: input.get_action_names / get_binding_count / get_binding_label / start_rebind /
@@ -27,9 +28,21 @@ local subtitles_id = 0
 local quality_id = 0
 local vsync_id = 0
 local frame_rate_id = 0
+local present_mode_id = 0
+local anisotropy_id = 0
+local brightness_id = 0
+local background_frame_rate_id = 0
+local voices_id = 0
 
 -- The frame rate limits the Frame Rate button cycles, 0 for none.
 local frame_rate_limits = { 0, 30, 60, 120, 144 }
+
+-- The values the buttons of the advanced display row cycle.
+local present_modes = { "auto", "fifo", "mailbox", "immediate" }
+local anisotropy_levels = { 1, 2, 4, 8, 16 }
+local brightness_levels = { 0.8, 1.0, 1.2 }
+local background_frame_rate_limits = { 0, 15, 30 }
+local voice_budgets = { 16, 32, 64 }
 
 -- The graphics quality presets the Graphics button cycles.
 local quality_presets = { "low", "medium", "high", "ultra" }
@@ -62,6 +75,21 @@ local function update_accessibility_labels()
     end
 end
 
+-- Position of a value in a list, 0 when absent.
+local function index_of(list, value)
+    for index, item in ipairs(list) do
+        if item == value then
+            return index
+        end
+    end
+    return 0
+end
+
+-- The value after `current` in `list`, wrapping; the first one when `current` is not listed.
+local function next_in(list, current)
+    return list[index_of(list, current) % #list + 1]
+end
+
 local function update_display_labels()
     if quality_id ~= 0 then
         local preset = settings.get_quality_preset()
@@ -74,6 +102,32 @@ local function update_display_labels()
         local limit = settings.get("frame_rate_limit", 0)
         local shown = limit > 0 and tostring(limit) or tr("settings.frame_rate_unlimited")
         ui.set_text(frame_rate_id, string.format(tr("settings.frame_rate"), shown))
+    end
+    if present_mode_id ~= 0 then
+        local mode = settings.get("present_mode", "auto")
+        ui.set_text(present_mode_id, string.format(tr("settings.present_mode"), tr("settings.present_mode." .. mode)))
+        gamestate.set("settings_present_mode", index_of(present_modes, mode))
+    end
+    if anisotropy_id ~= 0 then
+        local level = settings.get_quality("anisotropy")
+        ui.set_text(anisotropy_id, string.format(tr("settings.anisotropy"), level))
+        gamestate.set("settings_anisotropy", level)
+    end
+    if brightness_id ~= 0 then
+        local value = settings.get("brightness", 1.0)
+        ui.set_text(brightness_id, string.format(tr("settings.brightness"), value))
+        gamestate.set("settings_brightness", value)
+    end
+    if background_frame_rate_id ~= 0 then
+        local limit = settings.get("background_frame_rate_limit", 0)
+        local shown = limit > 0 and tostring(limit) or tr("settings.frame_rate_unlimited")
+        ui.set_text(background_frame_rate_id, string.format(tr("settings.background_frame_rate"), shown))
+        gamestate.set("settings_background_frame_rate", limit)
+    end
+    if voices_id ~= 0 then
+        local voices = settings.get("sound_max_voices", 32)
+        ui.set_text(voices_id, string.format(tr("settings.voices"), voices))
+        gamestate.set("settings_voices", voices)
     end
 end
 
@@ -133,6 +187,11 @@ function on_create()
     quality_id = scene.find_entity("QualityButton")
     vsync_id = scene.find_entity("VsyncButton")
     frame_rate_id = scene.find_entity("FrameRateButton")
+    present_mode_id = scene.find_entity("PresentModeButton")
+    anisotropy_id = scene.find_entity("AnisotropyButton")
+    brightness_id = scene.find_entity("BrightnessButton")
+    background_frame_rate_id = scene.find_entity("BackgroundFrameRateButton")
+    voices_id = scene.find_entity("VoicesButton")
     for _, bus in ipairs(bus_volumes) do
         bus.slider_id = scene.find_entity(bus.slider)
         bus.label_id = scene.find_entity(bus.label)
@@ -304,6 +363,47 @@ function on_frame_rate_clicked()
         end
     end
     settings.set("frame_rate_limit", next_limit)
+    settings.apply()
+    update_display_labels()
+end
+
+-- Present Mode button: the next swap chain present mode (the display falls back towards fifo when it lacks one).
+function on_present_mode_clicked()
+    settings.set("present_mode", next_in(present_modes, settings.get("present_mode", "auto")))
+    settings.apply()
+    update_display_labels()
+end
+
+-- Anisotropy button: the next anisotropic filtering level of the textures.
+function on_anisotropy_clicked()
+    settings.set_quality("anisotropy", next_in(anisotropy_levels, settings.get_quality("anisotropy")))
+    update_display_labels()
+end
+
+-- Brightness button: the next brightness of the world, the HUD keeping its colours.
+function on_brightness_clicked()
+    local current = settings.get("brightness", 1.0)
+    local index = 0
+    for i, level in ipairs(brightness_levels) do
+        if math.abs(level - current) < 0.01 then
+            index = i
+        end
+    end
+    settings.set("brightness", brightness_levels[index % #brightness_levels + 1])
+    settings.apply()
+    update_display_labels()
+end
+
+-- Background button: the frame rate cap of the window out of focus.
+function on_background_frame_rate_clicked()
+    settings.set("background_frame_rate_limit", next_in(background_frame_rate_limits, settings.get("background_frame_rate_limit", 0)))
+    settings.apply()
+    update_display_labels()
+end
+
+-- Voices button: the next budget of sounds played through a real source.
+function on_voices_clicked()
+    settings.set("sound_max_voices", next_in(voice_budgets, settings.get("sound_max_voices", 32)))
     settings.apply()
     update_display_labels()
 end

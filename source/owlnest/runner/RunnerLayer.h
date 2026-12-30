@@ -22,6 +22,7 @@
 #include <scene/Replay.h>
 #include <scene/SceneSerializer.h>
 #include <scene/SimulationClock.h>
+#include <script/ScriptEngine.h>
 #include <window/Window.h>
 
 #include <atomic>
@@ -71,6 +72,8 @@ struct RunnerConfig {
 	bool resizable{true};
 	/// Fixed simulation tick of the game (`TickRate`, `MaxTicksPerFrame`).
 	scene::SimulationSettings simulation;
+	/// Garbage collector of the Lua states (`GcGoal`, `GcStepSize`).
+	script::ScriptGcSettings scriptGc;
 	/// When the game saves itself (`AutosaveInterval`, `AutosaveOnSceneChange`, `AutosaveSlot`).
 	scene::AutosaveSettings autosave;
 	/// Rules of the game's network matches (`Network`).

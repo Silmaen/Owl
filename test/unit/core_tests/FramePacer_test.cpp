@@ -70,3 +70,14 @@ TEST(FramePacer, WaitSleepsOutThePeriod) {
 	EXPECT_GE(FramePacer::clock::now() - start, 20ms);
 #endif
 }
+
+TEST(FramePacer, BackgroundLimitCapsAnUnfocusedOrMinimizedWindow) {
+	EXPECT_EQ(owl::core::pacedFrameRate(60, 15, true, false), 60u);
+	EXPECT_EQ(owl::core::pacedFrameRate(0, 15, true, false), 0u);
+	EXPECT_EQ(owl::core::pacedFrameRate(60, 15, false, false), 15u);
+	EXPECT_EQ(owl::core::pacedFrameRate(0, 15, false, false), 15u);
+	EXPECT_EQ(owl::core::pacedFrameRate(10, 15, false, false), 10u);
+	EXPECT_EQ(owl::core::pacedFrameRate(60, 0, false, false), 60u);
+	EXPECT_EQ(owl::core::pacedFrameRate(0, 0, true, true), owl::core::g_minimizedFrameRate);
+	EXPECT_EQ(owl::core::pacedFrameRate(144, 30, true, true), 30u);
+}

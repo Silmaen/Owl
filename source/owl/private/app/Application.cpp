@@ -516,10 +516,17 @@ void Application::setWindowTitle(const std::string& iTitle) {
 void Application::close() { m_state = State::Stopped; }
 
 void Application::setFrameRateLimit(const uint32_t iFramesPerSecond) {
-	if (iFramesPerSecond == m_frameRateLimit)
-		return;
 	m_frameRateLimit = iFramesPerSecond;
-	m_framePacer.setRate(iFramesPerSecond, core::FramePacer::clock::now());
+	updatePacing();
+}
+
+void Application::updatePacing() {
+	const bool focused = mp_appWindow == nullptr || mp_appWindow->isFocused();
+	const uint32_t rate = core::pacedFrameRate(m_frameRateLimit, m_backgroundFrameRateLimit, focused, m_minimized);
+	if (rate == m_pacedRate)
+		return;
+	m_pacedRate = rate;
+	m_framePacer.setRate(rate, core::FramePacer::clock::now());
 }
 
 void Application::invalidate() { s_instance = nullptr; }
@@ -647,6 +654,7 @@ auto Application::runFrame() -> bool {
 		m_lastFrameTimings.workMs = std::max(0.0, m_lastFrameTimings.totalMs - m_lastFrameTimings.presentMs -
 														  m_lastFrameTimings.paceWaitMs);
 	}
+	updatePacing();
 	m_framePacer.wait();
 	OWL_PROFILE_FRAME_MARK()
 #if OWL_TRACKER_VERBOSITY >= 3

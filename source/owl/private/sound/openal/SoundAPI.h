@@ -10,7 +10,10 @@
 
 #include "SoundStream.h"
 #include "sound/SoundAPI.h"
+#include "sound/VoiceBudget.h"
 
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <unordered_map>
@@ -123,19 +126,93 @@ public:
 	 */
 	void frame(const core::Timestep& iTs) override;
 
+	/**
+	 * @brief
+	 *  Set the most sounds playing through a real source; the least audible ones go virtual at once.
+	 * @param[in] iMaxVoices The budget, at least 1.
+	 */
+	void setMaxVoices(uint32_t iMaxVoices) override;
+
+	/**
+	 * @brief
+	 *  Get the voice budget.
+	 * @return The most real sources.
+	 */
+	[[nodiscard]] auto getMaxVoices() const -> uint32_t override { return m_maxVoices; }
+
+	/**
+	 * @brief
+	 *  Count the sounds playing virtually.
+	 * @return The sounds without a real source.
+	 */
+	[[nodiscard]] auto getVirtualVoiceCount() const -> size_t override;
+
 private:
 	/**
 	 * @brief
 	 *  A playing sound: its source, and the stream feeding it for a long sound.
 	 */
 	struct Voice {
-		/// The OpenAL source.
+		/// The OpenAL source, 0 while the sound plays virtually.
 		uint32_t source = 0;
 		/// The stream queueing the samples of a long sound, null for a sound played from its buffer.
 		uniq<SoundStream> stream;
 		/// Whether the source is placed in the world rather than relative to the listener.
 		bool spatial = false;
+		/// The buffer of a sound played from it.
+		uint32_t buffer = 0;
+		/// Length of the buffer, in seconds.
+		double duration = 0.0;
+		/// Parameters in force, given back to a source when the sound takes one again.
+		PlayParams params;
+		/// Whether it is paused.
+		bool paused = false;
+		/// Whether it feeds the environment reverb.
+		bool send = false;
+		/// Place in the buffer, in seconds, at `since` (virtual sound).
+		double offset = 0.0;
+		/// When `offset` was read.
+		std::chrono::steady_clock::time_point since;
 	};
+
+	/**
+	 * @brief
+	 *  Place in the buffer a virtual sound reached, its time running at its pitch unless paused.
+	 * @param[in] iSound The sound.
+	 * @param[in] iNow The current time.
+	 * @return Seconds from the start, beyond the duration once a one-shot ended.
+	 */
+	[[nodiscard]] static auto virtualOffset(const Voice& iSound, std::chrono::steady_clock::time_point iNow) -> double;
+
+	/**
+	 * @brief
+	 *  Give the sounds that rank among the most audible a real source, the others none (see `chooseRealVoices`).
+	 */
+	void rebalanceVoices();
+
+	/**
+	 * @brief
+	 *  Give a virtual sound a source, set as its parameters and its place say; it stays virtual when none is left.
+	 * @param[in] iHandle The sound.
+	 * @param[in,out] ioVoice The sound.
+	 * @return True when it took one.
+	 */
+	auto promote(SoundHandle iHandle, Voice& ioVoice) -> bool;
+
+	/**
+	 * @brief
+	 *  Take the source of a sound back, its place kept: it goes on virtually.
+	 * @param[in,out] ioVoice The sound.
+	 */
+	void demote(Voice& ioVoice);
+
+	/**
+	 * @brief
+	 *  Set every parameter of a sound on its source.
+	 * @param[in] iHandle The sound.
+	 * @param[in] iSound The sound, with a source.
+	 */
+	void applyParams(SoundHandle iHandle, const Voice& iSound);
 
 	/**
 	 * @brief
@@ -145,8 +222,8 @@ private:
 
 	/**
 	 * @brief
-	 *  Make room for a new source when the device has none left: drop the finished ones, else stop the oldest sound
-	 *  that does not loop.
+	 *  Make room for a new source when the device has none left: drop the finished ones, else make the least audible
+	 *  sound played from a buffer virtual.
 	 * @return True when a source was freed.
 	 */
 	auto reclaimSource() -> bool;
@@ -188,6 +265,10 @@ private:
 	std::vector<uint32_t> m_freeSources;
 	/// Next handle counter.
 	SoundHandle m_nextHandle = 1;
+	/// Most sounds playing through a real source.
+	uint32_t m_maxVoices = g_defaultMaxVoices;
+	/// Position of the listener, for the audibility of the sounds.
+	math::vec3f m_listener{0.f, 0.f, 0.f};
 };
 
 }// namespace owl::sound::openal

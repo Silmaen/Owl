@@ -37,7 +37,8 @@ enum struct QualityPreset : uint8_t {
  * the stack are drawn at that fraction of the frame, then filtered up), `msaaSamples` (above 1, the 3D layers are
  * drawn multisampled, then resolved into the scene colour; ignored when the render scale is below 1) and
  * `textureScale` (the images of the meshes loaded afterwards skip their top mip levels), `volumeSteps` (the march
- * of the volumes) and `cloudScale` (the size the volumetric planet clouds are marched at).
+ * of the volumes), `cloudScale` (the size the volumetric planet clouds are marched at) and `anisotropy` (the
+ * anisotropic filtering of the filtered textures, Vulkan).
  */
 struct OWL_API QualitySettings {
 	/// Fraction of the frame size the 3D layers are drawn at, from 0.25 to 1; they are filtered up to the frame.
@@ -58,6 +59,8 @@ struct OWL_API QualitySettings {
 	uint32_t volumeSteps = 48;
 	/// Fraction of the frame size the volumetric planet clouds are marched at, from 0.25 to 1; filtered up to the frame.
 	float cloudScale = 0.5f;
+	/// Most anisotropic filtering samples of the filtered textures, 1 (off), 2, 4, 8 or 16, within what the GPU allows.
+	uint32_t anisotropy = 16;
 
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")

@@ -317,7 +317,7 @@ TEST(PlanetDetail, TheMaskKeepsThePlainsSmoothAndThePeaksRough) {
 	auto settings = roughSettings();
 	settings.detailMask = 1.f;
 	const auto flatMap = [](const float iValue) -> PlanetHeightMap {
-		return {.size = {2, 2}, .values = {iValue, iValue, iValue, iValue}};
+		return {.size = {2, 2}, .values = {iValue, iValue, iValue, iValue}, .packed = {}};
 	};
 	const PlanetSurface plains{settings, flatMap(0.f), 3};
 	const PlanetSurface peaks{settings, flatMap(1.f), 3};

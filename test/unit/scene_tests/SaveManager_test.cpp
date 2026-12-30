@@ -175,6 +175,42 @@ TEST(SaveManager, loadCorruptSaveFile) {
 	core::Log::invalidate();
 }
 
+TEST(SaveManager, overwritingKeepsTheBackupLoadedWhenTheSlotIsCorrupt) {
+	core::Log::init(core::Log::Level::Off);
+	const TestSaveGuard guard;
+	auto first = mkShared<Scene>();
+	first->getGameState().set("coins", int64_t{1});
+	ASSERT_TRUE(SaveManager::save(7, first, "scenes/first.owl"));
+	EXPECT_FALSE(exists(SaveManager::getBackupPath(7)));
+	auto second = mkShared<Scene>();
+	second->getGameState().set("coins", int64_t{2});
+	ASSERT_TRUE(SaveManager::save(7, second, "scenes/second.owl"));
+	ASSERT_TRUE(exists(SaveManager::getBackupPath(7)));
+
+	const auto latest = SaveManager::load(7, mkShared<Scene>());
+	EXPECT_TRUE(latest.success);
+	EXPECT_FALSE(latest.fromBackup);
+
+	std::ofstream{SaveManager::getSaveDirectory() / "save_7.owl_save"} << "not: [a save";
+	auto restored = mkShared<Scene>();
+	const auto result = SaveManager::load(7, restored);
+	EXPECT_TRUE(result.success);
+	EXPECT_TRUE(result.fromBackup);
+	EXPECT_EQ(std::get<int64_t>(restored->getGameState().get("coins").value()), 1);
+	EXPECT_EQ(SaveManager::getScenePath(7), "scenes/first.owl");
+	ASSERT_EQ(SaveManager::listSaves().size(), 1u);
+
+	// A corrupt slot written again keeps the good backup.
+	ASSERT_TRUE(SaveManager::save(7, second, "scenes/third.owl"));
+	std::ofstream{SaveManager::getSaveDirectory() / "save_7.owl_save"} << "garbage";
+	EXPECT_EQ(SaveManager::getScenePath(7), "scenes/first.owl");
+
+	SaveManager::deleteSave(7);
+	EXPECT_FALSE(SaveManager::hasSave(7));
+	EXPECT_FALSE(exists(SaveManager::getBackupPath(7)));
+	core::Log::invalidate();
+}
+
 TEST(SaveManager, loadSaveWithoutSceneData) {
 	core::Log::init(core::Log::Level::Off);
 	const TestSaveGuard guard;

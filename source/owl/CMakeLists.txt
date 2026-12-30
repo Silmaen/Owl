@@ -54,7 +54,7 @@ if (${PROJECT_PREFIX}_MODULE_SCRIPT)
 else ()
     list(APPEND _owl_excluded "/private/script/(LuaBindings|LuaEngine|LuaNetBindings|ScriptConsole|ScriptEngine|ScriptInstance|ScriptTypeChecker|visual/BindingNodes)\\.cpp$"
             "/private/script/(LuaBindings|LuaEngine|LuaNetBindings)\\.h$"
-            "/private/core/external/(lua|luau_analysis)\\.h$")
+            "/private/core/external/(lua|luau_analysis|luau_codegen)\\.h$")
 endif ()
 if (NOT ${PROJECT_PREFIX}_MODULE_GUI)
     list(APPEND _owl_excluded "/(private|public)/gui/" "/public/owlgui\\.h$" "/private/core/external/imgui\\.h$")

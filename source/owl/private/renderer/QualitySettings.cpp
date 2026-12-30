@@ -33,6 +33,13 @@ constexpr auto supportedMsaa(const uint32_t iSamples) -> uint32_t {
 			return samples;
 	return 1u;
 }
+// Largest anisotropy (16, 8, 4, 2 or 1) not above the requested one.
+constexpr auto supportedAnisotropy(const uint32_t iSamples) -> uint32_t {
+	for (const uint32_t samples: std::array{16u, 8u, 4u, 2u})
+		if (iSamples >= samples)
+			return samples;
+	return 1u;
+}
 }// namespace
 
 auto QualitySettings::clamped() const -> QualitySettings {
@@ -46,6 +53,7 @@ auto QualitySettings::clamped() const -> QualitySettings {
 	result.textureScale = std::clamp(textureScale, 0.25f, 1.f);
 	result.volumeSteps = std::clamp(volumeSteps, 8u, 256u);
 	result.cloudScale = std::clamp(cloudScale, 0.25f, 1.f);
+	result.anisotropy = supportedAnisotropy(anisotropy);
 	return result;
 }
 
@@ -60,7 +68,8 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 					.particleScale = 0.5f,
 					.textureScale = 0.5f,
 					.volumeSteps = 16,
-					.cloudScale = 0.25f};
+					.cloudScale = 0.25f,
+					.anisotropy = 2};
 		case QualityPreset::Medium:
 			return {.renderScale = 1.f,
 					.shadowScale = 0.5f,
@@ -70,7 +79,8 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 					.particleScale = 0.75f,
 					.textureScale = 1.f,
 					.volumeSteps = 32,
-					.cloudScale = 0.5f};
+					.cloudScale = 0.5f,
+					.anisotropy = 8};
 		case QualityPreset::Ultra:
 			return {.renderScale = 1.f,
 					.shadowScale = 2.f,

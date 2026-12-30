@@ -12,6 +12,7 @@
 
 #include "LuaEvents.h"
 #include "core/external/lua.h"
+#include "core/external/luau_codegen.h"
 #include "platform/FileUtils.h"
 #include "scene/EditHistory.h"
 #include "script/EventBus.h"
@@ -64,6 +65,8 @@
 namespace owl::script {
 
 struct LuaEngine::Quota {
+	// Functions of the loaded chunks compiled to native code.
+	uint32_t nativeFunctions = 0;
 	size_t memoryLimit = 0;
 	size_t memoryUsed = 0;
 	uint32_t timeBudgetMs = 0;
@@ -315,7 +318,13 @@ auto loadChunk(lua_State* iState, const std::string_view iSource, const std::str
 	std::free(bytecode);// NOLINT(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory) luau_compile contract.
 	if (result != 0)
 		return LUA_ERRSYNTAX;
+	// Only the chunks marked `--!native` are compiled; the others, and all under the debugger, stay interpreted.
 	auto* quota = quotaOf(iState);
+	if (LuaEngine::isNativeCodeSupported() && Luau::CodeGen::isNativeExecutionEnabled(iState)) {
+		Luau::CodeGen::CompilationStats stats;
+		std::ignore = Luau::CodeGen::compile(iState, -1, Luau::CodeGen::CodeGen_OnlyNativeModules, &stats);
+		quota->nativeFunctions += stats.functionsCompiled;
+	}
 	std::string name = iChunkName;
 	if (!name.empty() && (name.front() == '@' || name.front() == '='))
 		name.erase(0, 1);
@@ -829,6 +838,19 @@ auto compileGraph(const std::string_view iText, const std::string& iName, const 
 
 }// namespace
 
+namespace {
+// One native code area for every Lua state of the process, never released: states may outlive any owner.
+auto sharedCodeGen() -> Luau::CodeGen::SharedCodeGenContext* {
+	static Luau::CodeGen::SharedCodeGenContext* const s_context =
+			Luau::CodeGen::isSupported() ? Luau::CodeGen::createSharedCodeGenContext().release() : nullptr;
+	return s_context;
+}
+}// namespace
+
+auto LuaEngine::isNativeCodeSupported() -> bool { return !ScriptDebugger::isEnabled() && sharedCodeGen() != nullptr; }
+
+auto LuaEngine::getNativeFunctionCount() const -> uint32_t { return mp_quota->nativeFunctions; }
+
 LuaEngine::LuaEngine() : LuaEngine(ScriptEngine::getDefaultQuotas()) {}
 
 LuaEngine::LuaEngine(const ScriptQuotas& iQuotas)
@@ -843,6 +865,11 @@ LuaEngine::LuaEngine(const ScriptQuotas& iQuotas)
 	}
 	auto* callbacks = lua_callbacks(mp_state);
 	callbacks->debugbreak = breakCallback;
+	const auto gc = ScriptEngine::getGcSettings();
+	lua_gc(mp_state, LUA_GCSETGOAL, static_cast<int>(gc.goal));
+	lua_gc(mp_state, LUA_GCSETSTEPSIZE, static_cast<int>(gc.stepSizeKb));
+	if (auto* const codeGen = sharedCodeGen(); codeGen != nullptr)
+		Luau::CodeGen::create(mp_state, codeGen);
 	openSandboxedLibraries(mp_state);
 	lua_pushcfunction(mp_state, messageHandler);
 	mp_quota->messageHandlerRef = lua_ref(mp_state, -1);

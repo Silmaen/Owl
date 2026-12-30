@@ -203,6 +203,198 @@ Entities:
       lineSpacing: 0
       fit: Shrink
       minFontSize: 12
+  - Entity: 800000000000000064
+    Tag: {tag: AdvancedDisplayRow}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 800000000000000010}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.9, 0.05]
+      sizeUnit: [ParentWidth, ParentHeight]
+      offset: [0, 0]
+    UiLayout:
+      arrangement: Row
+      crossAlign: Center
+      spacing: 4
+      padding: 0
+      columns: 1
+      cellSize: [0, 0]
+  - Entity: 800000000000000069
+    Tag: {tag: VoicesButton}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 800000000000000064}
+    UiButton:
+      style: button
+      normalColor: [0.200000003, 0.300000012, 0.449999988, 1]
+      hoverColor: [0.300000012, 0.419999987, 0.600000024, 1]
+      pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
+      disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
+      onClickCallback: on_voices_clicked
+      clickSound: sounds/ui/click.owlsound
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.17, 1]
+      sizeUnit: [ParentWidth, ParentHeight]
+      offset: [0, 0]
+    UiText:
+      style: label
+      text: 'Voices: 32'
+      color: [1, 1, 1, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+      fit: Shrink
+      minFontSize: 8
+  - Entity: 800000000000000068
+    Tag: {tag: BackgroundFrameRateButton}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 800000000000000064}
+    UiButton:
+      style: button
+      normalColor: [0.200000003, 0.300000012, 0.449999988, 1]
+      hoverColor: [0.300000012, 0.419999987, 0.600000024, 1]
+      pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
+      disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
+      onClickCallback: on_background_frame_rate_clicked
+      clickSound: sounds/ui/click.owlsound
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.17, 1]
+      sizeUnit: [ParentWidth, ParentHeight]
+      offset: [0, 0]
+    UiText:
+      style: label
+      text: 'Background: Unlimited'
+      color: [1, 1, 1, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+      fit: Shrink
+      minFontSize: 8
+  - Entity: 800000000000000067
+    Tag: {tag: BrightnessButton}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 800000000000000064}
+    UiButton:
+      style: button
+      normalColor: [0.200000003, 0.300000012, 0.449999988, 1]
+      hoverColor: [0.300000012, 0.419999987, 0.600000024, 1]
+      pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
+      disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
+      onClickCallback: on_brightness_clicked
+      clickSound: sounds/ui/click.owlsound
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.17, 1]
+      sizeUnit: [ParentWidth, ParentHeight]
+      offset: [0, 0]
+    UiText:
+      style: label
+      text: 'Brightness: 1.0'
+      color: [1, 1, 1, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+      fit: Shrink
+      minFontSize: 8
+  - Entity: 800000000000000066
+    Tag: {tag: AnisotropyButton}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 800000000000000064}
+    UiButton:
+      style: button
+      normalColor: [0.200000003, 0.300000012, 0.449999988, 1]
+      hoverColor: [0.300000012, 0.419999987, 0.600000024, 1]
+      pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
+      disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
+      onClickCallback: on_anisotropy_clicked
+      clickSound: sounds/ui/click.owlsound
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.17, 1]
+      sizeUnit: [ParentWidth, ParentHeight]
+      offset: [0, 0]
+    UiText:
+      style: label
+      text: 'Anisotropy: 1x'
+      color: [1, 1, 1, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+      fit: Shrink
+      minFontSize: 8
+  - Entity: 800000000000000065
+    Tag: {tag: PresentModeButton}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 800000000000000064}
+    UiButton:
+      style: button
+      normalColor: [0.200000003, 0.300000012, 0.449999988, 1]
+      hoverColor: [0.300000012, 0.419999987, 0.600000024, 1]
+      pressedColor: [0.150000006, 0.219999999, 0.349999994, 1]
+      disabledColor: [0.150000006, 0.150000006, 0.150000006, 0.5]
+      onClickCallback: on_present_mode_clicked
+      clickSound: sounds/ui/click.owlsound
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [0.17, 1]
+      sizeUnit: [ParentWidth, ParentHeight]
+      offset: [0, 0]
+    UiText:
+      style: label
+      text: 'Present: Auto'
+      color: [1, 1, 1, 1]
+      fontSize: 20
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+      fit: Shrink
+      minFontSize: 8
   - Entity: 800000000000000060
     Tag: {tag: DisplayRow}
     Transform:
@@ -613,7 +805,7 @@ Entities:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
-      size: [0.9, 0.048]
+      size: [0.9, 0.04]
       sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
     UiText:
@@ -665,7 +857,7 @@ Entities:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
-      size: [0.9, 0.048]
+      size: [0.9, 0.04]
       sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
     UiText:
@@ -717,7 +909,7 @@ Entities:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
-      size: [0.9, 0.048]
+      size: [0.9, 0.04]
       sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
     UiText:
@@ -769,7 +961,7 @@ Entities:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
-      size: [0.9, 0.048]
+      size: [0.9, 0.04]
       sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
     UiText:
@@ -821,7 +1013,7 @@ Entities:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
-      size: [0.9, 0.048]
+      size: [0.9, 0.04]
       sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
     UiText:
@@ -873,7 +1065,7 @@ Entities:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
-      size: [0.9, 0.048]
+      size: [0.9, 0.04]
       sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
     UiText:
@@ -925,7 +1117,7 @@ Entities:
       anchorMin: [0, 0]
       anchorMax: [0, 0]
       pivot: [0, 0]
-      size: [0.9, 0.048]
+      size: [0.9, 0.04]
       sizeUnit: [ParentWidth, ParentHeight]
       offset: [0, 0]
     UiText:

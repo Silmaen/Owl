@@ -1520,6 +1520,7 @@ void Scene::dispatchCollisionEvents() {
 		notify(event.entityA, event.entityB, event);
 		notify(event.entityB, event.entityA, event);
 	}
+	dispatchInvalidBodies();
 	const auto notifyBreak = [this](const core::UUID iSelf, const core::UUID iOther) -> void {
 		const Entity self = findEntityByUUID(iSelf);
 		if (!self || !self.hasComponent<component::LuaScript>() || isPendingDestructionInTree(self))
@@ -1545,6 +1546,27 @@ void Scene::dispatchCollisionEvents() {
 				static_cast<int64_t>(script::getEntityHandle(*this, broken.entity)),
 				static_cast<int64_t>(script::getEntityHandle(*this, broken.connected))};
 		for (const auto* listener: listeners) std::ignore = listener->callFunction("on_joint_break", args);
+	}
+}
+
+void Scene::dispatchInvalidBodies() {
+	const auto invalid = physics::PhysicCommand::takeInvalidBodies(*this);
+	if (invalid.empty())
+		return;
+	std::vector<const script::ScriptInstance*> listeners;
+	for (const auto* script: {&m_sceneScript, &m_hudScript}) listeners.push_back(script->instance.get());
+	for (const auto& modScript: m_modScripts) listeners.push_back(modScript.instance.get());
+	for (const auto uuid: invalid) {
+		const Entity self = findEntityByUUID(uuid);
+		if (!self || isPendingDestructionInTree(self))
+			continue;
+		const std::array<script::CallValue, 1> args{static_cast<int64_t>(script::getEntityHandle(*this, uuid))};
+		auto targets = listeners;
+		if (self.hasComponent<component::LuaScript>())
+			targets.push_back(self.getComponent<component::LuaScript>().instance.get());
+		for (const auto* target: targets)
+			if (target != nullptr && target->isValid() && target->hasFunction("on_physics_invalid"))
+				std::ignore = target->callFunction("on_physics_invalid", args);
 	}
 }
 

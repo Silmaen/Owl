@@ -19,6 +19,8 @@
 #include "internal/VulkanHandler.h"
 #include <vulkan/vulkan.h>
 
+#include <cmath>
+
 namespace owl::renderer::gpu::vulkan {
 
 RenderAPI::~RenderAPI() {
@@ -231,6 +233,19 @@ void changePresent(const RenderAPI& iApi, Apply&& iApply) {
 
 void RenderAPI::setVSync(const bool iEnabled) {
 	changePresent(*this, [iEnabled](internal::VulkanCore& ioCore) -> void { ioCore.setVSync(iEnabled); });
+}
+
+void RenderAPI::setPresentModePreference(const PresentMode iMode) {
+	changePresent(*this, [iMode](internal::VulkanCore& ioCore) -> void { ioCore.setPresentModePreference(iMode); });
+}
+
+void RenderAPI::setSamplerAnisotropy(const uint32_t iSamples) {
+	auto& core = internal::VulkanCore::get();
+	const float before = core.getSamplerAnisotropy();
+	core.setSamplerAnisotropy(iSamples);
+	if (getState() == State::Ready && core.getLogicalDevice() != nullptr &&
+		std::abs(core.getSamplerAnisotropy() - before) > 0.5f)
+		internal::Descriptors::get().recreateSamplers();
 }
 
 void RenderAPI::setLowLatencyPresent(const bool iEnabled) {

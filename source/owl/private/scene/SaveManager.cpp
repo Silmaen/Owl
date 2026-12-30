@@ -39,11 +39,35 @@
 #include <string_view>
 #include <system_error>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace owl::scene {
 
 namespace {
+
+// A save file that reads: the YAML parses and holds the save header; null otherwise.
+auto readSaveFile(const std::filesystem::path& iPath) -> uniq<core::YamlDocument> {
+	std::error_code error;
+	if (!exists(iPath, error))
+		return nullptr;
+	try {
+		auto document = core::YamlDocument::fromFile(iPath);
+		if (document == nullptr || !document->getRoot()["OwlSave"].isMap())
+			return nullptr;
+		return document;
+	} catch (const std::exception& e) {
+		OWL_CORE_WARN("SaveManager: Cannot read '{}': {}.", iPath.string(), e.what())
+		return nullptr;
+	}
+}
+
+// The document of a slot: its file, else its backup; the path read and whether it is the backup.
+struct SlotDocument {
+	uniq<core::YamlDocument> document;
+	std::filesystem::path path;
+	bool fromBackup = false;
+};
 constexpr std::array<core::MigrationStep, 0> g_saveMigrations{};
 constexpr core::DocumentFormat g_saveFormat{.name = "Save", .migrations = g_saveMigrations};
 
@@ -176,6 +200,34 @@ auto SaveManager::getSlotPath(const uint32_t iSlot) -> std::filesystem::path {
 	return getSaveDirectory() / std::format("save_{}.owl_save", iSlot);
 }
 
+auto SaveManager::getBackupPath(const uint32_t iSlot) -> std::filesystem::path {
+	auto path = getSlotPath(iSlot);
+	path += ".bak";
+	return path;
+}
+
+namespace {
+auto openSlot(const std::filesystem::path& iSlotPath, const std::filesystem::path& iBackupPath) -> SlotDocument {
+	if (auto document = readSaveFile(iSlotPath); document != nullptr)
+		return {.document = std::move(document), .path = iSlotPath, .fromBackup = false};
+	if (auto backup = readSaveFile(iBackupPath); backup != nullptr) {
+		OWL_CORE_WARN("SaveManager: '{}' does not read, its backup is used.", iSlotPath.string())
+		return {.document = std::move(backup), .path = iBackupPath, .fromBackup = true};
+	}
+	return {};
+}
+
+// Keep the slot file as the backup before it is written again, unless it does not read (the backup stays).
+void keepBackup(const std::filesystem::path& iSlotPath, const std::filesystem::path& iBackupPath) {
+	if (readSaveFile(iSlotPath) == nullptr)
+		return;
+	std::error_code error;
+	if (std::filesystem::copy_file(iSlotPath, iBackupPath, std::filesystem::copy_options::overwrite_existing, error);
+		error)
+		OWL_CORE_WARN("SaveManager: Cannot keep the backup '{}': {}.", iBackupPath.string(), error.message())
+}
+}// namespace
+
 auto SaveManager::save(const uint32_t iSlot, const shared<Scene>& iScene, const std::string& iScenePath) -> bool {
 	OWL_PROFILE_FUNCTION()
 
@@ -249,6 +301,7 @@ auto SaveManager::save(const uint32_t iSlot, const shared<Scene>& iScene, const 
 
 		sOut.getImpl()->emitter << core::yaml::EndMap;
 
+		keepBackup(getSlotPath(iSlot), getBackupPath(iSlot));
 		if (const auto written = platform::writeFileAtomic(getSlotPath(iSlot), sOut.getImpl()->emitter.str());
 			!written) {
 			OWL_CORE_ERROR("SaveManager: Cannot write to slot {}: {}.", iSlot, describe(written.error()))
@@ -267,12 +320,12 @@ auto SaveManager::load(const uint32_t iSlot, const shared<Scene>& iScene) -> Loa
 
 	LoadResult result;
 	try {
-		const auto path = getSlotPath(iSlot);
-		if (!exists(path)) {
-			OWL_CORE_ERROR("SaveManager: No save file for slot {}.", iSlot)
+		auto [document, path, fromBackup] = openSlot(getSlotPath(iSlot), getBackupPath(iSlot));
+		if (document == nullptr) {
+			OWL_CORE_ERROR("SaveManager: No readable save file for slot {}.", iSlot)
 			return result;
 		}
-		const auto document = core::YamlDocument::fromFile(path);
+		result.fromBackup = fromBackup;
 		const auto root = document->getEditableRoot();
 		if (const auto version = upgradeYamlDocument(g_saveFormat, root, path.string()); !version) {
 			OWL_CORE_ERROR("SaveManager: Cannot load slot {}: {}.", iSlot, describe(version.error()))
@@ -355,7 +408,11 @@ auto SaveManager::listSaves() -> std::vector<SaveInfo> {
 		if (!entry.is_regular_file(entryError) || entry.path().extension() != ".owl_save")
 			continue;
 		try {
-			const auto document = core::YamlDocument::fromFile(entry.path());
+			auto backup = entry.path();
+			backup += ".bak";
+			const auto document = openSlot(entry.path(), backup).document;
+			if (document == nullptr)
+				continue;
 			if (const auto header = document->getRoot()["OwlSave"]) {
 				SaveInfo info;
 				// Parse slot number from filename: save_N.owl_save
@@ -380,14 +437,16 @@ auto SaveManager::listSaves() -> std::vector<SaveInfo> {
 
 auto SaveManager::hasSave(const uint32_t iSlot) -> bool {
 	std::error_code error;
-	return exists(getSlotPath(iSlot), error);
+	return exists(getSlotPath(iSlot), error) || exists(getBackupPath(iSlot), error);
 }
 
 void SaveManager::deleteSave(const uint32_t iSlot) {
 	const auto path = getSlotPath(iSlot);
 	std::error_code error;
-	if (std::filesystem::remove(path, error); error)
-		OWL_CORE_WARN("SaveManager: Cannot delete '{}': {}.", path.string(), error.message())
+	for (const auto& file: {path, getBackupPath(iSlot)}) {
+		if (std::filesystem::remove(file, error); error)
+			OWL_CORE_WARN("SaveManager: Cannot delete '{}': {}.", file.string(), error.message())
+	}
 }
 
 auto SaveManager::getPrefabDirectory() -> std::filesystem::path {
@@ -468,10 +527,9 @@ auto SaveManager::readUserPrefab(const std::string_view iPath) -> std::optional<
 
 auto SaveManager::getScenePath(const uint32_t iSlot) -> std::string {
 	try {
-		const auto path = getSlotPath(iSlot);
-		if (!exists(path))
+		const auto document = openSlot(getSlotPath(iSlot), getBackupPath(iSlot)).document;
+		if (document == nullptr)
 			return {};
-		const auto document = core::YamlDocument::fromFile(path);
 		if (const auto header = document->getRoot()["OwlSave"]; header && header["scenePath"])
 			return header["scenePath"].as<std::string>();
 	} catch (const std::exception& e) { OWL_CORE_WARN("SaveManager: Cannot read save slot {}: {}.", iSlot, e.what()) }

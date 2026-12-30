@@ -89,6 +89,13 @@ void Renderer::initContext() {
 		m_internalState = State::Error;
 		return;
 	}
+	mp_device->setSamplerAnisotropy(m_quality.anisotropy);
+}
+
+void Renderer::setQuality(const QualitySettings& iQuality) {
+	m_quality = iQuality.clamped();
+	if (mp_device)
+		mp_device->setSamplerAnisotropy(m_quality.anisotropy);
 }
 
 void Renderer::initShaders(const ShaderProgressCallback& iProgress, const RendererSet& iRenderers) {

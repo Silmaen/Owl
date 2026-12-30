@@ -499,6 +499,13 @@ scripts get `on_joint_break(a, b)` (the entity of the joint, then the other one)
 when Play starts again. A long chain of joints sags under its own weight at the default solver iterations: raise
 `velocitySteps` (and `solverSubSteps`) in the scene settings.
 
+### Bodies that leave the finite numbers {#physics-invalid-bodies}
+
+After every step, a body whose pose is not finite (NaN or infinite, a force or a script gone wrong) is put back at its
+last finite pose with no velocity, logged once, and its entity's script, then the scene, HUD and mod scripts, get
+`on_physics_invalid(id)`; in C++, `PhysicCommand::takeInvalidBodies(scene)` lists them. The check reads the poses the
+step copies anyway, so it adds no work while every body is finite.
+
 ### Six-degree-of-freedom joint {#sixdof}
 
 A `SixDof` joint (Jolt `SixDOFConstraint`) lets each of the three translations and three rotations of the frame of its

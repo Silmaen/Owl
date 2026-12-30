@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "ColorEncoder.h"
 #include "data/assets/AssetLibrary.h"
 #include "gpu/RenderDevice.h"
 #include "gpu/Shader.h"
@@ -307,7 +308,7 @@ public:
 	 *  particle budget).
 	 * @param[in] iQuality The quality, clamped to its ranges.
 	 */
-	void setQuality(const QualitySettings& iQuality) { m_quality = iQuality.clamped(); }
+	void setQuality(const QualitySettings& iQuality);
 
 	/**
 	 * @brief
@@ -315,6 +316,20 @@ public:
 	 * @return The quality (`QualityPreset::High` values until `setQuality`).
 	 */
 	[[nodiscard]] auto getQuality() const -> const QualitySettings& { return m_quality; }
+
+	/**
+	 * @brief
+	 *  Set the player's brightness and gamma, applied to the world of the main view by the colour encoding.
+	 * @param[in] iAdjust The adjustment, clamped to its ranges.
+	 */
+	void setDisplayAdjust(const DisplayAdjust& iAdjust) { m_displayAdjust = iAdjust.clamped(); }
+
+	/**
+	 * @brief
+	 *  The player's brightness and gamma in force.
+	 * @return The adjustment (1 and 1 until `setDisplayAdjust`).
+	 */
+	[[nodiscard]] auto getDisplayAdjust() const -> const DisplayAdjust& { return m_displayAdjust; }
 
 	/**
 	 * @brief
@@ -458,6 +473,8 @@ private:
 	uniq<RendererParticles> mp_particles;
 	/// The graphics quality of the scenes drawn.
 	QualitySettings m_quality;
+	/// Brightness and gamma of the main view.
+	DisplayAdjust m_displayAdjust;
 	/// The planet renderer.
 	uniq<RendererPlanet> mp_planet;
 	/// The background texture renderer.

@@ -1,6 +1,6 @@
 // End of the world chain: reads the linear scene colour pixel for pixel (its red and blue channels apart towards the
 // edges with a chromatic aberration), applies the exposure and the bloom, the camera tone mapping, the vignette, the
-// film grain and the colour-grading LUT, and encodes to sRGB into the display target. The entity id is copied
+// film grain, the player's brightness and gamma and the colour-grading LUT, and encodes to sRGB into the display target. The entity id is copied
 // afterwards, the id output only fills the slot.
 
 struct EncodeParams {
@@ -9,6 +9,7 @@ struct EncodeParams {
 	float4 vignetteColor;// rgb: colour of the vignette (sRGB), w: LUT contribution.
 	float4 frame;       // xy: size of the frame in pixels; z: EV100 of the pre-exposure; w: 1 to apply the adapted EV100 of texture 3.
 	float4 effects;     // x: chromatic aberration (0 off), y: film grain (0 off), z: grain size in pixels, w: grain seed.
+	float4 display;     // x: brightness factor, y: inverse of the gamma (both 1 leave the colour).
 };
 
 [[vk::binding(0)]]
@@ -131,6 +132,8 @@ FragmentOutput fragmentMain(VertexOutput input) {
 		float response = 0.25f + 3.0f * luminance * (1.0f - luminance);
 		color = saturate(color + noise * gParams.effects.y * 0.5f * response);
 	}
+	if (gParams.display.x != 1.0 || gParams.display.y != 1.0)
+		color = pow(saturate(color * gParams.display.x), float3(gParams.display.y));
 	float3 encoded = linearToSrgb(color);
 	if (gParams.mode.z != 0)
 		encoded = lerp(encoded, applyLut(encoded), gParams.vignetteColor.w);

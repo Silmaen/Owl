@@ -71,7 +71,8 @@ public:
 
 	/**
 	 * @brief
-	 *  Save the current scene and game state to a slot, atomically: a failed save keeps the previous one.
+	 *  Save the current scene and game state to a slot, atomically: a failed save keeps the previous one, and the
+	 *  previous one, when it reads, becomes the backup of the slot (getBackupPath).
 	 * @param[in] iSlot Save slot number.
 	 * @param[in] iScene The scene to save.
 	 * @param[in] iScenePath The current scene file path (for restore).
@@ -103,6 +104,8 @@ public:
 		bool success = false;
 		/// Why the save file could not be read, when its format version is the cause.
 		std::optional<core::FormatError> formatError;
+		/// Whether the slot file was corrupt and its backup was loaded instead.
+		bool fromBackup = false;
 		/// Physics snapshots to apply after onStartRuntime (keyed by entity UUID).
 		std::unordered_map<uint64_t, PhysicsSnapshot> physicsSnapshots;
 		/// Saved cells of the tilemaps changed at runtime (keyed by entity UUID), for `restoreTilemapCells`.
@@ -122,7 +125,8 @@ public:
 
 	/**
 	 * @brief
-	 *  Load a save file into a scene.
+	 *  Load a save file into a scene; a slot file that does not read (corrupt, truncated, without its header) gives
+	 *  way to the backup of the slot when there is one.
 	 * @param[in] iSlot Save slot number.
 	 * @param[in] iScene The scene to load into (will be cleared).
 	 * @return Load result with success flag and physics snapshots.
@@ -140,16 +144,24 @@ public:
 	 * @brief
 	 *  Check if a save exists for a given slot.
 	 * @param[in] iSlot Save slot number.
-	 * @return True if the save file exists.
+	 * @return True if the save file or its backup exists.
 	 */
 	[[nodiscard]] static auto hasSave(uint32_t iSlot) -> bool;
 
 	/**
 	 * @brief
-	 *  Delete a save file.
+	 *  Delete a save file and its backup.
 	 * @param[in] iSlot Save slot number.
 	 */
 	static void deleteSave(uint32_t iSlot);
+
+	/**
+	 * @brief
+	 *  Path of the backup of a slot: the previous save, kept when the slot is written again.
+	 * @param[in] iSlot Save slot number.
+	 * @return `save_<slot>.owl_save.bak` in the save directory.
+	 */
+	[[nodiscard]] static auto getBackupPath(uint32_t iSlot) -> std::filesystem::path;
 
 	/**
 	 * @brief

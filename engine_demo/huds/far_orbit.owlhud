@@ -313,6 +313,22 @@ Entities:
     value: 0
     backgroundColor: [0, 0, 0, 0]
     fillColor: [0.55, 0.95, 1, 0.8]
+- Entity: 4110000000000000070
+  Tag: {tag: RelayFull}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: false}
+  Hierarchy: {parentId: 4110000000000000001}
+  UiRect:
+    anchorMin: [0, 0]
+    anchorMax: [1, 1]
+    pivot: [0.5, 0.5]
+    size: [0, 0]
+    sizeUnit: [Pixels, Pixels]
+    offset: [0, 0]
+  UiImage: {tint: [1, 1, 1, 1], renderTarget: relay_view}
 - Entity: 4110000000000000060
   Tag: {tag: RelayView}
   Transform:

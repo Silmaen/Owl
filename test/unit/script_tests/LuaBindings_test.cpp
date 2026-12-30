@@ -567,6 +567,27 @@ TEST(LuaBindings, timeDelta) {
 	core::Log::invalidate();
 }
 
+TEST(LuaBindings, timeNowIsMonotonicWithinACall) {
+	core::Log::init(core::Log::Level::Off);
+	const std::string script = "function on_create()\n"
+							   "  local first = time.now()\n"
+							   "  local spin = 0\n"
+							   "  for i = 1, 200000 do spin = spin + i end\n"
+							   "  local second = time.now()\n"
+							   "  elapsed = second - first\n"
+							   "  ordered = second >= first and first >= 0\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	ASSERT_TRUE(inst.createFromBuffer(data, "time_now_test", 1));
+	inst.onCreate();
+	EXPECT_TRUE(inst.getPropertyBool("ordered").value_or(false));
+	const auto elapsed = inst.getPropertyFloat("elapsed").value_or(-1.f);
+	EXPECT_GT(elapsed, 0.f);
+	EXPECT_LT(elapsed, 5.f);
+	core::Log::invalidate();
+}
+
 TEST(LuaBindings, engineVersion) {
 	core::Log::init(core::Log::Level::Off);
 	const std::string script = "version = ''\n"

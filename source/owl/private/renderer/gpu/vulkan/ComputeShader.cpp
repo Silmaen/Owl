@@ -162,7 +162,8 @@ auto ComputeShader::createPipeline(const std::vector<uint32_t>& iSpirv) -> std::
 												   .layout = m_layout,
 												   .basePipelineHandle = nullptr,
 												   .basePipelineIndex = 0};
-	const auto result = vkCreateComputePipelines(device, nullptr, 1, &pipelineInfo, nullptr, &m_pipeline);
+	const auto result = vkCreateComputePipelines(device, internal::VulkanCore::get().getPipelineCache(), 1,
+												 &pipelineInfo, nullptr, &m_pipeline);
 	vkDestroyShaderModule(device, shaderModule, nullptr);
 	if (result != VK_SUCCESS) {
 		m_pipeline = nullptr;

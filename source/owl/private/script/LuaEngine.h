@@ -187,6 +187,21 @@ public:
 
 	/**
 	 * @brief
+	 *  Whether the chunks marked `--!native` are compiled to native code (Luau code generation on this processor, the
+	 *  script debugger off).
+	 * @return True when they are.
+	 */
+	[[nodiscard]] static auto isNativeCodeSupported() -> bool;
+
+	/**
+	 * @brief
+	 *  Number of functions of the loaded chunks compiled to native code.
+	 * @return The count, 0 without code generation or `--!native` chunk.
+	 */
+	[[nodiscard]] auto getNativeFunctionCount() const -> uint32_t;
+
+	/**
+	 * @brief
 	 *  The message bus the handlers of this state are registered on (`events.on`); the state leaves it when it is
 	 *  destroyed.
 	 * @param[in] iBus The bus; null to leave the current one.

@@ -10,6 +10,7 @@
 
 #include "Core.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 
@@ -77,5 +78,28 @@ private:
 	/// Deadline of the next iteration.
 	clock::time_point m_deadline;
 };
+
+/// Pace of a minimized window without a background limit: it draws nothing, the loop only keeps the sound going.
+inline constexpr uint32_t g_minimizedFrameRate = 15;
+
+/**
+ * @brief
+ *  The rate the main loop runs at: the frame rate limit, capped by the background limit while the window is out of
+ *  focus or minimized (a minimized window at `g_minimizedFrameRate` when there is no background limit).
+ * @param[in] iLimit Frame rate limit, 0 for none.
+ * @param[in] iBackgroundLimit Frame rate limit out of focus, 0 for none.
+ * @param[in] iFocused Whether the window has the input focus.
+ * @param[in] iMinimized Whether the window is minimized.
+ * @return Iterations per second, 0 for no pacing.
+ */
+[[nodiscard]] constexpr auto pacedFrameRate(const uint32_t iLimit, const uint32_t iBackgroundLimit, const bool iFocused,
+											const bool iMinimized) -> uint32_t {
+	if (iFocused && !iMinimized)
+		return iLimit;
+	const uint32_t cap = iBackgroundLimit > 0 ? iBackgroundLimit : (iMinimized ? g_minimizedFrameRate : 0);
+	if (cap == 0)
+		return iLimit;
+	return iLimit == 0 ? cap : std::min(iLimit, cap);
+}
 
 }// namespace owl::core

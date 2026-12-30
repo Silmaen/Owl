@@ -15,6 +15,7 @@
 #include "platform/AtomicFile.h"
 #include "platform/UserDirectory.h"
 #include "renderer/Renderer.h"
+#include "renderer/gpu/PresentMode.h"
 #include "scene/Accessibility.h"
 #include "scene/ScreenTransition.h"
 #include "sound/Bus.h"
@@ -202,6 +203,10 @@ void SettingsManager::applyBuiltins() const {
 
 	if (auto* mixer = app::Application::get().getEngineContext().getSound().getMixer(); mixer != nullptr)
 		applyVolumes(*mixer);
+	if (const auto voices = getAs<int64_t>(KeySoundMaxVoices); voices.has_value()) {
+		if (auto* backend = app::Application::get().getEngineContext().getSound().getBackend(); backend != nullptr)
+			backend->setMaxVoices(static_cast<uint32_t>(std::clamp<int64_t>(*voices, 1, 1024)));
+	}
 
 	if (const auto language = getAs<std::string>(KeyLanguage); language.has_value())
 		app::Application::get().getEngineContext().setLanguage(language.value());
@@ -209,6 +214,16 @@ void SettingsManager::applyBuiltins() const {
 	app::Application::get().getEngineContext().getScreenTransition().setReducedMotion(
 			Accessibility::read(*this).reducedMotion);
 	applyQuality();
+	renderer::DisplayAdjust adjust;
+	const auto number = [this](const char* iKey, float& ioValue) -> void {
+		if (const auto value = getAs<float>(iKey); value.has_value())
+			ioValue = *value;
+		else if (const auto whole = getAs<int64_t>(iKey); whole.has_value())
+			ioValue = static_cast<float>(*whole);
+	};
+	number(KeyBrightness, adjust.brightness);
+	number(KeyGamma, adjust.gamma);
+	app::Application::get().getEngineContext().getRenderer().setDisplayAdjust(adjust);
 }
 
 auto SettingsManager::readQuality() const -> renderer::QualitySettings {
@@ -238,6 +253,7 @@ auto SettingsManager::readQuality() const -> renderer::QualitySettings {
 	number(KeyQualityTextureScale, quality.textureScale);
 	number(KeyQualityVolumeSteps, quality.volumeSteps);
 	number(KeyQualityCloudScale, quality.cloudScale);
+	number(KeyQualityAnisotropy, quality.anisotropy);
 	return quality.clamped();
 }
 
@@ -253,6 +269,7 @@ void SettingsManager::writeQuality(const renderer::QualitySettings& iQuality) {
 	set(KeyQualityTextureScale, quality.textureScale);
 	set(KeyQualityVolumeSteps, static_cast<int64_t>(quality.volumeSteps));
 	set(KeyQualityCloudScale, quality.cloudScale);
+	set(KeyQualityAnisotropy, static_cast<int64_t>(quality.anisotropy));
 }
 
 void SettingsManager::applyQuality() const {
@@ -260,10 +277,10 @@ void SettingsManager::applyQuality() const {
 		app::Application::get().getEngineContext().getRenderer().setQuality(readQuality());
 }
 
-auto SettingsManager::readFrameRateLimit() const -> std::optional<int64_t> {
-	if (const auto whole = getAs<int64_t>(KeyFrameRateLimit); whole.has_value())
+auto SettingsManager::readFrameRateLimit(const char* iKey) const -> std::optional<int64_t> {
+	if (const auto whole = getAs<int64_t>(iKey); whole.has_value())
 		return whole;
-	if (const auto number = getAs<float>(KeyFrameRateLimit); number.has_value())
+	if (const auto number = getAs<float>(iKey); number.has_value())
 		return static_cast<int64_t>(std::lround(*number));
 	return std::nullopt;
 }
@@ -274,7 +291,9 @@ void SettingsManager::applyWindow() const {
 								.fullscreen = getAs<bool>(KeyFullscreen),
 								.resizable = getAs<bool>(KeyResizable),
 								.vsync = getAs<bool>(KeyVSync),
-								.frameRateLimit = readFrameRateLimit()};
+								.presentMode = getAs<std::string>(KeyPresentMode),
+								.frameRateLimit = readFrameRateLimit(KeyFrameRateLimit),
+								.backgroundFrameRateLimit = readFrameRateLimit(KeyBackgroundFrameRateLimit)};
 	const WindowSettings applied = m_appliedWindow.value_or(WindowSettings{});
 	const bool first = !m_appliedWindow.has_value();
 	auto& window = app::Application::get().getWindow();
@@ -286,8 +305,19 @@ void SettingsManager::applyWindow() const {
 		window.setResizable(*wanted.resizable);
 	if (wanted.vsync && (first || wanted.vsync != applied.vsync))
 		window.setVSync(*wanted.vsync);
+	if (wanted.presentMode && (first || wanted.presentMode != applied.presentMode)) {
+		const auto mode = renderer::gpu::parsePresentMode(*wanted.presentMode);
+		if (!mode)
+			OWL_CORE_WARN("Settings: Unknown present mode '{}', kept as it is.", *wanted.presentMode)
+		else
+			app::Application::get().getRenderer().getDevice().setPresentModePreference(*mode);
+	}
 	if (wanted.frameRateLimit && (first || wanted.frameRateLimit != applied.frameRateLimit))
 		app::Application::get().setFrameRateLimit(static_cast<uint32_t>(std::max<int64_t>(*wanted.frameRateLimit, 0)));
+	if (wanted.backgroundFrameRateLimit &&
+		(first || wanted.backgroundFrameRateLimit != applied.backgroundFrameRateLimit))
+		app::Application::get().setBackgroundFrameRateLimit(
+				static_cast<uint32_t>(std::max<int64_t>(*wanted.backgroundFrameRateLimit, 0)));
 	m_appliedWindow = wanted;
 }
 

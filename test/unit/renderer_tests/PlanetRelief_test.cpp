@@ -44,10 +44,10 @@ auto decode(const std::vector<uint8_t>& iTexels, const size_t iTexel) -> math::v
 TEST(PlanetRelief, SideFollowsTheHeightMapAndTheDetail) {
 	const PlanetSurface smooth{smoothSettings(), {}, 1};
 	EXPECT_EQ(getPlanetReliefSide(smooth), 0u);
-	PlanetHeightMap map{.size = {256, 256}, .values = std::vector<float>(size_t{256} * 256, 0.5f)};
+	PlanetHeightMap map{.size = {256, 256}, .values = std::vector<float>(size_t{256} * 256, 0.5f), .packed = {}};
 	const PlanetSurface mapped{smoothSettings(), map, 1};
 	EXPECT_EQ(getPlanetReliefSide(mapped), 192u);
-	map = {.size = {2048, 2048}, .values = std::vector<float>(size_t{2048} * 2048, 0.5f)};
+	map = {.size = {2048, 2048}, .values = std::vector<float>(size_t{2048} * 2048, 0.5f), .packed = {}};
 	EXPECT_EQ(getPlanetReliefSide(PlanetSurface{smoothSettings(), map, 1}), g_planetReliefSmallSide);
 	// A large body: the side follows its size, up to the widest.
 	auto large = smoothSettings();

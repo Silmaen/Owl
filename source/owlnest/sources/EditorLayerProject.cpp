@@ -1141,6 +1141,7 @@ void EditorLayer::openProject(const std::filesystem::path& iDir) {
 											  true);
 	mountProjectExtensions();
 	app::Application::get().getEngineContext().setSimulationSettings(m_project.simulation);
+	script::ScriptEngine::setGcSettings(m_project.scriptGc);
 	app::Application::get().getEngineContext().setAutosaveSettings(m_project.autosave);
 	app::Application::get().getEngineContext().setNetworkRules(m_project.network);
 	app::Application::get().getEngineContext().setNetworkGame(m_project.name,
@@ -1285,6 +1286,7 @@ void EditorLayer::closeProject() {
 	context.getHudThemeLibrary().clear();
 	m_project = {};
 	app.getEngineContext().setSimulationSettings(m_project.simulation);
+	script::ScriptEngine::setGcSettings(m_project.scriptGc);
 	app.getEngineContext().setAutosaveSettings(m_project.autosave);
 	app.getEngineContext().setNetworkRules(m_project.network);
 	app.getEngineContext().setNetworkGame(m_project.name, network::getVersionNumber(m_project.getGameVersion()));

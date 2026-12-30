@@ -131,33 +131,34 @@ end
 
 ### Lifecycle Callbacks
 
-| Callback                      | When                                                                                 | Arguments                     |
-|-------------------------------|--------------------------------------------------------------------------------------|-------------------------------|
-| `on_create()`                 | Scene enters Play mode                                                               | None                          |
-| `on_update(dt)`               | Every frame during Play mode                                                         | `dt`: delta time (seconds)    |
-| `on_tick(dt)`                 | Every fixed simulation tick (60 Hz)                                                  | `dt`: tick duration (seconds) |
-| `on_late_update(dt)`          | Every frame after the physics, the transforms holding the poses the frame draws      | `dt`: frame time (seconds)    |
-| `on_destroy()`                | Entity destroyed, or Play mode ends                                                  | None                          |
-| `on_collision(other_id)`      | Body starts touching another entity's body                                           | `other_id`: handle            |
-| `on_collision_exit(other_id)` | Last contact with another entity's body ends                                         | `other_id`: handle            |
-| `on_joint_break(other_id)`    | A breakable joint of the entity, or linked to it, breaks under its load              | `other_id`: handle, 0 = world |
-| `on_joint_break(a, b)`        | Any breakable joint breaks; in the scene, HUD and mod scripts                        | `a`, `b`: handles, 0 = world  |
-| `on_block_broken(x, y, z, block)` | A `VoxelPlayer` breaks a block; in the script of the player and of the voxel world | position, the id it held      |
-| `on_block_placed(x, y, z, block)` | A `VoxelPlayer` places a block; in the script of the player and of the voxel world | position, the id placed       |
-| `on_demoted()`                | The entity's `SimulationLod` demotes it                                              | None                          |
-| `on_promoted()`               | The entity's `SimulationLod` promotes it                                             | None                          |
-| `on_coarse_tick(dt)`          | Every `coarseInterval` ticks while demoted, instead of `on_update` and `on_tick`     | `dt`: seconds covered         |
-| `on_scene_load()`             | Every script of the level is created; reaches mod entry scripts                      | None                          |
-| `on_entity_spawn(id, root_id)`| Each entity of a spawned subtree, root first; reaches scene, HUD and mod scripts     | `id`, `root_id`: handles      |
-| `on_entity_destroy(id)`       | An entity is destroyed at run time, before it goes; reaches mod entry scripts        | `id`: handle                  |
-| `on_player_join(player)`      | A player joins the lobby of the network session                                      | `player`: player number       |
-| `on_player_leave(player)`     | A player leaves the session                                                          | `player`: player number       |
-| `on_lobby_changed()`          | The lobby changes (players, ready flags, input types)                                | None                          |
-| `on_match_start()`            | The match of the network session starts                                              | None                          |
-| `on_desync(tick)`             | A lockstep match diverged                                                            | `tick`: first diverging tick  |
-| `on_disconnected(reason)`     | The network session ended or was refused                                             | `reason`: text                |
-| `on_subspace_change(player, from, to)` | A player finished moving between two subspaces of a lockstep match           | Player number, subspaces      |
-| `on_text_link(id, key)`                | A link of a rich text (`UiText` with `markup`) is clicked                    | `id`: text handle, `key`      |
+| Callback                               | When                                                                                                                 | Arguments                     |
+|----------------------------------------|----------------------------------------------------------------------------------------------------------------------|-------------------------------|
+| `on_create()`                          | Scene enters Play mode                                                                                               | None                          |
+| `on_update(dt)`                        | Every frame during Play mode                                                                                         | `dt`: delta time (seconds)    |
+| `on_tick(dt)`                          | Every fixed simulation tick (60 Hz)                                                                                  | `dt`: tick duration (seconds) |
+| `on_late_update(dt)`                   | Every frame after the physics, the transforms holding the poses the frame draws                                      | `dt`: frame time (seconds)    |
+| `on_destroy()`                         | Entity destroyed, or Play mode ends                                                                                  | None                          |
+| `on_collision(other_id)`               | Body starts touching another entity's body                                                                           | `other_id`: handle            |
+| `on_collision_exit(other_id)`          | Last contact with another entity's body ends                                                                         | `other_id`: handle            |
+| `on_joint_break(other_id)`             | A breakable joint of the entity, or linked to it, breaks under its load                                              | `other_id`: handle, 0 = world |
+| `on_joint_break(a, b)`                 | Any breakable joint breaks; in the scene, HUD and mod scripts                                                        | `a`, `b`: handles, 0 = world  |
+| `on_physics_invalid(id)`               | The body of an entity got a pose that is not finite and was frozen; in its script and the scene, HUD and mod scripts | `id`: handle of the entity    |
+| `on_block_broken(x, y, z, block)`      | A `VoxelPlayer` breaks a block; in the script of the player and of the voxel world                                   | position, the id it held      |
+| `on_block_placed(x, y, z, block)`      | A `VoxelPlayer` places a block; in the script of the player and of the voxel world                                   | position, the id placed       |
+| `on_demoted()`                         | The entity's `SimulationLod` demotes it                                                                              | None                          |
+| `on_promoted()`                        | The entity's `SimulationLod` promotes it                                                                             | None                          |
+| `on_coarse_tick(dt)`                   | Every `coarseInterval` ticks while demoted, instead of `on_update` and `on_tick`                                     | `dt`: seconds covered         |
+| `on_scene_load()`                      | Every script of the level is created; reaches mod entry scripts                                                      | None                          |
+| `on_entity_spawn(id, root_id)`         | Each entity of a spawned subtree, root first; reaches scene, HUD and mod scripts                                     | `id`, `root_id`: handles      |
+| `on_entity_destroy(id)`                | An entity is destroyed at run time, before it goes; reaches mod entry scripts                                        | `id`: handle                  |
+| `on_player_join(player)`               | A player joins the lobby of the network session                                                                      | `player`: player number       |
+| `on_player_leave(player)`              | A player leaves the session                                                                                          | `player`: player number       |
+| `on_lobby_changed()`                   | The lobby changes (players, ready flags, input types)                                                                | None                          |
+| `on_match_start()`                     | The match of the network session starts                                                                              | None                          |
+| `on_desync(tick)`                      | A lockstep match diverged                                                                                            | `tick`: first diverging tick  |
+| `on_disconnected(reason)`              | The network session ended or was refused                                                                             | `reason`: text                |
+| `on_subspace_change(player, from, to)` | A player finished moving between two subspaces of a lockstep match                                                   | Player number, subspaces      |
+| `on_text_link(id, key)`                | A link of a rich text (`UiText` with `markup`) is clicked                                                            | `id`: text handle, `key`      |
 
 All callbacks are optional — missing callbacks are silently skipped.
 
@@ -425,6 +426,19 @@ function on_update(dt)
 end
 ```
 
+`time.now()` reads a monotonic high-resolution clock in seconds at the call itself, so a long job spreads over frames
+by the time it took rather than a guessed count:
+
+```lua
+function on_update(dt)
+    local start = time.now()
+    while next_cell <= #cells and time.now() - start < 0.002 do
+        sample(cells[next_cell])
+        next_cell = next_cell + 1
+    end
+end
+```
+
 ### `ui`
 
 `ui.find(name)` returns the first widget with this tag, searching the HUD asset before the scene (0 when none); the other
@@ -675,6 +689,10 @@ widget values, the body velocities and the cells of every tilemap changed since 
 scene of a save keeps the edited chunks of a procedural `VoxelWorld`, the tilemap an entity shows, a slid
 `RaycastPushWall` and a `RaycastDoor` that is not closed.
 
+A slot is written atomically, and the save it replaces, when it reads, stays beside it as `save_<slot>.owl_save.bak`.
+A slot file that does not read (corrupt, cut short, without its header) gives way to that backup at the load, in the
+list of the saves and for the scene path of the slot; `save.delete_save` removes both.
+
 #### Migrating the data of older saves
 
 A game that changes the shape of its game state numbers its data versions. The scene script declares each one with
@@ -723,21 +741,26 @@ project assets) overlaid with user overrides (`settings.yml` in user directory).
 
 **Built-in keys** (auto-applied by `settings.apply()`):
 
-| Key                 | Type   | Description                                                                   |
-|---------------------|--------|-------------------------------------------------------------------------------|
-| `resolution_width`  | int    | Window width in pixels                                                        |
-| `resolution_height` | int    | Window height in pixels                                                       |
-| `fullscreen`        | bool   | Fullscreen mode                                                               |
-| `resizable`         | bool   | Window resizable                                                              |
-| `vsync`             | bool   | Vertical synchronisation of the window                                        |
-| `frame_rate_limit`  | int    | Most frames per second of the main loop, 0 for no limit                       |
-| `volume_master`     | float  | Master bus volume                                                             |
-| `volume_music`      | float  | Music bus volume                                                              |
-| `volume_sfx`        | float  | SFX bus volume                                                                |
-| `volume_ambient`    | float  | Ambient bus volume                                                            |
-| `volume_voice`      | float  | Voice bus volume                                                              |
-| `quality_preset`    | string | Graphics quality preset (`low`, `medium`, `high`, `ultra`, `custom`)          |
-| `quality_*`         | float  | Graphics quality values, see [Graphics quality](renderer.md#renderer-quality) |
+| Key                           | Type   | Description                                                                                   |
+|-------------------------------|--------|-----------------------------------------------------------------------------------------------|
+| `resolution_width`            | int    | Window width in pixels                                                                        |
+| `resolution_height`           | int    | Window height in pixels                                                                       |
+| `fullscreen`                  | bool   | Fullscreen mode                                                                               |
+| `resizable`                   | bool   | Window resizable                                                                              |
+| `vsync`                       | bool   | Vertical synchronisation of the window                                                        |
+| `present_mode`                | string | `auto` (from `vsync`), `fifo`, `mailbox` or `immediate` (Vulkan, see below)                   |
+| `frame_rate_limit`            | int    | Most frames per second of the main loop, 0 for no limit                                       |
+| `background_frame_rate_limit` | int    | Most frames per second out of focus or minimized, 0 for none (see below)                      |
+| `volume_master`               | float  | Master bus volume                                                                             |
+| `volume_music`                | float  | Music bus volume                                                                              |
+| `volume_sfx`                  | float  | SFX bus volume                                                                                |
+| `volume_ambient`              | float  | Ambient bus volume                                                                            |
+| `volume_voice`                | float  | Voice bus volume                                                                              |
+| `quality_preset`              | string | Graphics quality preset (`low`, `medium`, `high`, `ultra`, `custom`)                          |
+| `quality_*`                   | float  | Graphics quality values, see [Graphics quality](renderer.md#renderer-quality)                 |
+| `brightness`                  | float  | Brightness of the world, 0.5 to 2 (1 leaves it)                                               |
+| `sound_max_voices`            | int    | Most sounds through a real source, the others virtual ([Voice budget](sound.md#sound-voices)) |
+| `gamma`                       | float  | Gamma of the world, 0.5 to 3: above 1 brightens the mid tones                                 |
 
 The accessibility keys (`ui_scale`, `color_blind_mode`, `color_blind_strength`, `reduced_motion`, `subtitles`,
 `subtitle_scale`, `subtitle_background`) apply at the next frame without `settings.apply()`, but for the transition
@@ -748,6 +771,16 @@ removes them.
 The window keys (`resolution_*`, `fullscreen`, `resizable`, `vsync`, `frame_rate_limit`) apply to the game's own window
 (the runner, an exported game), not to the window of Owl Nest, and only when they changed since the last
 `settings.apply()`: a pace the game sets otherwise stays until the player changes the setting.
+`background_frame_rate_limit` caps the loop while the window is out of focus (15 is a fair value on a handheld); a
+minimized window draws nothing and its loop runs at that cap, 15 frames per second without one, the sound going on.
+Owl Nest has its own *Background frame rate* in its settings.
+`present_mode` picks how the Vulkan swap chain shows the frames: `fifo` waits for the display, `mailbox` replaces the
+waiting frame (no tearing, lower latency), `immediate` shows it at once (tearing). A mode the display lacks falls back
+towards `fifo` (`immediate`, then `mailbox`, then `fifo`); `auto` follows `vsync`. OpenGL follows `vsync` alone.
+
+`brightness` and `gamma` adjust the world of the main view after its tone mapping, in the colour encoding
+(`Renderer::setDisplayAdjust`): the HUD and the render targets keep their colours, so a brightness menu stays
+readable while the player tunes it.
 
 The `volume_*` keys are the player's volume of each mixer bus, multiplied by the designer mix of the scene
 ([Mixer](sound.md#sound-mixer)).
@@ -1023,6 +1056,25 @@ process; the scenario and export tests set it from the CMake option of the same 
   permission and the game grants it. That is the boundary for a mod shared by other players, with its limits (a module
   of the game replaced by a pack, the game state read by the game's own scripts):
   [What a mod can reach](mods.md#mods-sandbox).
+
+### Native code and garbage collection {#scripting-native}
+
+A script whose first line is `--!native` is compiled to native code by Luau's code generation when it is loaded, on
+x64 and arm64: a tight loop of arithmetic (a planner, a survey of the ground) runs several times faster. The other
+scripts stay interpreted, and every script is interpreted on the Web and while the script debugger is on (its
+breakpoints need the interpreter). Native code keeps the sandbox and the time quota: the watchdog interrupts it at
+its loops as it does the interpreter. `ScriptEngine::isNativeCodeSupported()` tells whether it is available.
+
+The incremental garbage collector of every Lua state follows the project, never a script: `scripting:` in
+`owl_project.yml`, edited in Owl Nest under *Project Settings > Scripting*:
+
+| Key          | Default | Range     | Effect                                                                                 |
+|--------------|---------|-----------|----------------------------------------------------------------------------------------|
+| `gcGoal`     | `200`   | 100–1000  | Heap size, in percent of the live data after a cycle, at which the next cycle starts   |
+| `gcStepSize` | `1`     | 1–1024    | Kilobytes a script allocates between two incremental steps                             |
+
+A higher goal runs the collector less often and keeps more memory; a larger step makes fewer, longer steps. The
+export carries them to the game (`GcGoal`, `GcStepSize` of `runner.yml`).
 
 ## Hot reload {#scripting-hot-reload}
 

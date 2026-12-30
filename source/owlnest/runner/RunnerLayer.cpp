@@ -31,6 +31,7 @@
 #include <scene/SaveManager.h>
 #include <scene/SceneSerializer.h>
 #include <scene/ScreenTransition.h>
+#include <scene/Screenshot.h>
 #include <scene/ScriptedComponents.h>
 #include <scene/SettingsManager.h>
 #include <scene/UiInputSystem.h>
@@ -132,6 +133,9 @@ void RunnerConfig::loadYaml(const std::filesystem::path& iPath) {
 		get(appConfig, "TickRate", simulation.tickRate);
 		get(appConfig, "MaxTicksPerFrame", simulation.maxTicksPerFrame);
 		simulation = simulation.clamped();
+		get(appConfig, "GcGoal", scriptGc.goal);
+		get(appConfig, "GcStepSize", scriptGc.stepSizeKb);
+		scriptGc = scriptGc.clamped();
 		get(appConfig, "AutosaveInterval", autosave.intervalSeconds);
 		get(appConfig, "AutosaveOnSceneChange", autosave.onSceneChange);
 		get(appConfig, "AutosaveSlot", autosave.slot);
@@ -199,6 +203,8 @@ void RunnerConfig::saveYaml(const std::filesystem::path& iPath) const {
 	out << core::yaml::Key << "Resizable" << core::yaml::Value << resizable;
 	out << core::yaml::Key << "TickRate" << core::yaml::Value << simulation.tickRate;
 	out << core::yaml::Key << "MaxTicksPerFrame" << core::yaml::Value << simulation.maxTicksPerFrame;
+	out << core::yaml::Key << "GcGoal" << core::yaml::Value << scriptGc.goal;
+	out << core::yaml::Key << "GcStepSize" << core::yaml::Value << scriptGc.stepSizeKb;
 	if (!rendererStack.isEmpty())
 		out << core::yaml::Key << "RendererStack" << core::yaml::Value
 			<< core::YamlDocument{rendererStack.toYaml()}.getRoot();
@@ -278,6 +284,7 @@ void RunnerLayer::onAttach() {
 		m_config.loadYaml(config);
 	}
 	app::Application::get().getEngineContext().setSimulationSettings(m_config.simulation);
+	script::ScriptEngine::setGcSettings(m_config.scriptGc);
 	app::Application::get().getEngineContext().setAutosaveSettings(m_config.autosave);
 	app::Application::get().getEngineContext().setNetworkRules(m_config.network);
 	app::Application::get().getEngineContext().setNetworkGame(m_config.gameName,
@@ -551,6 +558,10 @@ auto RunnerLayer::attachSourceScene(const std::filesystem::path& iProject, const
 					get(simulation, "tickRate", m_config.simulation.tickRate);
 					get(simulation, "maxTicksPerFrame", m_config.simulation.maxTicksPerFrame);
 				}
+				if (const auto scripting = project["scripting"]; scripting) {
+					get(scripting, "gcGoal", m_config.scriptGc.goal);
+					get(scripting, "gcStepSize", m_config.scriptGc.stepSizeKb);
+				}
 				if (const auto autosave = project["autosave"]; autosave) {
 					get(autosave, "interval", m_config.autosave.intervalSeconds);
 					get(autosave, "onSceneChange", m_config.autosave.onSceneChange);
@@ -578,6 +589,7 @@ auto RunnerLayer::attachSourceScene(const std::filesystem::path& iProject, const
 	}
 	app::Application::get().getEngineContext().getSettings().setGameName(m_config.gameName);
 	app::Application::get().getEngineContext().setSimulationSettings(m_config.simulation);
+	script::ScriptEngine::setGcSettings(m_config.scriptGc);
 	app::Application::get().getEngineContext().setNetworkRules(m_config.network);
 	app::Application::get().getEngineContext().setNetworkGame(m_config.gameName,
 															  network::getVersionNumber(m_config.version));
@@ -739,6 +751,11 @@ void RunnerLayer::updateSceneRuntime(const core::Timestep& iTimeStep) {
 	m_activeScene->onUpdateRuntime(iTimeStep);
 	if (m_frameBench)
 		m_frameBench->onSceneUpdated(m_activeScene->getLastRuntimeTimings());
+	else if (!m_scenario && m_activeScene->getActions().isJustPressed(scene::g_screenshotAction))
+		std::ignore =
+				scene::captureScreenshot(*m_activeScene, m_viewportSize,
+										 scene::nextScreenshotPath(scene::getScreenshotDirectory(m_config.gameName),
+																   std::chrono::system_clock::now()));
 }
 
 void RunnerLayer::installRenderStack() {

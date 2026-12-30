@@ -147,7 +147,7 @@ public:
 	/**
 	 * @brief
 	 *  The built-in actions engine systems read: `move`, `look`, `jump`, `descend`, `sprint`, `boost`, `interact`,
-	 *  `primary`, `secondary` and the `ui_*` navigation.
+	 *  `primary`, `secondary`, the `ui_*` navigation and `screenshot` (F12, read by the runner and Owl Nest Play).
 	 * @return The default map.
 	 */
 	[[nodiscard]] static auto createDefault() -> ActionMap;

@@ -1103,7 +1103,7 @@ flowchart LR
 ## Graphics quality {#renderer-quality}
 
 `renderer::QualitySettings` is what a player chooses: `renderScale`, `shadowScale`, `maxCascades`, `lodBias`,
-`msaaSamples`, `particleScale` and `textureScale`, with the presets `low`, `medium`, `high` (the defaults: nothing is
+`msaaSamples`, `particleScale`, `textureScale`, `volumeSteps`, `cloudScale` and `anisotropy`, with the presets `low`, `medium`, `high` (the defaults: nothing is
 scaled) and `ultra` (`QualitySettings::fromPreset`, `getPreset`, `presetName`, `parsePreset`). `Renderer::setQuality`
 gives it to the renderer and every scene drawn follows it:
 
@@ -1118,6 +1118,7 @@ gives it to the renderer and every scene drawn follows it:
 | `textureScale`  | The images of meshes loaded afterwards skip their top mip levels (`round(-log2(scale))`)            |
 | `volumeSteps`   | Steps of the march through a volume and a volumetric planet cloud (8 to 256; presets 16, 32, 48, 96) |
 | `cloudScale`    | Volumetric planet clouds are marched at that fraction of the frame (0.25 to 1; presets 0.25, 0.5, 0.5, 1) and filtered back up ([planets](planets.md#planets-shells)) |
+| `anisotropy`    | Anisotropic filtering of the filtered textures: 1 (off), 2, 4, 8 or 16 within the GPU limit (presets 2, 8, 16, 16); the samplers are made again on a change (Vulkan) |
 
 The render scale reuses the pixel-art path: a 3D layer is drawn into a colour and a depth target of the scaled size,
 then a composite pass filters it up into the scene colour (colours weighted by coverage so a silhouette does not blend
@@ -1145,7 +1146,7 @@ under the settings of the player (the image tests use it).
 
 `SettingsManager` keeps them in the settings (`quality_preset`, `quality_render_scale`, `quality_shadow_scale`,
 `quality_max_cascades`, `quality_lod_bias`, `quality_msaa_samples`, `quality_particle_scale`, `quality_texture_scale`,
-`quality_volume_steps`, `quality_cloud_scale`):
+`quality_volume_steps`, `quality_cloud_scale`, `quality_anisotropy`):
 the preset gives the values, each key overrides its field, `applyBuiltins` hands the result to the renderer. Lua:
 `settings.get_quality_preset`, `settings.set_quality_preset`, `settings.get_quality`, `settings.set_quality`.
 
@@ -1833,6 +1834,15 @@ A graphics shader source may `#include "x.slangh"`: the file is looked up next t
 `shaders/common/`. `.slangh` files are headers, never baked or compiled on their own. The SPIR-V cache key hashes the
 expanded text (`renderer::utils::readShaderSource`), so editing an included file recompiles every shader using it.
 `common/pbr.slangh` is shared by the mesh and voxel shaders.
+
+### Vulkan pipeline cache {#renderer-pipeline-cache}
+
+The Vulkan backend creates every graphics and compute pipeline (ImGui's included) through one `VkPipelineCache`. At
+start it reads the pipeline cache file of the [cache directory](architecture.md#architecture-user-directory); the data
+is used only when its header (version 1, vendor, device and the driver's pipeline cache UUID) matches the device, and
+is discarded otherwise, so a driver update or another GPU starts from an empty cache. At shutdown the cache is written
+back atomically. The SPIR-V cache of the shaders is apart from it: a
+changed shader is a new pipeline key, never a stale pipeline.
 
 ### Shader Library
 

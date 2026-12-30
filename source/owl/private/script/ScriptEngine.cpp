@@ -337,7 +337,7 @@ auto ScriptEngine::getHookNames() -> const std::vector<std::string>& {
 			"on_interact",     "on_timer",          "on_demoted",         "on_promoted",      "on_coarse_tick",
 			"on_joint_break",  "on_player_join",    "on_player_leave",    "on_lobby_changed", "on_match_start",
 			"on_desync",       "on_disconnected",   "on_scene_load",      "on_entity_spawn",  "on_entity_destroy",
-			"on_block_broken", "on_block_placed",   "on_subspace_change", "on_text_link"};
+			"on_block_broken", "on_block_placed",   "on_subspace_change", "on_text_link",     "on_physics_invalid"};
 	return names;
 }
 
@@ -365,6 +365,23 @@ auto ScriptEngine::extractPropertiesFromBuffer(const std::vector<uint8_t>& iData
 }
 
 void ScriptEngine::setDefaultQuotas(const ScriptQuotas& iQuotas) { defaultQuotas() = iQuotas; }
+
+namespace {
+auto gcSettings() -> ScriptGcSettings& {
+	static ScriptGcSettings settings;
+	return settings;
+}
+}// namespace
+
+auto ScriptGcSettings::clamped() const -> ScriptGcSettings {
+	return {.goal = std::clamp(goal, minGoal, maxGoal), .stepSizeKb = std::clamp(stepSizeKb, 1u, maxStepSizeKb)};
+}
+
+void ScriptEngine::setGcSettings(const ScriptGcSettings& iSettings) { gcSettings() = iSettings.clamped(); }
+
+auto ScriptEngine::getGcSettings() -> ScriptGcSettings { return gcSettings(); }
+
+auto ScriptEngine::isNativeCodeSupported() -> bool { return LuaEngine::isNativeCodeSupported(); }
 
 auto ScriptEngine::getDefaultQuotas() -> ScriptQuotas { return defaultQuotas(); }
 

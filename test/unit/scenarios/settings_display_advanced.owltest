@@ -1,0 +1,69 @@
+# The advanced display row of the Engine Demo settings menu with actions only: ten `ui_down` from the sliders reach its
+# brightness button below the display row, `ui_left` twice then `ui_accept` cycles the present mode (auto, fifo,
+# mailbox), `ui_right` the anisotropy (16x wraps to 1x, then 2x, 4x), then the brightness, the background frame rate
+# and the voices.
+scene: ../../../engine_demo/scenes/settings_menu.owl
+project: ../../../engine_demo
+steps:
+  - frames: 10
+  - expect: {gamestate: settings_present_mode, equals: 1}
+  - expect: {gamestate: settings_anisotropy, equals: 16}
+  - expect: {gamestate: settings_brightness, equals: 1}
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_down: true, frames: 1}
+  - frames: 2
+  - actions: {ui_left: true, frames: 1}
+  - frames: 2
+  - actions: {ui_left: true, frames: 1}
+  - frames: 2
+  - actions: {ui_accept: true, frames: 1}
+  - frames: 2
+  - expect: {setting: present_mode, equals: fifo}
+  - expect: {gamestate: settings_present_mode, equals: 2}
+  - actions: {ui_accept: true, frames: 1}
+  - frames: 2
+  - expect: {setting: present_mode, equals: mailbox}
+  - expect: {gamestate: settings_present_mode, equals: 3}
+  - actions: {ui_right: true, frames: 1}
+  - frames: 2
+  - actions: {ui_accept: true, frames: 1}
+  - frames: 2
+  - expect: {gamestate: settings_anisotropy, equals: 1}
+  - actions: {ui_accept: true, frames: 1}
+  - frames: 2
+  - expect: {gamestate: settings_anisotropy, equals: 2}
+  - actions: {ui_accept: true, frames: 1}
+  - frames: 2
+  - expect: {gamestate: settings_anisotropy, equals: 4}
+  - actions: {ui_right: true, frames: 1}
+  - frames: 2
+  - actions: {ui_accept: true, frames: 1}
+  - frames: 2
+  - expect: {gamestate: settings_brightness, equals: 1.2}
+  - actions: {ui_right: true, frames: 1}
+  - frames: 2
+  - actions: {ui_accept: true, frames: 1}
+  - frames: 2
+  - expect: {setting: background_frame_rate_limit, equals: 15}
+  - actions: {ui_right: true, frames: 1}
+  - frames: 2
+  - actions: {ui_accept: true, frames: 1}
+  - frames: 2
+  - expect: {setting: sound_max_voices, equals: 64}

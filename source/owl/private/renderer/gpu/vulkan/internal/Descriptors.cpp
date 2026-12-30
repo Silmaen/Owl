@@ -138,8 +138,8 @@ void TextureData::createSampler() {
 			.addressModeV = address,
 			.addressModeW = address,
 			.mipLodBias = {},
-			.anisotropyEnable = nearest ? VK_FALSE : VK_TRUE,
-			.maxAnisotropy = nearest ? 1.f : vkc.getMaxSamplerAnisotropy(),
+			.anisotropyEnable = nearest || vkc.getSamplerAnisotropy() <= 1.f ? VK_FALSE : VK_TRUE,
+			.maxAnisotropy = nearest ? 1.f : vkc.getSamplerAnisotropy(),
 			.compareEnable = VK_FALSE,
 			.compareOp = VK_COMPARE_OP_ALWAYS,
 			.minLod = 0.f,
@@ -397,6 +397,13 @@ auto Descriptors::isTextureRegistered(const uint32_t iIndex) const -> bool {
 auto Descriptors::getTextureData(const uint32_t iIndex) -> TextureData& { return *m_textures.getTextureData(iIndex); }
 
 void Descriptors::unregisterTexture(const uint32_t iIndex) { m_textures.unregisterTexture(iIndex); }
+
+void Descriptors::recreateSamplers() {
+	for (const auto& [id, texture]: m_textures.textures) {
+		if (texture != nullptr && !texture->borrowed && texture->textureSampler != nullptr)
+			texture->createSampler();
+	}
+}
 
 void Descriptors::setTextures(const std::span<const uint32_t> iTextureIds, const size_t iCurrentFrame) {
 	m_textureBind.assign(iTextureIds.begin(), iTextureIds.end());

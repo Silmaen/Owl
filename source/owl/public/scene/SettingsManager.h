@@ -188,12 +188,13 @@ public:
 	 * @brief
 	 *  Apply built-in settings to engine subsystems (window, sound).
 	 *
-	 * Applies resolution, fullscreen, resizable and vsync to the window and the frame rate limit to the application
-	 * (the window settings), the `volume_*` keys to the player's volume of the mixer buses (applyVolumes), the language
-	 * to the engine context and the reduced motion (`Accessibility`) to its screen transition, and the `quality_*` keys
-	 * to the renderer (`applyQuality`). The window settings apply only when the game owns the window
-	 * (`setWindowOwned`, the runner) and only when they changed since the last application: an editor window is never
-	 * resized nor paced, and changing another setting keeps a window the player resized.
+	 * Applies resolution, fullscreen, resizable, vsync and the present mode to the window and the frame rate limits to
+	 * the application (the window settings), the `volume_*` keys to the player's volume of the mixer buses
+	 * (applyVolumes), `sound_max_voices` to the voice budget of the sound backend, the language to the engine context
+	 * and the reduced motion (`Accessibility`) to its screen transition, the `quality_*` keys to the renderer
+	 * (`applyQuality`) and `brightness` and `gamma` to its colour encoding. The window settings apply only when the
+	 * game owns the window (`setWindowOwned`, the runner) and only when they changed since the last application: an
+	 * editor window is never resized nor paced, and changing another setting keeps a window the player resized.
 	 */
 	void applyBuiltins() const;
 
@@ -239,8 +240,12 @@ public:
 	static constexpr auto KeyResizable = "resizable";
 	/// Built-in key: vertical synchronisation of the window (bool).
 	static constexpr auto KeyVSync = "vsync";
+	/// Built-in key: present mode of the swap chain (`auto`, `fifo`, `mailbox`, `immediate`; Vulkan).
+	static constexpr auto KeyPresentMode = "present_mode";
 	/// Built-in key: most frames per second of the main loop (integer, 0 for no limit).
 	static constexpr auto KeyFrameRateLimit = "frame_rate_limit";
+	/// Built-in key: most frames per second while the window is out of focus or minimized (integer, 0 for no cap).
+	static constexpr auto KeyBackgroundFrameRateLimit = "background_frame_rate_limit";
 	/// Built-in key for master volume.
 	static constexpr auto KeyVolumeMaster = "volume_master";
 	/// Built-in key for music volume.
@@ -251,6 +256,12 @@ public:
 	static constexpr auto KeyVolumeAmbient = "volume_ambient";
 	/// Built-in key for the volume of the Voice bus.
 	static constexpr auto KeyVolumeVoice = "volume_voice";
+	/// Built-in key: most sounds playing through a real source at once, the others virtual (integer, 32 by default).
+	static constexpr auto KeySoundMaxVoices = "sound_max_voices";
+	/// Built-in key: brightness of the world of the main view, from 0.5 to 2 (1 leaves it).
+	static constexpr auto KeyBrightness = "brightness";
+	/// Built-in key: gamma of the world of the main view, from 0.5 to 3 (1 leaves it).
+	static constexpr auto KeyGamma = "gamma";
 	/// Built-in key: code of the language of the texts (`Localisation`), applied to the engine context.
 	static constexpr auto KeyLanguage = "language";
 	/// Built-in key: name of the graphics quality preset (`low`, `medium`, `high`, `ultra`, `custom`).
@@ -273,6 +284,8 @@ public:
 	static constexpr auto KeyQualityVolumeSteps = "quality_volume_steps";
 	/// Built-in key: size scale of the volumetric planet clouds of the graphics quality.
 	static constexpr auto KeyQualityCloudScale = "quality_cloud_scale";
+	/// Built-in key: anisotropic filtering of the graphics quality (1 for off, 2, 4, 8, 16).
+	static constexpr auto KeyQualityAnisotropy = "quality_anisotropy";
 
 	/**
 	 * @brief
@@ -304,10 +317,11 @@ private:
 
 	/**
 	 * @brief
-	 *  Read the `frame_rate_limit` key, stored as an integer or a number.
+	 *  Read a frame rate key, stored as an integer or a number.
+	 * @param[in] iKey The key (`frame_rate_limit`, `background_frame_rate_limit`).
 	 * @return The limit, empty when the key is absent.
 	 */
-	[[nodiscard]] auto readFrameRateLimit() const -> std::optional<int64_t>;
+	[[nodiscard]] auto readFrameRateLimit(const char* iKey) const -> std::optional<int64_t>;
 
 	/// Game name for directory path.
 	std::string m_gameName;
@@ -327,8 +341,12 @@ private:
 		std::optional<bool> resizable;
 		/// Vertical synchronisation, if set.
 		std::optional<bool> vsync;
+		/// Present mode name, if set.
+		std::optional<std::string> presentMode;
 		/// Frame rate limit, if set.
 		std::optional<int64_t> frameRateLimit;
+		/// Frame rate limit out of focus, if set.
+		std::optional<int64_t> backgroundFrameRateLimit;
 		/**
 		 * @brief
 		 *  Compare two window settings.

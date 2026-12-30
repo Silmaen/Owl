@@ -10,6 +10,7 @@
 
 #include "PhysicalDeviceCapabilities.h"
 #include "math/vectors.h"
+#include "renderer/gpu/PresentMode.h"
 
 #include <cstdint>
 #include <string>
@@ -158,6 +159,14 @@ public:
 
 	/**
 	 * @brief
+	 *  The pipeline cache every pipeline is created with, loaded from the cache directory at start and written back
+	 *  at release (see `PipelineCacheFile.h`).
+	 * @return The cache, null when it could not be made.
+	 */
+	[[nodiscard]] auto getPipelineCache() const -> VkPipelineCache { return m_pipelineCache; }
+
+	/**
+	 * @brief
 	 *  Get The API version of the vulkan instance.
 	 * @return The API version of the vulkan instance.
 	 */
@@ -277,6 +286,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Ask for a present mode of the next swap chain.
+	 * @param[in] iMode The mode, `Auto` to follow the vertical synchronisation.
+	 */
+	void setPresentModePreference(const PresentMode iMode) { m_presentPreference = iMode; }
+
+	/**
+	 * @brief
 	 *  Get the name of the selected physical device.
 	 * @return The device name, empty before initialisation.
 	 */
@@ -332,6 +348,20 @@ public:
 
 	/**
 	 * @brief
+	 *  Set the anisotropic filtering asked for the filtered textures.
+	 * @param[in] iSamples 1 (off), 2, 4, 8 or 16.
+	 */
+	void setSamplerAnisotropy(const uint32_t iSamples) { m_samplerAnisotropy = iSamples; }
+
+	/**
+	 * @brief
+	 *  Anisotropy of the samplers of the filtered textures: the one asked for, within the GPU limit.
+	 * @return The anisotropy, 1 when off.
+	 */
+	[[nodiscard]] auto getSamplerAnisotropy() const -> float;
+
+	/**
+	 * @brief
 	 *  Alignment that satisfies both the uniform and the storage buffer offset limits.
 	 * @return The alignment in bytes (a power of two).
 	 */
@@ -384,6 +414,10 @@ private:
 	bool m_vSync = true;
 	/// MAILBOX instead of FIFO under vertical synchronisation: lower latency, but frames not paced by the display.
 	bool m_lowLatencyPresent = false;
+	/// Anisotropic filtering asked for the filtered textures, 1 for off.
+	uint32_t m_samplerAnisotropy = 16;
+	/// Present mode asked for, `Auto` to follow the vertical synchronisation.
+	PresentMode m_presentPreference = PresentMode::Auto;
 	/// Vulkan instance.
 	VkInstance m_instance = nullptr;
 	/// Vulkan selected physical device.
@@ -416,6 +450,8 @@ private:
 	VkQueue m_presentQueue = nullptr;
 	/// The command pool.
 	VkCommandPool m_commandPool{nullptr};
+	/// Pipeline cache of the device, kept on disk between runs.
+	VkPipelineCache m_pipelineCache{nullptr};
 
 	/**
 	 * @brief
@@ -446,6 +482,18 @@ private:
 	 *  Create queues.
 	 */
 	void createQueues();
+
+	/**
+	 * @brief
+	 *  Create the pipeline cache from the file a previous run of the same device and driver wrote.
+	 */
+	void createPipelineCache();
+
+	/**
+	 * @brief
+	 *  Write the pipeline cache to its file and destroy it.
+	 */
+	void releasePipelineCache();
 
 	/**
 	 * @brief

@@ -302,6 +302,26 @@ TEST(SettingsManager, FrameRateSettingsReachTheWindowAndTheLoop) {
 	guard.settings.applyBuiltins();
 	EXPECT_EQ(app.getFrameRateLimit(), 0u);
 	EXPECT_TRUE(app.getWindow().isVSync());
+	guard.settings.set(SettingsManager::KeyBackgroundFrameRateLimit, int64_t{15});
+	guard.settings.applyBuiltins();
+	EXPECT_EQ(app.getBackgroundFrameRateLimit(), 15u);
+	app.setBackgroundFrameRateLimit(0);
+	releaseWindowApp(application);
+}
+
+TEST(SettingsManager, BrightnessAndGammaReachTheRenderer) {
+	auto application = makeWindowApp();
+	SettingsGuard guard;
+	auto& renderer = app::Application::get().getEngineContext().getRenderer();
+	guard.settings.set(SettingsManager::KeyBrightness, 1.5f);
+	guard.settings.set(SettingsManager::KeyGamma, int64_t{2});
+	guard.settings.applyBuiltins();
+	EXPECT_FLOAT_EQ(renderer.getDisplayAdjust().brightness, 1.5f);
+	EXPECT_FLOAT_EQ(renderer.getDisplayAdjust().gamma, 2.f);
+	guard.settings.set(SettingsManager::KeyBrightness, 9.f);
+	guard.settings.applyBuiltins();
+	EXPECT_FLOAT_EQ(renderer.getDisplayAdjust().brightness, 2.f);
+	renderer.setDisplayAdjust({});
 	releaseWindowApp(application);
 }
 

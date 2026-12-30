@@ -1,0 +1,11 @@
+# The far orbit: L lands by a site of Cinder and sets an outpost beside it, a child of the turning planet tinted by a
+# colour written as a list. Drawn and placed from the pose of Cinder in double, its distance to the centre of the
+# planet holds to the millimetre while Cinder turns.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - input: {key: L, frames: 1}
+  - frames: 300
+  - expect: {gamestate: orbit_landing, equals: 1}
+  - expect: {gamestate: orbit_outpost_tinted, equals: 1}
+  - expect: {gamestate: orbit_outpost_drift, less: 0.0005}

@@ -10,11 +10,13 @@
 
 #include <core/Log.h>
 #include <math/matrices.h>
+#include <renderer/ColorEncoder.h>
 #include <renderer/ParticleSystem.h>
 #include <renderer/QualitySettings.h>
 #include <renderer/Renderer.h>
 
 #include <cstdint>
+#include <limits>
 
 using namespace owl;
 using namespace owl::renderer;
@@ -63,6 +65,17 @@ TEST(QualitySettings, ValuesAreClampedIntoTheirRanges) {
 	EXPECT_FLOAT_EQ(QualitySettings{.cloudScale = 3.f}.clamped().cloudScale, 1.f);
 	EXPECT_LT(QualitySettings::fromPreset(QualityPreset::Low).cloudScale, QualitySettings{}.cloudScale);
 	EXPECT_FLOAT_EQ(QualitySettings::fromPreset(QualityPreset::Ultra).cloudScale, 1.f);
+}
+
+TEST(QualitySettings, AnisotropyIsAPowerOfTwoUpToSixteen) {
+	EXPECT_EQ(QualitySettings{}.anisotropy, 16u);
+	EXPECT_EQ(QualitySettings{.anisotropy = 0}.clamped().anisotropy, 1u);
+	EXPECT_EQ(QualitySettings{.anisotropy = 3}.clamped().anisotropy, 2u);
+	EXPECT_EQ(QualitySettings{.anisotropy = 12}.clamped().anisotropy, 8u);
+	EXPECT_EQ(QualitySettings{.anisotropy = 64}.clamped().anisotropy, 16u);
+	EXPECT_LT(QualitySettings::fromPreset(QualityPreset::Low).anisotropy,
+			  QualitySettings::fromPreset(QualityPreset::Medium).anisotropy);
+	EXPECT_EQ(QualitySettings{.anisotropy = 4}.getPreset(), QualityPreset::Custom);
 }
 
 TEST(QualitySettings, TheShadowScaleStaysWithinTheMapSizes) {
@@ -116,4 +129,16 @@ TEST(QualitySettings, TheParticleScaleScalesTheEmission) {
 	EXPECT_NEAR(static_cast<float>(full), 100.f, 3.f);
 	EXPECT_NEAR(static_cast<float>(alive(0.5f)), 50.f, 3.f);
 	EXPECT_EQ(alive(0.f), 0u);
+}
+
+TEST(DisplayAdjust, BrightnessAndGammaShapeTheToneMappedColour) {
+	const DisplayAdjust neutral;
+	EXPECT_FLOAT_EQ(neutral.apply(0.25f), 0.25f);
+	EXPECT_FLOAT_EQ((DisplayAdjust{.brightness = 2.f, .gamma = 1.f}.apply(0.25f)), 0.5f);
+	EXPECT_FLOAT_EQ((DisplayAdjust{.brightness = 2.f, .gamma = 1.f}.apply(0.75f)), 1.f);
+	EXPECT_FLOAT_EQ((DisplayAdjust{.brightness = 1.f, .gamma = 2.f}.apply(0.25f)), 0.5f);
+	EXPECT_LT((DisplayAdjust{.brightness = 1.f, .gamma = 0.5f}.apply(0.5f)), 0.5f);
+	const auto clamped = DisplayAdjust{.brightness = 9.f, .gamma = std::numeric_limits<float>::quiet_NaN()}.clamped();
+	EXPECT_FLOAT_EQ(clamped.brightness, 2.f);
+	EXPECT_FLOAT_EQ(clamped.gamma, 1.f);
 }

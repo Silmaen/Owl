@@ -1087,6 +1087,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Call Lua `on_physics_invalid(id)` on the entity, the scene, the HUD and the mod scripts for every body the
+	 *  physics froze for a pose that is not finite (`PhysicCommand::takeInvalidBodies`).
+	 */
+	void dispatchInvalidBodies();
+
+	/**
+	 * @brief
 	 *  Duplicate an entity and all its descendants recursively.
 	 * @param[in] iEntity Root entity of the subtree to duplicate.
 	 * @return The duplicated root entity.
@@ -2506,7 +2513,12 @@ private:
 		/// World position.
 		math::vec3d place;
 	};
-	/// The world pose of an entity from its root's pose in double and its float transform below the root.
+	/**
+	 * @brief
+	 *  The world pose of an entity from its root's pose in double and its float transform below the root.
+	 * @param[in] iEntity The entity.
+	 * @return Its world axes and place.
+	 */
 	[[nodiscard]] auto composeWorldInDouble(const Entity& iEntity) const -> PreciseWorld;
 	/// World matrix cache, indexed by `entt::to_entity(handle)`; survives frames.
 	mutable std::vector<WorldNode> m_worldNodes;

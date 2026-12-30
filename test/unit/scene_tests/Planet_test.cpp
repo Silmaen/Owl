@@ -146,7 +146,7 @@ TEST_F(PlanetTest, APlanetLoadsItsBakedHeightsAndIgnoresAStaleOne) {
 	ASSERT_FALSE(evaluated.values.empty());
 	EXPECT_EQ(component::loadPlanetHeights(graph, "heights", 16, 5), evaluated);
 
-	const renderer::PlanetHeightMap flat{.size = {16, 16}, .values = std::vector<float>(256, 0.25f)};
+	const renderer::PlanetHeightMap flat{.size = {16, 16}, .values = std::vector<float>(256, 0.25f), .packed = {}};
 	const auto write = [&baked](const std::vector<uint8_t>& iBytes) -> void {
 		std::ofstream file{baked, std::ios::binary};
 		file.write(reinterpret_cast<const char*>(iBytes.data()), static_cast<std::streamsize>(iBytes.size()));

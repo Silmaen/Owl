@@ -225,6 +225,20 @@ public:
 
 	/**
 	 * @brief
+	 *  Ask for a present mode of the swap chain.
+	 * @param[in] iMode The mode.
+	 */
+	void setPresentModePreference(PresentMode iMode) override;
+
+	/**
+	 * @brief
+	 *  Set the anisotropic filtering of the filtered textures, their samplers made again when it changes.
+	 * @param[in] iSamples 1 (off), 2, 4, 8 or 16.
+	 */
+	void setSamplerAnisotropy(uint32_t iSamples) override;
+
+	/**
+	 * @brief
 	 *  Prefer MAILBOX over FIFO at the next swap chain creation when vertical synchronisation is on.
 	 * @param[in] iEnabled True to prefer MAILBOX.
 	 */

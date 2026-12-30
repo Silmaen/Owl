@@ -290,6 +290,21 @@ public:
 
 	/**
 	 * @brief
+	 *  Cap the main loop while the window is out of focus or minimized (a minimized window draws nothing, the sound
+	 *  goes on); see core::pacedFrameRate.
+	 * @param[in] iFramesPerSecond The cap, 0 for the frame rate limit alone.
+	 */
+	void setBackgroundFrameRateLimit(const uint32_t iFramesPerSecond) { m_backgroundFrameRateLimit = iFramesPerSecond; }
+
+	/**
+	 * @brief
+	 *  Get the cap of the main loop out of focus.
+	 * @return The cap, 0 when there is none.
+	 */
+	[[nodiscard]] auto getBackgroundFrameRateLimit() const -> uint32_t { return m_backgroundFrameRateLimit; }
+
+	/**
+	 * @brief
 	 *  Let the next iteration wait for an event, at most @p iTimeout, once no event came for a few iterations.
 	 *
 	 * The request lasts one iteration: a layer that stays idle requests it again each frame.
@@ -732,6 +747,12 @@ private:
 	*/
 	auto onWindowResized(const event::WindowResizeEvent& iEvent) -> bool;
 
+	/**
+	 * @brief
+	 *  Give the frame pacer the rate of the limits and of the focus and size of the window.
+	 */
+	void updatePacing();
+
 	/// Pointer to the window.
 	uniq<window::Window> mp_appWindow;
 	/// Pointer to the GUI Layer.
@@ -748,6 +769,10 @@ private:
 	FrameTimings m_lastFrameTimings;
 	/// Cap on main-loop iterations per second, 0 for none.
 	uint32_t m_frameRateLimit = 0;
+	/// Cap on main-loop iterations per second out of focus or minimized, 0 for none.
+	uint32_t m_backgroundFrameRateLimit = 0;
+	/// Rate the frame pacer runs at, from the limits and the state of the window.
+	uint32_t m_pacedRate = 0;
 	/// Sleeps out the rest of each period of the frame rate limit.
 	core::FramePacer m_framePacer;
 	/// Idle wait requested for the next iteration, zero for none.

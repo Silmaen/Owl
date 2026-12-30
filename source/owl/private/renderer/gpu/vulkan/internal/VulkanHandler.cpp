@@ -156,7 +156,7 @@ auto VulkanHandler::toImGuiInfo(std::vector<VkFormat>& ioFormats) -> ImGui_ImplV
 			.DescriptorPoolSize = 0,// Use the default descriptor pool
 			.MinImageCount = std::max(2u, m_swapChain->getImageCount()),
 			.ImageCount = std::max(2u, m_swapChain->getImageCount()),
-			.PipelineCache = VK_NULL_HANDLE,
+			.PipelineCache = core.getPipelineCache(),
 			.PipelineInfoMain =
 					{.RenderPass = m_swapChain->getRenderPass(),
 					 .Subpass = 1,
@@ -421,8 +421,8 @@ auto VulkanHandler::pushPipeline(const std::string& iPipeLineName,
 													.basePipelineIndex = 0};
 
 	OWL_CORE_TRACE("Vulkan: Creating a graphics pipeline.")
-	if (const VkResult result = vkCreateGraphicsPipelines(core.getLogicalDevice(), VK_NULL_HANDLE, 1, &pipelineInfo,
-														  nullptr, &pData.pipeLine);
+	if (const VkResult result = vkCreateGraphicsPipelines(core.getLogicalDevice(), core.getPipelineCache(), 1,
+														  &pipelineInfo, nullptr, &pData.pipeLine);
 		result != VK_SUCCESS) {
 		OWL_CORE_ERROR("Vulkan: Cannot create the graphics pipeline '{}' ({}).", iPipeLineName, resultString(result))
 		m_state = State::ErrorCreatingPipeline;

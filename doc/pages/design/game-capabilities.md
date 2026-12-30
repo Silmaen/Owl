@@ -228,26 +228,22 @@ Each of them is authored in Owl Nest like its neighbours and shown in the Engine
 
 ## Frame budget {#game-capabilities-budget}
 
-A game of large worlds is playable on modest hardware and a handheld only when every frame stays in budget. Planned
-for 1.0:
+A game of large worlds is playable on modest hardware and a handheld only when every frame stays in budget.
 
-- **Steady far children**: a child of a turning root is drawn and placed from the root's pose in double
-  ([Large worlds](large-worlds.md)).
-- **Planets in budget**: chunks culled by the view of each camera and shadow cascade, scatter rules skipped beyond
-  their reach and built on the workers, landforms of a free shape as cheap as on a sphere, no sea on a dry body, the
-  atmosphere shell clipped by the ground, a relief map sized to the body, debris rows on a clock set from Lua.
-- **Temporal image**: temporal anti-aliasing, an upscaler from a lower render scale, and a dynamic resolution held
-  to a frame time by the GPU timer.
+- **Steady far children**: a child of a turning root is drawn and placed from the root's pose in double, so a site
+  600 km from the centre of its planet holds to the millimetre ([Large worlds](large-worlds.md)).
+
+Planned for 1.0:
+
+- **Depth read once**: the depth attachment of a frame sampled by the effects, the post process, the occlusion, the
+  outline and the composite of a reduced layer, in place of the depth passes that draw the scene again.
+- **Temporal image**: temporal anti-aliasing from the depth reprojection and a jittered projection, an upscaler from
+  a lower render scale, and a dynamic resolution held to a frame time by the GPU timer.
 - **Shadows and memory**: far shadow cascades redrawn every few frames, and the maps and textures of the bodies far
   from every view unloaded and reloaded on the workers.
 - **Large assemblies**: the parts of an assembly merged into one draw per material, impostors for far assemblies, and
   Lua calls reading and writing every part of an assembly at once.
-- **Runtime hygiene**: a camera switched off from Lua, a wall clock in Lua, `set_field` that reports a failed write,
-  a frame cap when the window is in the background, the Vulkan pipeline cache on disk, the present mode, anisotropy
-  and brightness in the settings, a bounded fixed-step catch-up, bodies with a non-finite pose frozen and reported,
-  a backup of the previous save, Luau native code, a voice limit with virtual sources, a screenshot action.
-- **Guards**: a precision test of the views far from a turning root, and reference scenes of `test/bench` with a
-  frame budget each.
+- **Guards**: reference scenes of `test/bench` with a frame budget each.
 
 ## Modest hardware and runtime safety {#game-capabilities-runtime}
 A game looks right and stays playable on a small GPU or a handheld, and a runaway frame does not end it.
@@ -255,6 +251,24 @@ A game looks right and stays playable on a small GPU or a handheld, and a runawa
   returns false when nothing was written.
 - **A camera switched off**: `Camera::enabled` and `entity.set_camera_enabled`; a disabled main camera draws the HUD
   alone, without its world, light or shadow passes, under a full-screen map.
+- **A clock within a call**: `time.now()` (monotonic, high resolution, seconds) times a job spread over frames.
+- **Quiet in the background**: `background_frame_rate_limit` paces an unfocused window; a minimized one draws nothing
+  and keeps its sound.
+- **Pipelines built once**: the Vulkan pipeline cache written to the cache directory and read back at start, its
+  header checked against the device and driver.
+- **Present mode**: `present_mode` (`fifo`, `mailbox`, `immediate`) beside `vsync`, with a fallback towards FIFO.
+- **Anisotropic filtering**: `QualitySettings::anisotropy` (off, 2, 4, 8, 16) in the presets and the settings.
+- **Brightness and gamma**: `brightness` and `gamma` settings applied in the colour encoding of the main view.
+- **Faster scripts**: Luau native code for the scripts marked `--!native`, and the garbage collector goal and step
+  size in the project settings.
+- **A voice budget**: at most `sound_max_voices` real sources, the least audible sounds virtual and resumed in place.
+- **Screenshots**: a built-in `screenshot` action (F12) in the runner and in Owl Nest Play, a PNG in the user
+  directory of the game.
+- **A world that survives a bad body**: a body with a pose that is not finite frozen at its last finite pose, logged
+  once and reported by `on_physics_invalid`.
+- **Saves that survive a bad write**: the previous save kept as the backup of its slot, loaded when the slot is
+  corrupt.
+
 ## Freeze of the experimental sets {#game-capabilities-freeze}
 
 *Celestial bodies*, *Vehicles*, *Planets* and *Low-level drawing*, with everything the entries above add, are part of

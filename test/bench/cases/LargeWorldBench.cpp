@@ -36,7 +36,7 @@ auto benchSurface() -> shared<const renderer::PlanetSurface> {
 	settings.heightScale = 8000.f;
 	settings.maxLevel = 14;
 	settings.chunkResolution = 16;
-	renderer::PlanetHeightMap heights{.size = {256, 256}, .values = {}};
+	renderer::PlanetHeightMap heights{.size = {256, 256}, .values = {}, .packed = {}};
 	heights.values.reserve(size_t{256} * 256);
 	for (uint32_t y = 0; y < 256; ++y)
 		for (uint32_t x = 0; x < 256; ++x)

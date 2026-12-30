@@ -20,6 +20,33 @@ class Renderer;
 
 /**
  * @brief
+ *  The player's brightness and gamma, applied to the world of the main view after the tone mapping (the HUD keeps
+ *  its colours).
+ */
+struct OWL_API DisplayAdjust {
+	/// Factor of the tone-mapped colour, from 0.5 to 2 (1 leaves it).
+	float brightness = 1.f;
+	/// Gamma of the tone-mapped colour, from 0.5 to 3: above 1 brightens the mid tones, below 1 darkens them.
+	float gamma = 1.f;
+
+	/**
+	 * @brief
+	 *  The values within their ranges, the defaults for a value that is not finite.
+	 * @return The clamped values.
+	 */
+	[[nodiscard]] auto clamped() const -> DisplayAdjust;
+
+	/**
+	 * @brief
+	 *  Adjust one tone-mapped linear channel as the encoding does.
+	 * @param[in] iValue The channel, in [0, 1].
+	 * @return The adjusted channel, in [0, 1].
+	 */
+	[[nodiscard]] auto apply(float iValue) const -> float;
+};
+
+/**
+ * @brief
  *  What the encoding applies besides the tone mapping.
  */
 struct EncodePost {
@@ -37,6 +64,8 @@ struct EncodePost {
 	shared<gpu::Texture2D> exposure;
 	/// Keep one film grain pattern from frame to frame (reduced motion).
 	bool staticGrain = false;
+	/// Apply the display adjustment of the renderer (the main view, not a render target).
+	bool displayAdjust = false;
 };
 
 /**

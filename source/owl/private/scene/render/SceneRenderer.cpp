@@ -576,7 +576,8 @@ void SceneRenderer::renderWithStack(const renderer::Camera& iCamera) {
 						 .lutSize = lut.size,
 						 .frameSize = iContext.getSize(),
 						 .exposure = targets.exposure.isValid() ? iContext.getTexture(targets.exposure) : nullptr,
-						 .staticGrain = m_frameAccessibility.reducedMotion});
+						 .staticGrain = m_frameAccessibility.reducedMotion,
+						 .displayAdjust = !m_drawingRenderTarget});
 			});
 	if (post.antiAliasing) {
 		graph.addPass(

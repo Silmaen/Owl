@@ -15,6 +15,7 @@
 #include <renderer/RenderStack.h>
 #include <scene/Autosave.h>
 #include <scene/SimulationClock.h>
+#include <script/ScriptEngine.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -81,6 +82,8 @@ struct Project {
 	scene::SimulationSettings simulation;
 	/// When the game saves itself (`autosave:`): interval, on scene change, slot.
 	scene::AutosaveSettings autosave;
+	/// Garbage collector of the Lua states (`scripting:` `gcGoal`, `gcStepSize`), never set by a script.
+	script::ScriptGcSettings scriptGc;
 	/// Rules of the game's network matches (`network:`): model, players, crossplay, minimum machine, replication.
 	owl::network::MatchRules network;
 

@@ -120,6 +120,24 @@ void drawSimulationSettings(scene::SimulationSettings& ioSimulation) {
 	ioSimulation = ioSimulation.clamped();
 }
 
+void drawScriptingSettings(script::ScriptGcSettings& ioGc) {
+	const script::ScriptGcSettings defaults;
+	auto goal = static_cast<int>(ioGc.goal);
+	if (gui::widgets::propertyInt("GC Goal", goal, static_cast<int>(defaults.goal),
+								  static_cast<int>(script::ScriptGcSettings::minGoal),
+								  static_cast<int>(script::ScriptGcSettings::maxGoal), "%d %%",
+								  "Heap size, in percent of the live data after a cycle, at which the Lua garbage "
+								  "collector starts the next one: higher runs it less often and keeps more memory."))
+		ioGc.goal = static_cast<uint32_t>(goal);
+	auto step = static_cast<int>(ioGc.stepSizeKb);
+	if (gui::widgets::propertyInt("GC Step Size", step, static_cast<int>(defaults.stepSizeKb), 1,
+								  static_cast<int>(script::ScriptGcSettings::maxStepSizeKb), "%d KB",
+								  "Kilobytes a script allocates between two incremental steps of the collector: "
+								  "larger steps are fewer and longer."))
+		ioGc.stepSizeKb = static_cast<uint32_t>(step);
+	ioGc = ioGc.clamped();
+}
+
 void drawModPermissions(data::assets::pack::PermissionSet& ioRefused, bool& ioAllowNativePlugins) {
 	using data::assets::pack::ExtensionPermission;
 	constexpr std::array<std::pair<ExtensionPermission, const char*>, 4> rows{
@@ -458,6 +476,8 @@ void ProjectSettings::onImGuiRender() {
 			}
 			drawPropertiesTab(std::format("{}  Simulation###simulation", gui::icon::timer), "##simulation",
 							  [this]() -> void { drawSimulationSettings(m_localProject.simulation); });
+			drawPropertiesTab(std::format("{}  Scripting###scripting", gui::icon::code), "##scripting",
+							  [this]() -> void { drawScriptingSettings(m_localProject.scriptGc); });
 			drawPropertiesTab(std::format("{}  Saves###saves", gui::icon::save), "##saves",
 							  [this]() -> void { drawAutosaveSettings(m_localProject.autosave); });
 			drawPropertiesTab(std::format("{}  Network###network", gui::icon::globe), "##network",

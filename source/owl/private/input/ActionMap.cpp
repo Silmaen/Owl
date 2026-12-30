@@ -357,6 +357,7 @@ auto ActionMap::createDefault() -> ActionMap {
 			{"ui_scroll",
 			 ActionKind::Vector,
 			 {keyBind(key::PageUp, Y, -1.f), keyBind(key::PageDown, Y), padStickBind(gamepad::Stick::Right)}},
+			{"screenshot", ActionKind::Button, {keyBind(key::F12)}},
 	};
 	return map;
 }

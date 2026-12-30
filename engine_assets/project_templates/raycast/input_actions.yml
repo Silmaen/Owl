@@ -117,3 +117,7 @@ actions:
       - {key: PageUp, component: y, scale: -1}
       - {key: PageDown, component: y}
       - {gamepad_stick: right}
+  - name: screenshot
+    type: button
+    bindings:
+      - {key: F12}

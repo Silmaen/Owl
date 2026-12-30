@@ -72,6 +72,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -928,6 +929,14 @@ auto luaTimeRealDelta(lua_State* iState) -> int {
 	return 1;
 }
 
+// Seconds of the steady clock since the first read in the process, so a double keeps sub-microsecond steps.
+auto luaTimeNow(lua_State* iState) -> int {
+	using Clock = std::chrono::steady_clock;
+	static const Clock::time_point s_epoch = Clock::now();
+	lua_pushnumber(iState, std::chrono::duration<lua_Number>(Clock::now() - s_epoch).count());
+	return 1;
+}
+
 auto luaTimeSetScale(lua_State* iState) -> int {
 	const auto scale = static_cast<float>(luaL_checknumber(iState, 1));
 	if (auto* activeScene = getBoundScene(iState); activeScene != nullptr)
@@ -1255,6 +1264,11 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .returns = {{"seconds", Number}}},
 		{.table = "time", .name = "real_delta", .function = guarded<luaTimeRealDelta>,
 		 .description = "Real duration of the current frame, in seconds, before the time scale and the pause (menus).",
+		 .returns = {{"seconds", Number}}},
+		{.table = "time", .name = "now", .function = guarded<luaTimeNow>,
+		 .description = "Seconds of a monotonic high-resolution clock, read at the call (not at the frame start): the "
+						"difference of two reads times a job within a call, to spread it over frames. Its origin is "
+						"arbitrary; neither the time scale nor the pause changes it.",
 		 .returns = {{"seconds", Number}}},
 		{.table = "time", .name = "set_scale", .function = guarded<luaTimeSetScale>,
 		 .description = "Speed of the scene clock (0 to 100000, 1 by default): `time.delta`, the ticks, the physics, "

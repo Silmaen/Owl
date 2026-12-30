@@ -59,6 +59,10 @@ actions:
     type: button
     bindings:
       - {key: V}
+  - name: orbit_relay_full
+    type: button
+    bindings:
+      - {key: G}
   - name: inventory
     type: button
     bindings:

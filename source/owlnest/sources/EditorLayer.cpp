@@ -47,6 +47,7 @@
 #include <platform/AtomicFile.h>
 #include <platform/UserDirectory.h>
 #include <renderer/gpu/RenderDevice.h>
+#include <scene/Screenshot.h>
 #include <scene/component/components.h>
 #include <sound/SoundSystem.h>
 
@@ -605,9 +606,24 @@ void EditorLayer::onUpdate(const core::Timestep& iTimeStep) {
 
 	// Drive the active document's scene update (which renders into its own framebuffer).
 	updateActiveDocument(*activeDoc, iTimeStep);
+	takePlayScreenshot(*activeDoc);
 
 	if (activeDoc->consumeSceneSwapped())
 		syncActiveDocumentPanels();
+}
+
+void EditorLayer::takePlayScreenshot(const SceneDocument& iDocument) {
+	const auto& played = iDocument.getActiveScene();
+	const auto& framebuffer = iDocument.getViewport().getFramebuffer();
+	if (iDocument.state() != SceneDocument::State::Play || !played || !framebuffer ||
+		!played->getActions().isJustPressed(scene::g_screenshotAction))
+		return;
+	const auto path =
+			scene::nextScreenshotPath(scene::getScreenshotDirectory(m_project.name), std::chrono::system_clock::now());
+	if (scene::writeScreenshot(*framebuffer, path))
+		m_toasts.push(gui::widgets::ToastKind::Success, "Screenshot taken", path.string());
+	else
+		m_toasts.push(gui::widgets::ToastKind::Error, "Screenshot not taken", "The frame cannot be read back.");
 }
 
 void EditorLayer::onEvent(event::Event& ioEvent) {

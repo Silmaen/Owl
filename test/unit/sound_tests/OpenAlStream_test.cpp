@@ -160,4 +160,51 @@ TEST_F(OpenAlStreamFixture, ALoopingStreamPlaysUntilStoppedAndItsSourceIsReused)
 	}
 }
 
+TEST_F(OpenAlStreamFixture, SoundsBeyondTheVoiceBudgetPlayVirtuallyAndComeBack) {
+	writeWav(m_root / "tone.wav", 8000, 8000);
+	const auto tone = mkShared<openal::SoundData>(SoundData::Specification{.file = m_root / "tone.wav"});
+	m_api->setMaxVoices(2);
+	EXPECT_EQ(m_api->getMaxVoices(), 2u);
+	std::vector<SoundHandle> handles;
+	for (const float volume: {0.2f, 0.4f, 0.6f, 0.8f}) {
+		PlayParams params;
+		params.loop = true;
+		params.volume = volume;
+		handles.push_back(m_api->play(tone, params));
+		ASSERT_NE(handles.back(), invalidSoundHandle);
+	}
+	EXPECT_EQ(m_api->getVirtualVoiceCount(), 2u);
+	for (const auto handle: handles) {
+		EXPECT_TRUE(m_api->hasSource(handle));
+		EXPECT_TRUE(m_api->isPlaying(handle));
+	}
+	// A priority keeps a quiet sound real over louder ones.
+	PlayParams urgent;
+	urgent.loop = true;
+	urgent.volume = 0.05f;
+	urgent.priority = 1;
+	const auto alarm = m_api->play(tone, urgent);
+	ASSERT_NE(alarm, invalidSoundHandle);
+	EXPECT_EQ(m_api->getVirtualVoiceCount(), 3u);
+	m_api->setMaxVoices(8);
+	EXPECT_EQ(m_api->getVirtualVoiceCount(), 0u);
+	m_api->stopAll();
+	// A one-shot played virtually still ends after its length.
+	m_api->setMaxVoices(1);
+	PlayParams held;
+	held.loop = true;
+	const auto music = m_api->play(tone, held);
+	writeWav(m_root / "blip.wav", 8000, 400);
+	const auto blip = mkShared<openal::SoundData>(SoundData::Specification{.file = m_root / "blip.wav"});
+	PlayParams quiet;
+	quiet.volume = 0.1f;
+	const auto shot = m_api->play(blip, quiet);
+	ASSERT_NE(shot, invalidSoundHandle);
+	EXPECT_EQ(m_api->getVirtualVoiceCount(), 1u);
+	EXPECT_TRUE(waitEnd(shot, std::chrono::seconds(3)));
+	m_api->frame(core::Timestep{});
+	EXPECT_FALSE(m_api->hasSource(shot));
+	EXPECT_TRUE(m_api->isPlaying(music));
+}
+
 #endif

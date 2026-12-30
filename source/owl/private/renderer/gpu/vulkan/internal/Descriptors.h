@@ -141,6 +141,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Make the sampler of every owned texture again, after a change of the anisotropic filtering; the old samplers
+	 *  are released once the frames using them are done.
+	 */
+	void recreateSamplers();
+
+	/**
+	 * @brief
 	 *  Check whether the given texture slot is currently registered.
 	 * @param[in] iIndex Texture slot id.
 	 * @return True when the slot is registered.

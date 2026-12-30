@@ -203,7 +203,7 @@ TEST(PlanetTerrain, AGeomorphingChunkCarriesTheHeightToItsParentSurface) {
 }
 
 TEST(PlanetTerrain, HeightsComeFromTheMapAndTheSeaFlattensTheLowGround) {
-	PlanetHeightMap map{.size = {4, 4}, .values = std::vector<float>(16, 0.8f)};
+	PlanetHeightMap map{.size = {4, 4}, .values = std::vector<float>(16, 0.8f), .packed = {}};
 	EXPECT_FLOAT_EQ(map.sample({0.0, 1.0, 0.0}), 0.8f);
 	EXPECT_FLOAT_EQ(map.sample(math::vec3d{1.0, 1.0, 1.0}.normalized()), 0.8f);
 	EXPECT_FLOAT_EQ(PlanetHeightMap{}.sample({1.0, 0.0, 0.0}), 0.5f);
@@ -232,7 +232,7 @@ TEST(PlanetTerrain, ABodyWithoutASeaKeepsItsReliefAndLayersBelowTheSeaLevel) {
 	settings.ocean = true;
 	EXPECT_FALSE(settings.hasSea());
 	settings.ocean = false;
-	const PlanetHeightMap map{.size = {4, 4}, .values = std::vector<float>(16, 0.1f)};
+	const PlanetHeightMap map{.size = {4, 4}, .values = std::vector<float>(16, 0.1f), .packed = {}};
 	const PlanetSurface dry{settings, map, 7};
 	EXPECT_NEAR(dry.getSurfaceRadius({0.0, 0.0, 1.0}), 1000.0 - 20.0, 1e-3);
 	EXPECT_FALSE(dry.hasLiquidMeshes());
@@ -278,7 +278,7 @@ TEST(PlanetTerrain, AMapWiderThan2048CellsIsPackedIn16Bits) {
 }
 
 TEST(PlanetTerrain, TheMapIsSampledWithoutSeams) {
-	PlanetHeightMap map{.size = {32, 32}, .values = {}};
+	PlanetHeightMap map{.size = {32, 32}, .values = {}, .packed = {}};
 	for (uint32_t y = 0; y < 32; ++y)
 		for (uint32_t x = 0; x < 32; ++x) map.values.push_back(static_cast<float>(x + y) / 62.f);
 	// Across every plane where a projection changes side, neighbouring directions give neighbouring values.
@@ -290,7 +290,7 @@ TEST(PlanetTerrain, TheMapIsSampledWithoutSeams) {
 }
 
 TEST(PlanetTerrain, TheMapIsSampledThroughItsCellsWithAContinuousSlope) {
-	PlanetHeightMap map{.size = {8, 8}, .values = {}};
+	PlanetHeightMap map{.size = {8, 8}, .values = {}, .packed = {}};
 	for (uint32_t y = 0; y < 8; ++y)
 		for (uint32_t x = 0; x < 8; ++x) map.values.push_back(static_cast<float>(x * x % 5 + y) / 12.f);
 	const float step = 1.f / 7.f;
@@ -303,7 +303,7 @@ TEST(PlanetTerrain, TheMapIsSampledThroughItsCellsWithAContinuousSlope) {
 	const float right = (map.sampleGrid(edge + delta, 0.5f) - map.sampleGrid(edge, 0.5f)) / delta;
 	EXPECT_NEAR(left, right, 0.05f * (std::abs(left) + std::abs(right)) + 1e-2f);
 	// A steep step does not overshoot past the range of the map.
-	const PlanetHeightMap cliff{.size = {4, 1}, .values = {0.f, 0.f, 1.f, 1.f}};
+	const PlanetHeightMap cliff{.size = {4, 1}, .values = {0.f, 0.f, 1.f, 1.f}, .packed = {}};
 	for (float u = 0.f; u <= 1.f; u += 0.05f) {
 		EXPECT_GE(cliff.sampleGrid(u, 0.f), 0.f);
 		EXPECT_LE(cliff.sampleGrid(u, 0.f), 1.f);

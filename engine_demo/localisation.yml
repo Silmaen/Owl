@@ -101,6 +101,33 @@ strings:
   - key: settings.frame_rate_unlimited
     table: settings
     values: {en: Unlimited, fr: Illimitées}
+  - key: settings.present_mode
+    table: settings
+    values: {en: 'Present: %s', fr: 'Affichage : %s'}
+  - key: settings.present_mode.auto
+    table: settings
+    values: {en: Auto, fr: Auto}
+  - key: settings.present_mode.fifo
+    table: settings
+    values: {en: FIFO, fr: FIFO}
+  - key: settings.present_mode.mailbox
+    table: settings
+    values: {en: Mailbox, fr: Mailbox}
+  - key: settings.present_mode.immediate
+    table: settings
+    values: {en: Immediate, fr: Immédiat}
+  - key: settings.anisotropy
+    table: settings
+    values: {en: 'Anisotropy: %dx', fr: 'Anisotrope : %dx'}
+  - key: settings.brightness
+    table: settings
+    values: {en: 'Brightness: %.1f', fr: 'Luminosité : %.1f'}
+  - key: settings.background_frame_rate
+    table: settings
+    values: {en: 'Background: %s', fr: 'Arrière-plan : %s'}
+  - key: settings.voices
+    table: settings
+    values: {en: 'Voices: %d', fr: 'Voix : %d'}
   - key: settings.on
     table: settings
     values: {en: 'On', fr: activé}

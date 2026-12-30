@@ -34,7 +34,7 @@ auto flatSettings() -> PlanetSettings {
 }
 
 auto uniformMap(const float iValue) -> PlanetHeightMap {
-	return {.size = {4, 4}, .values = std::vector<float>(16, iValue)};
+	return {.size = {4, 4}, .values = std::vector<float>(16, iValue), .packed = {}};
 }
 
 // A river along the equator of the +Z face, from 30 degrees west to 30 degrees east.

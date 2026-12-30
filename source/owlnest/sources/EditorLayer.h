@@ -1006,6 +1006,14 @@ private:
 
 	/**
 	 * @brief
+	 *  Write the viewport of a playing document as a PNG in the screenshots of the game when its `screenshot` action
+	 *  was pressed this frame.
+	 * @param[in] iDocument The active scene document.
+	 */
+	void takePlayScreenshot(const SceneDocument& iDocument);
+
+	/**
+	 * @brief
 	 *  Check that the document of the bounded play is still open and plays.
 	 * @return True when it is open, in Play or Pause.
 	 */

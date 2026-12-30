@@ -119,6 +119,43 @@ struct OWL_API ScriptQuotas {
 
 /**
  * @brief
+ *  Tuning of the incremental garbage collector of every Lua state, set by the project (`scripting:` of
+ *  `owl_project.yml`), never by a script.
+ */
+struct OWL_API ScriptGcSettings {
+	/// Heap size, in percent of the live data after a cycle, at which the next cycle starts (Luau: 200).
+	uint32_t goal = defaultGoal;
+	/// Kilobytes of allocation between two incremental steps (Luau: 1).
+	uint32_t stepSizeKb = defaultStepSizeKb;
+	/// Default goal.
+	static constexpr uint32_t defaultGoal = 200;
+	/// Default step size.
+	static constexpr uint32_t defaultStepSizeKb = 1;
+	/// Lowest goal: below, the collector runs without pause.
+	static constexpr uint32_t minGoal = 100;
+	/// Highest goal.
+	static constexpr uint32_t maxGoal = 1000;
+	/// Highest step size.
+	static constexpr uint32_t maxStepSizeKb = 1024;
+
+	/**
+	 * @brief
+	 *  The values within their ranges.
+	 * @return The clamped settings.
+	 */
+	[[nodiscard]] auto clamped() const -> ScriptGcSettings;
+
+	/**
+	 * @brief
+	 *  Compare two settings.
+	 * @param[in] iOther The other settings.
+	 * @return True when equal.
+	 */
+	auto operator==(const ScriptGcSettings& iOther) const -> bool = default;
+};
+
+/**
+ * @brief
  *  Time spent in the calls of the scripts sharing it (the scripts of one extension pack): each call the host makes
  *  into their states, without the calls into other states nested in it (a message handler reached by `events.emit`).
  */
@@ -239,6 +276,29 @@ public:
 	 * @return The default memory and time limits.
 	 */
 	[[nodiscard]] static auto getDefaultQuotas() -> ScriptQuotas;
+
+	/**
+	 * @brief
+	 *  Set the garbage collector tuning of every Lua state created afterwards.
+	 * @param[in] iSettings The tuning, clamped.
+	 */
+	static void setGcSettings(const ScriptGcSettings& iSettings);
+
+	/**
+	 * @brief
+	 *  Get the garbage collector tuning of new Lua states.
+	 * @return The tuning.
+	 */
+	[[nodiscard]] static auto getGcSettings() -> ScriptGcSettings;
+
+	/**
+	 * @brief
+	 *  Whether the scripts that start with `--!native` run as native code (Luau code generation, x64 and arm64);
+	 *  false on the Web, without the script module, and while the script debugger is on (its breakpoints need the
+	 *  interpreter).
+	 * @return True when native code generation is available.
+	 */
+	[[nodiscard]] static auto isNativeCodeSupported() -> bool;
 
 	/**
 	 * @brief

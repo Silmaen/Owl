@@ -103,6 +103,10 @@ struct OWL_API ExportSettings {
 	float tickRate{60.f};
 	/// Maximum number of ticks per frame (`scene::SimulationSettings::maxTicksPerFrame`), forwarded to `runner.yml`.
 	uint32_t maxTicksPerFrame{8};
+	/// Garbage collector goal of the Lua states, in percent (`script::ScriptGcSettings::goal`), forwarded to `runner.yml`.
+	uint32_t gcGoal{200};
+	/// Garbage collector step size of the Lua states, in kilobytes, forwarded to `runner.yml`.
+	uint32_t gcStepSizeKb{1};
 	/// Project renderer stack as YAML (`RendererStackConfig::toYaml`), forwarded to `runner.yml`; empty for none.
 	std::string rendererStackYaml;
 	/// Network match rules as YAML (`network::MatchRules::toYaml`), forwarded to `runner.yml`; empty for the defaults.

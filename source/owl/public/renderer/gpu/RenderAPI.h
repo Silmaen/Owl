@@ -9,6 +9,7 @@
 #pragma once
 
 #include "DrawData.h"
+#include "PresentMode.h"
 #include "Texture.h"
 #include "math/vectors.h"
 
@@ -362,6 +363,23 @@ public:
 	 * @param[in] iEnabled True to prefer MAILBOX over FIFO.
 	 */
 	virtual void setLowLatencyPresent([[maybe_unused]] bool iEnabled) {}
+
+	/**
+	 * @brief
+	 *  Ask for a present mode of the swap chain (Vulkan only), the next offered one towards FIFO when the surface lacks
+	 *  it (see `choosePresentMode`); `Auto` follows the vertical synchronisation. The swap chain is rebuilt at the next
+	 *  frame when the mode changes.
+	 * @param[in] iMode The mode.
+	 */
+	virtual void setPresentModePreference([[maybe_unused]] PresentMode iMode) {}
+
+	/**
+	 * @brief
+	 *  Set the most anisotropic filtering samples of the filtered textures (Vulkan), within the GPU limit; the
+	 *  samplers of the loaded textures are made again.
+	 * @param[in] iSamples 1 (off), 2, 4, 8 or 16.
+	 */
+	virtual void setSamplerAnisotropy([[maybe_unused]] uint32_t iSamples) {}
 
 	/**
 	 * @brief

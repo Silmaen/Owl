@@ -722,6 +722,8 @@ void writeRunnerConfig(const ExportSettings& iSettings, const std::filesystem::p
 		out << core::yaml::Key << "AllowNativePlugins" << core::yaml::Value << true;
 	out << core::yaml::Key << "TickRate" << core::yaml::Value << iSettings.tickRate;
 	out << core::yaml::Key << "MaxTicksPerFrame" << core::yaml::Value << iSettings.maxTicksPerFrame;
+	out << core::yaml::Key << "GcGoal" << core::yaml::Value << iSettings.gcGoal;
+	out << core::yaml::Key << "GcStepSize" << core::yaml::Value << iSettings.gcStepSizeKb;
 	if (!iSettings.rendererStackYaml.empty())
 		out << core::yaml::Key << "RendererStack" << core::yaml::Value
 			<< core::YamlDocument{iSettings.rendererStackYaml}.getRoot();

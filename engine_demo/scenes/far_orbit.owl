@@ -892,7 +892,8 @@ Entities:
         noiseAmplitude: 0.03
         noiseFrequency: 5
       heightScale: 14
-      seaLevel: 0
+      seaLevel: 0.25
+      sea: false
       detailAmplitude: 0.12
       detailFrequency: 18
       maxLevel: 8
@@ -1102,10 +1103,24 @@ Entities:
     DebrisField: {mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb, shape: Ring, innerRadius: 80000, outerRadius: 86000,
       thickness: 200, profile: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
       density: 0.0000005, cellSize: 250, distance: 3000, minScale: 1, maxScale: 12, sizeExponent: 2.2, seed: 33,
-      orbit: true, gravitationalParameter: 8829000000, wakeLength: 400, wakeTilt: 22, wakeContrast: 0.8,
+      orbit: true, ownClock: true, time: 0, gravitationalParameter: 8829000000, wakeLength: 400, wakeTilt: 22, wakeContrast: 0.8,
       liftEntity: 4100000000000000320, liftHeight: 120, liftWidth: 900, liftLength: 6000}
     Visibility:
       gameVisible: true
+  - Entity: 4100000000000000340
+    Tag:
+      tag: Outpost
+    Transform:
+      translation: [0, -36000, -75000]
+      rotation: [0, 0, 0]
+      scale: [3, 3, 3]
+    WorldPosition: {position: [149600000000, -36000, -75000]}
+    MeshRenderer:
+      mesh: gid:859dcf1faf1ced76:meshes/tavern/chest.glb
+      color: [0.6, 0.6, 0.62, 1]
+      transparent: false
+    Visibility:
+      gameVisible: false
   - Entity: 4100000000000000330
     Tag:
       tag: PadRover

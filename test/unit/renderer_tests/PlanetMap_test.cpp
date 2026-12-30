@@ -32,7 +32,7 @@ auto settings() -> PlanetSettings {
 }
 
 auto uniformMap(const float iValue) -> PlanetHeightMap {
-	return {.size = {4, 4}, .values = std::vector<float>(16, iValue)};
+	return {.size = {4, 4}, .values = std::vector<float>(16, iValue), .packed = {}};
 }
 
 auto pixelAt(const PlanetMapImage& iImage, const uint32_t iX, const uint32_t iY) -> const uint8_t* {

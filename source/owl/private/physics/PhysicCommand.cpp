@@ -79,6 +79,8 @@ public:
 		bool space = false;
 		SpacePose previousSpace;
 		SpacePose currentSpace;
+		// The last capture read a pose that is not finite: `current` keeps the last finite one.
+		bool invalid = false;
 	};
 
 	// A contact between two sub shapes, and whether it sleeps.
@@ -243,11 +245,52 @@ public:
 		synced.push_back(tracked);
 	}
 
-	void capture(SyncedBody& ioTracked) const {
-		if (ioTracked.space)
-			ioTracked.currentSpace = jolt->getSpacePose(ioTracked.body);
-		else
-			ioTracked.current = jolt->getPose(ioTracked.body);
+	// Reads the pose of a body after a step; a pose that is not finite is flagged and the last finite one kept.
+	auto capture(SyncedBody& ioTracked) const -> bool {
+		if (ioTracked.space) {
+			const SpacePose pose = jolt->getSpacePose(ioTracked.body);
+			ioTracked.invalid = !isFinite(pose.position) || !isFinite(pose.rotation);
+			if (!ioTracked.invalid)
+				ioTracked.currentSpace = pose;
+		} else {
+			const BodyPose pose = jolt->getPose(ioTracked.body);
+			ioTracked.invalid = !isFinite(pose.position) || !std::isfinite(pose.angle);
+			if (!ioTracked.invalid)
+				ioTracked.current = pose;
+		}
+		return !ioTracked.invalid;
+	}
+
+	template<typename Vector>
+	static auto isFinite(const Vector& iVector) -> bool {
+		return std::ranges::all_of(iVector, [](const float iValue) -> bool { return std::isfinite(iValue); });
+	}
+
+	// A body flagged by `capture` goes back to its last finite pose, still, and is reported once.
+	void freezeInvalidBodies(scene::Scene& ioScene) {
+		for (auto& tracked: synced) {
+			if (!tracked.invalid)
+				continue;
+			tracked.invalid = false;
+			if (tracked.space) {
+				jolt->setSpacePose(tracked.body, tracked.currentSpace);
+				jolt->setSpaceVelocity(tracked.body, {0.f, 0.f, 0.f});
+				jolt->setSpaceAngularVelocity(tracked.body, {0.f, 0.f, 0.f});
+				tracked.previousSpace = tracked.currentSpace;
+			} else {
+				jolt->setPose(tracked.body, tracked.current);
+				jolt->setLinearVelocity(tracked.body, {0.f, 0.f});
+				jolt->setAngularVelocity(tracked.body, 0.f);
+				tracked.previous = tracked.current;
+			}
+			const scene::Entity entity{tracked.entity, &ioScene};
+			if (!entity)
+				continue;
+			if (reportedInvalid.insert(tracked.bodyId).second)
+				OWL_CORE_WARN("Physics: Body of '{}' left the finite numbers; frozen at its last pose.",
+							  entity.getName())
+			invalidBodies.push_back(entity.getUUID());
+		}
 	}
 
 	void untrackBody(const uint64_t iBodyId) {
@@ -303,14 +346,19 @@ public:
 	static constexpr size_t parallelSyncMinBodies = 1024;
 	static constexpr size_t parallelSyncMinRange = 256;
 
-	void captureCurrent() {
-		const auto copy = [this](const size_t iBegin, const size_t iEnd) -> void {
-			for (size_t i = iBegin; i < iEnd; ++i) capture(synced[i]);
+	// Returns false when a body read a pose that is not finite (see freezeInvalidBodies).
+	auto captureCurrent() -> bool {
+		std::atomic<bool> finite{true};
+		const auto copy = [this, &finite](const size_t iBegin, const size_t iEnd) -> void {
+			for (size_t i = iBegin; i < iEnd; ++i)
+				if (!capture(synced[i]))
+					finite.store(false, std::memory_order_relaxed);
 		};
 		if (taskPool != nullptr && synced.size() >= parallelSyncMinBodies)
 			taskPool->parallelFor(synced.size(), parallelSyncMinRange, copy);
 		else
 			copy(0, synced.size());
+		return finite.load(std::memory_order_relaxed);
 	}
 
 	void writeTransforms(scene::Scene& ioScene, const float iAlpha) const {
@@ -2399,6 +2447,9 @@ public:
 	std::map<uint32_t, entt::entity> breakableJoints;
 	// Joints broken since the last `takeJointBreaks`.
 	std::vector<PhysicCommand::JointBreak> jointBreaks;
+	// Bodies frozen for a pose that is not finite since the last `takeInvalidBodies`, and those already logged.
+	std::vector<core::UUID> invalidBodies;
+	std::unordered_set<uint64_t> reportedInvalid;
 
 	std::vector<SyncedBody> synced;
 	std::unordered_map<uint64_t, size_t> syncedIndex;
@@ -2616,7 +2667,8 @@ void stepWorld(scene::Scene& ioScene, PhysicsWorld& impl, const double iRailsFac
 			impl.breakOverloadedJoints(ioScene, static_cast<float>(stepSeconds) /
 														static_cast<float>(std::max(impl.settings.solverSubSteps, 1u)));
 	}
-	impl.captureCurrent();
+	if (!impl.captureCurrent())
+		impl.freezeInvalidBodies(ioScene);
 	++impl.stepsSinceWrite;
 }
 
@@ -3723,6 +3775,18 @@ auto PhysicCommand::takeJointBreaks(scene::Scene& ioScene) -> std::vector<JointB
 		breaks.insert(breaks.end(), more.begin(), more.end());
 	}
 	return breaks;
+}
+
+auto PhysicCommand::takeInvalidBodies(scene::Scene& ioScene) -> std::vector<core::UUID> {
+	auto* const world = ioScene.getPhysicsWorld();
+	if (world == nullptr)
+		return {};
+	auto invalid = std::exchange(world->invalidBodies, {});
+	for (const auto& region: world->regions | std::views::values) {
+		const auto more = std::exchange(region->invalidBodies, {});
+		invalid.insert(invalid.end(), more.begin(), more.end());
+	}
+	return invalid;
 }
 
 void PhysicCommand::addForce(const scene::Entity& iEntity, const math::vec3f& iForce) {

@@ -47,6 +47,8 @@ struct OWL_API PlayParams {
 	std::optional<Bus> bus = std::nullopt;
 	/// Direct filter of the sound (low-pass, high-pass), combined with the filter of the reverb zones.
 	Filter filter{};
+	/// Priority of the sound for the voice budget: a higher one keeps a real source first (see `SoundAPI::setMaxVoices`).
+	int32_t priority = 0;
 };
 
 }// namespace owl::sound

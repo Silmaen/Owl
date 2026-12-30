@@ -405,6 +405,14 @@ with them (`ActionMap::withDefaults`) and an action of the same name replaces th
 | `primary`, `secondary`                                              | `button` | left / right mouse, right / left trigger | `VoxelPlayer` (break, place)              |
 | `ui_up`, `ui_down`, `ui_left`, `ui_right`, `ui_accept`, `ui_cancel` | `button` | arrows, Enter, Escape, D-pad, A, B       | UI navigation (HUD5)                      |
 | `ui_scroll`                                                         | `vector` | Page Up / Page Down, right stick         | Scroll the view or list holding the focus |
+| `screenshot`                                                        | `button` | F12                                      | The runner and Owl Nest Play (see below)  |
+
+**Screenshots.** The runner and Owl Nest Play read the `screenshot` action of the playing scene: a press writes the
+frame, world and HUD, as an opaque PNG in `games/<game>/screenshots/` of the
+[user directory](architecture.md#architecture-user-directory), named after the date and time of the shot
+(`screenshot_` then the date, the time and `_2`, `_3` for more in the same second). The runner draws the frame again into an image of its own; Owl Nest reads its
+viewport and shows a toast. A project rebinds it like any action (`scene::writeScreenshot`,
+`scene::captureScreenshot` in C++).
 
 ### Reading actions
 

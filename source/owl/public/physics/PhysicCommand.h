@@ -426,6 +426,16 @@ public:
 
 	/**
 	 * @brief
+	 *  Hand over and clear the bodies found with a pose that is not finite (NaN, infinite) after a step: each one is
+	 *  put back at its last finite pose with no velocity and logged once, so it does not spread into the world
+	 *  (`on_physics_invalid`).
+	 * @param[in,out] ioScene The scene.
+	 * @return The entities of those bodies, in the order they were found.
+	 */
+	[[nodiscard]] static auto takeInvalidBodies(scene::Scene& ioScene) -> std::vector<core::UUID>;
+
+	/**
+	 * @brief
 	 *  Push the body of an entity with a force over the next step: at its centre of mass, or at the entity for a part
 	 *  of an assembly (a thruster turns the assembly it pushes).
 	 * @param[in] iEntity The entity; a static body is left alone.

@@ -13,6 +13,7 @@
 
 #include "core/Timestep.h"
 
+#include <cstddef>
 #include <cstdint>
 
 namespace owl::sound {
@@ -252,6 +253,29 @@ public:
 	 * @param iTs The time step.
 	 */
 	virtual void frame(const core::Timestep& iTs) = 0;
+
+	/**
+	 * @brief
+	 *  Set the most sounds playing through a real source at once; the others play virtually (their time runs, they
+	 *  make no sound) and take a source back when they rank among the most audible (priority, then gain at the
+	 *  listener). A backend without sources ignores it.
+	 * @param[in] iMaxVoices The budget, at least 1.
+	 */
+	virtual void setMaxVoices([[maybe_unused]] uint32_t iMaxVoices) {}
+
+	/**
+	 * @brief
+	 *  Get the voice budget.
+	 * @return The most real sources, 0 for a backend without sources.
+	 */
+	[[nodiscard]] virtual auto getMaxVoices() const -> uint32_t { return 0; }
+
+	/**
+	 * @brief
+	 *  Count the sounds playing virtually.
+	 * @return The sounds without a real source.
+	 */
+	[[nodiscard]] virtual auto getVirtualVoiceCount() const -> size_t { return 0; }
 
 protected:
 	/**

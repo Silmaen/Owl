@@ -39,6 +39,8 @@ struct EncodeUbo {
 	math::vec4 frame{1.f, 1.f, 0.f, 0.f};
 	// x: chromatic aberration (0 off), y: film grain (0 off), z: grain size in pixels, w: grain seed of the frame.
 	math::vec4 effects{0.f, 0.f, 1.f, 0.f};
+	// x: brightness factor, y: inverse of the gamma.
+	math::vec4 display{1.f, 1.f, 0.f, 0.f};
 };
 
 struct InternalData {
@@ -135,11 +137,23 @@ void ColorEncoder::draw(const shared<gpu::Texture2D>& iSceneColor, const ToneMap
 					   settings.filmGrain ? std::clamp(settings.filmGrainIntensity, 0.f, 1.f) : 0.f,
 					   std::clamp(settings.filmGrainSize, 1.f, 4.f),
 					   static_cast<float>(iPost.staticGrain ? 0u : mp_data->drawCount++ % 1024u)};
+	const DisplayAdjust adjust = iPost.displayAdjust ? m_renderer.getDisplayAdjust().clamped() : DisplayAdjust{};
+	params.display = math::vec4{adjust.brightness, 1.f / adjust.gamma, 0.f, 0.f};
 	mp_data->uniformBuffer->setData(&params, sizeof(EncodeUbo), 0);
 	const std::array textures{iSceneColor, bloom ? iPost.bloom : iSceneColor, lut ? iPost.lut : iSceneColor,
 							  adapted ? iPost.exposure : iSceneColor};
 	m_renderer.getDevice().bindTextures(textures);
 	m_renderer.getDevice().drawData(mp_data->drawData, 6);
+}
+
+auto DisplayAdjust::clamped() const -> DisplayAdjust {
+	return {.brightness = std::isfinite(brightness) ? std::clamp(brightness, 0.5f, 2.f) : 1.f,
+			.gamma = std::isfinite(gamma) ? std::clamp(gamma, 0.5f, 3.f) : 1.f};
+}
+
+auto DisplayAdjust::apply(const float iValue) const -> float {
+	const auto adjust = clamped();
+	return std::pow(std::clamp(iValue * adjust.brightness, 0.f, 1.f), 1.f / adjust.gamma);
 }
 
 auto ColorEncoder::srgbToLinear(const float iValue) -> float {

@@ -167,6 +167,8 @@ auto PhysicCommand::getJointLoad([[maybe_unused]] const scene::Entity& iEntity) 
 
 auto PhysicCommand::takeJointBreaks([[maybe_unused]] scene::Scene& ioScene) -> std::vector<JointBreak> { return {}; }
 
+auto PhysicCommand::takeInvalidBodies([[maybe_unused]] scene::Scene& ioScene) -> std::vector<core::UUID> { return {}; }
+
 void PhysicCommand::addForce([[maybe_unused]] const scene::Entity& iEntity,
 							 [[maybe_unused]] const math::vec3f& iForce) {}
 

@@ -29,6 +29,7 @@ namespace owl::nest {
 void EditorLayer::applyProjectToEngine(const std::string& iPreviousMappings) {
 	auto& context = app::Application::get().getEngineContext();
 	context.setSimulationSettings(m_project.simulation);
+	script::ScriptEngine::setGcSettings(m_project.scriptGc);
 	context.setAutosaveSettings(m_project.autosave);
 	context.setNetworkRules(m_project.network);
 	context.setNetworkGame(m_project.name, network::getVersionNumber(m_project.getGameVersion()));

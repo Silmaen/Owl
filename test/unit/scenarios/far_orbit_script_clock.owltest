@@ -1,0 +1,6 @@
+# The far orbit: the scene script times its own frame with `time.now()` and shows its cost on the HUD.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - expect: {gamestate: orbit_script_ms, greater: 0}
+  - expect: {gamestate: orbit_script_ms, less: 100}

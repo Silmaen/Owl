@@ -363,6 +363,26 @@ public:
 
 	/**
 	 * @brief
+	 *  Ask for a present mode of the swap chain (see `RenderAPI::setPresentModePreference`).
+	 * @param[in] iMode The mode.
+	 */
+	void setPresentModePreference(const PresentMode iMode) {
+		if (m_renderAPI)
+			m_renderAPI->setPresentModePreference(iMode);
+	}
+
+	/**
+	 * @brief
+	 *  Set the anisotropic filtering of the filtered textures (see `RenderAPI::setSamplerAnisotropy`).
+	 * @param[in] iSamples 1 (off), 2, 4, 8 or 16.
+	 */
+	void setSamplerAnisotropy(const uint32_t iSamples) {
+		if (m_renderAPI)
+			m_renderAPI->setSamplerAnisotropy(iSamples);
+	}
+
+	/**
+	 * @brief
 	 *  Describe how frames are presented.
 	 * @return The present mode name.
 	 */

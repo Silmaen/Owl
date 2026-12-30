@@ -13,15 +13,18 @@
 #include "DeviceRequirements.h"
 #include "FrameProfiler.h"
 #include "MemoryAllocator.h"
+#include "PipelineCacheFile.h"
 #include "VulkanHandler.h"
 #include "app/Application.h"
 #include "renderer/gpu/vulkan/GraphContext.h"
 #include "utils.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
 #include <limits>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -118,6 +121,7 @@ void VulkanCore::init(const VulkanConfiguration& iConfiguration) {
 	createLogicalDevice();
 	createQueues();
 	createCommandPool();
+	createPipelineCache();
 	if (!MemoryAllocator::get().init(m_instance, m_physicalDevice, m_logicalDevice))
 		m_state = State::Error;
 	if (isHealthy() && m_state != State::Error)
@@ -128,6 +132,7 @@ void VulkanCore::release() {
 	if (m_logicalDevice != nullptr)
 		FrameProfiler::get().deviceWaitIdle(m_logicalDevice);
 	FrameProfiler::get().release();
+	releasePipelineCache();
 	MemoryAllocator::get().release();
 	if (m_commandPool != nullptr) {
 		vkDestroyCommandPool(m_logicalDevice, m_commandPool, nullptr);
@@ -390,6 +395,48 @@ void VulkanCore::createLogicalDevice() {
 	}
 }
 
+namespace {
+auto identityOf(const VkPhysicalDeviceProperties& iProperties) -> PipelineCacheIdentity {
+	PipelineCacheIdentity identity{.vendorId = iProperties.vendorID, .deviceId = iProperties.deviceID, .uuid = {}};
+	std::ranges::copy(iProperties.pipelineCacheUUID, identity.uuid.begin());
+	return identity;
+}
+}// namespace
+
+void VulkanCore::createPipelineCache() {
+	if (m_logicalDevice == nullptr || !m_phyProps)
+		return;
+	const auto data = readPipelineCacheFile(getPipelineCachePath(), identityOf(m_phyProps->properties));
+	const VkPipelineCacheCreateInfo info{.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+										 .pNext = nullptr,
+										 .flags = {},
+										 .initialDataSize = data.size(),
+										 .pInitialData = data.empty() ? nullptr : data.data()};
+	if (const VkResult result = vkCreatePipelineCache(m_logicalDevice, &info, nullptr, &m_pipelineCache);
+		result != VK_SUCCESS) {
+		OWL_CORE_WARN("Vulkan: Cannot create the pipeline cache ({}), pipelines are built from scratch.",
+					  resultString(result))
+		m_pipelineCache = nullptr;
+		return;
+	}
+	OWL_CORE_DEBUG("Vulkan: Pipeline cache created ({} bytes read).", data.size())
+}
+
+void VulkanCore::releasePipelineCache() {
+	if (m_pipelineCache == nullptr || m_logicalDevice == nullptr)
+		return;
+	size_t size = 0;
+	if (vkGetPipelineCacheData(m_logicalDevice, m_pipelineCache, &size, nullptr) == VK_SUCCESS && size > 0) {
+		std::vector<uint8_t> data(size);
+		if (vkGetPipelineCacheData(m_logicalDevice, m_pipelineCache, &size, data.data()) == VK_SUCCESS) {
+			data.resize(size);
+			std::ignore = writePipelineCacheFile(getPipelineCachePath(), data);
+		}
+	}
+	vkDestroyPipelineCache(m_logicalDevice, m_pipelineCache, nullptr);
+	m_pipelineCache = nullptr;
+}
+
 void VulkanCore::setupDebugging() {
 
 	OWL_DIAG_PUSH
@@ -461,11 +508,17 @@ auto VulkanCore::getPresentMode() const -> VkPresentModeKHR {
 	const auto offers = [this](const VkPresentModeKHR iMode) -> bool {
 		return std::ranges::find(m_phyProps->presentModes, iMode) != m_phyProps->presentModes.end();
 	};
-	if (!m_vSync && offers(VK_PRESENT_MODE_IMMEDIATE_KHR))
-		return VK_PRESENT_MODE_IMMEDIATE_KHR;
-	// FIFO blocks on the display refresh; MAILBOX never blocks, so the GPU renders frames nobody sees.
-	if ((!m_vSync || m_lowLatencyPresent) && offers(VK_PRESENT_MODE_MAILBOX_KHR))
-		return VK_PRESENT_MODE_MAILBOX_KHR;
+	switch (choosePresentMode(
+			m_presentPreference, m_vSync, m_lowLatencyPresent,
+			{.mailbox = offers(VK_PRESENT_MODE_MAILBOX_KHR), .immediate = offers(VK_PRESENT_MODE_IMMEDIATE_KHR)})) {
+		case PresentMode::Immediate:
+			return VK_PRESENT_MODE_IMMEDIATE_KHR;
+		case PresentMode::Mailbox:
+			return VK_PRESENT_MODE_MAILBOX_KHR;
+		case PresentMode::Auto:
+		case PresentMode::Fifo:
+			break;
+	}
 	return VK_PRESENT_MODE_FIFO_KHR;
 }
 
@@ -514,6 +567,11 @@ auto VulkanCore::getQueueIndices() const -> std::vector<uint32_t> {
 void VulkanCore::updateSurfaceInformation() { m_phyProps->updateSurfaceInformation(); }
 
 auto VulkanCore::getMaxSamplerAnisotropy() const -> float { return m_phyProps->properties.limits.maxSamplerAnisotropy; }
+
+auto VulkanCore::getSamplerAnisotropy() const -> float {
+	const float limit = m_phyProps ? m_phyProps->properties.limits.maxSamplerAnisotropy : 1.f;
+	return std::clamp(static_cast<float>(m_samplerAnisotropy), 1.f, std::max(limit, 1.f));
+}
 
 auto VulkanCore::getMinBufferOffsetAlignment() const -> VkDeviceSize {
 	const auto& limits = m_phyProps->properties.limits;

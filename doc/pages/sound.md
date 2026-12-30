@@ -195,6 +195,18 @@ Where `referenceDistance = 1.0` and `distance` is clamped to `[0, maxDistance]`.
 - For 2D games, the listener's forward direction is derived from the Z-axis rotation
 - **Stereo audio files** are NOT spatialized by OpenAL (only mono sources are positioned in 3D)
 
+## Voice budget {#sound-voices}
+
+The OpenAL backend plays at most `SoundAPI::setMaxVoices` sounds (32 by default, the `sound_max_voices` built-in
+setting) through real sources. Every frame it ranks the playing sounds, streams first, then by `PlayParams::priority`
+(higher first), then by the gain they reach the listener with (the attenuation above); the first ones keep a source,
+the others play **virtually**: their time runs at their pitch, they make no sound, their volume, pitch, position,
+loop, filter and reverb send are kept. A virtual sound that climbs back into the budget takes a source again at the
+place it reached; a one-shot that ends while virtual is gone. A sound heard below a gain of 0.001 is virtual even
+with sources left. A stream (a long file) cannot resume at a place: it keeps its source, over the budget if it must.
+When the device itself runs out of sources, the least audible sound goes virtual and the budget follows the device.
+`SoundAPI::getVirtualVoiceCount` counts the virtual sounds.
+
 ## Lua
 
 The `sound` table plays sounds by handle and drives the mixer: `set_bus_volume`, `get_bus_volume`, `set_bus_muted`,

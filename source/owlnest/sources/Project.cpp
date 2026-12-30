@@ -53,6 +53,14 @@ void readSimulationSettings(const core::YamlNode& iNode, scene::SimulationSettin
 	oSimulation = oSimulation.clamped();
 }
 
+void readScriptGcSettings(const core::YamlNode& iNode, script::ScriptGcSettings& oGc) {
+	if (iNode["gcGoal"])
+		oGc.goal = iNode["gcGoal"].as<uint32_t>();
+	if (iNode["gcStepSize"])
+		oGc.stepSizeKb = iNode["gcStepSize"].as<uint32_t>();
+	oGc = oGc.clamped();
+}
+
 void readAutosaveSettings(const core::YamlNode& iNode, scene::AutosaveSettings& oAutosave) {
 	if (iNode["interval"])
 		oAutosave.intervalSeconds = iNode["interval"].as<float>();
@@ -103,6 +111,8 @@ void readProjectConfig(const core::YamlNode& iConfig, Project& oProject) {
 		readSimulationSettings(simulation, oProject.simulation);
 	if (const auto autosave = iConfig["autosave"]; autosave)
 		readAutosaveSettings(autosave, oProject.autosave);
+	if (const auto scripting = iConfig["scripting"]; scripting)
+		readScriptGcSettings(scripting, oProject.scriptGc);
 	if (const auto rules = iConfig["network"]; rules)
 		oProject.network = owl::network::MatchRules::fromYaml(rules.emit());
 	if (const auto stack = iConfig["RendererStack"]; stack)
@@ -190,6 +200,8 @@ auto Project::makeExportSettings(const std::filesystem::path& iOutputDir, const 
 			.resizable = window.resizable,
 			.tickRate = simulation.tickRate,
 			.maxTicksPerFrame = simulation.maxTicksPerFrame,
+			.gcGoal = scriptGc.goal,
+			.gcStepSizeKb = scriptGc.stepSizeKb,
 			.rendererStackYaml = rendererStack.isEmpty() ? std::string{} : rendererStack.toYaml(),
 			.networkRulesYaml = network == owl::network::MatchRules{} ? std::string{} : network.toYaml(),
 			.imGui = imGui,
@@ -268,6 +280,12 @@ auto Project::toYaml() const -> std::string {
 		out << core::yaml::Key << "tickRate" << core::yaml::Value << simulation.tickRate;
 		out << core::yaml::Key << "maxTicksPerFrame" << core::yaml::Value << simulation.maxTicksPerFrame;
 		out << core::yaml::EndMap;// simulation
+	}
+	if (scriptGc != script::ScriptGcSettings{}) {
+		out << core::yaml::Key << "scripting" << core::yaml::Value << core::yaml::BeginMap;
+		out << core::yaml::Key << "gcGoal" << core::yaml::Value << scriptGc.goal;
+		out << core::yaml::Key << "gcStepSize" << core::yaml::Value << scriptGc.stepSizeKb;
+		out << core::yaml::EndMap;// scripting
 	}
 	if (autosave != scene::AutosaveSettings{}) {
 		out << core::yaml::Key << "autosave" << core::yaml::Value << core::yaml::BeginMap;

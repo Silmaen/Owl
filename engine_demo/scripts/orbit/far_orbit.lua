@@ -36,7 +36,9 @@
 -- entity.set_ship_enabled, polyline.set_points, entity.set_render_target_enabled, entity.set_material_param, a `Star`,
 -- settings.get_quality, settings.set_quality, on_joint_break in a scene script, sound.set_pitch (the engine follows the
 -- throttle), sound.set_filter (muffled on the map), sound.set_position (the beacon of the debris, with its Doppler),
--- entity.get_field / set_field on the post process of a `Camera` (the flare dimmed on the map).
+-- entity.get_field / set_field on the post process of a `Camera` (the flare dimmed on the map), entity.set_camera_enabled
+-- (G: the relay view full screen, the cockpit camera off), a ring on its own clock (`DebrisField` `time`), an outpost
+-- on the turning ground of Cinder drawn and placed in double, a colour written as a list, time.now (script cost).
 
 properties = {
     { name = "hub_scene", type = "string", default = "scenes/world_map.owl" },
@@ -46,6 +48,7 @@ properties = {
     { name = "pebble", type = "string", default = "Pebble" },
     { name = "satellite", type = "string", default = "Satellite" },
     { name = "map_height", type = "float", default = 120000.0 },   -- metres over Cinder of the map camera
+    { name = "ring_rate", type = "float", default = 20.0 },        -- seconds of the ring clock per second of play
     { name = "map_distance", type = "float", default = 200000.0 }, -- metres back from Cinder, along +Z
     { name = "debris", type = "string", default = "Debris" },
     { name = "dock_distance", type = "float", default = 6.0, min = 0.5 },
@@ -76,6 +79,13 @@ local cockpit_flare = nil
 local relay_camera_id = 0
 local relay_view_id = 0
 local relay_view_on = false
+local relay_full_id = 0
+local relay_full_on = false
+local ring_id = 0
+local ring_clock = 0.0
+local outpost_id = 0
+local outpost_radius = nil
+local outpost_drift = 0.0
 local cockpit_view = nil
 local map_coords = {}
 
@@ -115,6 +125,9 @@ function on_create()
     satellite_path_id = scene.find_entity("SatellitePath")
     relay_camera_id = scene.find_entity("RelayCamera")
     relay_view_id = ui.find("RelayView")
+    relay_full_id = ui.find("RelayFull")
+    ring_id = scene.find_entity("RubbleRing")
+    outpost_id = scene.find_entity("Outpost")
     debris_id = scene.find_entity(debris)
     warp_id = ui.find("WarpText")
     moon_id = scene.find_entity(moon)
@@ -251,9 +264,37 @@ local function land_on(body_id, dx, dy, dz)
     return true
 end
 
+-- An outpost set beside the landing site, then carried by Cinder: its distance to the centre holds to the millimetre.
+local function place_outpost(gx, gy, gz, nx, ny, nz)
+    if outpost_id == 0 or outpost_radius ~= nil then
+        return
+    end
+    transform.set_world_position(outpost_id, gx + nx * 1.5 - 12, gy + ny * 1.5, gz + nz * 1.5)
+    entity.set_parent(outpost_id, planet_id)
+    entity.set_visible(outpost_id, true)
+    local tinted = entity.set_field(outpost_id, "MeshRenderer", "color", { 0.95, 0.8, 0.55, 1 })
+    gamestate.set("orbit_outpost_tinted", tinted and 1 or 0)
+    outpost_radius = -1
+end
+
+local function update_outpost()
+    if outpost_radius == nil then
+        return
+    end
+    local cx, cy, cz = transform.get_world_position(planet_id)
+    local x, y, z = transform.get_world_position(outpost_id)
+    local radius = math.sqrt((x - cx) ^ 2 + (y - cy) ^ 2 + (z - cz) ^ 2)
+    if outpost_radius < 0 then
+        outpost_radius = radius
+    end
+    outpost_drift = math.max(outpost_drift, math.abs(radius - outpost_radius))
+    gamestate.set("orbit_outpost_drift", outpost_drift)
+end
+
 local function land()
     if land_on(planet_id, site_x, site_y, site_z) then
         gamestate.set("orbit_landing", 1)
+        place_outpost(site.x, site.y, site.z, site.nx, site.ny, site.nz)
     end
 end
 
@@ -272,6 +313,16 @@ local function land_on_pebble()
         local side = math.sqrt((sx - cx) ^ 2 + (sy - cy) ^ 2 + (sz - cz) ^ 2)
         gamestate.set("orbit_pebble_elongation", tip / side)
     end
+    -- Pebble has no sea: its craters keep their relief below its sea level, read as negative heights.
+    local lowest = math.huge
+    for step = 0, 255 do
+        local polar = math.acos(1 - 2 * (step + 0.5) / 256)
+        local around = step * 2.399963
+        local _, _, _, _, _, _, height = scene.get_planet_ground(pebble_id, cx + math.sin(polar) * math.cos(around) * far,
+            cy + math.cos(polar) * far, cz + math.sin(polar) * math.sin(around) * far)
+        lowest = math.min(lowest, height or math.huge)
+    end
+    gamestate.set("orbit_pebble_lowest", lowest)
     if land_on(pebble_id, -1, 0, 0) then
         gamestate.set("orbit_pebble_landing", 1)
     end
@@ -331,6 +382,16 @@ local function set_relay_view(on)
     local x = transform.get_world_position(relay_camera_id)
     local ox = scene.get_world_origin()
     gamestate.set("orbit_relay_view_reach", math.abs(x - ox))
+end
+
+-- The relay view full screen: the cockpit camera off, so the scene under the image is not drawn.
+local function set_relay_full(on)
+    relay_full_on = on
+    entity.set_render_target_enabled(relay_camera_id, on or relay_view_on)
+    ui.set_visible(relay_full_id, on)
+    entity.set_camera_enabled(camera_id, not on)
+    gamestate.set("orbit_relay_full", on and 1 or 0)
+    gamestate.set("orbit_cockpit_camera", entity.is_camera_enabled(camera_id) and 1 or 0)
 end
 
 -- The map: the camera high over Cinder, the markers and the satellite's orbit shown; back to the cockpit after.
@@ -445,6 +506,7 @@ function on_joint_break(a, b)
 end
 
 function on_update(dt)
+    local started = time.now()
     if leaving or ui.is_transition_active() then
         return
     end
@@ -466,6 +528,15 @@ function on_update(dt)
         launch_moonlets()
     end
     update_warp()
+    ring_clock = ring_clock + dt * ring_rate
+    if ring_id ~= 0 then
+        entity.set_field(ring_id, "DebrisField", "time", ring_clock)
+        gamestate.set("orbit_ring_clock", entity.get_field(ring_id, "DebrisField", "time") or -1)
+    end
+    if input.is_action_just_pressed("orbit_relay_full") then
+        set_relay_full(not relay_full_on)
+    end
+    update_outpost()
     if input.is_action_just_pressed("orbit_map") then
         set_map(not map_on)
     end
@@ -519,7 +590,9 @@ function on_update(dt)
     ui.set_text(objective_id, string.format("Objective: dock with the debris (%.0f m)", distance))
     local ox, oy, oz = scene.get_world_origin()
     local altitude = planet_id ~= 0 and scene.get_planet_altitude(planet_id, camera_id) or 0
+    local script_ms = (time.now() - started) * 1000.0
+    gamestate.set("orbit_script_ms", script_ms)
     ui.set_text(readout_id, string.format(
-        "Camera in the world: %.3f, %.3f, %.3f m\nWorld origin: %.0f, %.0f, %.0f m\n%s altitude: %.1f km, cells loaded: %d",
-        x, y, z, ox, oy, oz, planet, altitude / 1000.0, scene.get_loaded_world_cells()))
+        "Camera in the world: %.3f, %.3f, %.3f m\nWorld origin: %.0f, %.0f, %.0f m\n%s altitude: %.1f km, cells loaded: %d\nScript: %.2f ms",
+        x, y, z, ox, oy, oz, planet, altitude / 1000.0, scene.get_loaded_world_cells(), script_ms))
 end
