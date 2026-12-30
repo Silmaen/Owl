@@ -176,6 +176,33 @@ TEST(PlanetLiquid, ARiverCarvesItsBedAndLeavesTheGroundAwayFromIt) {
 	EXPECT_EQ(carved.getRivers().size(), 1u);
 }
 
+TEST(PlanetLiquid, ALongWindingRiverIsSampledAsTheSumOfItsSegments) {
+	auto river = equatorRiver("water");
+	river.points.clear();
+	for (int index = 0; index < 60; ++index) {
+		const double along = 0.02 * index;
+		river.points.push_back(math::vec3d{along - 0.6, 0.15 * std::sin(along * 14.0), 1.0}.normalized());
+	}
+	// The same path as one river for each segment: the deepest bed of them all.
+	std::vector<PlanetRiverPath> pieces;
+	for (size_t index = 1; index < river.points.size(); ++index) {
+		pieces.push_back(river);
+		pieces.back().points = {river.points[index - 1], river.points[index]};
+	}
+	const PlanetSurface whole{flatSettings(), uniformMap(0.8f), 1, {river}};
+	const PlanetSurface cut{flatSettings(), uniformMap(0.8f), 1, pieces};
+	size_t wet = 0;
+	for (int row = -40; row <= 40; ++row) {
+		for (int column = -70; column <= 70; ++column) {
+			const math::vec3d direction = math::vec3d{0.01 * column, 0.005 * row, 1.0}.normalized();
+			const auto sample = whole.sampleRivers(direction);
+			EXPECT_FLOAT_EQ(sample.carve, cut.sampleRivers(direction).carve);
+			wet += sample.carve > 0.f ? 1u : 0u;
+		}
+	}
+	EXPECT_GT(wet, 100u);
+}
+
 TEST(PlanetLiquid, AFilledRiverHasALiquidMeshAndADryOneNone) {
 	auto settings = flatSettings();
 	settings.chunkResolution = 32;

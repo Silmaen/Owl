@@ -11,6 +11,7 @@
 #include "core/Core.h"
 #include "math/vectors.h"
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -32,7 +33,35 @@ struct OWL_API PlanetScatterPoint {
 };
 
 /// Most objects a rule places in one cell.
-constexpr uint32_t g_planetMaxScatterPerCell = 2048;
+constexpr uint32_t g_planetMaxScatterPerCell = 8192;
+
+/**
+ * @brief
+ *  One object of a cell in single precision, as the drawing reads it.
+ */
+struct OWL_API PlanetScatterInstance {
+	/// Axes in the planet frame (`getScatterAxes`), each of the length of the scale.
+	std::array<math::vec3, 3> axes{math::vec3{1.f, 0.f, 0.f}, math::vec3{0.f, 1.f, 0.f}, math::vec3{0.f, 0.f, 1.f}};
+	/// Ground point, from the centre of the cell, in the planet frame, in metres.
+	math::vec3 offset{0.f, 0.f, 0.f};
+	/// Uniform scale.
+	float scale = 1.f;
+};
+
+/**
+ * @brief
+ *  The objects a rule places in a cell, and the ball around them.
+ */
+struct OWL_API PlanetScatterCell {
+	/// The objects.
+	std::vector<PlanetScatterPoint> points;
+	/// The same objects ready to draw, in the same order.
+	std::vector<PlanetScatterInstance> instances;
+	/// Middle of the ground points, from the centre of the planet, in the planet frame, in metres.
+	math::vec3d centre{0.0, 0.0, 0.0};
+	/// Farthest ground point from `centre`, in metres.
+	double extent = 0.0;
+};
 
 /**
  * @brief
@@ -59,16 +88,16 @@ OWL_API void selectScatterCells(const PlanetSettings& iSettings, const PlanetSca
 
 /**
  * @brief
- *  Cells of a rule within its distance of an eye on the ground of a surface: none when the eye is beyond the highest
- *  ground by more than the distance; on a free shape each cell is taken at the base radius in its direction, between
- *  the lowest and the highest relief.
+ *  Cells of a rule within its distance of an eye on the ground of a surface, each one taken at the height of its
+ *  ground; none when the eye is beyond the highest ground by more than the distance.
  * @param[in] iSurface The surface of the planet.
  * @param[in] iRule The rule.
  * @param[in] iEye Eye position relative to the centre of the planet, in the planet frame, in metres.
  * @param[out] oCells The cells (quadtree nodes at `getScatterCellLevel`), cleared first.
+ * @param[in] iMargin Distance added to the one of the rule: the cells stay the right ones while the eye moves by less.
  */
 OWL_API void selectScatterCells(const PlanetSurface& iSurface, const PlanetScatterRule& iRule, const math::vec3d& iEye,
-								std::vector<PlanetChunkKey>& oCells);
+								std::vector<PlanetChunkKey>& oCells, double iMargin = 0.0);
 
 /**
  * @brief
@@ -82,6 +111,29 @@ OWL_API void selectScatterCells(const PlanetSurface& iSurface, const PlanetScatt
  */
 [[nodiscard]] OWL_API auto scatterPlanetCell(const PlanetSurface& iSurface, const PlanetScatterRule& iRule,
 											 const PlanetChunkKey& iCell) -> std::vector<PlanetScatterPoint>;
+
+/**
+ * @brief
+ *  The placed objects of a cell, kept with the surface: placed at the first call, then shared by the drawing, the
+ *  collision and the queries. Safe to call from any thread.
+ * @param[in] iSurface The surface of the planet.
+ * @param[in] iRule The rule (only what places the objects tells two rules apart).
+ * @param[in] iCell The cell.
+ * @return The cell, never null.
+ */
+[[nodiscard]] OWL_API auto getScatterCell(const PlanetSurface& iSurface, const PlanetScatterRule& iRule,
+										  const PlanetChunkKey& iCell) -> shared<const PlanetScatterCell>;
+
+/**
+ * @brief
+ *  The objects of a cell when they are already placed.
+ * @param[in] iSurface The surface of the planet.
+ * @param[in] iRule The rule.
+ * @param[in] iCell The cell.
+ * @return The cell, null when `getScatterCell` would have to place it.
+ */
+[[nodiscard]] OWL_API auto findScatterCell(const PlanetSurface& iSurface, const PlanetScatterRule& iRule,
+										   const PlanetChunkKey& iCell) -> shared<const PlanetScatterCell>;
 
 /**
  * @brief

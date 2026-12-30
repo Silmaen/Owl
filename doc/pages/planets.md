@@ -442,40 +442,51 @@ rivers each frame (`component::syncPlanetRivers`) and builds its chunks again wh
 
 ## Surface objects {#planets-scatter}
 
-`scatter` (at most eight rules) places copies of a mesh on the ground around the camera: rocks, trees, buildings. Each
-rule has a `mesh` (as a `MeshRenderer` takes it), a `density` (objects per square metre), the land altitudes it keeps
-to (`minAltitude`, `maxAltitude`, 0 at the sea and 1 at the highest ground, down to -10 below the sea level of a body
-without a sea), the steepest ground (`maxSlope`), the
-layers of the ground allowed (`layers`, one bit each: sand 1, grass 2, rock 4, snow 8, the dominant layer of the point
-as the terrain layers weigh it), the `distance` from the camera it covers, a scale range (`minScale`, `maxScale`) and a
-`seed`.
+`scatter` (at most sixteen rules) places copies of a mesh on the ground around the camera: rocks, plants, buildings.
+
+| Field                        | Meaning                                                                                          |
+|------------------------------|--------------------------------------------------------------------------------------------------|
+| `mesh`                       | The mesh, as a `MeshRenderer` takes it; its levels of detail are used.                           |
+| `density`                    | Objects per square metre, before the limits below (at most 8192 candidates a cell).              |
+| `minAltitude`, `maxAltitude` | Land altitudes: 0 at the sea, 1 at the highest ground, down to -10 on a body without a sea.      |
+| `maxSlope`                   | Steepest ground, 1 minus the cosine of its angle with the planet up.                             |
+| `layers`                     | Names of the ground layers allowed (the dominant layer of the point); empty for any.             |
+| `distance`                   | Distance from the camera the objects are drawn within; they shrink to nothing over its last tenth. |
+| `minScale`, `maxScale`       | Range of the random uniform scale.                                                               |
+| `seed`                       | Seed of the placement.                                                                           |
+| `collide`, `collideScale`    | Whether the objects collide, and the smallest scale that does.                                   |
+| `castShadows`                | Whether the objects cast shadows (on by default); off for grass and pebbles.                     |
+| `shadowDistance`             | Distance from the camera they cast shadows within; 0 for `distance`.                             |
 
 The objects are placed in fixed cells: the quadtree nodes of the level whose side is about half the distance
-(`renderer::getScatterCellLevel`), selected around the eye by `selectScatterCells`, each filled by
-`scatterPlanetCell` from the seed of the rule and the key of the cell, so they stand at the same places whatever the
-level of detail drawn, on every run and on every machine. A candidate under the sea (on a body with one), outside the altitudes, too steep
-or on another layer is dropped; the others stand on the height function, up along the ground normal, turned and scaled
-at random, their axes taken in the planet frame (`renderer::getScatterAxes`), so an object keeps its turn as the planet
-moves. The selection skips a rule whose `distance` the eye is beyond the highest ground by, and on a free shape takes each
-cell at the base radius in its direction between the lowest and the highest relief, so a small body costs no more than
-a sphere. A new cell is placed on the task workers, at most 16 a frame over every planet and rule, and drawn once
-placed (at once without a scheduler). The cells are kept while drawn and dropped 120 frames after. The objects are drawn by the first mesh layer of
-the stack (`RendererMesh`, `mesh_world` in the templates), so a scene with scattered objects enables one: they are queued
-as opaque submeshes with the materials of their file, grouped into instanced draws, culled, and cast shadows like any
-mesh. They stand on the exact height function: on a coarse level of detail of the terrain they may seem to float or
-sink a little, as the collision patches do. In scaled space a planet places none. In Owl Nest the **Surface Objects**
-group of the Planet inspector adds, edits and removes the rules (a dropped `.glb`, `.gltf` or `.obj`); the export packs
-their meshes.
+(`renderer::getScatterCellLevel`), each filled from the seed of the rule and the key of the cell
+(`scatterPlanetCell`), so they stand at the same places whatever the level of detail drawn, on every run and on every
+machine. `selectScatterCells` keeps the cells within the distance of the eye, each one taken at the height of its
+ground, so a high plateau is covered like the plains. An object stands on the height function, up along the ground
+normal, its axes taken in the planet frame (`renderer::getScatterAxes`), so it keeps its turn as the planet moves.
+
+A placed cell is kept with the surface (`renderer::getScatterCell`, the least recently used ones dropped) and shared by
+the drawing, the collision and the scripts. The drawing asks the task workers for at most 16 new cells a frame, the
+nearest first; it selects the cells again only once the eye has moved by a twentieth of the distance. Each pass (the
+view, each shadow cascade) skips the cells out of its frustum, picks a level of detail for each object and queues the
+objects of a rule in one instanced draw a submesh and level (`RendererMesh::drawSubmeshCopies`), culled like any mesh.
+
+The objects are drawn by the first mesh layer of the stack (`mesh_world` in the templates), so a scene with scattered
+objects enables one. On a coarse level of detail of the terrain they may seem to float or sink a little, as the
+collision patches do. In scaled space a planet places none. In Owl Nest the **Surface Objects** group of the Planet
+inspector adds, edits and removes the rules (a dropped `.glb`, `.gltf` or `.obj`); the export packs their meshes.
 
 With `collide: true` the objects of a rule collide, from `collideScale` up (0 for all; smaller ones stay drawn only):
 each collision patch of the planet holds, as static convex parts of its body, the hull of the mesh of every object whose
 direction falls in it (`physics::findPlanetPatchObjects`), scaled and turned as drawn and taken from the same cells and
 seed, so a body meets them where they are seen whatever the level of detail. They come and go with their patch, move
 with the planet and report `on_collision(planet_id)` like its ground. `scene.get_planet_objects(planet_id, x, y, z,
-radius)` ([reference](lua-api-scene.md)) lists the objects within a distance of a world position, drawn or not, with
-their place, up, radius and rule (`component::getPlanetObjects`), so a script steers a lander around them. The ground
+radius, filter)` ([reference](lua-api-scene.md)) lists the objects within a distance of a world position, drawn or not,
+with their place, up, radius and rule (`component::getPlanetObjects`), so a script steers a lander around them; the
+filter `{solid = true}` keeps those that collide, `{rules = {1, 3}}` those of some rules. The cells are kept between
+calls, so a script may ask at every frame. The ground
 queries (`scene.get_planet_ground`, the ray casts) read the height function and do not see them. On Pebble of the far
-orbit the rocks from scale 0.8 collide.
+orbit the rocks from scale 0.8 collide, among pebbles that are drawn only.
 
 ## Night lights {#planets-night-lights}
 

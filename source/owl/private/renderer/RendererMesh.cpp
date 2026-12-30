@@ -58,6 +58,20 @@ struct OpaqueDraw {
 	math::box3f box;
 };
 
+// What the instances of one draw share.
+struct DrawGroup {
+	Renderer3D::MeshHandle mesh;
+	const Material* material = nullptr;
+	shared<gpu::Texture2D> texture;
+};
+
+// Copies queued together, the range of their instances in `copies` and `copyBoxes`.
+struct CopiesDraw {
+	DrawGroup group;
+	uint32_t first = 0;
+	uint32_t count = 0;
+};
+
 struct FrameData {
 	// The renderer owning this state, and its device.
 	RendererMesh* owner = nullptr;
@@ -71,8 +85,10 @@ struct FrameData {
 	std::vector<utils::MeshCullingPass::Item> items;
 	std::vector<utils::MeshCullingPass::Group> groups;
 	std::vector<utils::MeshCullingPass::DrawCommand> commands;
-	// First opaque draw (in `order`) of each group.
-	std::vector<uint32_t> groupLeaders;
+	std::vector<DrawGroup> drawGroups;
+	std::vector<CopiesDraw> copiesDraws;
+	std::vector<MeshInstance> copies;
+	std::vector<math::box3f> copyBoxes;
 	shared<gpu::StorageBuffer> instanceBuffer;
 	uint32_t instanceCapacity = 0;
 	std::vector<math::mat4> skinMatrices;
@@ -96,7 +112,7 @@ static void draw(FrameData& ioData, const Renderer3D::MeshHandle& iMesh, const m
 	(*ioData.renderer).get3D().drawMesh(iMesh, iModel, textures, iParams);
 }
 
-static auto sameGroup(const OpaqueDraw& iA, const OpaqueDraw& iB) -> bool {
+static auto sameGroup(const OpaqueDraw& iA, const DrawGroup& iB) -> bool {
 	return iA.mesh == iB.mesh && iA.material == iB.material && iA.texture == iB.texture;
 }
 
@@ -119,15 +135,35 @@ static void queueOpaque(FrameData& ioData, const Renderer3D::MeshHandle& iMesh, 
 			.box = worldBox(iResource, iModel)});
 }
 
+static void pushGroup(FrameData& ioData, DrawGroup iGroup) {
+	ioData.groups.push_back({.visibleBase = static_cast<uint32_t>(ioData.instances.size()), .pad = {}});
+	ioData.commands.push_back({.indexCount = iGroup.mesh->getIndexCount(),
+							   .instanceCount = 0,
+							   .firstIndex = 0,
+							   .baseVertex = 0,
+							   .baseInstance = 0});
+	ioData.drawGroups.push_back(std::move(iGroup));
+}
+
+static void pushInstance(FrameData& ioData, const MeshInstance& iInstance, const math::box3f& iBox) {
+	const auto& mn = iBox.min();
+	const auto& mx = iBox.max();
+	ioData.instances.push_back(iInstance);
+	ioData.items.push_back({.boxMin = math::vec4{mn.x(), mn.y(), mn.z(), 0.f},
+							.boxMax = math::vec4{mx.x(), mx.y(), mx.z(), 0.f},
+							.group = static_cast<uint32_t>(ioData.groups.size() - 1),
+							.pad = {}});
+}
+
 // Groups the queued opaque draws by mesh, material and texture, culls them and draws one instanced call per group.
 static void flushOpaque(FrameData& ioData) {
 	OWL_PROFILE_FUNCTION()
 
 	auto& data = ioData;
-	if (data.opaque.empty())
+	if (data.opaque.empty() && data.copies.empty())
 		return;
-	const auto count = static_cast<uint32_t>(data.opaque.size());
-	data.order.resize(count);
+	const auto count = static_cast<uint32_t>(data.opaque.size() + data.copies.size());
+	data.order.resize(data.opaque.size());
 	std::iota(data.order.begin(), data.order.end(), 0u);
 	std::ranges::sort(data.order, [&data](const uint32_t iA, const uint32_t iB) -> bool {
 		const auto& a = data.opaque[iA];
@@ -142,25 +178,17 @@ static void flushOpaque(FrameData& ioData) {
 	data.items.clear();
 	data.groups.clear();
 	data.commands.clear();
-	data.groupLeaders.clear();
-	for (uint32_t rank = 0; rank < count; ++rank) {
-		const auto& draw = data.opaque[data.order[rank]];
-		if (data.groupLeaders.empty() || !sameGroup(draw, data.opaque[data.groupLeaders.back()])) {
-			data.groupLeaders.push_back(data.order[rank]);
-			data.groups.push_back({.visibleBase = rank, .pad = {}});
-			data.commands.push_back({.indexCount = draw.mesh->getIndexCount(),
-									 .instanceCount = 0,
-									 .firstIndex = 0,
-									 .baseVertex = 0,
-									 .baseInstance = 0});
-		}
-		data.instances.push_back(draw.instance);
-		const auto& mn = draw.box.min();
-		const auto& mx = draw.box.max();
-		data.items.push_back({.boxMin = math::vec4{mn.x(), mn.y(), mn.z(), 0.f},
-							  .boxMax = math::vec4{mx.x(), mx.y(), mx.z(), 0.f},
-							  .group = static_cast<uint32_t>(data.groups.size() - 1),
-							  .pad = {}});
+	data.drawGroups.clear();
+	for (const uint32_t index: data.order) {
+		const auto& draw = data.opaque[index];
+		if (data.drawGroups.empty() || !sameGroup(draw, data.drawGroups.back()))
+			pushGroup(data, {.mesh = draw.mesh, .material = draw.material, .texture = draw.texture});
+		pushInstance(data, draw.instance, draw.box);
+	}
+	for (const auto& draw: data.copiesDraws) {
+		pushGroup(data, draw.group);
+		for (uint32_t index = draw.first; index < draw.first + draw.count; ++index)
+			pushInstance(data, data.copies[index], data.copyBoxes[index]);
 	}
 	if (count > data.instanceCapacity || !data.instanceBuffer) {
 		data.instanceCapacity = std::max(count, data.instanceCapacity * 2);
@@ -181,7 +209,7 @@ static void flushOpaque(FrameData& ioData) {
 		return;
 	const auto cpuCounts = data.culling.getCpuCounts();
 	for (size_t group = 0; group < data.groups.size(); ++group) {
-		const auto& leader = data.opaque[data.groupLeaders[group]];
+		const auto& leader = data.drawGroups[group];
 		const MeshInstanceBuffers buffers{.instances = data.instanceBuffer,
 										  .visible = data.culling.getVisibleBuffer(),
 										  .visibleBase = data.groups[group].visibleBase};
@@ -203,6 +231,9 @@ static void flushOpaque(FrameData& ioData) {
 	}
 	data.stats.instancedBatchCount += static_cast<uint32_t>(data.groups.size());
 	data.opaque.clear();
+	data.copiesDraws.clear();
+	data.copies.clear();
+	data.copyBoxes.clear();
 }
 
 // Uploads the palettes of the pass in one buffer; false when there is none.
@@ -271,6 +302,9 @@ void RendererMesh::shutdown() {
 	data.skinMatrices.clear();
 	data.skinned.clear();
 	data.opaque.clear();
+	data.copiesDraws.clear();
+	data.copies.clear();
+	data.copyBoxes.clear();
 	data.transparent.clear();
 }
 
@@ -285,6 +319,9 @@ void RendererMesh::beginScene(const Camera& iCamera, const MeshLayerConfig& iCon
 	data.cameraPosition = math::vec3{worldPos.x(), worldPos.y(), worldPos.z()};
 	data.transparent.clear();
 	data.opaque.clear();
+	data.copiesDraws.clear();
+	data.copies.clear();
+	data.copyBoxes.clear();
 	data.skinned.clear();
 	data.skinMatrices.clear();
 	data.polylines.begin(iCamera.getProjection(), iCamera.getView(),
@@ -425,6 +462,40 @@ void RendererMesh::drawSubmesh(MeshResource& ioMesh, const size_t iSubmesh, cons
 										  .params = iParams,
 										  .distanceSq = distanceSqTo(*mp_data, ioMesh, iModel),
 										  .firstMatrix = -1});
+}
+
+void RendererMesh::drawSubmeshCopies(MeshResource& ioMesh, const size_t iSubmesh, const size_t iLod,
+									 const std::span<const math::mat4> iModels, const MeshDrawParams& iParams) {
+	if (iModels.empty())
+		return;
+	auto& renderer = m_renderer.get3D();
+	if (iParams.material != nullptr && iParams.material->isBlended()) {
+		// Sorted one by one, or drawn in the depth of the blended shadows.
+		for (const auto& model: iModels) drawSubmesh(ioMesh, iSubmesh, iLod, model, iParams);
+		return;
+	}
+	if (renderer.isShadowPass() && renderer.isBlendedDepthOnly())
+		return;
+	const auto& mesh = ioMesh.getSubmeshMesh(iSubmesh, false, iLod, false);
+	if (!mesh)
+		return;
+	auto& data = *mp_data;
+	const auto count = static_cast<uint32_t>(iModels.size());
+	data.copiesDraws.push_back({.group = {.mesh = mesh, .material = iParams.material, .texture = nullptr},
+								.first = static_cast<uint32_t>(data.copies.size()),
+								.count = count});
+	const std::array<int32_t, 4> ids{iParams.entityId, iParams.flatDepth ? 1 : 0, iParams.vertexEntityIds ? 1 : 0, 0};
+	for (const auto& model: iModels) {
+		data.copies.push_back({.model = model, .tint = iParams.tint, .ids = ids});
+		data.copyBoxes.push_back(worldBox(ioMesh, model));
+	}
+	if (renderer.isShadowPass())
+		return;
+	data.stats.opaqueDrawCount += count;
+	if (iLod > 0)
+		data.stats.lodDrawCount += count;
+	if (iParams.flatDepth)
+		data.stats.flatDrawCount += count;
 }
 
 void RendererMesh::buildOcclusion(const shared<gpu::Texture2D>& iDepth, const math::vec2ui& iSize,

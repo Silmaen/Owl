@@ -8,13 +8,17 @@
 
 #include "owlpch.h"
 
+#include "PlanetScatterCache.h"
 #include "renderer/PlanetScatter.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <numbers>
+#include <utility>
 #include <vector>
 
 namespace owl::renderer {
@@ -44,7 +48,7 @@ struct ScatterBounds {
 	// Lowest and highest height the relief adds to the base radius.
 	double lowHeight = 0.0;
 	double highHeight = 0.0;
-	// The surface giving the base radius in a direction; none for a sphere.
+	// The surface giving the ground in a direction; none when only its bounds are known.
 	const PlanetSurface* surface = nullptr;
 };
 
@@ -57,15 +61,15 @@ void selectCell(const ScatterBounds& iBounds, const double iReach, const uint8_t
 	const double relief = iBounds.highHeight - iBounds.lowHeight;
 	const double middle = (iBounds.lowHeight + iBounds.highHeight) * 0.5;
 	const double shapeSpan = iBounds.highBase - iBounds.lowBase;
-	// Cheap first, the whole span of the shape and the relief; the base radius of the cell only for the nodes it keeps.
+	// Cheap first, the whole span of the shape and the relief; the ground of the cell only for the nodes it keeps.
 	const double shellCentre = (iBounds.lowBase + iBounds.highBase) * 0.5 + middle;
 	if ((iEye - direction * shellCentre).norm() - size * 0.75 - (relief + shapeSpan) * 0.5 > iReach)
 		return;
 	if (iBounds.surface != nullptr) {
-		// The relief across a cell, like the change of a free shape across it, is bounded by its size.
-		const double base = iBounds.surface->getBaseRadius(direction);
-		const double bound = size * 0.75 + std::min(relief, size) * 0.5 + std::min(shapeSpan, size) * 0.5;
-		if ((iEye - direction * (base + middle)).norm() - bound > iReach)
+		// The ground of the cell rises or falls from its middle by at most its size.
+		const double ground = iBounds.surface->getSurfaceRadius(direction);
+		const double bound = std::hypot(size * 0.75, std::min(relief + shapeSpan, size));
+		if ((iEye - direction * ground).norm() - bound > iReach)
 			return;
 	}
 	if (iKey.level >= iLevel) {
@@ -117,18 +121,138 @@ void selectScatterCells(const PlanetSettings& iSettings, const PlanetScatterRule
 }
 
 void selectScatterCells(const PlanetSurface& iSurface, const PlanetScatterRule& iRule, const math::vec3d& iEye,
-						std::vector<PlanetChunkKey>& oCells) {
+						std::vector<PlanetChunkKey>& oCells, const double iMargin) {
 	OWL_PROFILE_FUNCTION()
 
 	const auto& settings = iSurface.getSettings();
-	const bool sphere = settings.shape.isSphere();
 	const ScatterBounds bounds{.lowBase = iSurface.getMinBaseRadius(),
 							   .highBase = iSurface.getMaxBaseRadius(),
 							   .lowHeight = iSurface.getMinSurfaceRadius() - iSurface.getMinBaseRadius(),
 							   .highHeight = iSurface.getMaxSurfaceRadius() - iSurface.getMaxBaseRadius(),
-							   .surface = sphere ? nullptr : &iSurface};
-	selectCells(bounds, getScatterCellLevel(settings, iRule), static_cast<double>(std::max(iRule.distance, 0.f)), iEye,
-				oCells);
+							   .surface = &iSurface};
+	selectCells(bounds, getScatterCellLevel(settings, iRule),
+				static_cast<double>(std::max(iRule.distance, 0.f)) + std::max(iMargin, 0.0), iEye, oCells);
+}
+
+namespace {
+
+// Cells weigh their objects plus a little, so that empty ones count too.
+constexpr size_t g_scatterCellWeight = 16;
+constexpr size_t g_scatterCacheWeight = 600'000;
+
+// The rule without what does not move its objects, so an edit of the drawing keeps the cells.
+auto placementOf(const PlanetScatterRule& iRule) -> PlanetScatterRule {
+	const PlanetScatterRule defaults;
+	auto rule = iRule.clamped();
+	rule.collide = defaults.collide;
+	rule.collideScale = defaults.collideScale;
+	rule.castShadows = defaults.castShadows;
+	rule.shadowDistance = defaults.shadowDistance;
+	// The level of a cell is in its key.
+	rule.distance = defaults.distance;
+	return rule;
+}
+
+auto placeCell(const PlanetSurface& iSurface, const PlanetScatterRule& iRule, const PlanetChunkKey& iCell)
+		-> shared<const PlanetScatterCell> {
+	auto cell = mkShared<PlanetScatterCell>();
+	cell->points = scatterPlanetCell(iSurface, iRule, iCell);
+	if (cell->points.empty())
+		return cell;
+	math::vec3d low = cell->points.front().position;
+	math::vec3d high = low;
+	for (const auto& point: cell->points) {
+		for (size_t axis = 0; axis < 3; ++axis) {
+			low[axis] = std::min(low[axis], point.position[axis]);
+			high[axis] = std::max(high[axis], point.position[axis]);
+		}
+	}
+	cell->centre = (low + high) * 0.5;
+	cell->instances.reserve(cell->points.size());
+	const auto toFloat = [](const math::vec3d& iVector) -> math::vec3 {
+		return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
+	};
+	for (const auto& point: cell->points) {
+		std::array<math::vec3d, 3> axes;
+		getScatterAxes(point, axes[0], axes[1], axes[2]);
+		const math::vec3d offset = point.position - cell->centre;
+		cell->extent = std::max(cell->extent, offset.norm());
+		cell->instances.push_back({.axes = {toFloat(axes[0]), toFloat(axes[1]), toFloat(axes[2])},
+								   .offset = toFloat(offset),
+								   .scale = point.scale});
+	}
+	return cell;
+}
+
+}// namespace
+
+auto PlanetScatterCache::findSlot(const PlanetScatterRule& iRule) -> Slot* {
+	const auto found = std::ranges::find(m_slots, iRule, &Slot::rule);
+	return found == m_slots.end() ? nullptr : &*found;
+}
+
+auto PlanetScatterCache::find(const PlanetScatterRule& iRule, const uint64_t iCell)
+		-> shared<const PlanetScatterCell> {
+	const auto rule = placementOf(iRule);
+	const std::lock_guard<std::mutex> lock{m_mutex};
+	auto* slot = findSlot(rule);
+	if (slot == nullptr)
+		return nullptr;
+	const auto found = slot->cells.find(iCell);
+	if (found == slot->cells.end())
+		return nullptr;
+	found->second.lastUsed = ++m_clock;
+	return found->second.cell;
+}
+
+auto PlanetScatterCache::insert(const PlanetScatterRule& iRule, const uint64_t iCell,
+								shared<const PlanetScatterCell> iPlaced) -> shared<const PlanetScatterCell> {
+	auto rule = placementOf(iRule);
+	const std::lock_guard<std::mutex> lock{m_mutex};
+	auto* slot = findSlot(rule);
+	if (slot == nullptr)
+		slot = &m_slots.emplace_back(Slot{.rule = std::move(rule), .cells = {}});
+	auto& entry = slot->cells[iCell];
+	entry.lastUsed = ++m_clock;
+	if (!entry.cell) {
+		entry.cell = std::move(iPlaced);
+		m_weight += entry.cell->points.size() + g_scatterCellWeight;
+	}
+	auto kept = entry.cell;
+	if (m_weight > g_scatterCacheWeight)
+		trim();
+	return kept;
+}
+
+void PlanetScatterCache::trim() {
+	std::vector<uint64_t> uses;
+	for (const auto& slot: m_slots)
+		for (const auto& [key, entry]: slot.cells) uses.push_back(entry.lastUsed);
+	// The older half goes at once, so a full cache does not sort at every insertion.
+	const auto middle = uses.begin() + static_cast<std::ptrdiff_t>(uses.size() / 2);
+	std::ranges::nth_element(uses, middle);
+	const uint64_t oldest = *middle;
+	for (auto& slot: m_slots) {
+		std::erase_if(slot.cells, [this, oldest](const auto& iEntry) -> bool {
+			if (iEntry.second.lastUsed >= oldest)
+				return false;
+			m_weight -= iEntry.second.cell->points.size() + g_scatterCellWeight;
+			return true;
+		});
+	}
+}
+
+auto findScatterCell(const PlanetSurface& iSurface, const PlanetScatterRule& iRule, const PlanetChunkKey& iCell)
+		-> shared<const PlanetScatterCell> {
+	return iSurface.getScatterCache().find(iRule, iCell.packed());
+}
+
+auto getScatterCell(const PlanetSurface& iSurface, const PlanetScatterRule& iRule, const PlanetChunkKey& iCell)
+		-> shared<const PlanetScatterCell> {
+	auto& cache = iSurface.getScatterCache();
+	if (auto found = cache.find(iRule, iCell.packed()); found)
+		return found;
+	return cache.insert(iRule, iCell.packed(), placeCell(iSurface, iRule, iCell));
 }
 
 auto scatterPlanetCell(const PlanetSurface& iSurface, const PlanetScatterRule& iRule, const PlanetChunkKey& iCell)
@@ -208,11 +332,12 @@ auto findScatterObjects(const PlanetSurface& iSurface, const PlanetScatterRule& 
 
 	std::vector<PlanetScatterPoint> found;
 	const double length = iPoint.norm();
-	if (!(length > 0.0) || !(iRadius >= 0.0))
+	if (!(length > 0.0) || !(iRadius >= 0.0) || length - iSurface.getMaxSurfaceRadius() > iRadius)
 		return found;
 	const auto& settings = iSurface.getSettings();
 	const uint8_t level = getScatterCellLevel(settings, iRule);
-	const double cellSize = getChunkSize({.face = 0, .level = level, .x = 0, .y = 0}, settings.radius);
+	// Sized at the distance of the point: a cell spans an angle.
+	const double cellSize = getChunkSize({.face = 0, .level = level, .x = 0, .y = 0}, length);
 	// Directions over the disc, closer than half a cell, give every cell that holds part of it.
 	const math::vec3d up = iPoint * (1.0 / length);
 	const math::vec3d reference = std::abs(up.y()) < 0.9 ? math::vec3d{0.0, 1.0, 0.0} : math::vec3d{1.0, 0.0, 0.0};
@@ -235,10 +360,14 @@ auto findScatterObjects(const PlanetSurface& iSurface, const PlanetScatterRule& 
 	std::ranges::sort(keys, {}, &PlanetChunkKey::packed);
 	const auto [first, last] = std::ranges::unique(keys, {}, &PlanetChunkKey::packed);
 	keys.erase(first, last);
-	for (const auto& key: keys)
-		for (const auto& object: scatterPlanetCell(iSurface, iRule, key))
+	for (const auto& key: keys) {
+		const auto cell = getScatterCell(iSurface, iRule, key);
+		if ((cell->centre - iPoint).norm() - cell->extent > iRadius)
+			continue;
+		for (const auto& object: cell->points)
 			if ((object.position - iPoint).norm() <= iRadius)
 				found.push_back(object);
+	}
 	return found;
 }
 

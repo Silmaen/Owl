@@ -397,6 +397,10 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 				ioOut << core::yaml::Key << "collide" << core::yaml::Value << rule.collide;
 				ioOut << core::yaml::Key << "collideScale" << core::yaml::Value << rule.collideScale;
 			}
+			if (!rule.castShadows)
+				ioOut << core::yaml::Key << "castShadows" << core::yaml::Value << rule.castShadows;
+			if (rule.shadowDistance > 0.f)
+				ioOut << core::yaml::Key << "shadowDistance" << core::yaml::Value << rule.shadowDistance;
 			ioOut << core::yaml::EndMap;
 		}
 		ioOut << core::yaml::EndSeq;
@@ -580,6 +584,8 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 			readValue(node["seed"], rule.seed);
 			readValue(node["collide"], rule.collide);
 			readValue(node["collideScale"], rule.collideScale);
+			readValue(node["castShadows"], rule.castShadows);
+			readValue(node["shadowDistance"], rule.shadowDistance);
 			ioSettings.scatter.push_back(std::move(rule));
 		}
 	}
@@ -958,8 +964,13 @@ auto addPlanetStamp(const Entity& iPlanet, renderer::PlanetStamp iStamp, const b
 	return planet.settings.stamps.size();
 }
 
-auto getPlanetObjects(const Entity& iPlanet, const math::vec3d& iPosition, const double iRadius)
-		-> std::vector<PlanetObject> {
+auto PlanetObjectFilter::accepts(const size_t iIndex, const renderer::PlanetScatterRule& iRule) const -> bool {
+	return !iRule.mesh.empty() && (!solid || iRule.collide) &&
+		   (rules.empty() || std::ranges::find(rules, iIndex) != rules.end());
+}
+
+auto getPlanetObjects(const Entity& iPlanet, const math::vec3d& iPosition, const double iRadius,
+					  const PlanetObjectFilter& iFilter) -> std::vector<PlanetObject> {
 	std::vector<PlanetObject> objects;
 	if (!iPlanet || iPlanet.getScene() == nullptr || !iPlanet.hasComponent<Planet>())
 		return objects;
@@ -972,21 +983,21 @@ auto getPlanetObjects(const Entity& iPlanet, const math::vec3d& iPosition, const
 	const auto& rules = surface->getSettings().scatter;
 	for (size_t index = 0; index < rules.size(); ++index) {
 		const auto& rule = rules[index];
-		if (rule.mesh.empty())
+		if (!iFilter.accepts(index, rule))
 			continue;
 		const auto mesh = context != nullptr ? context->getMeshCache().get(rule.mesh) : nullptr;
-		double bound = 1.0;
-		if (mesh != nullptr && !mesh->getGeometry().isEmpty()) {
-			bound = 0.0;
-			for (const auto& vertex: mesh->getGeometry().vertices)
-				bound = std::max(bound, static_cast<double>(vertex.position.norm()));
-		}
-		for (const auto& point: renderer::findScatterObjects(*surface, rule, local, iRadius))
+		const double bound = mesh != nullptr && !mesh->getGeometry().isEmpty()
+									 ? static_cast<double>(mesh->getBoundingRadius())
+									 : 1.0;
+		for (const auto& point: renderer::findScatterObjects(*surface, rule, local, iRadius)) {
+			if (iFilter.solid && point.scale < rule.collideScale)
+				continue;
 			objects.push_back({.position = frame.toWorld(point.position),
 							   .up = frame.toWorldDirection(point.up),
 							   .radius = bound * static_cast<double>(point.scale),
 							   .scale = point.scale,
 							   .rule = index});
+		}
 	}
 	return objects;
 }

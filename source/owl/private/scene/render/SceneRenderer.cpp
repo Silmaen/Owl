@@ -2282,6 +2282,7 @@ void SceneRenderer::preparePlanetScatter() {
 			const auto authored = planet.settings.scatter[index].clamped();
 			if (rule.rule != authored) {
 				rule.cells.clear();
+				rule.selectedEye.reset();
 				if (rule.rule.mesh != authored.mesh)
 					rule.mesh.reset();
 				rule.rule = authored;
@@ -2301,22 +2302,60 @@ void SceneRenderer::preparePlanetScatter() {
 }
 
 namespace {
-// The model of an object: its axes in the planet frame (`getScatterAxes`) turned to the world, at a drawn place.
-auto scatterModel(const component::PlanetFrame& iFrame, const renderer::PlanetScatterPoint& iPoint,
-				  const math::vec3d& iPlace) -> math::mat4 {
-	math::vec3d axisX;
-	math::vec3d axisY;
-	math::vec3d axisZ;
-	renderer::getScatterAxes(iPoint, axisX, axisY, axisZ);
-	const std::array axes{iFrame.toWorldDirection(axisX), iFrame.toWorldDirection(axisY),
-						  iFrame.toWorldDirection(axisZ)};
-	math::mat4 model = math::identity<float, 4>();
-	for (size_t row = 0; row < 3; ++row) {
-		for (size_t column = 0; column < 3; ++column) model(row, column) = static_cast<float>(axes[column][row]);
-		model(row, 3) = static_cast<float>(iPlace[row]);
+
+// What the matrices of the scatter cells of a planet share.
+struct ScatterView {
+	// World axes of the planet, in single precision.
+	math::vec3 axisX;
+	math::vec3 axisY;
+	math::vec3 axisZ;
+	// Last row of the view-projection of the levels of detail, giving the depth of a point.
+	math::vec4 depthRow;
+	// Screen size of a unit sphere at depth 1, the quality bias included.
+	float sizeScale = 0.f;
+
+	[[nodiscard]] auto turn(const math::vec3& iVector) const -> math::vec3 {
+		return axisX * iVector.x() + axisY * iVector.y() + axisZ * iVector.z();
 	}
-	return model;
+};
+
+// Size of an object at a distance: whole, then shrinking to nothing over the last tenth of its reach.
+auto scatterFade(const float iDistance, const float iReach) -> float {
+	return std::clamp((iReach - iDistance) / (iReach * 0.1f), 0.f, 1.f);
 }
+
+// Appends the matrices of the objects of a cell within reach to those of their level of detail.
+void appendScatterCell(const renderer::PlanetScatterCell& iCell, const ScatterView& iView, const math::vec3& iCentre,
+					   const math::vec3& iEye, const float iReach, const float iFadeReach,
+					   const renderer::MeshResource& iMesh, std::vector<std::vector<math::mat4>>& ioModels) {
+	const float reachSq = iReach * iReach;
+	const float radius = (iMesh.getGeometry().boundsMax - iMesh.getGeometry().boundsMin).norm() * 0.5f;
+	const bool levels = iMesh.getLodCount() > 0;
+	for (const auto& object: iCell.instances) {
+		const float distanceSq = (object.offset - iEye).normSq();
+		if (distanceSq >= reachSq)
+			continue;
+		const float distance = std::sqrt(distanceSq);
+		const float fade = std::min(scatterFade(distance, iReach), scatterFade(distance, iFadeReach));
+		if (fade <= 0.f)
+			continue;
+		const math::vec3 place = iCentre + iView.turn(object.offset);
+		size_t lod = 0;
+		if (levels) {
+			const float depth = iView.depthRow.x() * place.x() + iView.depthRow.y() * place.y() +
+								iView.depthRow.z() * place.z() + iView.depthRow.w();
+			lod = std::min(iMesh.selectLod(radius * object.scale * fade * iView.sizeScale / std::max(depth, 1e-4f)),
+						   ioModels.size() - 1);
+		}
+		auto& model = ioModels[lod].emplace_back(math::identity<float, 4>());
+		for (size_t column = 0; column < 3; ++column) {
+			const math::vec3 axis = iView.turn(object.axes[column]) * fade;
+			for (size_t row = 0; row < 3; ++row) model(row, column) = axis[row];
+		}
+		for (size_t row = 0; row < 3; ++row) model(row, 3) = place[row];
+	}
+}
+
 }// namespace
 
 void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
@@ -2330,6 +2369,8 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
 	uint32_t budget = g_scatterBuildBudget;
+	const bool shadowPass = rendering().get3D().isShadowPass();
+	const auto frustum = math::Frustum::fromViewProjection(rendering().get3D().getViewProjection());
 	for (auto& [handle, state]: m_planetScatter) {
 		const Entity entity{handle, &m_scene};
 		if (state.surface == nullptr || !m_scene.isEffectivelyVisible(entity, iEditorMode))
@@ -2339,27 +2380,29 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 		if (renderer::placePlanet(planet.settings, frame.centre - eye).scaledSpace)
 			continue;
 		const math::vec3d localEye = frame.toLocal(eye);
+		const auto toFloat = [](const math::vec3d& iVector) -> math::vec3 {
+			return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
+		};
+		const ScatterView view{.axisX = toFloat(frame.axisX),
+							   .axisY = toFloat(frame.axisY),
+							   .axisZ = toFloat(frame.axisZ),
+							   .depthRow = {m_lodViewProjection(3, 0), m_lodViewProjection(3, 1),
+											m_lodViewProjection(3, 2), m_lodViewProjection(3, 3)},
+							   .sizeScale = rendering().getQuality().biasedScreenSize(
+									   math::vec3{m_lodViewProjection(1, 0), m_lodViewProjection(1, 1),
+												  m_lodViewProjection(1, 2)}
+											   .norm())};
 		for (auto& rule: state.rules) {
 			if (!rule.mesh)
 				continue;
 			collectScatterCells(rule);
-			renderer::selectScatterCells(*state.surface, rule.rule, localEye, m_scatterCells);
-			const auto reach = static_cast<double>(rule.rule.distance);
-			for (const auto& key: m_scatterCells) {
+			selectRuleCells(*state.surface, rule, localEye);
+			for (const auto& key: rule.selected) {
 				auto& cell = rule.cells[key.packed()];
 				cell.lastUsed = m_scatterFrame;
-				if (!cell.ready && !cell.pending && budget > 0) {
+				if (!cell.placed && !cell.pending && budget > 0) {
 					--budget;
 					requestScatterCell(state.surface, rule, key, cell);
-				}
-				if (!cell.ready)
-					continue;
-				for (const auto& point: cell.points) {
-					if ((point.position - localEye).norm() > reach)
-						continue;
-					const math::mat4 model =
-							scatterModel(frame, point, frame.toWorld(point.position) - getViewOrigin());
-					drawScatterMesh(rendering(), *rule.mesh, model, static_cast<int>(handle));
 				}
 			}
 			// A cell a worker places stays until it comes back.
@@ -2367,20 +2410,61 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 				return !iCell.second.pending &&
 					   iCell.second.lastUsed + renderer::PlanetTerrain::g_cacheFrames < m_scatterFrame;
 			});
+			if (shadowPass && !rule.rule.castShadows)
+				continue;
+			const float reach = shadowPass && rule.rule.shadowDistance > 0.f
+										? std::min(rule.rule.shadowDistance, rule.rule.distance)
+										: rule.rule.distance;
+			const double meshRadius = static_cast<double>(rule.mesh->getBoundingRadius() * rule.rule.maxScale);
+			m_scatterModels.resize(std::max(m_scatterModels.size(), rule.mesh->getLodCount() + 1));
+			for (auto& models: m_scatterModels) models.clear();
+			for (const auto& key: rule.selected) {
+				const auto& placed = rule.cells[key.packed()].placed;
+				if (!placed || placed->instances.empty() ||
+					(placed->centre - localEye).norm() - placed->extent > static_cast<double>(reach))
+					continue;
+				const math::vec3d centre = frame.toWorld(placed->centre) - getViewOrigin();
+				if (!renderer::isPlanetChunkInView(frustum, centre, placed->extent + meshRadius))
+					continue;
+				appendScatterCell(*placed, view, toFloat(centre), toFloat(localEye - placed->centre), reach,
+								  rule.rule.distance, *rule.mesh, m_scatterModels);
+			}
+			for (size_t lod = 0; lod < m_scatterModels.size(); ++lod) {
+				if (m_scatterModels[lod].empty())
+					continue;
+				for (size_t submesh = 0; submesh < rule.mesh->getSubmeshes().size(); ++submesh)
+					if (const auto& material = rule.mesh->getFileMaterial(submesh); material)
+						rendering().getMesh().drawSubmeshCopies(
+								*rule.mesh, submesh, lod, m_scatterModels[lod],
+								{.entityId = static_cast<int>(handle), .material = material.get()});
+			}
 		}
 	}
 }
 
+void SceneRenderer::selectRuleCells(const renderer::PlanetSurface& iSurface, PlanetScatterState::Rule& ioRule,
+									const math::vec3d& iEye) {
+	// Kept while the eye stays within the margin the cells were selected with.
+	const double margin = static_cast<double>(ioRule.rule.distance) * 0.05;
+	if (ioRule.selectedEye && (*ioRule.selectedEye - iEye).norm() <= margin)
+		return;
+	ioRule.selectedEye = iEye;
+	renderer::selectScatterCells(iSurface, ioRule.rule, iEye, ioRule.selected, margin);
+	const math::vec3d up = iEye.normalized();
+	std::ranges::sort(ioRule.selected, std::ranges::greater{}, [&up](const renderer::PlanetChunkKey& iKey) -> double {
+		return renderer::getChunkDirection(iKey) * up;
+	});
+}
+
 void SceneRenderer::collectScatterCells(PlanetScatterState::Rule& ioRule) {
-	std::vector<std::pair<uint64_t, std::vector<renderer::PlanetScatterPoint>>> done;
+	std::vector<std::pair<uint64_t, shared<const renderer::PlanetScatterCell>>> done;
 	{
 		const std::lock_guard<std::mutex> lock{ioRule.inbox->mutex};
 		done.swap(ioRule.inbox->done);
 	}
-	for (auto& [packed, points]: done) {
+	for (auto& [packed, placed]: done) {
 		auto& cell = ioRule.cells[packed];
-		cell.points = std::move(points);
-		cell.ready = true;
+		cell.placed = std::move(placed);
 		cell.pending = false;
 		if (cell.lastUsed == 0)
 			cell.lastUsed = m_scatterFrame;
@@ -2391,17 +2475,16 @@ void SceneRenderer::requestScatterCell(const shared<const renderer::PlanetSurfac
 									   PlanetScatterState::Rule& ioRule, const renderer::PlanetChunkKey& iKey,
 									   PlanetScatterState::Cell& ioCell) const {
 	auto* scheduler = m_scene.mp_taskScheduler;
-	if (scheduler == nullptr) {
-		ioCell.points = renderer::scatterPlanetCell(*iSurface, ioRule.rule, iKey);
-		ioCell.ready = true;
+	ioCell.placed = scheduler == nullptr ? renderer::getScatterCell(*iSurface, ioRule.rule, iKey)
+										 : renderer::findScatterCell(*iSurface, ioRule.rule, iKey);
+	if (ioCell.placed)
 		return;
-	}
 	ioCell.pending = true;
 	scheduler->pushTask(
 			core::task::Task{[surface = iSurface, rule = ioRule.rule, inbox = ioRule.inbox, iKey]() -> void {
-				auto points = renderer::scatterPlanetCell(*surface, rule, iKey);
+				auto placed = renderer::getScatterCell(*surface, rule, iKey);
 				const std::lock_guard<std::mutex> lock{inbox->mutex};
-				inbox->done.emplace_back(iKey.packed(), std::move(points));
+				inbox->done.emplace_back(iKey.packed(), std::move(placed));
 			}});
 }
 

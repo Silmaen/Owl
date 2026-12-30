@@ -90,6 +90,16 @@ void runFreeShapeBenches(Runner& ioRunner) {
 		renderer::selectScatterCells(small, pebbles, eye, cells);
 		doNotOptimize(cells.size());
 	});
+	// Standing on the ground: the cells around the eye, then its objects asked for again, as a script does every frame.
+	const math::vec3d ground = up * small.getSurfaceRadius(up);
+	ioRunner.measure("planet/scatter/select_ground", 1, [&]() -> void {
+		renderer::selectScatterCells(small, pebbles, ground, cells);
+		doNotOptimize(cells.size());
+	});
+	ioRunner.measure("planet/scatter/objects_again", 1, [&]() -> void {
+		const auto objects = renderer::findScatterObjects(small, pebbles, ground, 30.0);
+		doNotOptimize(objects.size());
+	});
 	// The ground under a point of a lump with a crater landform, as `scene.get_planet_ground` reads it.
 	scene::component::Planet lump;
 	lump.settings = lumpSettings();

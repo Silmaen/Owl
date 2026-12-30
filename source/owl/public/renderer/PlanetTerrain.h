@@ -142,7 +142,7 @@ struct OWL_API PlanetShell {
 };
 
 /// Most scatter rules of a planet.
-constexpr size_t g_planetMaxScatterRules = 8;
+constexpr size_t g_planetMaxScatterRules = 16;
 
 /**
  * @brief
@@ -176,6 +176,10 @@ struct OWL_API PlanetScatterRule {
 	bool collide = false;
 	/// Smallest scale of an object that collides, when `collide` is on (0 for all).
 	float collideScale = 0.f;
+	/// Whether the objects cast shadows.
+	bool castShadows = true;
+	/// Distance from the camera, in metres, within which they cast shadows (0 for `distance`).
+	float shadowDistance = 0.f;
 
 	/**
 	 * @brief
@@ -967,6 +971,8 @@ struct OWL_API PlanetHeightMap {
 	auto operator==(const PlanetHeightMap& iOther) const -> bool = default;
 };
 
+class PlanetScatterCache;
+
 /**
  * @brief
  *  Everything a chunk build reads: the settings, the height map and the detail noise. Immutable once made, shared
@@ -1134,11 +1140,31 @@ public:
 	 */
 	[[nodiscard]] auto hasLiquidMeshes() const -> bool;
 
+	/**
+	 * @brief
+	 *  Get the placed scatter cells kept with the surface (`getScatterCell`).
+	 * @return The cache, safe to use from any thread.
+	 */
+	[[nodiscard]] auto getScatterCache() const -> PlanetScatterCache& { return *mp_scatterCache; }
+
 private:
 	/// A river with what speeds up its sampling.
 	struct River {
+		/// A run of segments and the ball holding it.
+		struct Run {
+			/// Centre of the ball, in planet radii.
+			math::vec3d centre{0.0, 0.0, 0.0};
+			/// Squared radius of the ball, the banks included.
+			double reachSq = 0.0;
+			/// First point of the run.
+			size_t first = 0;
+			/// Last point of the run, the first of the next one.
+			size_t last = 0;
+		};
 		/// Points of the path, unit directions.
 		std::vector<math::vec3d> points;
+		/// The path in runs of a few segments: a point far from a run skips it.
+		std::vector<Run> runs;
 		/// Direction of the centre of the cap bounding the path.
 		math::vec3d centre{0.0, 1.0, 0.0};
 		/// Cosine of the angle of that cap, the banks included.
@@ -1174,6 +1200,8 @@ private:
 	double m_minBase = 0.0;
 	/// Farthest radius of the base shape, in metres.
 	double m_maxBase = 0.0;
+	/// Placed scatter cells, gone with the surface.
+	shared<PlanetScatterCache> mp_scatterCache;
 };
 
 /**

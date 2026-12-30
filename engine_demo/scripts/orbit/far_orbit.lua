@@ -298,6 +298,16 @@ local function land()
     end
 end
 
+-- The rocks a craft could hit around the landing site on Pebble, asked for at every tick: the pebbles are left out.
+local on_pebble = false
+
+local function update_rocks()
+    local rocks = scene.get_planet_objects(pebble_id, site.x, site.y, site.z, 80, { solid = true })
+    local pebbles = scene.get_planet_objects(pebble_id, site.x, site.y, site.z, 5, { rules = { 2 } })
+    gamestate.set("orbit_solid_rocks", #rocks)
+    gamestate.set("orbit_pebbles", #pebbles)
+end
+
 -- The tip of Pebble: the far end of its largest sphere, along the X axis of the body; its ground there is much farther
 -- from the centre than on its side.
 local function land_on_pebble()
@@ -325,6 +335,7 @@ local function land_on_pebble()
     gamestate.set("orbit_pebble_lowest", lowest)
     if land_on(pebble_id, -1, 0, 0) then
         gamestate.set("orbit_pebble_landing", 1)
+        on_pebble = true
     end
 end
 
@@ -575,6 +586,9 @@ function on_update(dt)
     gamestate.set("orbit_satellite_anomaly", satellite_orbit ~= nil and satellite_orbit.mean_anomaly or -1)
     if site ~= nil then
         update_landing()
+        if on_pebble then
+            update_rocks()
+        end
     end
     local distance = debris_distance(x, y, z)
     update_dashboard(distance)

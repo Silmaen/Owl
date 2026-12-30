@@ -370,8 +370,9 @@ end
 	for (const auto& state: states) {
 		const math::quat expected{scn.getWorldTransform(state.part).rotation()};
 		EXPECT_NEAR(std::abs(state.orientation.dot(expected)), 1.f, 1e-4f);
-		if (state.part != all[0])
+		if (state.part != all[0]) {
 			EXPECT_NEAR((state.velocity - physics::PhysicCommand::getVelocity3D(state.part)).norm(), 0.f, 1e-4f);
+		}
 	}
 	scn.onEndRuntime();
 }

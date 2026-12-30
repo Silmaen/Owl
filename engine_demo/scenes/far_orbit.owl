@@ -925,6 +925,8 @@ Entities:
       scatter:
         - {mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb, density: 0.004, minAltitude: 0, maxAltitude: 1, maxSlope: 0.4,
           layers: [regolith, highland], distance: 300, minScale: 0.4, maxScale: 1.2, seed: 3, collide: true, collideScale: 0.8}
+        - {mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb, density: 0.8, minAltitude: 0, maxAltitude: 1, maxSlope: 0.6,
+          distance: 60, minScale: 0.04, maxScale: 0.16, seed: 5, shadowDistance: 15}
       scaledSpaceDistance: 0
       collision: true
       collisionPatchSize: 16

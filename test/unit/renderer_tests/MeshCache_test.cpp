@@ -339,6 +339,39 @@ TEST_F(MeshCacheTest, aBlendedMaterialQueuesItsSubmeshForTheEnd) {
 	EXPECT_EQ(rend().getMesh().getStatistics().transparentDrawCount, 1u);
 }
 
+TEST_F(MeshCacheTest, copiesOfASubmeshAreOneInstancedDraw) {
+	const auto resource = (*mp_cache).get(meshFixture("two_materials.glb"));
+	ASSERT_NE(resource, nullptr);
+	MaterialParameters glass;
+	glass.alphaMode = AlphaMode::Blend;
+	const Material blended{glass};
+	const CameraOrtho camera{-1.f, 1.f, -1.f, 1.f};
+	const std::vector<math::mat4> models(5, math::identity<float, 4>());
+	auto& meshes = rend().getMesh();
+	meshes.beginScene(camera, {});
+	const auto* opaque = resource->getFileMaterial(0).get();
+	meshes.drawSubmesh(*resource, 0, models.front(), {.entityId = 1, .material = opaque});
+	meshes.drawSubmeshCopies(*resource, 0, 0, models, {.entityId = 2, .material = opaque});
+	meshes.drawSubmeshCopies(*resource, 0, 0, {}, {.entityId = 2, .material = opaque});
+	meshes.drawSubmeshCopies(*resource, 1, 0, models, {.entityId = 3, .material = &blended});
+	EXPECT_EQ(meshes.getStatistics().opaqueDrawCount, 6u);
+	meshes.endScene();
+	EXPECT_EQ(meshes.getStatistics().transparentDrawCount, 5u);
+	EXPECT_LE(meshes.getStatistics().instancedBatchCount, 2u);
+}
+
+TEST_F(MeshCacheTest, theBoundingRadiusFollowsTheGeometry) {
+	auto resource = (*mp_cache).setRuntimeMesh(
+			"radius", MeshGeometry::fromArrays(std::vector<float>{0.f, 0.f, 0.f, 3.f, 0.f, 0.f, 0.f, 0.f, -4.f}, {},
+											   std::vector<uint32_t>{0, 1, 2}));
+	ASSERT_NE(resource, nullptr);
+	EXPECT_NEAR(resource->getBoundingRadius(), 4.f, 1e-5f);
+	resource = (*mp_cache).setRuntimeMesh(
+			"radius", MeshGeometry::fromArrays(std::vector<float>{0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, -2.f}, {},
+											   std::vector<uint32_t>{0, 1, 2}));
+	EXPECT_NEAR(resource->getBoundingRadius(), 2.f, 1e-5f);
+}
+
 TEST_F(MeshCacheTest, arraysBuildSmoothNormalsAndBounds) {
 	const std::vector<float> positions{0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, -2.f};
 	const std::vector<uint32_t> indices{0, 1, 2, 0, 1, 7};

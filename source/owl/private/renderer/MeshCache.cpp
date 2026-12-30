@@ -496,8 +496,18 @@ auto MeshResource::getMesh(const bool iTransparent) -> const Renderer3D::MeshHan
 	return mesh;
 }
 
+auto MeshResource::getBoundingRadius() const -> float {
+	if (m_boundingRadius < 0.f) {
+		float squared = 0.f;
+		for (const auto& vertex: m_geometry.vertices) squared = std::max(squared, vertex.position.normSq());
+		m_boundingRadius = std::sqrt(squared);
+	}
+	return m_boundingRadius;
+}
+
 void MeshResource::setGeometry(MeshGeometry iGeometry) {
 	m_geometry = std::move(iGeometry);
+	m_boundingRadius = -1.f;
 	m_geometry.skin.clear();
 	m_submeshes.clear();
 	const auto indexCount = static_cast<uint32_t>(m_geometry.indices.size());

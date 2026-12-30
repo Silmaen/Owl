@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "PlanetScatterCache.h"
 #include "renderer/PlanetTerrain.h"
 
 #include "renderer/AtlasMips.h"
@@ -293,6 +294,7 @@ auto PlanetScatterRule::clamped() const -> PlanetScatterRule {
 	out.minScale = clampFinite(minScale, 0.001f, 1000.f, defaults.minScale);
 	out.maxScale = std::max(clampFinite(maxScale, 0.001f, 1000.f, defaults.maxScale), out.minScale);
 	out.collideScale = clampFinite(collideScale, 0.f, 1000.f, defaults.collideScale);
+	out.shadowDistance = clampFinite(shadowDistance, 0.f, 1e6f, defaults.shadowDistance);
 	return out;
 }
 
@@ -667,7 +669,8 @@ PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iH
 							 std::vector<PlanetRiverPath> iRivers, PlanetShapeMap iShapeMap)
 	: m_settings{iSettings.clamped()}, m_heights{std::move(iHeights)}, m_seed{iSeed},
 	  m_noise{static_cast<uint32_t>(iSeed ^ (iSeed >> 32u))}, m_rivers{std::move(iRivers)},
-	  m_shapeMap{std::move(iShapeMap)}, m_minBase{m_settings.radius}, m_maxBase{m_settings.radius} {
+	  m_shapeMap{std::move(iShapeMap)}, m_minBase{m_settings.radius}, m_maxBase{m_settings.radius},
+	  mp_scatterCache{mkShared<PlanetScatterCache>()} {
 	const double radius = m_settings.radius;
 	for (auto& path: m_rivers) {
 		if (path.points.size() > g_planetMaxRiverPoints)
@@ -693,6 +696,18 @@ PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iH
 		for (const auto& point: river.points)
 			widest = std::max(widest, std::acos(std::clamp(point * river.centre, -1.0, 1.0)));
 		river.reach = std::cos(std::min(widest + river.halfWidth + river.falloff, std::numbers::pi));
+		constexpr size_t runSegments = 8;
+		for (size_t first = 0; first == 0 || first + 1 < river.points.size(); first += runSegments) {
+			const size_t last = std::min(first + runSegments, river.points.size() - 1);
+			const auto held = std::span{river.points}.subspan(first, last - first + 1);
+			math::vec3d centre{0.0, 0.0, 0.0};
+			for (const auto& point: held) centre += point;
+			centre = centre * (1.0 / static_cast<double>(held.size()));
+			double extent = 0.0;
+			for (const auto& point: held) extent = std::max(extent, (point - centre).norm());
+			const double reach = extent + river.halfWidth + river.falloff;
+			river.runs.push_back({.centre = centre, .reachSq = reach * reach, .first = first, .last = last});
+		}
 		river.depth = path.depth / m_settings.heightScale;
 		river.fill = path.fill;
 		river.liquid = m_settings.findLiquid(path.liquid);
@@ -784,13 +799,19 @@ auto PlanetSurface::sampleRivers(const math::vec3d& iDirection) const -> RiverSa
 		if (iDirection * river.centre < river.reach)
 			continue;
 		// Chord distance to the nearest segment: the arc on the scale of a river bed.
-		double nearest = (iDirection - river.points.front()).normSq();
-		for (size_t index = 1; index < river.points.size(); ++index) {
-			const math::vec3d& start = river.points[index - 1];
-			const math::vec3d segment = river.points[index] - start;
-			const double lengthSq = segment.normSq();
-			const double t = lengthSq > 0.0 ? std::clamp(((iDirection - start) * segment) / lengthSq, 0.0, 1.0) : 0.0;
-			nearest = std::min(nearest, (iDirection - (start + segment * t)).normSq());
+		double nearest = std::numeric_limits<double>::max();
+		for (const auto& run: river.runs) {
+			if ((iDirection - run.centre).normSq() > run.reachSq)
+				continue;
+			nearest = std::min(nearest, (iDirection - river.points[run.first]).normSq());
+			for (size_t index = run.first + 1; index <= run.last; ++index) {
+				const math::vec3d& start = river.points[index - 1];
+				const math::vec3d segment = river.points[index] - start;
+				const double lengthSq = segment.normSq();
+				const double t =
+						lengthSq > 0.0 ? std::clamp(((iDirection - start) * segment) / lengthSq, 0.0, 1.0) : 0.0;
+				nearest = std::min(nearest, (iDirection - (start + segment * t)).normSq());
+			}
 		}
 		const auto weight =
 				static_cast<float>(fallOff(river.halfWidth, river.halfWidth + river.falloff, std::sqrt(nearest)));

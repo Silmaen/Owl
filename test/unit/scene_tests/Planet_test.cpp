@@ -222,7 +222,9 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 									   .maxSlope = 0.3f,
 									   .layers = {"sand", "rock"},
 									   .distance = 250.f,
-									   .seed = 9});
+									   .seed = 9,
+									   .castShadows = false,
+									   .shadowDistance = 40.f});
 	planet.settings.nightLights = "nam:textures/city_lights.png";
 	planet.settings.nightIntensity = 120.f;
 	planet.settings.overlay = "runtime://scan";

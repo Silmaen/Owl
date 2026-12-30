@@ -398,15 +398,36 @@ struct OWL_API PlanetObject {
 
 /**
  * @brief
+ *  Which surface objects `getPlanetObjects` returns.
+ */
+struct OWL_API PlanetObjectFilter {
+	/// Only the objects that collide (`PlanetScatterRule::collide`, from `collideScale` up).
+	bool solid = false;
+	/// Indices of the scatter rules asked for; empty for all.
+	std::vector<size_t> rules;
+
+	/**
+	 * @brief
+	 *  Check if objects of a rule can pass.
+	 * @param[in] iIndex Index of the rule.
+	 * @param[in] iRule The rule.
+	 * @return False when none does.
+	 */
+	[[nodiscard]] auto accepts(size_t iIndex, const renderer::PlanetScatterRule& iRule) const -> bool;
+};
+
+/**
+ * @brief
  *  The surface objects of a planet standing within a distance of a world position, from the cells and seeds the
- *  drawing uses, whatever is drawn.
+ *  drawing uses, whatever is drawn. The cells are kept between calls, so it can be asked for every frame.
  * @param[in] iPlanet The entity holding the `Planet`.
  * @param[in] iPosition The world position, in metres.
  * @param[in] iRadius The distance, in metres.
+ * @param[in] iFilter The objects asked for, all by default.
  * @return The objects; none when the entity has no `Planet` or no surface yet.
  */
-[[nodiscard]] OWL_API auto getPlanetObjects(const Entity& iPlanet, const math::vec3d& iPosition, double iRadius)
-		-> std::vector<PlanetObject>;
+[[nodiscard]] OWL_API auto getPlanetObjects(const Entity& iPlanet, const math::vec3d& iPosition, double iRadius,
+											const PlanetObjectFilter& iFilter = {}) -> std::vector<PlanetObject>;
 
 /**
  * @brief

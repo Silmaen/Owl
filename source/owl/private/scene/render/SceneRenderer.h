@@ -873,12 +873,10 @@ private:
 	struct PlanetScatterState {
 		/// The objects of one cell and when they were last drawn.
 		struct Cell {
-			/// The objects.
-			std::vector<renderer::PlanetScatterPoint> points;
+			/// The placed objects, null until they are (a cell asked for is placed on the workers).
+			shared<const renderer::PlanetScatterCell> placed;
 			/// Frame of the last draw.
 			uint64_t lastUsed = 0;
-			/// Whether the objects are placed (a cell asked for is placed on the workers).
-			bool ready = false;
 			/// Whether a worker places it.
 			bool pending = false;
 		};
@@ -887,7 +885,7 @@ private:
 			/// Guards `done`.
 			std::mutex mutex;
 			/// The placed cells, by packed key.
-			std::vector<std::pair<uint64_t, std::vector<renderer::PlanetScatterPoint>>> done;
+			std::vector<std::pair<uint64_t, shared<const renderer::PlanetScatterCell>>> done;
 		};
 		/// One rule of the planet.
 		struct Rule {
@@ -897,6 +895,10 @@ private:
 			shared<renderer::MeshResource> mesh;
 			/// Placed cells, by packed key.
 			std::unordered_map<uint64_t, Cell> cells;
+			/// Cells around `selectedEye`, the nearest first.
+			std::vector<renderer::PlanetChunkKey> selected;
+			/// Eye the cells were selected around, in the planet frame; none before the first selection.
+			std::optional<math::vec3d> selectedEye;
 			/// The cells placed on the workers for this rule (a dropped rule drops what they place).
 			shared<Inbox> inbox = mkShared<Inbox>();
 		};
@@ -914,6 +916,16 @@ private:
 	 * @param[in,out] ioRule The rule.
 	 */
 	void collectScatterCells(PlanetScatterState::Rule& ioRule);
+
+	/**
+	 * @brief
+	 *  Select the cells of a rule around the eye again when it has left the margin of the last selection.
+	 * @param[in] iSurface The surface of the planet.
+	 * @param[in,out] ioRule The rule.
+	 * @param[in] iEye The eye, in the planet frame.
+	 */
+	static void selectRuleCells(const renderer::PlanetSurface& iSurface, PlanetScatterState::Rule& ioRule,
+								const math::vec3d& iEye);
 
 	/**
 	 * @brief
@@ -947,8 +959,8 @@ private:
 	std::unordered_map<entt::entity, DebrisState> m_debris;
 	/// Cells of the field being drawn (kept for its capacity).
 	std::vector<component::DebrisCellKey> m_debrisCells;
-	/// Cells of the rule being drawn (kept for its capacity).
-	std::vector<renderer::PlanetChunkKey> m_scatterCells;
+	/// Matrices of the objects being drawn, by level of detail (kept for their capacity).
+	std::vector<std::vector<math::mat4>> m_scatterModels;
 	/// Frames the scatter of the planets was drawn in.
 	uint64_t m_scatterFrame = 0;
 	/// Most scatter cells asked for in a frame, over every planet and rule.
@@ -1179,7 +1191,7 @@ private:
 		};
 		/// The merged meshes captured.
 		shared<renderer::MeshResource> source;
-		/// Their batches.
+		/// Their batches, with unlit copies of the materials.
 		std::vector<MergedAssembly::Batch> batches;
 		/// Centre of the bounding sphere of the merge, in the root's frame.
 		math::vec3 centre{0.f, 0.f, 0.f};
@@ -1191,7 +1203,7 @@ private:
 		math::vec2 uvLow{0.f, 0.f};
 		/// Texture coordinates of the last texel of the atlas (`Framebuffer::getUpperData`).
 		math::vec2 uvHigh{1.f, 1.f};
-		/// Unlit, masked material sampling the colour of the atlas.
+		/// Lit, masked material sampling the colour of the atlas.
 		shared<const renderer::Material> material;
 		/// The cards of the frame, one quad each.
 		shared<renderer::MeshResource> cardMesh;

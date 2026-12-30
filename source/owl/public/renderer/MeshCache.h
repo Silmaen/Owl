@@ -170,6 +170,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Get the radius of the sphere around the origin of the mesh holding every vertex, worked out once per geometry.
+	 * @return The radius, 0 for an empty geometry.
+	 */
+	[[nodiscard]] auto getBoundingRadius() const -> float;
+
+	/**
+	 * @brief
 	 *  Get the file the mesh was read from.
 	 * @return The file, empty for an asset pack entry.
 	 */
@@ -342,6 +349,8 @@ private:
 	std::filesystem::path m_file;
 	/// Geometry in the renderer layout.
 	MeshGeometry m_geometry;
+	/// Radius around the origin (`getBoundingRadius`), negative until asked for.
+	mutable float m_boundingRadius = -1.f;
 	/// Base-colour texture of the material, null without one.
 	shared<gpu::Texture2D> m_baseColorTexture;
 	/// Base-colour factor of the material.

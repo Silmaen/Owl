@@ -202,6 +202,18 @@ public:
 
 	/**
 	 * @brief
+	 *  Queue many copies of one submesh with the same parameters, in one instanced draw when opaque.
+	 * @param[in,out] ioMesh The mesh resource.
+	 * @param[in] iSubmesh Index of the submesh.
+	 * @param[in] iLod Level of detail (`MeshResource::selectLod`), 0 for the full mesh.
+	 * @param[in] iModels The model (object-to-world) matrix of each copy.
+	 * @param[in] iParams Tint, entity id and material of the copies (the material must live until `endScene`).
+	 */
+	void drawSubmeshCopies(MeshResource& ioMesh, size_t iSubmesh, size_t iLod, std::span<const math::mat4> iModels,
+						   const MeshDrawParams& iParams);
+
+	/**
+	 * @brief
 	 *  Add a palette of skin matrices to the pass, for the skinned draws of one entity.
 	 * @param[in] iMatrices The skin matrices (`data::animation::Skeleton::computeSkinMatrices`).
 	 * @return The first matrix of the palette, given to `drawSkinnedSubmesh`.

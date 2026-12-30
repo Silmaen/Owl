@@ -190,6 +190,9 @@ from the debris, and the menu buttons click.
   the ground queries alike.
 - **Surface objects on small bodies**: the scatter cells of a free shape follow its base radius and a rule out of reach
   of the ground costs nothing, the cells placed on the workers, so pebbles stay cheap on a moonlet or a lump.
+- **Ground covered with small objects**: tens of thousands of rocks and plants around the eye, on the plains as on
+  the highest ground, drawn in a few instanced draws with levels of detail and a shadow distance a rule; the solid ones
+  asked for at every frame by a script.
 - **Dry bodies below their plains**: a `Planet` without a sea (`sea: false`) keeps the relief, the layers and the
   surface objects of its canyons and basins below the sea level instead of drawing them as a flat sea.
 - **Ring rows on the game clock**: a `DebrisField` with `ownClock` turns its Kepler rows on a `time` a script writes

@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Planet surface objects by the tens of thousands: cells kept with the surface and shared by the drawing, the collision and the scripts, one instanced draw a level of detail, cells out of a pass skipped, objects shrinking at the edge of their distance, `castShadows` and `shadowDistance` a rule, up to 16 rules and 8192 objects a cell, edited in Owl Nest ([Surface objects](planets.md#planets-scatter)).
+- Lua `scene.get_planet_objects` takes a filter (`solid`, `rules`) and keeps its cells between calls, cheap enough for every frame ([Surface objects](planets.md#planets-scatter)).
+- `RendererMesh::drawSubmeshCopies`: many copies of a submesh queued in one instanced draw.
 - `budget/frame/*` benchmarks: Play frames of reference large-world views (a cockpit, the eye by a small free-shaped body, a planet ground), rendering included, compared once calibrated on the bench runner (`test/bench/README.md`).
 - `AssemblyDrawing` `impostor` and `QualitySettings::impostorScreenSize` (setting `quality_impostor_size`, Lua `impostor_size`): a far merged assembly drawn as a card captured from 24 directions into an atlas shared by identical assemblies, one draw per atlas, edited in Owl Nest ([Renderer](renderer.md#renderer-meshes)).
 - `AssemblyDrawing` `merge`: the static parts of an assembly drawn as one merged mesh per material and tint, built on the workers when the assembly changes, picking and outlines kept per part, edited in Owl Nest ([Scene](scene.md#assembly-drawing)).
@@ -296,6 +299,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A long river is sampled by runs of its path, so the ground, the surface objects and the collision near one are built much faster.
 - The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - The height map of a planet is sampled bicubic (Catmull-Rom) instead of bilinear: the relief and its normals show no facet at the size of a cell, from the ground or from orbit.
 - The ground of a planet moved from a script at every step moves with the speed of the move: a craft lands on a moon the game moves itself.
@@ -403,6 +407,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Surface objects are drawn on ground higher than their distance, and the cells of a small free shape are all found by the collision and the scripts.
 - A child far from a turning root (a site on a planet) is drawn and placed from the root's pose in double: buildings 600 km from the centre of their planet stay steady ([Large worlds](design/large-worlds.md)).
 - The shell of a continuous planet atmosphere tests the depth of the far end of its ray, so ground rising above the sea sphere keeps the air its own block draws, without a bright band of limb haze across the slope ([Atmosphere](planets.md#planets-atmosphere)).
 - A planet whose landforms, stamps or layer axes are not unit vectors keeps its surface from frame to frame instead of building it again at each call: a crater on a free-form body no longer costs seconds a frame, nor `scene.get_planet_ground` milliseconds a call (bench `planet/landform/ground_free_shape`).

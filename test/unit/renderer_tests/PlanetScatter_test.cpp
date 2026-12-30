@@ -10,9 +10,11 @@
 
 #include <renderer/PlanetScatter.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <thread>
 #include <vector>
 
 using namespace owl;
@@ -210,4 +212,80 @@ TEST(PlanetScatter, ASmallFreeShapeSelectsOnlyTheCellsNearTheEye) {
 		for (const auto& point: scatterPlanetCell(surface, pebbles, cell))
 			placed += (point.position - ground).norm() <= 70.0 ? 1u : 0u;
 	EXPECT_EQ(placed, findScatterObjects(surface, pebbles, ground, 70.0).size());
+}
+
+TEST(PlanetScatter, TheCellsOfHighGroundStandAtItsHeight) {
+	auto settings = hillySettings();
+	settings.radius = 60000.0;
+	settings.heightScale = 10000.f;
+	settings.seaLevel = 0.f;
+	settings.detailAmplitude = 0.01f;
+	// A plateau ten kilometres high, a hundred times the reach of the rule.
+	const PlanetSurface surface{settings, {.size = {4, 4}, .values = std::vector<float>(16, 1.f), .packed = {}}, 3};
+	auto rule = rockRule();
+	rule.distance = 100.f;
+	const math::vec3d up = math::vec3d{0.3, 1.0, 0.2}.normalized();
+	const math::vec3d eye = up * (surface.getSurfaceRadius(up) + 2.0);
+	std::vector<PlanetChunkKey> cells;
+	selectScatterCells(surface, rule, eye, cells);
+	EXPECT_LT(cells.size(), 100u);
+	size_t placed = 0;
+	for (const auto& cell: cells)
+		for (const auto& point: getScatterCell(surface, rule, cell)->points)
+			placed += (point.position - eye).norm() <= 100.0 ? 1u : 0u;
+	const auto around = findScatterObjects(surface, rule, eye, 100.0);
+	EXPECT_FALSE(around.empty());
+	EXPECT_EQ(placed, around.size());
+	// A margin selects more cells, holding those of an eye that moved by less.
+	std::vector<PlanetChunkKey> wider;
+	selectScatterCells(surface, rule, eye, wider, 20.0);
+	const math::vec3d moved = eye + (up ^ math::vec3d{1.0, 0.0, 0.0}).normalized() * 19.0;
+	selectScatterCells(surface, rule, moved, cells);
+	for (const auto& cell: cells)
+		EXPECT_TRUE(std::ranges::contains(wider, cell.packed(), &PlanetChunkKey::packed));
+}
+
+TEST(PlanetScatter, ACellIsPlacedOnceAndSharedByTheRulesPlacingTheSame) {
+	const PlanetSurface surface{hillySettings(), {}, 3};
+	const auto rule = rockRule();
+	std::vector<PlanetChunkKey> cells;
+	selectScatterCells(surface, rule, {0.0, surface.getSurfaceRadius({0.0, 1.0, 0.0}), 0.0}, cells);
+	ASSERT_FALSE(cells.empty());
+	EXPECT_EQ(findScatterCell(surface, rule, cells.front()), nullptr);
+	std::vector<shared<const PlanetScatterCell>> found(4);
+	{
+		std::vector<std::jthread> threads;
+		for (auto& result: found)
+			threads.emplace_back([&]() -> void { result = getScatterCell(surface, rule, cells.front()); });
+	}
+	for (const auto& cell: found) EXPECT_EQ(cell, found.front());
+	auto solid = rule;
+	solid.collide = true;
+	solid.castShadows = false;
+	EXPECT_EQ(findScatterCell(surface, solid, cells.front()), found.front());
+	auto reseeded = rule;
+	reseeded.seed = 6;
+	EXPECT_EQ(findScatterCell(surface, reseeded, cells.front()), nullptr);
+}
+
+TEST(PlanetScatter, TheInstancesOfACellStandWhereItsObjectsDo) {
+	const PlanetSurface surface{hillySettings(), {}, 3};
+	const auto rule = rockRule();
+	std::vector<PlanetChunkKey> cells;
+	selectScatterCells(surface, rule, {0.0, surface.getSurfaceRadius({0.0, 1.0, 0.0}), 0.0}, cells);
+	size_t checked = 0;
+	for (const auto& key: cells) {
+		const auto cell = getScatterCell(surface, rule, key);
+		ASSERT_EQ(cell->instances.size(), cell->points.size());
+		for (size_t index = 0; index < cell->points.size(); ++index, ++checked) {
+			const auto& offset = cell->instances[index].offset;
+			const math::vec3d place = cell->centre + math::vec3d{static_cast<double>(offset.x()),
+																 static_cast<double>(offset.y()),
+																 static_cast<double>(offset.z())};
+			EXPECT_NEAR((place - cell->points[index].position).norm(), 0.0, 1e-3);
+			EXPECT_LE((cell->points[index].position - cell->centre).norm(), cell->extent);
+			EXPECT_NEAR(cell->instances[index].axes[1].norm(), cell->points[index].scale, 1e-4f);
+		}
+	}
+	EXPECT_GT(checked, 0u);
 }

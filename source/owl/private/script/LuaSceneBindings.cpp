@@ -531,15 +531,41 @@ auto luaScenePlanetStamp(lua_State* iState) -> int {
 	return 1;
 }
 
+// The filter table of `get_planet_objects`: `solid` and `rules`, a list of numbers from 1.
+auto planetObjectFilterAt(lua_State* iState, const int iIndex) -> scene::component::PlanetObjectFilter {
+	scene::component::PlanetObjectFilter filter;
+	if (lua_isnoneornil(iState, iIndex))
+		return filter;
+	luaL_checktype(iState, iIndex, LUA_TTABLE);
+	lua_getfield(iState, iIndex, "solid");
+	filter.solid = lua_toboolean(iState, -1) != 0;
+	lua_pop(iState, 1);
+	lua_getfield(iState, iIndex, "rules");
+	if (lua_istable(iState, -1)) {
+		// A rule out of range matches none, instead of an empty list matching all.
+		for (int entry = 1; lua_rawgeti(iState, -1, entry) != LUA_TNIL; ++entry) {
+			const auto rule = static_cast<int64_t>(lua_tointeger(iState, -1));
+			filter.rules.push_back(rule > 0 ? static_cast<size_t>(rule - 1) : renderer::g_planetMaxScatterRules);
+			lua_pop(iState, 1);
+		}
+		lua_pop(iState, 1);
+		if (filter.rules.empty())
+			filter.rules.push_back(renderer::g_planetMaxScatterRules);
+	}
+	lua_pop(iState, 1);
+	return filter;
+}
+
 auto luaSceneGetPlanetObjects(lua_State* iState) -> int {
 	const auto planet = entityAt(iState, 1).value_or(scene::Entity{});
 	const math::vec3d position{luaL_checknumber(iState, 2), luaL_checknumber(iState, 3), luaL_checknumber(iState, 4)};
 	const double radius = std::max(luaL_checknumber(iState, 5), 0.0);
+	const auto filter = planetObjectFilterAt(iState, 6);
 	lua_newtable(iState);
 	if (getBoundScene(iState) == nullptr)
 		return 1;
 	int index = 0;
-	for (const auto& object: scene::component::getPlanetObjects(planet, position, radius)) {
+	for (const auto& object: scene::component::getPlanetObjects(planet, position, radius, filter)) {
 		lua_createtable(iState, 0, 9);
 		const std::array<std::pair<const char*, double>, 9> fields{
 				std::pair{"x", object.position.x()},
@@ -1154,8 +1180,14 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Surface objects of a planet (its `scatter` rules) standing within a distance of a world "
 						"position, drawn or not: a list of `{x, y, z, ux, uy, uz, radius, scale, rule}`, the place and the "
 						"up in the world, the radius of the sphere around the mesh at its scale, the rule from 1; empty "
-						"when the entity is not a planet.",
-		 .params = {{"planet_id", Entity}, {"x", Number}, {"y", Number}, {"z", Number}, {"radius", Number}},
+						"when the entity is not a planet. The optional `filter` table keeps the colliding objects "
+						"(`solid = true`) or those of some rules (`rules = {1, 3}`). Cheap enough for every frame.",
+		 .params = {{"planet_id", Entity},
+					{"x", Number},
+					{"y", Number},
+					{"z", Number},
+					{"radius", Number},
+					{"filter", Table, true}},
 		 .returns = {{"objects", Table}}},
 		{.table = "scene", .name = "get_carried_velocity", .function = guarded<luaSceneGetCarriedVelocity>,
 		 .description = "Velocity of a world point carried by an entity: its `Orbit` velocity plus the turn of its "
