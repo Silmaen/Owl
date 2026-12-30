@@ -1,14 +1,39 @@
-# The far orbit, one load for five runtime checks: the scene script times itself with `time.now()`; the rubble ring
-# turns on its own clock set by the script, twenty times faster than the scene; G shows the relay camera full screen
-# with the cockpit camera off, G again brings it back; P flies to Pebble, a body without a sea whose craters keep
-# their relief below its sea level (negative ground heights); L lands on Cinder and sets an outpost beside the site,
-# a child of the turning planet tinted by a colour written as a list, its distance to the centre held to the millimetre.
+# The far orbit, one load for seven runtime checks: K keeps the far shadow cascades for 8 frames, the near one drawn
+# every frame, K again draws them all; B lets a planet under 64 pixels give back its maps after three seconds and J
+# jumps to the relay, from where Cinder and Pebble go far, then back; the scene script times itself with `time.now()`;
+# the rubble ring turns on its own clock set by the script, twenty times faster than the scene; G shows the relay
+# camera full screen with the cockpit camera off, G again brings it back; P flies to Pebble, a body without a sea
+# whose craters keep their relief below its sea level (negative ground heights); L lands on Cinder and sets an outpost
+# beside the site, a child of the turning planet tinted by a colour written as a list, its distance to the centre held
+# to the millimetre.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 40
   - expect: {gamestate: orbit_script_ms, greater: 0}
   - expect: {gamestate: orbit_script_ms, less: 100}
   - expect: {gamestate: orbit_ring_clock, greater: 3}
+  - expect: {gamestate: orbit_shadow_cache, equals: 1}
+  - expect: {gamestate: orbit_cascades_drawn, greater: 0}
+  - expect: {gamestate: orbit_cascades_reused, equals: 0}
+  - input: {key: K, frames: 1}
+  - frames: 20
+  - expect: {setting: quality_shadow_cache_frames, equals: 8}
+  - expect: {gamestate: orbit_cascades_reused, greater: 0}
+  - input: {key: K, frames: 1}
+  - frames: 3
+  - expect: {gamestate: orbit_shadow_cache, equals: 1}
+  - expect: {gamestate: orbit_cascades_reused, equals: 0}
+  - input: {key: B, frames: 1}
+  - frames: 3
+  - expect: {setting: quality_far_body_pixels, equals: 64}
+  - expect: {gamestate: orbit_bodies_far, equals: 0}
+  - input: {key: J, frames: 1}
+  - frames: 200
+  - expect: {gamestate: orbit_bodies_far, equals: 2}
+  - input: {key: J, frames: 1}
+  - frames: 20
+  - expect: {gamestate: orbit_bodies_far, equals: 0}
+  - expect: {gamestate: orbit_body_restores, greater: 1}
   - input: {key: G, frames: 1}
   - frames: 3
   - expect: {gamestate: orbit_relay_full, equals: 1}

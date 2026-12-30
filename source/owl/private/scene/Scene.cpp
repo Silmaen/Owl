@@ -601,6 +601,7 @@ void Scene::onUpdateRuntime(const core::Timestep& iTimeStep, const bool iRender)
 	const core::Timestep& frameStep = beginReplayFrame(iTimeStep, frameInput) ? m_replayTimeStep : iTimeStep;
 	m_toastTimer = std::max(0.f, m_toastTimer - frameStep.getSeconds());
 	m_realFrameSeconds = frameStep.getSeconds();
+	mp_sceneRenderer->advanceResidencyClock(static_cast<double>(m_realFrameSeconds));
 	updateScaledTimeStep(frameStep);
 	const core::Timestep& sceneStep = m_scaledTimeStep;
 	m_runtimeSeconds += static_cast<double>(sceneStep.getSeconds());
@@ -902,6 +903,7 @@ void Scene::onUpdateEditor(const core::Timestep& iTimeStep, const renderer::Came
 
 	m_toastTimer = std::max(0.f, m_toastTimer - iTimeStep.getSeconds());
 	m_materialSeconds += static_cast<double>(iTimeStep.getSeconds());
+	mp_sceneRenderer->advanceResidencyClock(static_cast<double>(iTimeStep.getSeconds()));
 	syncWorldPositions();
 	// Stream procedural voxel terrain around the editor camera (its world position is the inverse-view translation).
 	const math::mat4 camToWorld = inverse(iCamera.getView());
@@ -965,6 +967,16 @@ auto Scene::entityToViewport(const Entity& iEntity, const math::vec3& iOffset, c
 auto Scene::getViewerPosition() const -> std::optional<math::vec3> { return mp_sceneRenderer->getViewerPosition(); }
 
 void Scene::renderTargets() { mp_sceneRenderer->renderTargets(); }
+
+auto Scene::getShadowStatistics() const -> renderer::ShadowCacheStats { return mp_sceneRenderer->getShadowStats(); }
+
+auto Scene::getResidencyStatistics() const -> renderer::ResidencyStats { return mp_sceneRenderer->getResidencyStats(); }
+
+auto Scene::getPlanetMemory(const Entity& iPlanet) const -> std::optional<renderer::PlanetMemory> {
+	if (!iPlanet)
+		return std::nullopt;
+	return mp_sceneRenderer->getBodyMemory(static_cast<entt::entity>(iPlanet));
+}
 
 void Scene::applyLighting2D(const bool iEditorMode, const Layer2DLighting& iLayer) {
 	mp_sceneRenderer->applyLighting2D(iEditorMode, iLayer);

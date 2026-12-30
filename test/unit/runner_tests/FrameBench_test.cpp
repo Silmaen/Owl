@@ -73,8 +73,11 @@ TEST(FrameBenchOptions, ParseAndReject) {
 	std::array<std::string, 5> withUser{"OwlRunner", "--frame-bench", sceneArg, "--user-dir", "bench_user"};
 	std::vector<char*> userArgv;
 	for (auto& arg: withUser) userArgv.push_back(arg.data());
-	EXPECT_TRUE(parseFrameBenchOptions(static_cast<int>(userArgv.size()), userArgv.data(), scene.parent_path())
-						.has_value());
+	const auto withUserDir =
+			parseFrameBenchOptions(static_cast<int>(userArgv.size()), userArgv.data(), scene.parent_path());
+	ASSERT_TRUE(withUserDir.has_value());
+	EXPECT_TRUE(withUserDir->userSettings);
+	EXPECT_FALSE(options->userSettings);
 	std::array<std::string, 5> capture{"OwlRunner", "--frame-bench", sceneArg, "--capture", "shots/frame.png"};
 	std::vector<char*> captureArgv;
 	for (auto& arg: capture) captureArgv.push_back(arg.data());

@@ -263,6 +263,9 @@ auto SettingsManager::readQuality() const -> renderer::QualitySettings {
 	if (const auto dynamic = getAs<bool>(KeyQualityDynamicResolution); dynamic.has_value())
 		quality.dynamicResolution = *dynamic;
 	number(KeyQualityTargetFrameMs, quality.targetFrameMs);
+	number(KeyQualityShadowCacheFrames, quality.shadowCacheFrames);
+	number(KeyQualityFarBodyPixels, quality.farBodyPixels);
+	number(KeyQualityBodyMemoryMb, quality.bodyMemoryMb);
 	return quality.clamped();
 }
 
@@ -283,6 +286,9 @@ void SettingsManager::writeQuality(const renderer::QualitySettings& iQuality) {
 	set(KeyQualityTemporal, quality.temporalAntiAliasing);
 	set(KeyQualityDynamicResolution, quality.dynamicResolution);
 	set(KeyQualityTargetFrameMs, quality.targetFrameMs);
+	set(KeyQualityShadowCacheFrames, static_cast<int64_t>(quality.shadowCacheFrames));
+	set(KeyQualityFarBodyPixels, quality.farBodyPixels);
+	set(KeyQualityBodyMemoryMb, static_cast<int64_t>(quality.bodyMemoryMb));
 }
 
 void SettingsManager::applyQuality() const {

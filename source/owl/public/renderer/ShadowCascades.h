@@ -42,6 +42,8 @@ struct ShadowCascadeSettings {
 	 */
 	// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
 	std::span<const float> splits{};
+	/// Share the light camera of every cascade but the first grows by, so a kept map still covers a moved slice.
+	float coverageMargin = 0.f;
 };
 
 /**
@@ -57,6 +59,12 @@ struct ShadowCascade {
 	float texelWorldSize = 0.f;
 	/// Depth the light camera covers, in world units: a stored depth `z` lies `(1 - z) * depthRange` from it.
 	float depthRange = 0.f;
+	/// Centre of the sphere bounding the slice, snapped to the texel grid, in the frame of the camera position.
+	math::vec3 center{0.f, 0.f, 0.f};
+	/// Radius of the sphere bounding the slice.
+	float sliceRadius = 0.f;
+	/// Half width of the light camera: the slice radius grown by the coverage margin.
+	float coverRadius = 0.f;
 };
 
 /**

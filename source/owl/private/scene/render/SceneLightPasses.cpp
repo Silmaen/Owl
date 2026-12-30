@@ -16,6 +16,7 @@
 #include "input/Input.h"
 #include "math/Frustum.h"
 #include "math/elementaryFunctions.h"
+#include "math/matrixCreation.h"
 #include "physics/PhysicCommand.h"
 #include "renderer/AreaLights.h"
 #include "renderer/ClipSpace.h"
@@ -74,6 +75,9 @@
 namespace owl::scene::render {
 
 namespace {
+
+// Reach of shadow particles past which no box tells where they are: every kept shadow map is drawn again.
+constexpr float g_maxParticleShadowReach = 500.f;
 
 // Clear a shadow target between two faces drawn into it: depth to the far plane, no entity.
 void clearShadowFace(renderer::Renderer& ioRenderer, renderer::gpu::Framebuffer& ioTarget) {
@@ -266,6 +270,18 @@ auto toFloatVector(const math::vec3d& iVector) -> math::vec3 {
 	return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
 }
 
+// Radius of a rigid caster without a known extent: only its drift tells.
+constexpr double g_unboundedShadowBody = 1e9;
+
+// Key of an entity among the rigid casters of the shadow caches (0 is the world).
+auto shadowKeyOf(const entt::entity iHandle) -> uint64_t {
+	return static_cast<uint64_t>(entt::to_integral(iHandle)) + 1;
+}
+
+auto toShadowPose(const component::PlanetFrame& iFrame) -> renderer::ShadowPose {
+	return {.centre = iFrame.centre, .axisX = iFrame.axisX, .axisY = iFrame.axisY, .axisZ = iFrame.axisZ};
+}
+
 // Share of the intensity of a directional light a receiver gets: the inverse square of a star, 1 otherwise.
 auto starFalloff(const Entity& iLight, const component::StarLight& iSeen) -> float {
 	const math::vec3 linear =
@@ -318,6 +334,11 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 	m_shadowSettings = {};
 	m_shadowCandidates.clear();
 	m_localCasters.clear();
+	++m_shadowPassCount;
+	const auto cachePolicy = getShadowCachePolicy();
+	m_scene.m_trackMeshChanges = cachePolicy.isEnabled();
+	if (cachePolicy.isEnabled())
+		prepareShadowChanges();
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3 eye{eye4.x(), eye4.y(), eye4.z()};
 	rendering().get3D().setExposure(renderer::Renderer3D::exposureOf(mp_renderCamera->getPostProcess().ev100));
@@ -378,7 +399,8 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 					.resolution = rendering().getQuality().scaledShadowResolution(light.shadowResolution),
 					.bias = light.shadowBias,
 					.lightSize = area.w(),
-					.point = light.type != component::Light::Type::Spot};
+					.point = light.type != component::Light::Type::Spot,
+					.handle = handle};
 			const auto* visibility = m_scene.m_registry.try_get<component::Visibility>(handle);
 			m_shadowCandidates.push_back({.lightIndex = lightIndex,
 										  .distance = renderer::distanceToLightRange(eye, position, light.range),
@@ -407,7 +429,24 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 			 .cascadeCount = std::min(shadowLight->cascadeCount, rendering().getQuality().maxCascades),
 			 .resolution = shadowResolution,
 			 .splitBlend = shadowLight->cascadeSplitBlend,
-			 .splits = shadowLight->cascadeSplits});
+			 .splits = shadowLight->cascadeSplits,
+			 .coverageMargin = cachePolicy.isEnabled() ? cachePolicy.coverageMargin : 0.f});
+	// A kept cascade samples the map and the light camera an earlier frame drew it with.
+	ShadowView* const kept =
+			cachePolicy.isEnabled() ? &getShadowView(shadowResolution, m_shadowCascades.count) : nullptr;
+	renderer::ShadowCascadeCache::Decision decision{};
+	decision.fill(renderer::ShadowRedraw::EveryFrame);
+	if (kept != nullptr) {
+		const auto [anchor, anchorBefore] =
+				selectShadowAnchor(*kept, findShadowAnchor(eyeWorld, shadowLight->shadowDistance));
+		decision = kept->cascades.update(m_shadowCascades, shadowDirection, shadowResolution, getViewOrigin(),
+										 collectShadowChanges(kept->seen, anchor, anchorBefore), cachePolicy);
+		for (uint32_t index = 0; index < m_shadowCascades.count; ++index) {
+			const float splitDepth = m_shadowCascades.cascades[index].splitDepth;
+			m_shadowCascades.cascades[index] = kept->cascades.getCascade(index, getViewOrigin());
+			m_shadowCascades.cascades[index].splitDepth = splitDepth;
+		}
+	}
 	m_shadowSettings.cascadeCount = m_shadowCascades.count;
 	m_shadowSettings.bias = shadowLight->shadowBias;
 	m_shadowSettings.tanAngularRadius = math::tan(shadowAngularRadius);
@@ -424,7 +463,14 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 		m_shadowSettings.splitDepths[index] = cascade.splitDepth;
 		m_shadowSettings.texelWorldSizes[index] = cascade.texelWorldSize;
 		m_shadowSettings.depthRanges[index] = cascade.depthRange;
-		m_shadowTargets[index] = ioGraph.createTarget("shadow map", Graph::TargetFormat::Depth, mapSize);
+		m_shadowStatsPending.count(decision[index], false);
+		if (kept != nullptr && kept->maps[index]) {
+			m_shadowTargets[index] = ioGraph.keepTarget("shadow map", Graph::TargetFormat::Depth, *kept->maps[index]);
+			if (decision[index] == renderer::ShadowRedraw::Kept)
+				continue;
+		} else {
+			m_shadowTargets[index] = ioGraph.createTarget("shadow map", Graph::TargetFormat::Depth, mapSize);
+		}
 		ioGraph.addPass(
 				"shadow cascade",
 				[target = m_shadowTargets[index]](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(target); },
@@ -456,6 +502,10 @@ void SceneRenderer::recordLocalShadowPasses(renderer::RenderGraph& ioGraph) {
 	spots.erase(firstPoint.begin(), firstPoint.end());
 	renderer::rankShadowCandidates(spots, budget.spot);
 	renderer::rankShadowCandidates(points, budget.point);
+	if (const auto policy = getShadowCachePolicy(); policy.isEnabled()) {
+		recordKeptLocalShadowPasses(ioGraph, spots, points, policy);
+		return;
+	}
 
 	for (const auto& candidate: spots) {
 		const auto& caster = m_localCasters[candidate.lightIndex];
@@ -500,6 +550,7 @@ void SceneRenderer::recordLocalShadowPasses(renderer::RenderGraph& ioGraph) {
 										 .bias = caster.bias,
 										 .lightSize = caster.lightSize});
 	}
+	m_shadowStatsPending.localDrawn += static_cast<uint32_t>(spots.size() + m_localShadows.points.size());
 	// The faces of every cube of one size are drawn one after the other in a single target.
 	std::vector<uint32_t> faceSizes;
 	for (size_t index = 0; index < m_localShadows.points.size(); ++index) {
@@ -1263,6 +1314,350 @@ void SceneRenderer::renderVolumeShadows(const renderer::Camera& iCamera) {
 					.entityId = -1});
 	}
 	pass.flushShadows();
+}
+
+auto SceneRenderer::getShadowCachePolicy() const -> renderer::ShadowCachePolicy {
+	return {.refreshFrames = rendering().getQuality().clamped().shadowCacheFrames};
+}
+
+void SceneRenderer::prepareShadowChanges() {
+	m_animatedCasterBoxes.clear();
+	m_casterRevision = m_scatterRevision * 2 + (m_scene.status == Scene::Status::Editing ? 1 : 0);
+	if (m_scene.mp_engineContext != nullptr) {
+		const auto voxels = rendering().getVoxel().getStatistics(m_scene.mp_engineContext->getVoxelMeshCache());
+		m_casterRevision = m_casterRevision * 31 + voxels.uploadedMeshCount * 7 + voxels.cachedMeshCount;
+	}
+	// An animated skinned mesh changes its shadow without moving: its box joins the changes of every frame.
+	for (const auto view = m_scene.m_registry.view<component::MeshRenderer, component::Animator>();
+		 const auto entity: view) {
+		const auto& meshRenderer = view.get<component::MeshRenderer>(entity);
+		const auto index = static_cast<uint32_t>(entt::to_entity(entity));
+		if (meshRenderer.mesh && meshRenderer.mesh->isSkinned() && m_scene.m_meshIndex.contains(index))
+			m_animatedCasterBoxes.push_back({.box = m_scene.m_meshIndex.getBox(index)});
+	}
+	// A volume drifts inside its unit cube; a ring of debris turns in Play where it is placed, about the eye.
+	for (const auto [handle, volume]: m_scene.m_registry.view<component::Volume>().each()) {
+		if (volume.enabled && volume.castShadows)
+			m_animatedCasterBoxes.push_back(
+					{.box = math::transformBox(m_scene.getWorldTransform(Entity{handle, &m_scene})(),
+											   math::box3f{{-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f}})});
+	}
+	m_worldMeshChanges.clear();
+	for (const auto& move: m_scene.m_meshChanges)
+		m_worldMeshChanges.push_back(
+				renderer::measureShadowMove(move, m_scene.m_spatialOriginBefore, m_scene.m_spatialOrigin, {}, {}));
+	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	collectShadowBodies(getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()}));
+	// The shadow particles stay within the reach of their speed, gravity and shape from the emitter (wind included).
+	m_animatedCasters = false;
+	for (const auto [handle, emitter]: m_scene.m_registry.view<component::ParticleEmitter>().each()) {
+		if (!emitter.m_slot.system || !emitter.settings.castShadows)
+			continue;
+		const auto& settings = emitter.settings;
+		const math::Transform world = m_scene.getWorldTransform(Entity{handle, &m_scene});
+		const float life = settings.lifetimeMax;
+		const float shape = std::max({settings.shapeSize.x(), settings.shapeSize.y(), settings.shapeSize.z()}) *
+							std::max({world.scale().x(), world.scale().y(), world.scale().z()});
+		const float reach =
+				1.5f * (settings.speedMax * life + 0.5f * settings.gravity.norm() * life * life + shape) + 1.f;
+		if (!std::isfinite(reach) || reach > g_maxParticleShadowReach) {
+			m_animatedCasters = true;
+			continue;
+		}
+		const math::vec3 span{reach, reach, reach};
+		m_animatedCasterBoxes.push_back({.box = math::box3f{world.translation() - span, world.translation() + span}});
+	}
+}
+
+void SceneRenderer::collectShadowBodies(const math::vec3d& iEye) {
+	m_shadowBodies.clear();
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	const auto poseOf = [this](const entt::entity iHandle) -> renderer::ShadowPose {
+		return toShadowPose(component::getPlanetFrame(m_scene, Entity{iHandle, &m_scene}));
+	};
+	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
+		if (planet.m_runtime.surface && m_scene.isEffectivelyVisible(Entity{handle, &m_scene}, editorMode))
+			m_shadowBodies.push_back({.id = shadowKeyOf(handle),
+									  .pose = poseOf(handle),
+									  .radius = planet.m_runtime.surface->getMaxSurfaceRadius()});
+	}
+	for (const auto handle: m_scene.m_registry.view<component::Transform, component::VoxelWorld>())
+		m_shadowBodies.push_back({.id = shadowKeyOf(handle), .pose = poseOf(handle), .radius = g_unboundedShadowBody});
+	const math::vec3 eye = toFloatVector(iEye - m_scene.m_worldOrigin);
+	for (const auto& [handle, state]: m_debris) {
+		const auto pose = poseOf(handle);
+		// Only an eye within reach of the shape sees its objects.
+		const math::vec3d local = pose.toLocal(iEye);
+		const auto& field = state.field;
+		const auto reach = static_cast<double>(field.distance + field.maxScale);
+		const bool ring = field.shape == component::DebrisField::Shape::Ring;
+		if (ring) {
+			const double across = 0.5 * static_cast<double>(field.thickness) +
+								  std::abs(static_cast<double>(field.liftHeight)) + reach;
+			const double radial = std::hypot(local.x(), local.z());
+			if (std::abs(local.y()) > across || radial < field.innerRadius - reach ||
+				radial > field.outerRadius + reach)
+				continue;
+		} else if (field.shape == component::DebrisField::Shape::Sphere) {
+			if (local.norm() > field.outerRadius + reach || local.norm() < field.innerRadius - reach)
+				continue;
+		} else if (local.norm() > 0.5 * static_cast<double>(field.size.norm()) + reach) {
+			continue;
+		}
+		if (ring && field.orbit && m_scene.status == Scene::Status::Playing) {
+			// The rows of the ring turn at their own speeds about the eye.
+			const math::vec3 span{field.distance, field.distance, field.distance};
+			m_animatedCasterBoxes.push_back({.box = math::box3f{eye - span, eye + span}});
+			continue;
+		}
+		m_shadowBodies.push_back({.id = shadowKeyOf(handle), .pose = pose, .radius = g_unboundedShadowBody});
+	}
+}
+
+auto SceneRenderer::findShadowAnchor(const math::vec3d& iEye, const float iShadowDistance) const
+		-> renderer::ShadowAnchor {
+	if (m_scene.status == Scene::Status::Editing)
+		return {};
+	const renderer::ShadowBody* nearest = nullptr;
+	double altitude = static_cast<double>(iShadowDistance);
+	for (const auto& body: m_shadowBodies) {
+		// A voxel world or a debris field is no ground to ride: the world or the craft carries the eye there.
+		if (body.radius >= g_unboundedShadowBody)
+			continue;
+		if (const double height = (iEye - body.pose.centre).norm() - body.radius; height < altitude) {
+			altitude = height;
+			nearest = &body;
+		}
+	}
+	if (nearest != nullptr)
+		return {.id = nearest->id, .pose = nearest->pose};
+	Entity root =
+			m_drawnTargetCamera == entt::null ? m_scene.getPrimaryCamera() : Entity{m_drawnTargetCamera, &m_scene};
+	if (!root)
+		return {};
+	while (const auto* hierarchy = m_scene.m_registry.try_get<component::Hierarchy>(static_cast<entt::entity>(root))) {
+		const Entity parent =
+				hierarchy->parentId == core::UUID{0} ? Entity{} : m_scene.findEntityByUUID(hierarchy->parentId);
+		if (!parent)
+			break;
+		root = parent;
+	}
+	return {.id = shadowKeyOf(static_cast<entt::entity>(root)),
+			.pose = {.centre = m_scene.getEntityWorldPosition(root)}};
+}
+
+auto SceneRenderer::hasStillCaster(const ShadowView& iView, const uint64_t iIgnored) -> bool {
+	const auto& widest = m_shadowCascades.cascades[m_shadowCascades.count - 1].camera.getViewProjection();
+	const auto frustum = math::Frustum::fromViewProjection(widest);
+	const bool body = std::ranges::any_of(m_shadowBodies, [&](const renderer::ShadowBody& iBody) -> bool {
+		const auto before = std::ranges::find(iView.bodies, iBody.id, &renderer::ShadowBody::id);
+		return iBody.id != iIgnored && before != iView.bodies.end() && before->pose == iBody.pose &&
+			   renderer::isPlanetChunkInView(frustum, iBody.pose.centre - getViewOrigin(), iBody.radius);
+	});
+	if (body)
+		return true;
+	m_shadowQuery.clear();
+	const math::vec3 toView = toFloatVector(m_scene.m_worldOrigin - getViewOrigin());
+	m_scene.m_meshIndex.query(
+			math::Frustum::fromViewProjection(widest * math::translate(math::identity<float, 4>(), toView)),
+			m_shadowQuery);
+	return std::ranges::any_of(m_shadowQuery, [this](const uint32_t iIndex) -> bool {
+		return iIndex >= m_scene.m_meshFiledPass.size() || m_scene.m_meshFiledPass[iIndex] != m_scene.m_spatialPass;
+	});
+}
+
+auto SceneRenderer::selectShadowAnchor(ShadowView& ioView, const renderer::ShadowAnchor& iCandidate)
+		-> std::pair<renderer::ShadowAnchor, renderer::ShadowPose> {
+	const auto before = std::exchange(ioView.candidate, iCandidate);
+	if (iCandidate.id == 0 || before.id != iCandidate.id)
+		ioView.anchored = false;
+	else if (before.pose != iCandidate.pose && m_shadowCascades.count > 0)
+		ioView.anchored = !hasStillCaster(ioView, iCandidate.id);
+	ioView.bodies = m_shadowBodies;
+	if (!ioView.anchored)
+		return {};
+	return {iCandidate, before.pose};
+}
+
+auto SceneRenderer::collectShadowChanges(ShadowSeen& ioSeen, const renderer::ShadowAnchor& iAnchor,
+										 const renderer::ShadowPose& iAnchorBefore) -> renderer::ShadowChanges {
+	const uint32_t pass = m_scene.m_spatialPass;
+	// A view that missed a spatial update, or more arrivals than are kept, cannot tell what moved: every map is stale.
+	const bool missed = pass != ioSeen.spatialPass && pass != ioSeen.spatialPass + 1;
+	const bool fresh = pass == ioSeen.spatialPass + 1;
+	const uint64_t arrived = m_scatterArrivalCount - ioSeen.scatter;
+	renderer::ShadowChanges changes{
+			.boxOrigin = m_scene.m_worldOrigin,
+			.bodies = m_shadowBodies,
+			.anchor = iAnchor,
+			.everything = m_animatedCasters || missed || (fresh && m_scene.m_meshChangesOverflow) ||
+						  arrived > m_scatterArrivals.size() || ioSeen.visibility != m_scene.m_visibilityGeneration ||
+						  ioSeen.revision != m_casterRevision};
+	m_shadowChangeBoxes.assign(m_animatedCasterBoxes.begin(), m_animatedCasterBoxes.end());
+	if (fresh && iAnchor.id == 0)
+		m_shadowChangeBoxes.insert(m_shadowChangeBoxes.end(), m_worldMeshChanges.begin(), m_worldMeshChanges.end());
+	else if (fresh)
+		for (const auto& move: m_scene.m_meshChanges)
+			m_shadowChangeBoxes.push_back(renderer::measureShadowMove(
+					move, m_scene.m_spatialOriginBefore, m_scene.m_spatialOrigin, iAnchorBefore, iAnchor.pose));
+	if (!changes.everything) {
+		for (size_t index = m_scatterArrivals.size() - arrived; index < m_scatterArrivals.size(); ++index) {
+			const auto& cell = m_scatterArrivals[index];
+			const auto body = std::ranges::find(m_shadowBodies, shadowKeyOf(cell.planet), &renderer::ShadowBody::id);
+			if (body == m_shadowBodies.end())
+				continue;
+			const math::vec3 centre = toFloatVector(body->pose.toWorld(cell.centre) - m_scene.m_worldOrigin);
+			const auto radius = static_cast<float>(cell.radius);
+			const math::vec3 span{radius, radius, radius};
+			m_shadowChangeBoxes.push_back({.box = math::box3f{centre - span, centre + span}});
+		}
+	}
+	changes.boxes = m_shadowChangeBoxes;
+	ioSeen = {.spatialPass = pass,
+			  .visibility = m_scene.m_visibilityGeneration,
+			  .revision = m_casterRevision,
+			  .scatter = m_scatterArrivalCount};
+	return changes;
+}
+
+auto SceneRenderer::getShadowView(const uint32_t iResolution, const uint32_t iCount) -> ShadowView& {
+	// A view not drawn for that many light passes (a render target switched off) gives its maps back.
+	constexpr uint64_t idlePasses = 240;
+	std::erase_if(m_shadowViews,
+				  [this](const ShadowView& iView) -> bool { return iView.lastUse + idlePasses < m_shadowPassCount; });
+	const void* const key = m_drawingRenderTarget ? static_cast<const void*>(mp_drawnTarget) : nullptr;
+	auto found =
+			std::ranges::find_if(m_shadowViews, [key](const ShadowView& iView) -> bool { return iView.key == key; });
+	if (found == m_shadowViews.end()) {
+		m_shadowViews.push_back({.key = key});
+		found = m_shadowViews.end() - 1;
+	}
+	auto& view = *found;
+	view.lastUse = m_shadowPassCount;
+	const math::vec2ui size{iResolution, iResolution};
+	bool made = false;
+	for (uint32_t index = 0; index < iCount; ++index) {
+		auto& map = view.maps[index];
+		if (map && map->getSpecification().size == size)
+			continue;
+		map = renderer::RenderGraph::createTargetFramebuffer(rendering().getDevice(),
+															 renderer::RenderGraph::TargetFormat::Depth, size);
+		made = true;
+	}
+	for (uint32_t index = iCount; index < renderer::g_maxShadowCascades; ++index) view.maps[index].reset();
+	if (made)
+		view.cascades.clear();
+	return view;
+}
+
+void SceneRenderer::recordKeptLocalShadowPasses(renderer::RenderGraph& ioGraph,
+												const std::span<const renderer::ShadowCandidate> iSpots,
+												const std::span<const renderer::ShadowCandidate> iPoints,
+												const renderer::ShadowCachePolicy& iPolicy) {
+	using Graph = renderer::RenderGraph;
+	constexpr uint64_t idlePasses = 240;
+	std::erase_if(m_localShadowStates, [this](const auto& iEntry) -> bool {
+		return iEntry.second.lastUse + idlePasses < m_shadowPassCount;
+	});
+	uint32_t budget = iPolicy.refreshBudget;
+	const auto decide = [this, &iPolicy, &budget](LocalShadowState& ioState, const LocalCaster& iCaster,
+												  const bool iMade) -> renderer::ShadowRedraw {
+		ioState.lastUse = m_shadowPassCount;
+		if (iMade)
+			ioState.cache.clear();
+		const auto changes = collectShadowChanges(ioState.seen);
+		const auto redraw = ioState.cache.update({.position = getViewOrigin() + toDoubleVector(iCaster.position),
+												  .direction = iCaster.direction,
+												  .outerAngle = iCaster.outerAngle,
+												  .range = iCaster.range,
+												  .resolution = iCaster.resolution,
+												  .point = iCaster.point},
+												 changes, iPolicy, budget);
+		m_shadowStatsPending.count(redraw, true);
+		return redraw;
+	};
+	for (const auto& candidate: iSpots) {
+		const auto& caster = m_localCasters[candidate.lightIndex];
+		auto& state = m_localShadowStates[caster.handle];
+		const math::vec2ui size{caster.resolution, caster.resolution};
+		const bool made = !state.map || state.map->getSpecification().size != size;
+		if (made)
+			state.map = Graph::createTargetFramebuffer(rendering().getDevice(), Graph::TargetFormat::Depth, size);
+		if (!state.map)
+			continue;
+		const auto redraw = decide(state, caster, made);
+		const auto camera =
+				renderer::computeSpotShadowCamera(caster.position, caster.direction, caster.outerAngle, caster.range);
+		m_localShadows.spots.push_back(
+				{.lightIndex = candidate.lightIndex,
+				 .relativeViewProjection = camera.getProjection() * renderer::cameraRelativeView(camera.getView()),
+				 .origin = caster.position,
+				 .tanHalfAngle = math::tan(std::clamp(caster.outerAngle, 0.0175f, 1.48f)),
+				 .map = nullptr,
+				 .resolution = caster.resolution,
+				 .bias = caster.bias});
+		m_spotShadowCameras.push_back(camera);
+		const auto target = ioGraph.keepTarget("spot shadow", Graph::TargetFormat::Depth, *state.map);
+		m_spotShadowTargets.push_back(target);
+		if (redraw == renderer::ShadowRedraw::Kept)
+			continue;
+		ioGraph.addPass(
+				"spot shadow", [target](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(target); },
+				[this, index = m_spotShadowCameras.size() - 1](const Graph::PassContext&) -> void {
+					renderShadowCasters(m_spotShadowCameras[index]);
+				});
+	}
+
+	std::vector<size_t> drawn;
+	for (const auto& candidate: iPoints) {
+		const auto& caster = m_localCasters[candidate.lightIndex];
+		auto& state = m_localShadowStates[caster.handle];
+		const bool made = !state.cube || state.cube->getFaceSize(0) != caster.resolution;
+		if (made)
+			state.cube = renderer::gpu::TextureCube::create(rendering().getDevice(),
+															{.size = {caster.resolution, caster.resolution},
+															 .format = renderer::gpu::ImageFormat::R32F,
+															 .filterMode = renderer::gpu::FilterMode::Nearest});
+		if (!state.cube)
+			continue;
+		const auto redraw = decide(state, caster, made);
+		m_pointShadowFaces.push_back(renderer::computePointShadowFaces(caster.position, caster.range));
+		m_localShadows.points.push_back({.lightIndex = candidate.lightIndex,
+										 .depth = m_pointShadowFaces.back().depth,
+										 .cube = state.cube,
+										 .resolution = caster.resolution,
+										 .bias = caster.bias,
+										 .lightSize = caster.lightSize});
+		if (redraw != renderer::ShadowRedraw::Kept)
+			drawn.push_back(m_localShadows.points.size() - 1);
+	}
+	// The faces of the cubes drawn again, of one size, are drawn one after the other in a single target.
+	std::vector<uint32_t> faceSizes;
+	for (const size_t index: drawn) {
+		const uint32_t size = m_localShadows.points[index].resolution;
+		const auto known = std::ranges::find(faceSizes, size);
+		const bool created = known == faceSizes.end();
+		if (created) {
+			faceSizes.push_back(size);
+			m_pointFaceTargets.push_back(
+					ioGraph.createTarget("point shadow face", Graph::TargetFormat::Depth, {size, size}));
+		}
+		const auto target =
+				m_pointFaceTargets[created ? faceSizes.size() - 1 : static_cast<size_t>(known - faceSizes.begin())];
+		ioGraph.addPass(
+				"point shadow", [target](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(target); },
+				[this, index, target](const Graph::PassContext& iContext) -> void {
+					auto* const face = iContext.getFramebuffer(target);
+					const auto& shadow = m_localShadows.points[index];
+					if (face == nullptr || !shadow.cube)
+						return;
+					for (uint32_t side = 0; side < renderer::gpu::TextureCube::g_faceCount; ++side) {
+						clearShadowFace(rendering(), *face);
+						renderShadowCasters(m_pointShadowFaces[index].cameras[side]);
+						static_cast<void>(face->copyAttachmentToCube(0, *shadow.cube, side, 0));
+					}
+				});
+	}
 }
 
 }// namespace owl::scene::render

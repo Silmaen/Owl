@@ -31,6 +31,12 @@ auto toByte(const double iComponent) -> uint8_t {
 
 }// namespace
 
+auto getPlanetReliefBytes(const uint32_t iSide) -> uint64_t {
+	const uint64_t side = iSide;
+	// The mip chain adds a third of the top level.
+	return side * side * g_planetReliefFaces * 4 * 4 / 3;
+}
+
 auto getPlanetReliefSide(const PlanetSurface& iSurface) -> uint32_t {
 	const auto& settings = iSurface.getSettings();
 	double wanted = 0.75 * static_cast<double>(iSurface.getHeights().size.x());

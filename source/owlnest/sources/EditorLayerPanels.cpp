@@ -302,6 +302,28 @@ void EditorLayer::renderStats(const core::Timestep& iTimeStep) {
 	ImGui::Text("Quads: %ud", stats.quadCount);
 	ImGui::Text("Vertices: %ud", stats.getTotalVertexCount());
 	ImGui::Text("Indices: %ud", stats.getTotalIndexCount());
+	if (const auto& scene = getActiveScene(); scene) {
+		const auto shadows = scene->getShadowStatistics();
+		ImGui::Text("%s",
+					std::format("Shadow cascades: {} drawn, {} reused", shadows.cascadesDrawn, shadows.cascadesReused)
+							.c_str());
+		ImGui::Text("%s",
+					std::format("Local shadows: {} drawn, {} reused", shadows.localDrawn, shadows.localReused).c_str());
+		gui::widgets::itemTooltip("Local shadows", nullptr,
+								  "Shadow maps of the last frame: a far cascade or a still light keeps its map for "
+								  "quality_shadow_cache_frames frames while nothing it covers moves.");
+		if (const auto bodies = scene->getResidencyStatistics(); bodies.resources > 0) {
+			ImGui::Text("%s", std::format("Bodies: {} resident, {} far, {} held, {} released", bodies.full, bodies.far,
+										  core::utils::sizeToString(bodies.residentBytes),
+										  core::utils::sizeToString(bodies.releasedBytes))
+									  .c_str());
+			gui::widgets::itemTooltip(
+					"Bodies", nullptr,
+					"A planet under quality_far_body_pixels on every view for a few seconds gives back "
+					"its relief map, its chunks and its layer atlases; quality_body_memory_mb caps "
+					"what the planets hold together.");
+		}
+	}
 	const auto vpSize = activeViewportSize();
 	ImGui::Text("Viewport size: %u x %u", vpSize.x(), vpSize.y());
 	ImGui::Text("Aspect ratio: %f", static_cast<double>(vpSize.ratio()));

@@ -180,6 +180,12 @@ auto isGpuBackend(Renderer* ioRenderer) -> bool {
 		   ioRenderer->get3D().isReady();
 }
 
+// Bytes of the vertices and indices of a chunk, the same on the GPU once uploaded.
+auto meshBytes(const PlanetChunkMesh& iMesh) -> uint64_t {
+	return (iMesh.vertices.size() + iMesh.liquidVertices.size()) * sizeof(Mesh3DVertex) +
+		   (iMesh.indices.size() + iMesh.liquidIndices.size()) * sizeof(uint32_t);
+}
+
 // Hermite ramp from 1 at `iFrom` to 0 at `iTo`.
 auto fallOff(const double iFrom, const double iTo, const double iValue) -> double {
 	if (iValue <= iFrom)
@@ -1742,6 +1748,8 @@ void PlanetTerrain::setSurface(const shared<const PlanetSurface>& iSurface) {
 	m_relief.reset();
 	m_reliefSide = 0;
 	m_reliefRequested = false;
+	m_reliefFullSide = 0;
+	m_reliefBakeSide = 0;
 }
 
 void PlanetTerrain::collectBuilds() {
@@ -1757,13 +1765,19 @@ void PlanetTerrain::collectBuilds() {
 			reliefReady = true;
 		}
 	}
-	if (reliefReady)
-		uploadRelief(relief);
+	if (reliefReady) {
+		uploadRelief(relief, m_reliefBakeSide);
+		m_reliefBakeSide = 0;
+	}
 	for (auto& mesh: done) {
 		const uint64_t packed = mesh.key.packed();
 		m_pending.erase(packed);
-		m_cache[packed] =
-				CachedChunk{.mesh = std::move(mesh), .gpuMesh = nullptr, .gpuLiquid = nullptr, .lastUsed = m_frame};
+		const uint64_t bytes = meshBytes(mesh);
+		m_cache[packed] = CachedChunk{.mesh = std::move(mesh),
+									  .gpuMesh = nullptr,
+									  .gpuLiquid = nullptr,
+									  .lastUsed = m_frame,
+									  .bytes = bytes};
 		++m_stats.built;
 	}
 }
@@ -1774,10 +1788,13 @@ void PlanetTerrain::requestBuild(const PlanetChunkKey& iKey, core::task::Schedul
 		return;
 	--ioBudget;
 	if (ioScheduler == nullptr) {
-		m_cache[packed] = CachedChunk{.mesh = buildPlanetChunk(*m_surface, iKey),
+		auto mesh = buildPlanetChunk(*m_surface, iKey);
+		const uint64_t bytes = meshBytes(mesh);
+		m_cache[packed] = CachedChunk{.mesh = std::move(mesh),
 									  .gpuMesh = nullptr,
 									  .gpuLiquid = nullptr,
-									  .lastUsed = m_frame};
+									  .lastUsed = m_frame,
+									  .bytes = bytes};
 		++m_stats.built;
 		return;
 	}
@@ -1823,7 +1840,10 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 	const auto& settings = m_surface->getSettings();
 	makeShadingTables();
 	requestRelief(ioScheduler);
-	if (iScaledSpace) {
+	// A far terrain draws its level-0 chunks and gives the others back at once.
+	if (m_far)
+		std::erase_if(m_cache, [](const auto& iEntry) -> bool { return iEntry.second.mesh.key.level > 0; });
+	if (iScaledSpace || m_far) {
 		m_selection.clear();
 		for (uint8_t face = 0; face < g_planetFaces; ++face)
 			m_selection.push_back({.face = face, .level = 0, .x = 0, .y = 0});
@@ -1956,44 +1976,62 @@ void PlanetTerrain::makeShadingTables() {
 }
 
 void PlanetTerrain::requestRelief(core::task::Scheduler* ioScheduler) {
-	if (m_reliefRequested || !isGpuBackend(mp_renderer))
+	if (!isGpuBackend(mp_renderer))
 		return;
-	m_reliefRequested = true;
-	m_reliefSide = getPlanetReliefSide(*m_surface);
-	if (m_reliefSide == 0)
+	if (!m_reliefRequested) {
+		m_reliefRequested = true;
+		m_reliefFullSide = getPlanetReliefSide(*m_surface);
+	}
+	if (m_reliefFullSide == 0)
 		return;
+	const uint32_t wanted = m_far ? std::min(m_reliefFullSide, g_planetReliefFarSide) : m_reliefFullSide;
+	if (m_reliefBakeSide != 0 || m_reliefSide == wanted)
+		return;
+	m_reliefBakeSide = wanted;
 	if (ioScheduler == nullptr) {
 		std::array<std::vector<uint8_t>, g_planetFaces> faces;
 		for (uint8_t face = 0; face < g_planetFaces; ++face)
-			faces[face] = buildPlanetReliefFace(*m_surface, face, m_reliefSide);
-		uploadRelief(faces);
+			faces[face] = buildPlanetReliefFace(*m_surface, face, wanted);
+		uploadRelief(faces, wanted);
+		m_reliefBakeSide = 0;
 		return;
 	}
 	for (uint8_t face = 0; face < g_planetFaces; ++face) {
-		ioScheduler->pushTask(
-				core::task::Task{[surface = m_surface, inbox = m_inbox, face, side = m_reliefSide]() -> void {
-					auto texels = buildPlanetReliefFace(*surface, face, side);
-					const std::lock_guard<std::mutex> lock{inbox->mutex};
-					inbox->reliefFaces[face] = std::move(texels);
-					++inbox->reliefDone;
-				}});
+		ioScheduler->pushTask(core::task::Task{[surface = m_surface, inbox = m_inbox, face, side = wanted]() -> void {
+			auto texels = buildPlanetReliefFace(*surface, face, side);
+			const std::lock_guard<std::mutex> lock{inbox->mutex};
+			inbox->reliefFaces[face] = std::move(texels);
+			++inbox->reliefDone;
+		}});
 	}
 }
 
-void PlanetTerrain::uploadRelief(const std::array<std::vector<uint8_t>, g_planetFaces>& iFaces) {
+void PlanetTerrain::uploadRelief(const std::array<std::vector<uint8_t>, g_planetFaces>& iFaces, const uint32_t iSide) {
 	OWL_PROFILE_FUNCTION()
 
-	if (!isGpuBackend(mp_renderer) || m_reliefSide == 0)
+	if (!isGpuBackend(mp_renderer) || iSide == 0)
 		return;
-	const auto atlas = assemblePlanetReliefAtlas(iFaces, m_reliefSide);
-	const math::vec2ui size{3 * m_reliefSide, 2 * m_reliefSide};
+	// A side that cannot be uploaded is not baked again.
+	m_reliefSide = iSide;
+	const auto atlas = assemblePlanetReliefAtlas(iFaces, iSide);
+	const math::vec2ui size{3 * iSide, 2 * iSide};
 	auto texture = gpu::Texture2D::create(
 			mp_renderer->getDevice(), gpu::Texture2D::Specification{.size = size, .format = gpu::ImageFormat::Rgba8});
-	if (!texture || !texture->setLevels(buildCellMips(atlas, size, {m_reliefSide, m_reliefSide}))) {
-		OWL_CORE_WARN("PlanetTerrain: Cannot upload the relief map ({} texels a face).", m_reliefSide)
+	if (!texture || !texture->setLevels(buildCellMips(atlas, size, {iSide, iSide}))) {
+		OWL_CORE_WARN("PlanetTerrain: Cannot upload the relief map ({} texels a face).", iSide)
 		return;
 	}
 	m_relief = texture;
+}
+
+auto PlanetTerrain::getMemory() const -> Memory {
+	Memory memory{.relief = m_relief ? getPlanetReliefBytes(m_reliefSide) : 0};
+	for (const auto& [packed, chunk]: m_cache) {
+		memory.chunks += chunk.bytes;
+		if (chunk.mesh.key.level == 0)
+			memory.roots += chunk.bytes;
+	}
+	return memory;
 }
 
 void PlanetTerrain::waitForBuilds(core::task::Scheduler* ioScheduler) {

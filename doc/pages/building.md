@@ -457,7 +457,8 @@ Options, output format, device selection and the measurement protocol: `test/ben
 
 A headless run (`--frame-bench`, `--scenario`, `--headless`, `--smoke-test`) writes each log line and each Lua `print`
 at once, so a run killed by a timeout keeps its last lines. `--user-dir <dir>` puts its saves and settings in a folder
-of its own instead of the user folder beside the runner.
+of its own instead of the user folder beside the runner; `--frame-bench` follows the settings of the game in that folder (a
+graphics quality key to compare), and ignores the settings of the player without it.
 
 ## Downloading Owl from a build tool {#building-download}
 

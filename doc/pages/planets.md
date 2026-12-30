@@ -557,6 +557,33 @@ GPU the atmosphere shells, blended over the whole planet disc, dominate: keep th
 there, or turn the atmosphere of the far ones off. The scenes are generated (a grid of `Planet` entities with no
 graph, `maxLevel` 7); with `scaledSpaceDistance` set, a far planet costs the same seven draws at any distance.
 
+## Far bodies {#planets-residency}
+
+A body far from every view keeps only what its far drawing needs. With `QualitySettings::farBodyPixels` above 0 (64 on
+`low`, 32 on `medium`, `quality_far_body_pixels`), a planet whose sphere covers fewer pixels than that on the screen of
+every view that draws it (the main camera and the enabled render targets), or that no view draws, for three seconds
+gives back its relief map down to `g_planetReliefFarSide` (64) texels a face, its chunks but the six level-0 ones (it
+draws those, as in scaled space), its layer atlases (the layer textures fade out a few kilometres from the ground) and
+its scattered objects; a planet first seen that small never loads them. Above one and a half times that size it comes
+back, one planet a frame, the largest first: the full relief map is baked again on the workers while the small one is
+drawn, the atlases are decoded and built on a worker, the chunks stream back from the level-0 ones, so nothing pops.
+`QualitySettings::bodyMemoryMb` (256 on `low`, 512 on `medium`, `quality_body_memory_mb`, 0 for none) caps what the
+planets of a scene hold together: over it, the planet least recently seen above the far size goes first, never one
+covering more than the near size. The height map stays on the CPU: the ground queries and the collision read it. The
+shell, night and overlay textures, shared through the texture cache, stay loaded.
+
+`renderer::ResidencyManager` (one per scene, `renderer/Residency.h`) takes the sizes and the bytes and decides
+(`ResidencyPolicy`); another streamed resource with a far stand-in reports to it under its own id to share the budget.
+`Scene::getResidencyStatistics`, `Scene::getPlanetMemory`, Lua `scene.get_residency([planet])` and the Stats panel of
+Owl Nest give the bodies resident and far and the megabytes they hold; each change is logged once settled
+(`Residency: 'Cinder' far, ...`). On the far orbit (Vulkan), from the sizes of
+the maps and meshes, a body seen from the station then from the relay, 400 000 km away:
+
+| Body (megabytes)              | Relief    | Chunks    | Atlases  | Height map (CPU) | Total      |
+|-------------------------------|-----------|-----------|----------|------------------|------------|
+| Cinder, whole / far           | 7.0 / 0.1 | 0.8 / 0.2 | 16.0 / 0 | 0.2 / 0.2        | 24.1 / 0.5 |
+| Pebble, whole / far           | 0.8 / 0.1 | 0.2 / 0.2 | 8.0 / 0  | 0.1 / 0.1        | 9.0 / 0.3  |
+
 ## Collision {#planets-collision}
 
 With `collision` on, the ground (the sea surface over the sea, the sea floor with a `seabed`) is solid for the physics: dynamic bodies land and rest

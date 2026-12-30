@@ -435,6 +435,34 @@ TEST(PlanetTerrain, TheTerrainBuildsWithoutSchedulerAndNeverOverlaps) {
 	EXPECT_EQ(terrain.getDrawList().size(), 6u);
 }
 
+TEST(PlanetTerrain, AFarTerrainKeepsItsRootChunksOnly) {
+	Renderer renderer{gpu::RenderAPI::Type::Null};
+	PlanetTerrain terrain;
+	terrain.setSurface(mkShared<const PlanetSurface>(flatSettings(), PlanetHeightMap{}, 3));
+	const math::vec3d eye{0.0, 1003.0, 0.0};
+	for (int frame = 0; frame < 40; ++frame) terrain.update(renderer, eye, false, nullptr);
+	const auto whole = terrain.getMemory();
+	const auto drawn = terrain.getStats().drawn;
+	EXPECT_GT(whole.roots, 0u);
+	EXPECT_GT(whole.chunks, whole.roots);
+	terrain.setFar(true);
+	terrain.update(renderer, eye, false, nullptr);
+	EXPECT_TRUE(terrain.isFar());
+	EXPECT_EQ(terrain.getMemory().chunks, whole.roots);
+	EXPECT_EQ(terrain.getDrawList().size(), 6u);
+	// Back near, the root chunks are drawn until the finer ones are built: never a hole.
+	terrain.setFar(false);
+	terrain.update(renderer, eye, false, nullptr);
+	std::vector<PlanetChunkKey> standIns;
+	for (const auto& chunk: terrain.getDrawList()) standIns.push_back(chunk.key);
+	for (int frame = 0; frame < 40; ++frame) terrain.update(renderer, eye, false, nullptr);
+	EXPECT_EQ(terrain.getStats().drawn, drawn);
+	for (const auto& chunk: terrain.getDrawList())
+		EXPECT_TRUE(std::ranges::any_of(standIns, [&chunk](const PlanetChunkKey& iKey) -> bool {
+			return iKey == chunk.key || isAncestor(iKey, chunk.key);
+		}));
+}
+
 TEST(PlanetTerrain, TheTerrainBuildsOnTheSchedulerWorkers) {
 	core::task::Scheduler scheduler;
 	Renderer renderer{gpu::RenderAPI::Type::Null};

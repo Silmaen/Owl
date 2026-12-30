@@ -294,6 +294,12 @@ public:
 	static constexpr auto KeyQualityDynamicResolution = "quality_dynamic_resolution";
 	/// Built-in key: GPU frame time the dynamic resolution holds, in milliseconds (kept across the presets).
 	static constexpr auto KeyQualityTargetFrameMs = "quality_target_frame_ms";
+	/// Built-in key: frames a far shadow cascade or a still local light keeps its map (1 draws them every frame).
+	static constexpr auto KeyQualityShadowCacheFrames = "quality_shadow_cache_frames";
+	/// Built-in key: size on screen, in pixels, under which a far body gives back its maps (0 keeps them).
+	static constexpr auto KeyQualityFarBodyPixels = "quality_far_body_pixels";
+	/// Built-in key: megabytes the maps of the bodies of a scene may hold (0 for no budget).
+	static constexpr auto KeyQualityBodyMemoryMb = "quality_body_memory_mb";
 
 	/**
 	 * @brief

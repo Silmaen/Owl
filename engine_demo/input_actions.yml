@@ -43,6 +43,14 @@ actions:
     type: button
     bindings:
       - {key: H}
+  - name: orbit_shadow_cache
+    type: button
+    bindings:
+      - {key: K}
+  - name: orbit_residency
+    type: button
+    bindings:
+      - {key: B}
   - name: orbit_warp_up
     type: button
     bindings:

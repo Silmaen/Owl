@@ -22,7 +22,10 @@
 -- stops steering and the camera stands high over Cinder, whose marker, the satellite's and the satellite's orbit
 -- drawn as a `Polyline` show, the lens flare of the sun dimmed; M again puts the camera back where it was. N switches the multisampling of the graphics
 -- quality between 1 and 4 samples, smoothing the horizon of Cinder and the edges of the station; H switches the
--- temporal anti-aliasing, which smooths them over the frames instead. When the mooring of
+-- temporal anti-aliasing, which smooths them over the frames instead. K keeps the far
+-- shadow cascades of the sun for 8 frames (`shadow_cache_frames`), the HUD counting the cascades drawn and reused.
+-- B lets a planet under 64 pixels on every view give back its maps after three seconds (`far_body_pixels`): from the
+-- relay, Cinder and Pebble keep a small relief map and their level-0 chunks, and load the rest back on the return. When the mooring of
 -- the salvage tug snaps, the scene script hears it too (`on_joint_break(a, b)`, `a` the entity of the joint). The sun
 -- is a `Star` one astronomical unit away, lighting each body from where it stands for it, and a red dwarf companion
 -- adds a second colour to the sky of Cinder. V shows the relay camera on the HUD: 400 000 km from the floating origin,
@@ -39,7 +42,8 @@
 -- throttle), sound.set_filter (muffled on the map), sound.set_position (the beacon of the debris, with its Doppler),
 -- entity.get_field / set_field on the post process of a `Camera` (the flare dimmed on the map), entity.set_camera_enabled
 -- (G: the relay view full screen, the cockpit camera off), a ring on its own clock (`DebrisField` `time`), an outpost
--- on the turning ground of Cinder drawn and placed in double, a colour written as a list, time.now (script cost).
+-- on the turning ground of Cinder drawn and placed in double, a colour written as a list, time.now (script cost),
+-- scene.get_shadow_stats (the shadow cascades kept from frame to frame), scene.get_residency (the far bodies).
 
 properties = {
     { name = "hub_scene", type = "string", default = "scenes/world_map.owl" },
@@ -587,6 +591,21 @@ function on_update(dt)
     end
     gamestate.set("orbit_msaa", settings.get_quality("msaa_samples"))
     gamestate.set("orbit_temporal", settings.get_quality("temporal"))
+    if input.is_action_just_pressed("orbit_shadow_cache") then
+        settings.set_quality("shadow_cache_frames", settings.get_quality("shadow_cache_frames") > 1 and 1 or 8)
+    end
+    local shadows = scene.get_shadow_stats()
+    gamestate.set("orbit_shadow_cache", settings.get_quality("shadow_cache_frames"))
+    gamestate.set("orbit_cascades_drawn", shadows.cascades_drawn)
+    gamestate.set("orbit_cascades_reused", shadows.cascades_reused)
+    if input.is_action_just_pressed("orbit_residency") then
+        settings.set_quality("far_body_pixels", settings.get_quality("far_body_pixels") > 0 and 0 or 64)
+    end
+    local bodies = scene.get_residency()
+    gamestate.set("orbit_far_body_pixels", settings.get_quality("far_body_pixels"))
+    gamestate.set("orbit_bodies_resident", bodies.resident)
+    gamestate.set("orbit_bodies_far", bodies.far)
+    gamestate.set("orbit_body_restores", bodies.restores)
     local satellite_orbit = physics.get_orbit(satellite_id)
     gamestate.set("orbit_satellite_anomaly", satellite_orbit ~= nil and satellite_orbit.mean_anomaly or -1)
     if site ~= nil then
@@ -612,6 +631,7 @@ function on_update(dt)
     local script_ms = (time.now() - started) * 1000.0
     gamestate.set("orbit_script_ms", script_ms)
     ui.set_text(readout_id, string.format(
-        "Camera in the world: %.3f, %.3f, %.3f m\nWorld origin: %.0f, %.0f, %.0f m\n%s altitude: %.1f km, cells loaded: %d\nScript: %.2f ms",
-        x, y, z, ox, oy, oz, planet, altitude / 1000.0, scene.get_loaded_world_cells(), script_ms))
+        "Camera in the world: %.3f, %.3f, %.3f m\nWorld origin: %.0f, %.0f, %.0f m\n%s altitude: %.1f km, cells loaded: %d\nScript: %.2f ms\nShadow cascades: %d drawn, %d reused (K)\nBodies: %d resident, %d far, %.1f MB (B)",
+        x, y, z, ox, oy, oz, planet, altitude / 1000.0, scene.get_loaded_world_cells(), script_ms,
+        shadows.cascades_drawn, shadows.cascades_reused, bodies.resident, bodies.far, bodies.resident_mb))
 end

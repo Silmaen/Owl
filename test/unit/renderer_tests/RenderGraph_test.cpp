@@ -201,3 +201,41 @@ TEST_F(RenderGraphTest, ordersAReadOfADepthAfterTheWritesOfItsTarget) {
 	loop.addPass("feedback", copies(Graph::getDepth(display), display), {});
 	EXPECT_FALSE(loop.compile());
 }
+
+TEST_F(RenderGraphTest, aKeptTargetIsReadWithoutAWriterAndNeverPooled) {
+	Graph graph(rend().getDevice());
+	const auto kept = Graph::createTargetFramebuffer(rend().getDevice(), Graph::TargetFormat::Depth, {16, 16});
+	ASSERT_NE(kept, nullptr);
+	std::vector<std::string> runs;
+	for (int frame = 0; frame < 2; ++frame) {
+		graph.reset();
+		const auto target = graph.importTarget("target");
+		const auto shadow = graph.keepTarget("shadow", Graph::TargetFormat::Depth, *kept);
+		// The first frame draws the map, the second one samples what the first drew.
+		if (frame == 0)
+			graph.addPass("shadow", writes(shadow), [&](const Graph::PassContext& iContext) -> void {
+				runs.emplace_back("shadow");
+				EXPECT_EQ(iContext.getFramebuffer(shadow), kept.get());
+			});
+		graph.addPass("world", copies(shadow, target), [&](const Graph::PassContext& iContext) -> void {
+			runs.emplace_back("world");
+			EXPECT_EQ(iContext.getFramebuffer(shadow), kept.get());
+		});
+		ASSERT_TRUE(graph.compile());
+		graph.execute({32, 16});
+	}
+	EXPECT_EQ(runs, (std::vector<std::string>{"shadow", "world", "world"}));
+	EXPECT_EQ(graph.getPooledTargetCount(), 0);
+}
+
+TEST_F(RenderGraphTest, aKeptTargetNothingReadsDropsItsWriter) {
+	Graph graph(rend().getDevice());
+	const auto kept = Graph::createTargetFramebuffer(rend().getDevice(), Graph::TargetFormat::Depth, {16, 16});
+	ASSERT_NE(kept, nullptr);
+	const auto target = graph.importTarget("target");
+	const auto shadow = graph.keepTarget("shadow", Graph::TargetFormat::Depth, *kept);
+	graph.addPass("shadow", writes(shadow), {});
+	graph.addPass("hud", writes(target), {});
+	ASSERT_TRUE(graph.compile());
+	EXPECT_EQ(graph.getCompiledPasses(), (std::vector<std::string>{"hud"}));
+}

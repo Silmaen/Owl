@@ -130,6 +130,13 @@ auto RenderGraph::importFramebuffer(const std::string_view iName, gpu::Framebuff
 	return resource;
 }
 
+auto RenderGraph::keepTarget(const std::string_view iName, const TargetFormat iFormat, gpu::Framebuffer& iFramebuffer)
+		-> Resource {
+	const auto resource = addTarget(iName, false, iFormat, iFramebuffer.getSpecification().size);
+	m_targets[resource.index].external = &iFramebuffer;
+	return resource;
+}
+
 auto RenderGraph::createTarget(const std::string_view iName, const TargetFormat iFormat, const math::vec2ui& iSize)
 		-> Resource {
 	return addTarget(iName, false, iFormat, iSize);
@@ -158,7 +165,7 @@ auto RenderGraph::validatePasses() -> bool {
 		}
 		for (const uint32_t read: pass.reads) {
 			if (read >= targetCount || read == pass.write.index ||
-				(scratch.written[read] == 0 && !m_targets[read].imported)) {
+				(scratch.written[read] == 0 && !m_targets[read].imported && m_targets[read].external == nullptr)) {
 				OWL_CORE_WARN_ONCE("RenderGraph: Pass '{}' reads a target no earlier pass writes.", pass.name)
 				return false;
 			}
@@ -286,10 +293,11 @@ void RenderGraph::runPass(const uint32_t iPosition, const math::vec2ui& iSize, c
 	if (pass.execute)
 		pass.execute(iContext);
 	for (auto& used: targets) {
-		if (!used.imported && used.framebuffer != nullptr && used.lastUse == iPosition && &used != &target)
+		if (!used.imported && used.external == nullptr && used.framebuffer != nullptr && used.lastUse == iPosition &&
+			&used != &target)
 			release(used.framebuffer);
 	}
-	if (!target.imported && target.lastUse == iPosition)
+	if (!target.imported && target.external == nullptr && target.lastUse == iPosition)
 		release(target.framebuffer);
 }
 
@@ -308,7 +316,7 @@ void RenderGraph::execute(const math::vec2ui& iSize) {
 	for (auto& target: targets) {
 		target.written = false;
 		target.framebuffer = nullptr;
-		if (target.imported)
+		if (target.imported || target.external != nullptr)
 			target.framebuffer = target.external != nullptr ? target.external : imported;
 	}
 	gpu::Framebuffer* bound = imported;
@@ -338,8 +346,19 @@ auto RenderGraph::acquire(const TargetFormat iFormat, const math::vec2ui& iSize)
 		pooled.idleRuns = 0;
 		return pooled.framebuffer.get();
 	}
-	auto framebuffer = gpu::Framebuffer::create(
-			*mp_device,
+	auto framebuffer = createTargetFramebuffer(*mp_device, iFormat, iSize);
+	if (framebuffer == nullptr) {
+		OWL_CORE_ERROR_ONCE("RenderGraph: Cannot create a transient target.")
+		return nullptr;
+	}
+	m_pool.push_back({.framebuffer = std::move(framebuffer), .format = iFormat, .used = true, .idleRuns = 0});
+	return m_pool.back().framebuffer.get();
+}
+
+auto RenderGraph::createTargetFramebuffer(gpu::RenderDevice& ioDevice, const TargetFormat iFormat,
+										  const math::vec2ui& iSize) -> shared<gpu::Framebuffer> {
+	return gpu::Framebuffer::create(
+			ioDevice,
 			{.size = iSize,
 			 .attachments = {{.format = toFormat(iFormat), .tiling = gpu::AttachmentSpecification::Tiling::Optimal},
 							 {.format = gpu::AttachmentSpecification::Format::RedInteger,
@@ -349,12 +368,6 @@ auto RenderGraph::acquire(const TargetFormat iFormat, const math::vec2ui& iSize)
 			 .samples = 1,
 			 .swapChainTarget = false,
 			 .debugName = toName(iFormat)});
-	if (framebuffer == nullptr) {
-		OWL_CORE_ERROR_ONCE("RenderGraph: Cannot create a transient target.")
-		return nullptr;
-	}
-	m_pool.push_back({.framebuffer = std::move(framebuffer), .format = iFormat, .used = true, .idleRuns = 0});
-	return m_pool.back().framebuffer.get();
 }
 
 void RenderGraph::release(const gpu::Framebuffer* iFramebuffer) {

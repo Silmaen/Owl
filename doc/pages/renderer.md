@@ -354,6 +354,45 @@ The 3D layers (`RendererMesh`, `RendererVoxel`) are lit by the `Light` component
   (`depth.x + depth.y / d`), take 3x3 taps around the direction and offset the point along its normal by `shadowBias`
   texels of the map at its distance (`Renderer3D::setLocalShadows`, `LocalShadow` table of the lighting block, entry
   in `GpuLight::spotCosines.z`).
+- **Kept shadow maps.** With `QualitySettings::shadowCacheFrames` above 1 (8 on `low`, 4 on `medium`), a far cascade
+  and the map of a still spot or point light are kept from frame to frame (`renderer::ShadowCachePolicy`,
+  `ShadowCascadeCache`, `LocalShadowCache`): their framebuffers are kept targets of the graph
+  (`RenderGraph::keepTarget`, read without a writer in a frame that draws nothing into them). The first cascade is
+  drawn every frame. A kept map is drawn again when it is older than `shadowCacheFrames` (one map a frame per view for
+  its age, so the redraws spread), when its size or its light changes (a light direction turned more than 0.005 rad, a
+  spot or point light moved by a millimetre), when the slice of the camera leaves it (the far cascades grow by
+  `coverageMargin`, 10 %, so a camera moving a little stays covered; a still camera fits the same snapped cascades) or
+  when the casters it covers changed:
+  - a mesh that moved adds the farthest move of its corners (`measureShadowMove`) to the drift of each map it touches,
+    and a map whose drift passes `maxDriftTexels` (half a texel) is drawn again, so slow moves add up; a mesh that
+    appears or goes away makes the maps it touches stale (beyond 8192 changes in a frame, every map);
+  - a planet, its scattered objects, a voxel world and a debris field near the eye move as rigid bodies (`ShadowBody`):
+    over the volume of the map, how far the body carried its ground since the map was drawn (`measureBodyDrift`, its
+    spin and its orbit included) is held to the same half texel;
+  - a scatter cell that arrives makes stale the maps its ball touches;
+  - the animated skinned meshes, the shadow volumes, the shadow particles (the reach of their speed, gravity and shape)
+    and the rings of debris turning about the eye make stale, every frame, the maps their boxes touch;
+  - a change no box tells (a visibility, the voxel meshes, the scatter rules, Edit and Play) makes every map stale.
+
+  In Play the kept cascades ride a frame (`ShadowAnchor`): the planet whose ground is within the shadow distance of the
+  eye, else the root the camera hangs from, so the ground of a spinning planet and a craft on its orbit stay still in
+  their maps and the drifts are measured in that frame. The cascades stay in the world while a caster they cover stands
+  still in it, and the maps of local lights always do. A kept cascade samples the map with the light camera it was
+  drawn with, carried by its frame to the origin of the view.
+  The polylines refresh at the interval only. Each view (the main camera, every render target) keeps its own cascades.
+  `Scene::getShadowStatistics` (`renderer::ShadowCacheStats`), Lua `scene.get_shadow_stats()` and the Stats panel of
+  Owl Nest count the cascades and the local maps drawn and reused by the last frame. At 1 (`high`, `ultra`) every map is
+  drawn every frame through transient targets, as without the cache.
+  The gain follows what moves (1920 x 1080, 200 frames, RTX 5000 Ada, Vulkan, four cascades; the cascades are means a
+  frame drawn + reused, the draw calls medians):
+
+  | View                                                                         | Cascades at 1 | Cascades at 8 | Draw calls at 1 | Draw calls at 8 |
+  |------------------------------------------------------------------------------|---------------|---------------|-----------------|-----------------|
+  | `voxel_terrain.owl`, its first view                                          | not counted   | not counted   | 724             | 191             |
+  | `far_orbit.owl`, by the station while the moonlets cross the cascades        | 4 + 0         | 3.9 + 0.1     | 140             | 140             |
+  | `far_orbit.owl`, an eye carried by the ground of the spinning Cinder         | 4 + 0         | 3.1 + 0.9     | 354             | 351             |
+  | The craft of `large_assembly.owl` at 7500 m/s, its camera a child of the hull | 4 + 0         | 2.6 + 1.4     | 27              | 22              |
+
 - **Area lights.** A `Rectangle` or `Disc` light is a luminance (`getRectangleLuminance`, `getDiscLuminance`: the
   power over π times the area) integrated over its face by linearly transformed cosines: the shader turns the GGX lobe
   into a clamped cosine through the inverse matrix of `getLtcTable()` (texture slot 14, fitted once by
@@ -1141,7 +1180,7 @@ flowchart LR
 
 `renderer::QualitySettings` is what a player chooses: `renderScale`, `shadowScale`, `maxCascades`, `lodBias`,
 `msaaSamples`, `particleScale`, `textureScale`, `volumeSteps`, `cloudScale`, `anisotropy`, `impostorScreenSize`,
-`temporalAntiAliasing`, `dynamicResolution` and `targetFrameMs`, with the presets `low`, `medium`, `high` (the defaults: nothing is
+`shadowCacheFrames`, `farBodyPixels`, `bodyMemoryMb`, `temporalAntiAliasing`, `dynamicResolution` and `targetFrameMs`, with the presets `low`, `medium`, `high` (the defaults: nothing is
 scaled) and `ultra` (`QualitySettings::fromPreset`, `getPreset`, `presetName`, `parsePreset`). No preset sets the
 temporal anti-aliasing nor the dynamic resolution: `getPreset` does not look at them and choosing a preset keeps them
 (`withPresetValues`).
@@ -1163,6 +1202,9 @@ temporal anti-aliasing nor the dynamic resolution: `getPreset` does not look at 
 | `temporalAntiAliasing` | Temporal anti-aliasing of the main view in Play, the upscaler of a render scale below 1 ([Temporal anti-aliasing](#renderer-temporal-aa)) |
 | `dynamicResolution` | The render scale follows the GPU frame time in Play, in place of `renderScale` ([Dynamic resolution](#renderer-dynamic-resolution)) |
 | `targetFrameMs` | GPU frame time the dynamic resolution holds, 4 to 100 ms (16.667 by default) |
+| `shadowCacheFrames` | Frames a far shadow cascade or the map of a still local light is kept, 1 to 30 (presets 8, 4, 1, 1; 1 draws every map every frame, see [kept shadow maps](#renderer-lights)) |
+| `farBodyPixels` | Size on screen, in pixels, under which a planet gives back its maps and finer chunks, 0 to 512 (presets 64, 32, 0, 0; 0 keeps every planet whole, see [far bodies](planets.md#planets-residency)) |
+| `bodyMemoryMb`  | Megabytes the planets of a scene may hold together, the least recently seen released first (presets 256, 512, 0, 0; 0 for no budget) |
 
 The render scale reuses the pixel-art path: a 3D layer is drawn into a target of the scaled size, then a composite
 pass reads its colour and its depth attachment and filters it up into the scene colour (colours weighted by coverage so a silhouette does not blend
@@ -1190,7 +1232,8 @@ under the settings of the player (the image tests use it).
 
 `SettingsManager` keeps them in the settings (`quality_preset`, `quality_render_scale`, `quality_shadow_scale`,
 `quality_max_cascades`, `quality_lod_bias`, `quality_msaa_samples`, `quality_particle_scale`, `quality_texture_scale`,
-`quality_volume_steps`, `quality_cloud_scale`, `quality_anisotropy`, `quality_impostor_size`, `quality_temporal`,
+`quality_volume_steps`, `quality_cloud_scale`, `quality_anisotropy`, `quality_impostor_size`,
+`quality_shadow_cache_frames`, `quality_far_body_pixels`, `quality_body_memory_mb`, `quality_temporal`,
 `quality_dynamic_resolution`, `quality_target_frame_ms`):
 the preset gives the values, each key overrides its field, `applyBuiltins` hands the result to the renderer. Lua:
 `settings.get_quality_preset`, `settings.set_quality_preset`, `settings.get_quality`, `settings.set_quality`.

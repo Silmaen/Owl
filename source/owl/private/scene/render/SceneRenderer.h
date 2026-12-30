@@ -9,6 +9,7 @@
 #pragma once
 
 #include "math/Transform.h"
+#include "math/box.h"
 #include "math/matrices.h"
 #include "math/matrixCreation.h"
 #include "math/vectors.h"
@@ -25,6 +26,8 @@
 #include "renderer/RenderLayer.h"
 #include "renderer/Renderer3D.h"
 #include "renderer/RendererPlanet.h"
+#include "renderer/Residency.h"
+#include "renderer/ShadowCache.h"
 #include "renderer/ShadowCascades.h"
 #include "renderer/SunOcclusion.h"
 #include "renderer/TemporalAntiAliasing.h"
@@ -36,6 +39,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -95,6 +99,42 @@ enum struct DepthKind : uint8_t {
  */
 [[nodiscard]] OWL_API auto getDrawnRailsTime(const Scene& iScene) -> double;
 
+/// The layer atlases of a planet made on a worker, after the planet came back from far.
+struct PlanetAtlasBuild {
+	/// Guards the levels and `done`.
+	std::mutex mutex;
+	/// Layer images the atlases are made from.
+	std::string key;
+	/// Levels of the albedo atlas, none without albedo.
+	renderer::gpu::TextureLevels albedo;
+	/// Levels of the normal atlas, none without normal maps.
+	renderer::gpu::TextureLevels normal;
+	/// Whether the worker finished.
+	bool done = false;
+};
+
+/// What the residency of a planet keeps from frame to frame.
+struct PlanetResidency {
+	/// Bytes of the chunks of the whole terrain, last measured.
+	uint64_t fullChunks = 0;
+	/// Bytes of the chunks of the far terrain, last measured.
+	uint64_t farChunks = 0;
+	/// Bytes of the layer atlases, last made.
+	uint64_t atlases = 0;
+	/// Whether the atlases were given back: the next ones are made on a worker.
+	bool atlasesReleased = false;
+	/// The atlases being made on a worker.
+	shared<PlanetAtlasBuild> atlasBuild{};
+	/// Residency of the last frame (a change is logged).
+	renderer::Residency residency = renderer::Residency::Full;
+	/// Frames since the last change, until its memory is logged.
+	uint32_t settleFrames = 0;
+	/// Bytes held at the last residency update.
+	uint64_t bytes = 0;
+	/// Bytes held before the last change.
+	uint64_t bytesBefore = 0;
+};
+
 /**
  * @brief
  *  Records and runs the render passes of one scene.
@@ -132,6 +172,35 @@ public:
 	 *  Draw every enabled `RenderTarget` camera of the scene into its framebuffer.
 	 */
 	void renderTargets();
+
+	/**
+	 * @brief
+	 *  Shadow maps drawn and kept by the last frame, render targets included.
+	 * @return The counters.
+	 */
+	[[nodiscard]] auto getShadowStats() const -> const renderer::ShadowCacheStats& { return m_shadowStats; }
+
+	/**
+	 * @brief
+	 *  Residency of the planets of the scene (`ResidencyPolicy` from the graphics quality).
+	 * @return The counters; `residentBytes` holds what the bodies hold now (maps, chunks, atlases, height maps).
+	 */
+	[[nodiscard]] auto getResidencyStats() const -> renderer::ResidencyStats;
+
+	/**
+	 * @brief
+	 *  Bytes one planet holds now.
+	 * @param[in] iPlanet The planet entity.
+	 * @return The bytes of its relief map, chunks, atlases and height map, and whether it is far.
+	 */
+	[[nodiscard]] auto getBodyMemory(entt::entity iPlanet) const -> std::optional<renderer::PlanetMemory>;
+
+	/**
+	 * @brief
+	 *  Advance the clock of the residency (real seconds, not the scaled time of the scene).
+	 * @param[in] iSeconds Seconds of the frame.
+	 */
+	void advanceResidencyClock(const double iSeconds) { m_residencyClock += iSeconds; }
 
 	/**
 	 * @brief
@@ -386,6 +455,20 @@ private:
 	void preparePlanetRenderData();
 	/**
 	 * @brief
+	 *  Hand the bytes of the planets to the residency manager and decide what each keeps next frame (after the main
+	 *  view, the render targets reported before it).
+	 */
+	void updateResidency();
+	/**
+	 * @brief
+	 *  Size a sphere covers on the screen of the render camera.
+	 * @param[in] iRadius Radius of the sphere.
+	 * @param[in] iDistance Distance from the eye to its centre.
+	 * @return The diameter, in pixels of the frame drawn.
+	 */
+	[[nodiscard]] auto getScreenPixels(double iRadius, double iDistance) const -> float;
+	/**
+	 * @brief
 	 *  Run the pending GPU simulation steps of the particle emitters and sort them for the render camera.
 	 *
 	 *  Called by `renderWithStack` before the first layer records a draw: the compute dispatches would split a render
@@ -588,6 +671,93 @@ private:
 	void recordLocalShadowPasses(renderer::RenderGraph& ioGraph);
 	/**
 	 * @brief
+	 *  Add the shadow passes of the ranked spot and point lights whose kept map is stale (`ShadowCachePolicy`); the
+	 *  others sample the map an earlier frame drew.
+	 * @param[in,out] ioGraph The frame graph.
+	 * @param[in] iSpots The spot lights, ranked.
+	 * @param[in] iPoints The point lights, ranked.
+	 * @param[in] iPolicy When a kept map is drawn again.
+	 */
+	void recordKeptLocalShadowPasses(renderer::RenderGraph& ioGraph, std::span<const renderer::ShadowCandidate> iSpots,
+									 std::span<const renderer::ShadowCandidate> iPoints,
+									 const renderer::ShadowCachePolicy& iPolicy);
+	/**
+	 * @brief
+	 *  When the kept shadow maps are drawn again, from the graphics quality.
+	 * @return The policy; disabled when `QualitySettings::shadowCacheFrames` is 1.
+	 */
+	[[nodiscard]] auto getShadowCachePolicy() const -> renderer::ShadowCachePolicy;
+	/// Shadow maps kept for one view.
+	struct ShadowView;
+	/**
+	 * @brief
+	 *  The kept cascades of the view being drawn, their maps made at a size; the views unused for a while go.
+	 * @param[in] iResolution Size of the maps, in texels.
+	 * @param[in] iCount Number of cascades.
+	 * @return The view.
+	 */
+	auto getShadowView(uint32_t iResolution, uint32_t iCount) -> ShadowView&;
+	/// What a kept shadow map last saw of the casters.
+	struct ShadowSeen {
+		/// Spatial pass of the scene.
+		uint32_t spatialPass = 0;
+		/// Visibility generation of the scene.
+		uint64_t visibility = 0;
+		/// Revision of the casters no box tells about (voxel meshes, scatter rules, editor or Play).
+		uint64_t revision = 0;
+		/// Scatter cells arrived so far.
+		uint64_t scatter = 0;
+	};
+	/**
+	 * @brief
+	 *  The casters changed since a kept map last looked, and mark them seen.
+	 * @param[in,out] ioSeen What the map saw, brought up to date.
+	 * @param[in] iAnchor The frame the map rides, the world by default.
+	 * @param[in] iAnchorBefore That frame when the map last looked.
+	 * @return The changes; their boxes live until the next call.
+	 */
+	auto collectShadowChanges(ShadowSeen& ioSeen, const renderer::ShadowAnchor& iAnchor = {},
+							  const renderer::ShadowPose& iAnchorBefore = {}) -> renderer::ShadowChanges;
+	/**
+	 * @brief
+	 *  The frame the kept cascades of the view being drawn could ride: the planet whose ground its eye is near, else
+	 *  the root its camera hangs from.
+	 * @param[in] iEye World position of the eye.
+	 * @param[in] iShadowDistance Reach of the cascades, in metres.
+	 * @return The frame, the world in the editor.
+	 */
+	[[nodiscard]] auto findShadowAnchor(const math::vec3d& iEye, float iShadowDistance) const -> renderer::ShadowAnchor;
+	/**
+	 * @brief
+	 *  Choose the frame the kept cascades of a view ride this frame: the candidate, or the world while a caster of the
+	 *  cascades stands still in it.
+	 * @param[in,out] ioView The view.
+	 * @param[in] iCandidate The candidate (`findShadowAnchor`).
+	 * @return The frame now, and the frame when the view was last drawn.
+	 */
+	auto selectShadowAnchor(ShadowView& ioView, const renderer::ShadowAnchor& iCandidate)
+			-> std::pair<renderer::ShadowAnchor, renderer::ShadowPose>;
+	/**
+	 * @brief
+	 *  Whether a caster the cascades cover stands still in the world this frame.
+	 * @param[in] iView The view, with the rigid bodies of its last frame.
+	 * @param[in] iIgnored Key of a body not to look at.
+	 * @return True when one does.
+	 */
+	[[nodiscard]] auto hasStillCaster(const ShadowView& iView, uint64_t iIgnored) -> bool;
+	/**
+	 * @brief
+	 *  Collect the casters moving as rigid bodies this frame: planets, voxel worlds, debris fields near the eye.
+	 * @param[in] iEye World position of the eye.
+	 */
+	void collectShadowBodies(const math::vec3d& iEye);
+	/**
+	 * @brief
+	 *  Prepare the changes no spatial update tells of a frame: the animated skinned meshes, the animated casters.
+	 */
+	void prepareShadowChanges();
+	/**
+	 * @brief
 	 *  Give `Renderer3D` the reflection probes nearest to the camera, within the budget of the backend, and add the
 	 *  passes capturing the ones that need it: six faces of the scene into level 0 of the cube, then each prefiltered
 	 *  level from the one above it. A probe is captured when it first shows, moves, changes size, is asked to
@@ -673,6 +843,11 @@ private:
 	 * @return True when it is.
 	 */
 	[[nodiscard]] auto usesTemporalAntiAliasing(const renderer::Camera& iCamera) const -> bool;
+	/**
+	 * @brief
+	 *  End the frame of the shadow counters: the main view joins the render targets drawn before it.
+	 */
+	void endShadowStatistics();
 	/**
 	 * @brief
 	 *  Add the temporal resolve of a jittered frame, after its depth effects.
@@ -922,6 +1097,8 @@ private:
 	math::vec3d m_viewOrigin{0.0, 0.0, 0.0};
 	/// The render target being drawn, whose hidden layers are skipped; null for the main view.
 	const component::RenderTarget* mp_drawnTarget = nullptr;
+	/// Camera entity of `mp_drawnTarget`, null for the main view.
+	entt::entity m_drawnTargetCamera = entt::null;
 	/// Camera of the frame-graph run in progress (`renderWithStack`).
 	const renderer::Camera* mp_renderCamera = nullptr;
 	/// Lights of the frame, as `Renderer3D` reads them.
@@ -1013,13 +1190,33 @@ private:
 	};
 	/// Scatter state of the planets, by entity.
 	std::unordered_map<entt::entity, PlanetScatterState> m_planetScatter;
+	/// Which planets keep their maps and caches.
+	renderer::ResidencyManager m_residency;
+	/// Residency state of the planets, by entity.
+	std::unordered_map<entt::entity, PlanetResidency> m_bodies;
+	/// Real seconds drawn so far, the clock of the residency.
+	double m_residencyClock = 0.0;
+	/// Bytes the planets held at the last residency update.
+	uint64_t m_bodyBytes = 0;
 
 	/**
 	 * @brief
 	 *  Take the cells the workers placed for a rule.
+	 * @param[in] iPlanet The planet.
 	 * @param[in,out] ioRule The rule.
+	 * @param[in] iEye The eye, in the planet frame.
 	 */
-	void collectScatterCells(PlanetScatterState::Rule& ioRule);
+	void collectScatterCells(entt::entity iPlanet, PlanetScatterState::Rule& ioRule, const math::vec3d& iEye);
+	/**
+	 * @brief
+	 *  Tell the kept shadow maps a cell arrived, when its objects cast within the reach of the eye.
+	 * @param[in] iPlanet The planet.
+	 * @param[in] iRule The rule.
+	 * @param[in] iEye The eye, in the planet frame.
+	 * @param[in] iCell The cell.
+	 */
+	void noteScatterArrival(entt::entity iPlanet, const PlanetScatterState::Rule& iRule, const math::vec3d& iEye,
+							const renderer::PlanetScatterCell& iCell);
 
 	/**
 	 * @brief
@@ -1069,6 +1266,8 @@ private:
 	uint64_t m_scatterFrame = 0;
 	/// Most scatter cells asked for in a frame, over every planet and rule.
 	static constexpr uint32_t g_scatterBuildBudget = 16;
+	/// Scatter cells kept as arrived for the shadow caches; a view further behind draws every kept map again.
+	static constexpr size_t g_maxScatterArrivals = 512;
 	/// Frames the debris fields were drawn in, for the age of their cells.
 	uint64_t m_debrisFrame = 0;
 	/// Multisampled target the 3D layers are drawn into when the graphics quality asks for MSAA (created on demand).
@@ -1128,6 +1327,8 @@ private:
 		float lightSize = 0.f;
 		/// Whether the light casts through a cube (a point or area light; a spot light otherwise).
 		bool point = false;
+		/// The light entity, the key of its kept map.
+		entt::entity handle = entt::null;
 	};
 	/// Local casters of the frame, by light index (meaningful for the shadow candidates only).
 	std::vector<LocalCaster> m_localCasters;
@@ -1145,6 +1346,77 @@ private:
 	std::vector<renderer::PointShadowFaces> m_pointShadowFaces;
 	/// Cubes of the point shadows, kept from frame to frame.
 	std::vector<shared<renderer::gpu::TextureCube>> m_pointShadowCubes;
+	/// Shadow maps kept for one view (the main camera, or a render target) while the cache is on.
+	struct ShadowView {
+		/// The view: null for the main camera, its `RenderTarget` otherwise.
+		const void* key = nullptr;
+		/// Which cascades a frame draws again, and the cameras of the kept ones.
+		renderer::ShadowCascadeCache cascades{};
+		/// Kept cascade maps.
+		std::array<shared<renderer::gpu::Framebuffer>, renderer::g_maxShadowCascades> maps{};
+		/// What the maps saw of the casters.
+		ShadowSeen seen{};
+		/// The frame the cascades could ride, when the view was last drawn.
+		renderer::ShadowAnchor candidate{};
+		/// Whether they ride it rather than the world.
+		bool anchored = false;
+		/// The rigid bodies when the view was last drawn.
+		std::vector<renderer::ShadowBody> bodies{};
+		/// `m_shadowPassCount` when the view was last drawn.
+		uint64_t lastUse = 0;
+	};
+	/// Kept cascades of the views.
+	std::vector<ShadowView> m_shadowViews;
+	/// Kept map of a spot or point light.
+	struct LocalShadowState {
+		/// Whether the map is drawn again this frame.
+		renderer::LocalShadowCache cache{};
+		/// Map of a spot light.
+		shared<renderer::gpu::Framebuffer> map{};
+		/// Cube of a point light.
+		shared<renderer::gpu::TextureCube> cube{};
+		/// What the map saw of the casters.
+		ShadowSeen seen{};
+		/// `m_shadowPassCount` when the light was last drawn.
+		uint64_t lastUse = 0;
+	};
+	/// Kept maps of the spot and point lights, by light entity.
+	std::unordered_map<entt::entity, LocalShadowState> m_localShadowStates;
+	/// Light passes recorded so far (the clock of the kept maps).
+	uint64_t m_shadowPassCount = 0;
+	/// Shadow maps of the frame being drawn.
+	renderer::ShadowCacheStats m_shadowStatsPending;
+	/// Shadow maps of the last frame.
+	renderer::ShadowCacheStats m_shadowStats;
+	/// Changes handed to a kept map (scratch).
+	std::vector<renderer::ShadowChange> m_shadowChangeBoxes;
+	/// Boxes of the casters animated this frame (skinned meshes, volumes, particles, debris rings).
+	std::vector<renderer::ShadowChange> m_animatedCasterBoxes;
+	/// A caster no box tells about changes this frame (shadow particles, volumes, debris in Play).
+	bool m_animatedCasters = false;
+	/// The mesh changes measured in the world, computed once a light pass.
+	std::vector<renderer::ShadowChange> m_worldMeshChanges;
+	/// The casters moving as rigid bodies this light pass.
+	std::vector<renderer::ShadowBody> m_shadowBodies;
+	/// Mesh entities found in the cascades (scratch).
+	std::vector<uint32_t> m_shadowQuery;
+	/// A cell of scattered objects that arrived within the reach of its shadows.
+	struct ScatterArrival {
+		/// Its planet.
+		entt::entity planet = entt::null;
+		/// Centre of the cell in the planet frame.
+		math::vec3d centre{0.0, 0.0, 0.0};
+		/// Radius of the sphere holding its objects.
+		double radius = 0.0;
+	};
+	/// The last scatter cells arrived, the newest last.
+	std::deque<ScatterArrival> m_scatterArrivals;
+	/// Scatter cells arrived so far.
+	uint64_t m_scatterArrivalCount = 0;
+	/// Revision of the scatter rules and surfaces: a change drops their cells.
+	uint64_t m_scatterRevision = 0;
+	/// Revision of the casters no box tells about (scatter rules, voxel meshes, Edit or Play), of this light pass.
+	uint64_t m_casterRevision = 0;
 	/// What the scene keeps of a reflection probe from frame to frame.
 	struct ProbeState {
 		/// The prefiltered cube.

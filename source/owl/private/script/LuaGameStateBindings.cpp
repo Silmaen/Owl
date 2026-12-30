@@ -438,6 +438,12 @@ auto qualityFieldOf(renderer::QualitySettings& ioQuality, const std::string_view
 		return QualityField{.flag = &ioQuality.dynamicResolution};
 	if (iName == "target_frame_ms")
 		return QualityField{.real = &ioQuality.targetFrameMs};
+	if (iName == "shadow_cache_frames")
+		return QualityField{.whole = &ioQuality.shadowCacheFrames};
+	if (iName == "far_body_pixels")
+		return QualityField{.real = &ioQuality.farBodyPixels};
+	if (iName == "body_memory_mb")
+		return QualityField{.whole = &ioQuality.bodyMemoryMb};
 	return QualityField{};
 }
 
@@ -705,8 +711,8 @@ void appendGameStateBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "settings", .name = "get_quality", .function = guarded<luaSettingsGetQuality>,
 		 .description = "One graphics quality value: `render_scale`, `shadow_scale`, `max_cascades`, `lod_bias`, "
 						"`msaa_samples`, `particle_scale`, `texture_scale`, `volume_steps`, `cloud_scale`, `anisotropy`, "
-						"`impostor_size`, `temporal` or `dynamic_resolution` (1 on, 0 off), or `target_frame_ms` (nil for "
-						"another name).",
+						"`impostor_size`, `shadow_cache_frames`, `far_body_pixels`, `body_memory_mb`, `temporal` or "
+						"`dynamic_resolution` (1 on, 0 off), or `target_frame_ms` (nil for another name).",
 		 .params = {{"field", String}}, .returns = {{"value", Number}}},
 		{.table = "settings", .name = "set_quality", .function = guarded<luaSettingsSetQuality>,
 		 .description = "Set one graphics quality value (names as `settings.get_quality`), keep it in the settings and "

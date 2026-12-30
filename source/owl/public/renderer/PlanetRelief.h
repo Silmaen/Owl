@@ -30,6 +30,16 @@ constexpr uint32_t g_planetReliefMaxSide = 2048;
 constexpr double g_planetReliefTexel = 500.0;
 /// Number of faces of a relief map, laid out three across and two down in its atlas.
 constexpr uint32_t g_planetReliefFaces = 6;
+/// Texels along a face of the relief map a far body keeps (`PlanetTerrain::setFar`).
+constexpr uint32_t g_planetReliefFarSide = 64;
+
+/**
+ * @brief
+ *  Bytes of a relief map on the GPU: six faces of RGBA8 with their mips.
+ * @param[in] iSide Texels along a face.
+ * @return The bytes.
+ */
+[[nodiscard]] OWL_API auto getPlanetReliefBytes(uint32_t iSide) -> uint64_t;
 
 /**
  * @brief

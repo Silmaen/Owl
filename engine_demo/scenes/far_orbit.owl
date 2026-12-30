@@ -100,7 +100,7 @@ Entities:
       rotation: [-0.349, 2.181, 0]
       scale: [1, 1, 1]
     WorldPosition: {position: [264810848517, 51156956212, -80557968042]}
-    Light: {type: Directional, enabled: true, color: [1, 0.97, 0.92], intensity: 100000, castShadows: false, angularRadius: 0.0047, flare: 1}
+    Light: {type: Directional, enabled: true, color: [1, 0.97, 0.92], intensity: 100000, castShadows: true, shadowDistance: 400, cascadeCount: 4, shadowResolution: 2048, shadowBias: 1.5, angularRadius: 0.0047, flare: 1}
     Star: {referenceDistance: 149600000000, radius: 695700000, temperature: 0}
     Visibility:
       gameVisible: true

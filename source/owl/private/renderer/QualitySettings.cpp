@@ -56,6 +56,9 @@ auto QualitySettings::clamped() const -> QualitySettings {
 	result.anisotropy = supportedAnisotropy(anisotropy);
 	result.impostorScreenSize = std::clamp(impostorScreenSize, 0.f, 1.f);
 	result.targetFrameMs = std::clamp(targetFrameMs, 4.f, 100.f);
+	result.shadowCacheFrames = std::clamp(shadowCacheFrames, 1u, 30u);
+	result.farBodyPixels = std::clamp(farBodyPixels, 0.f, 512.f);
+	result.bodyMemoryMb = std::min(bodyMemoryMb, 65536u);
 	return result;
 }
 
@@ -71,7 +74,10 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 					.textureScale = 0.5f,
 					.volumeSteps = 16,
 					.cloudScale = 0.25f,
-					.anisotropy = 2};
+					.anisotropy = 2,
+					.shadowCacheFrames = 8,
+					.farBodyPixels = 64.f,
+					.bodyMemoryMb = 256};
 		case QualityPreset::Medium:
 			return {.renderScale = 1.f,
 					.shadowScale = 0.5f,
@@ -82,7 +88,10 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 					.textureScale = 1.f,
 					.volumeSteps = 32,
 					.cloudScale = 0.5f,
-					.anisotropy = 8};
+					.anisotropy = 8,
+					.shadowCacheFrames = 4,
+					.farBodyPixels = 32.f,
+					.bodyMemoryMb = 512};
 		case QualityPreset::Ultra:
 			return {.renderScale = 1.f,
 					.shadowScale = 2.f,

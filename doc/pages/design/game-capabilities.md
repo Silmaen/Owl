@@ -256,11 +256,12 @@ A game of large worlds is playable on modest hardware and a handheld only when e
   ([Temporal anti-aliasing](../renderer.md#renderer-temporal-aa)).
 - **Dynamic resolution**: the render scale held to a GPU frame time by the GPU timers, in steps of 0.05
   ([Dynamic resolution](../renderer.md#renderer-dynamic-resolution)).
-
-Planned for 1.0:
-
-- **Shadows and memory**: far shadow cascades redrawn every few frames, and the maps and textures of the bodies far
-  from every view unloaded and reloaded on the workers.
+- **Kept shadow maps**: the far cascades and the maps of still local lights kept for `shadowCacheFrames` frames while
+  their light, their fit and the casters they cover stay (8 on `low`, 4 on `medium`), counted by
+  `scene.get_shadow_stats()` ([Renderer](../renderer.md#renderer-lights)).
+- **Memory of far bodies**: a planet small on every view gives back its relief map, its finer chunks, its layer atlases
+  and its scattered objects (`farBodyPixels`), a budget caps what the planets hold (`bodyMemoryMb`), and they come back
+  on the workers with the far maps as a stand-in ([Planets](../planets.md#planets-residency)).
 
 ## Modest hardware and runtime safety {#game-capabilities-runtime}
 A game looks right and stays playable on a small GPU or a handheld, and a runaway frame does not end it.

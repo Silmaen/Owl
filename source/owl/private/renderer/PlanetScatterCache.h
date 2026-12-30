@@ -43,6 +43,19 @@ public:
 	auto insert(const PlanetScatterRule& iRule, uint64_t iCell, shared<const PlanetScatterCell> iPlaced)
 			-> shared<const PlanetScatterCell>;
 
+	/**
+	 * @brief
+	 *  Get the memory of the kept cells.
+	 * @return The bytes.
+	 */
+	[[nodiscard]] auto getBytes() -> uint64_t;
+
+	/**
+	 * @brief
+	 *  Drop every kept cell, placed again at its next use.
+	 */
+	void clear();
+
 private:
 	/// A kept cell.
 	struct Entry {
@@ -78,6 +91,8 @@ private:
 	uint64_t m_clock = 0;
 	/// Weight of the kept cells.
 	size_t m_weight = 0;
+	/// Objects of the kept cells.
+	size_t m_objects = 0;
 };
 
 }// namespace owl::renderer

@@ -229,7 +229,8 @@ auto parseFrameBenchOptions(const int iArgc, char** iArgv, const std::filesystem
 			if (!exists(options.mods.back()))
 				return unexpected<std::string>{std::format("mods {} not found", options.mods.back().string())};
 		} else if (arg == "--user-dir") {
-			// Applied by the runner before the application starts.
+			// The directory is applied by the runner before the application starts.
+			options.userSettings = true;
 		} else if (arg == "--out") {
 			options.out = resolve(value);
 		} else if (arg == "--capture") {
@@ -314,6 +315,8 @@ void FrameBench::start() {
 	m_options.backend = appRenderer().getDevice().getApi();
 	m_presentMode = appRenderer().getDevice().getPresentMode();
 	m_windowSize = app.getWindow().getSize();
+	if (m_options.userSettings)
+		app.getEngineContext().getSettings().loadUserSettings();
 	app.getEngineContext().getSettings().applyQuality();
 	// A capture is compared to a reference image: mesh every voxel chunk in its frame, as a fixed frame count needs.
 	if (!m_options.capture.empty()) {

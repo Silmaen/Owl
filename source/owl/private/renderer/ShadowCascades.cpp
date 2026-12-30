@@ -110,6 +110,9 @@ auto computeShadowCascades(const Camera& iCamera, const ShadowCascadeSettings& i
 		for (const auto& point: slice) radius = std::max(radius, (point - centre).norm());
 		centre += eye;
 		radius = std::ceil(radius * 16.f) / 16.f;
+		const float sliceRadius = radius;
+		if (index > 0 && iSettings.coverageMargin > 0.f)
+			radius = std::ceil(radius * (1.f + iSettings.coverageMargin) * 16.f) / 16.f;
 
 		// Snap the centre to the texel grid of the light view.
 		const float texel = 2.f * radius / resolution;
@@ -133,6 +136,9 @@ auto computeShadowCascades(const Camera& iCamera, const ShadowCascadeSettings& i
 		cascade.splitDepth = sliceEnd;
 		cascade.texelWorldSize = texel;
 		cascade.depthRange = 2.f * radius + pullBack;
+		cascade.center = centre;
+		cascade.sliceRadius = sliceRadius;
+		cascade.coverRadius = radius;
 		sliceStart = sliceEnd;
 	}
 	result.count = count;

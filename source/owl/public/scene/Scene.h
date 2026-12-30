@@ -22,6 +22,8 @@
 #include "math/vectors.h"
 #include "renderer/ColorVision.h"
 #include "renderer/RenderStack.h"
+#include "renderer/Residency.h"
+#include "renderer/ShadowCache.h"
 #include "scene/Accessibility.h"
 #include "scene/FloatingOriginSettings.h"
 #include "scene/NetworkHook.h"
@@ -438,6 +440,28 @@ public:
 	 * @return The counters.
 	 */
 	[[nodiscard]] auto getCullingStatistics() const -> const CullingStatistics& { return m_cullingStats; }
+
+	/**
+	 * @brief
+	 *  Get the shadow maps drawn and kept by the last frame (the main view and its render targets).
+	 * @return The counters, zero before the first frame.
+	 */
+	[[nodiscard]] auto getShadowStatistics() const -> renderer::ShadowCacheStats;
+
+	/**
+	 * @brief
+	 *  Get the residency of the planets: how many keep their maps, how many are far, the bytes they hold.
+	 * @return The counters (`QualitySettings::farBodyPixels`, `bodyMemoryMb`).
+	 */
+	[[nodiscard]] auto getResidencyStatistics() const -> renderer::ResidencyStats;
+
+	/**
+	 * @brief
+	 *  Get the bytes a planet holds now (relief map, chunks, layer atlases, height map, scattered objects).
+	 * @param[in] iPlanet The planet.
+	 * @return The bytes, nothing for an entity without a drawn `Planet`.
+	 */
+	[[nodiscard]] auto getPlanetMemory(const Entity& iPlanet) const -> std::optional<renderer::PlanetMemory>;
 
 	/**
 	 * @brief
@@ -2652,11 +2676,29 @@ private:
 		uint32_t index = 0;
 		/// Box of the entity in its own space.
 		math::box3f localBox;
+		/// World box it was filed with, when it was filed.
+		std::optional<math::box3f> previous{};
+		/// Whether only its world matrix changed (the same entity and mesh).
+		bool moved = false;
 	};
 	/// Boxes to refile in the current `updateSpatialIndex()` (scratch, kept for its capacity).
 	std::vector<SpatialJob> m_spatialJobs;
 	/// World boxes of `m_spatialJobs`, same order (scratch, kept for its capacity).
 	std::vector<math::box3f> m_spatialBoxes;
+	/// Whether a spatial update records what moved for the kept shadow maps (set while they are kept).
+	bool m_trackMeshChanges = false;
+	/// Mesh entities moved, added or removed by the last spatial update (shadow caches).
+	std::vector<renderer::ShadowMove> m_meshChanges;
+	/// World matrices the mesh entities were last filed with, by entity index, while the changes are recorded.
+	std::vector<math::mat4> m_meshWorlds;
+	/// Spatial pass that last filed each mesh entity, by entity index (0 before the first recorded one).
+	std::vector<uint32_t> m_meshFiledPass;
+	/// World origin of the last spatial update.
+	math::vec3d m_spatialOrigin{0.0, 0.0, 0.0};
+	/// World origin of the spatial update before it, the one `ShadowMove::before` is relative to.
+	math::vec3d m_spatialOriginBefore{0.0, 0.0, 0.0};
+	/// The last spatial update changed more meshes than `m_meshChanges` keeps: every kept shadow is stale.
+	bool m_meshChangesOverflow = false;
 	/**
 	 * @brief
 	 *  Entities of a spatial index found in a frustum, kept while neither the index nor the view-projection changes.

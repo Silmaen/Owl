@@ -66,6 +66,9 @@ constexpr size_t g_ParallelChunkEntities = 1024;
 // Roots below which the subtrees are too few to share between workers.
 constexpr size_t g_ParallelMinRoots = 16;
 
+// Mesh changes a spatial update hands to the shadow caches; beyond, every kept shadow is drawn again.
+constexpr size_t g_maxTrackedMeshChanges = 8192;
+
 // Exact comparison of two transforms (a NaN or a signed zero only costs a recomposition).
 auto sameTransform(const math::Transform& iLeft, const math::Transform& iRight) -> bool {
 	return iLeft.translation() == iRight.translation() && iLeft.rotation() == iRight.rotation() &&
@@ -510,6 +513,39 @@ void Scene::updateSpatialIndex() {
 	m_worldMoved = false;
 	++m_spatialPass;
 	m_spatialJobs.clear();
+	m_spatialOriginBefore = m_spatialOrigin;
+	m_spatialOrigin = m_worldOrigin;
+	m_meshChanges.clear();
+	m_meshChangesOverflow = !m_trackMeshChanges;
+	if (!m_trackMeshChanges)
+		m_meshFiledPass.clear();
+	// A mesh that changed: the shadow maps covering its old or its new place may be drawn again.
+	const auto trackChange = [this](const renderer::ShadowMove& iMove) -> void {
+		if (m_meshChangesOverflow)
+			return;
+		if (m_meshChanges.size() >= g_maxTrackedMeshChanges) {
+			m_meshChangesOverflow = true;
+			m_meshChanges.clear();
+			return;
+		}
+		m_meshChanges.push_back(iMove);
+	};
+	const auto trackFiled = [this, &trackChange](const SpatialJob& iJob, const math::box3f& iBox) -> void {
+		if (iJob.index >= m_meshFiledPass.size()) {
+			m_meshFiledPass.resize(std::max<size_t>(iJob.index + 1, m_meshFiledPass.size() * 2), 0);
+			m_meshWorlds.resize(m_meshFiledPass.size(), math::identity<float, 4>());
+		}
+		const auto& world = m_worldNodes[iJob.index].world;
+		if (iJob.moved && iJob.previous.has_value() && m_meshFiledPass[iJob.index] != 0) {
+			trackChange({.before = m_meshWorlds[iJob.index], .after = world, .local = iJob.localBox, .moved = true});
+		} else {
+			if (iJob.previous.has_value())
+				trackChange({.local = *iJob.previous});
+			trackChange({.local = iBox});
+		}
+		m_meshWorlds[iJob.index] = world;
+		m_meshFiledPass[iJob.index] = m_spatialPass;
+	};
 	const auto refile = [this](std::vector<SpatialEntry>& ioEntries, data::geometry::LooseOctree& ioIndex,
 							   const entt::entity iEntity, const void* iSource, const math::box3f& iLocalBox) -> void {
 		const auto index = static_cast<uint32_t>(entt::to_entity(iEntity));
@@ -524,7 +560,12 @@ void Scene::updateSpatialIndex() {
 			ioEntries.resize(std::max<size_t>(index + 1, ioEntries.size() * 2));
 		auto& entry = ioEntries[index];
 		if (entry.handle != iEntity || entry.stamp != node->stamp || entry.source != iSource) {
-			m_spatialJobs.push_back({.tree = &ioIndex, .index = index, .localBox = iLocalBox});
+			m_spatialJobs.push_back(
+					{.tree = &ioIndex,
+					 .index = index,
+					 .localBox = iLocalBox,
+					 .previous = ioIndex.contains(index) ? std::optional{ioIndex.getBox(index)} : std::nullopt,
+					 .moved = entry.handle == iEntity && entry.source == iSource});
 			entry.handle = iEntity;
 			entry.stamp = node->stamp;
 			entry.source = iSource;
@@ -554,11 +595,19 @@ void Scene::updateSpatialIndex() {
 		mp_taskScheduler->parallelFor(m_spatialJobs.size(), g_ParallelChunkEntities, computeBoxes);
 	else
 		computeBoxes(0, m_spatialJobs.size());
-	for (size_t i = 0; i < m_spatialJobs.size(); ++i)
-		m_spatialJobs[i].tree->insert(m_spatialJobs[i].index, m_spatialBoxes[i]);
-	const auto sweep = [this](std::vector<SpatialEntry>& ioEntries, data::geometry::LooseOctree& ioIndex) -> void {
+	for (size_t i = 0; i < m_spatialJobs.size(); ++i) {
+		const auto& job = m_spatialJobs[i];
+		const auto& box = m_spatialBoxes[i];
+		job.tree->insert(job.index, box);
+		if (m_trackMeshChanges && job.tree == &m_meshIndex)
+			trackFiled(job, box);
+	}
+	const auto sweep = [this, &trackChange](std::vector<SpatialEntry>& ioEntries,
+											data::geometry::LooseOctree& ioIndex) -> void {
 		for (size_t index = 0; index < ioEntries.size(); ++index) {
 			if (auto& entry = ioEntries[index]; entry.handle != entt::null && entry.pass != m_spatialPass) {
+				if (&ioIndex == &m_meshIndex && ioIndex.contains(static_cast<uint32_t>(index)))
+					trackChange({.local = ioIndex.getBox(static_cast<uint32_t>(index))});
 				ioIndex.remove(static_cast<uint32_t>(index));
 				entry = {};
 			}

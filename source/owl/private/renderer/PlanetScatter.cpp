@@ -216,11 +216,24 @@ auto PlanetScatterCache::insert(const PlanetScatterRule& iRule, const uint64_t i
 	if (!entry.cell) {
 		entry.cell = std::move(iPlaced);
 		m_weight += entry.cell->points.size() + g_scatterCellWeight;
+		m_objects += entry.cell->points.size();
 	}
 	auto kept = entry.cell;
 	if (m_weight > g_scatterCacheWeight)
 		trim();
 	return kept;
+}
+
+auto PlanetScatterCache::getBytes() -> uint64_t {
+	const std::lock_guard<std::mutex> lock{m_mutex};
+	return m_objects * (sizeof(PlanetScatterPoint) + sizeof(decltype(PlanetScatterCell::instances)::value_type));
+}
+
+void PlanetScatterCache::clear() {
+	const std::lock_guard<std::mutex> lock{m_mutex};
+	m_slots.clear();
+	m_weight = 0;
+	m_objects = 0;
 }
 
 void PlanetScatterCache::trim() {
@@ -236,6 +249,7 @@ void PlanetScatterCache::trim() {
 			if (iEntry.second.lastUsed >= oldest)
 				return false;
 			m_weight -= iEntry.second.cell->points.size() + g_scatterCellWeight;
+			m_objects -= iEntry.second.cell->points.size();
 			return true;
 		});
 	}

@@ -27,7 +27,9 @@
 #include "renderer/ColorEncoder.h"
 #include "renderer/DecalPass.h"
 #include "renderer/MaterialLibrary.h"
+#include "renderer/PlanetRelief.h"
 #include "renderer/PlanetScatter.h"
+#include "renderer/PlanetScatterCache.h"
 #include "renderer/PostProcess.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer2DLayer.h"
@@ -216,9 +218,63 @@ auto makeAtlasTexture(renderer::Renderer& ioRenderer, const renderer::gpu::Textu
 	return texture;
 }
 
+auto levelBytes(const renderer::gpu::TextureLevels& iLevels) -> uint64_t {
+	uint64_t bytes = 0;
+	for (const auto& level: iLevels.levels) bytes += level.size();
+	return bytes;
+}
+
+// The atlases of a planet back from far, decoded and built on a worker, uploaded once done; none drawn meanwhile.
+void buildAtlasesOnWorker(renderer::Renderer& ioRenderer, component::PlanetRuntime& ioRuntime, PlanetResidency& ioBody,
+						  const std::span<const renderer::PlanetLayer> iLayers, const std::string& iKey,
+						  core::task::Scheduler* ioScheduler) {
+	if (!ioBody.atlasBuild || ioBody.atlasBuild->key != iKey) {
+		ioBody.atlasBuild = mkShared<PlanetAtlasBuild>();
+		ioBody.atlasBuild->key = iKey;
+		std::vector<std::pair<std::string, std::string>> layers;
+		for (const auto& layer: iLayers) layers.emplace_back(layer.texture, layer.normal);
+		const auto build = [layers, done = ioBody.atlasBuild]() -> void {
+			std::vector<renderer::DecodedImage> images(layers.size());
+			renderer::gpu::TextureLevels albedo;
+			renderer::gpu::TextureLevels normal;
+			if (std::ranges::any_of(layers, [](const auto& iLayer) -> bool { return !iLayer.first.empty(); })) {
+				for (size_t layer = 0; layer < layers.size(); ++layer)
+					images[layer] = decodeTextureReference(layers[layer].first);
+				albedo = renderer::buildPlanetLayerAtlas(images, {128, 128, 128, 255});
+			}
+			if (std::ranges::any_of(layers, [](const auto& iLayer) -> bool { return !iLayer.second.empty(); })) {
+				for (size_t layer = 0; layer < layers.size(); ++layer)
+					images[layer] = decodeTextureReference(layers[layer].second);
+				normal = renderer::buildPlanetLayerAtlas(images, {128, 128, 255, 255});
+			}
+			const std::lock_guard<std::mutex> lock{done->mutex};
+			done->albedo = std::move(albedo);
+			done->normal = std::move(normal);
+			done->done = true;
+		};
+		if (ioScheduler != nullptr)
+			ioScheduler->pushTask(core::task::Task{build});
+		else
+			build();
+	}
+	// Held here: the build outlives its own lock when the body lets it go.
+	const auto pending = ioBody.atlasBuild;
+	const std::lock_guard<std::mutex> lock{pending->mutex};
+	if (!pending->done)
+		return;
+	const auto& built = *pending;
+	ioRuntime.layerAtlas = built.albedo.levels.empty() ? nullptr : makeAtlasTexture(ioRenderer, built.albedo);
+	ioRuntime.normalAtlas = built.normal.levels.empty() ? nullptr : makeAtlasTexture(ioRenderer, built.normal);
+	ioRuntime.atlasKey = iKey;
+	ioBody.atlases = levelBytes(built.albedo) + levelBytes(built.normal);
+	ioBody.atlasesReleased = false;
+	ioBody.atlasBuild.reset();
+}
+
 // The albedo and normal atlases of a layered planet with textured layers, made again when a layer image changes.
 void preparePlanetAtlases(renderer::Renderer& ioRenderer, component::Planet& ioPlanet,
-						  const renderer::PlanetSettings& iSettings, renderer::PlanetDrawParams& ioParams) {
+						  const renderer::PlanetSettings& iSettings, renderer::PlanetDrawParams& ioParams,
+						  PlanetResidency& ioBody, core::task::Scheduler* ioScheduler) {
 	auto& runtime = ioPlanet.m_runtime;
 	const size_t count = std::min(iSettings.layers.size(), renderer::g_planetMaxLayers);
 	const auto layers = std::span{iSettings.layers}.first(count);
@@ -234,22 +290,27 @@ void preparePlanetAtlases(renderer::Renderer& ioRenderer, component::Planet& ioP
 	}
 	std::string key;
 	for (const auto& layer: layers) key += layer.texture + "|" + layer.normal + "|";
-	if (key != runtime.atlasKey) {
+	if (key != runtime.atlasKey && ioBody.atlasesReleased) {
+		buildAtlasesOnWorker(ioRenderer, runtime, ioBody, layers, key, ioScheduler);
+	} else if (key != runtime.atlasKey) {
 		OWL_PROFILE_SCOPE("Planet layer atlases")
 
 		std::vector<renderer::DecodedImage> images(count);
 		runtime.layerAtlas.reset();
 		runtime.normalAtlas.reset();
+		ioBody.atlases = 0;
 		if (albedos) {
 			for (size_t layer = 0; layer < count; ++layer)
 				images[layer] = decodeTextureReference(layers[layer].texture);
-			runtime.layerAtlas =
-					makeAtlasTexture(ioRenderer, renderer::buildPlanetLayerAtlas(images, {128, 128, 128, 255}));
+			const auto levels = renderer::buildPlanetLayerAtlas(images, {128, 128, 128, 255});
+			runtime.layerAtlas = makeAtlasTexture(ioRenderer, levels);
+			ioBody.atlases += levelBytes(levels);
 		}
 		if (normals) {
 			for (size_t layer = 0; layer < count; ++layer) images[layer] = decodeTextureReference(layers[layer].normal);
-			runtime.normalAtlas =
-					makeAtlasTexture(ioRenderer, renderer::buildPlanetLayerAtlas(images, {128, 128, 255, 255}));
+			const auto levels = renderer::buildPlanetLayerAtlas(images, {128, 128, 255, 255});
+			runtime.normalAtlas = makeAtlasTexture(ioRenderer, levels);
+			ioBody.atlases += levelBytes(levels);
 		}
 		runtime.atlasKey = key;
 	}
@@ -313,6 +374,11 @@ auto toFloat(const math::vec3d& iVector) -> math::vec3 {
 // Distance from the floating origin past which a render target draws relative to its own eye (float step: 1 mm).
 constexpr double g_farViewDistance = 1.e4;
 
+// Residency updates after a change before the memory of the body is logged (the maps baked on the workers).
+constexpr uint32_t g_residencySettleFrames = 120;
+
+auto toMegabytes(const uint64_t iBytes) -> double { return static_cast<double>(iBytes) / (1024.0 * 1024.0); }
+
 // The local transforms of an entity's ancestors below its root, and that root.
 
 }// namespace
@@ -338,6 +404,7 @@ void SceneRenderer::renderView(const renderer::Camera& iCamera) {
 	if (!usesTemporalAntiAliasing(iCamera)) {
 		temporal.releaseHistory();
 		renderWithStack(iCamera);
+		endShadowStatistics();
 		return;
 	}
 	// The frame is drawn with a sub-pixel offset of the pixels of the 3D layers (the reduced ones at a render scale).
@@ -361,6 +428,14 @@ void SceneRenderer::renderView(const renderer::Camera& iCamera) {
 	mp_unjitteredCamera = &iCamera;
 	renderWithStack(jittered);
 	mp_unjitteredCamera = nullptr;
+	endShadowStatistics();
+}
+
+void SceneRenderer::endShadowStatistics() {
+	m_shadowStats = m_shadowStatsPending;
+	m_shadowStatsPending = {};
+	if (!m_scene.m_registry.view<component::Planet>().empty())
+		updateResidency();
 }
 
 auto SceneRenderer::usesTemporalAntiAliasing(const renderer::Camera& iCamera) const -> bool {
@@ -892,8 +967,10 @@ void SceneRenderer::renderTargets() {
 				renderer::toDeviceClipSpace(rendering().getDevice(), camera, camera.getProjection() * viewRotation));
 		m_drawingRenderTarget = true;
 		mp_drawnTarget = &target;
+		m_drawnTargetCamera = handle;
 		renderWithStack(camera);
 		mp_drawnTarget = nullptr;
+		m_drawnTargetCamera = entt::null;
 		m_drawingRenderTarget = false;
 		m_farView = false;
 		target.m_framebuffer->unbind();
@@ -960,6 +1037,10 @@ void SceneRenderer::preparePlanetRenderData() {
 	const bool editorMode = m_scene.status == Scene::Status::Editing;
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	const auto& quality = rendering().getQuality().clamped();
+	m_residency.setPolicy({.farPixels = quality.farBodyPixels,
+						   .budgetBytes = static_cast<uint64_t>(quality.bodyMemoryMb) * 1024 * 1024});
+	const bool resident = m_residency.getPolicy().isEnabled();
 	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
 		const Entity entity{handle, &m_scene};
 		if (!m_scene.isEffectivelyVisible(entity, editorMode))
@@ -970,9 +1051,103 @@ void SceneRenderer::preparePlanetRenderData() {
 			continue;
 		const auto frame = component::getPlanetFrame(m_scene, entity);
 		const auto placement = renderer::placePlanet(planet.settings, frame.centre - eye);
+		auto& terrain = planet.getTerrain();
+		// Each view reports the size the body covers; the residency of the last update decides what it keeps.
+		if (resident) {
+			const auto id = static_cast<renderer::ResidencyManager::Id>(entt::to_integral(handle));
+			m_residency.report(
+					id, getScreenPixels(terrain.getSurface()->getMaxSurfaceRadius(), (frame.centre - eye).norm()),
+					m_residencyClock);
+			terrain.setFar(m_residency.getResidency(id) == renderer::Residency::Far);
+		} else {
+			terrain.setFar(false);
+		}
 		// The terrain is chosen in the planet frame: it turns with the planet.
-		planet.getTerrain().update(rendering(), frame.toLocal(eye), placement.scaledSpace, m_scene.mp_taskScheduler);
+		terrain.update(rendering(), frame.toLocal(eye), placement.scaledSpace, m_scene.mp_taskScheduler);
 	}
+}
+
+auto SceneRenderer::getScreenPixels(const double iRadius, const double iDistance) const -> float {
+	if (mp_renderCamera == nullptr)
+		return 0.f;
+	const auto& projection = mp_renderCamera->getProjection();
+	const auto* const bound = renderer::gpu::Framebuffer::getBound();
+	const auto height =
+			static_cast<double>(bound != nullptr ? bound->getSpecification().size.y() : m_scene.m_viewportSize.y());
+	const double scale = static_cast<double>(projection(1, 1)) * height;
+	// A perspective projection divides by the distance; inside the sphere it fills the view.
+	if (std::abs(projection(3, 3)) < 1e-6f) {
+		const double reach = iDistance * iDistance - iRadius * iRadius;
+		if (reach <= 0.0)
+			return std::numeric_limits<float>::max();
+		return static_cast<float>(iRadius / std::sqrt(reach) * scale);
+	}
+	return static_cast<float>(iRadius * scale);
+}
+
+void SceneRenderer::updateResidency() {
+	std::erase_if(m_bodies, [this](const auto& iEntry) -> bool {
+		return !m_scene.m_registry.valid(iEntry.first) || !m_scene.m_registry.all_of<component::Planet>(iEntry.first);
+	});
+	m_bodyBytes = 0;
+	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
+		if (!planet.m_runtime.terrain)
+			continue;
+		const auto& terrain = *planet.m_runtime.terrain;
+		auto& body = m_bodies[handle];
+		const auto memory = getBodyMemory(handle).value_or(renderer::PlanetMemory{});
+		m_bodyBytes += memory.total();
+		const auto chunks = terrain.getMemory();
+		if (terrain.isFar())
+			body.farChunks = chunks.chunks;
+		else
+			body.fullChunks = chunks.chunks;
+		const uint32_t fullSide = terrain.getFullReliefSide();
+		const uint64_t fullBytes = renderer::getPlanetReliefBytes(fullSide) + body.atlases +
+								   std::max(body.fullChunks, chunks.chunks) + memory.heights + memory.scatter;
+		const uint64_t farBytes = renderer::getPlanetReliefBytes(std::min(fullSide, renderer::g_planetReliefFarSide)) +
+								  (body.farChunks > 0 ? body.farChunks : chunks.roots) + memory.heights;
+		const auto id = static_cast<renderer::ResidencyManager::Id>(entt::to_integral(handle));
+		m_residency.setBytes(id, fullBytes, farBytes);
+		// A change of residency is logged with the bytes before it and, once settled, after it.
+		const auto residency = m_residency.getResidency(id);
+		if (residency != body.residency) {
+			body.residency = residency;
+			body.settleFrames = 1;
+			body.bytesBefore = body.bytes;
+		} else if (body.settleFrames > 0 && ++body.settleFrames > g_residencySettleFrames) {
+			body.settleFrames = 0;
+			OWL_CORE_INFO("Residency: '{}' {}, {:.1f} to {:.1f} MB (relief {:.1f}, chunks {:.1f}, atlases {:.1f}).",
+						  Entity(handle, &m_scene).getName(), residency == renderer::Residency::Far ? "far" : "near",
+						  toMegabytes(body.bytesBefore), toMegabytes(memory.total()), toMegabytes(memory.relief),
+						  toMegabytes(memory.chunks), toMegabytes(memory.atlases))
+		}
+		body.bytes = memory.total();
+	}
+	m_residency.update(m_residencyClock);
+}
+
+auto SceneRenderer::getBodyMemory(const entt::entity iPlanet) const -> std::optional<renderer::PlanetMemory> {
+	const auto* planet = m_scene.m_registry.try_get<component::Planet>(iPlanet);
+	if (planet == nullptr || !planet->m_runtime.terrain)
+		return std::nullopt;
+	const auto& terrain = *planet->m_runtime.terrain;
+	const auto chunks = terrain.getMemory();
+	renderer::PlanetMemory memory{.relief = chunks.relief, .chunks = chunks.chunks, .far = terrain.isFar()};
+	if (const auto found = m_bodies.find(iPlanet); found != m_bodies.end() && !found->second.atlasesReleased)
+		memory.atlases = found->second.atlases;
+	if (const auto& surface = terrain.getSurface(); surface) {
+		const auto& heights = surface->getHeights();
+		memory.heights = heights.values.size() * sizeof(float) + heights.packed.size() * sizeof(uint16_t);
+		memory.scatter = surface->getScatterCache().getBytes();
+	}
+	return memory;
+}
+
+auto SceneRenderer::getResidencyStats() const -> renderer::ResidencyStats {
+	auto stats = m_residency.getStats();
+	stats.residentBytes = m_bodyBytes;
+	return stats;
 }
 
 auto SceneRenderer::getPlanetSuns(const Entity& iPlanet, const math::vec3d& iCentre, const bool iEditorMode) const
@@ -1100,7 +1275,16 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 		if (const auto* air = m_scene.m_registry.try_get<component::Atmosphere>(handle); air != nullptr)
 			params.shellWindSpin = component::cloudWindSpins(*air, settings, frame.axisY);
 		loadPlanetTextures(rendering(), settings, params);
-		preparePlanetAtlases(rendering(), planet, settings, params);
+		auto& body = m_bodies[handle];
+		if (planet.m_runtime.terrain->isFar()) {
+			// A far body draws no layer texture (they fade out within a few kilometres of the ground).
+			body.atlasesReleased = true;
+			planet.m_runtime.layerAtlas.reset();
+			planet.m_runtime.normalAtlas.reset();
+			planet.m_runtime.atlasKey.clear();
+		} else {
+			preparePlanetAtlases(rendering(), planet, settings, params, body, m_scene.mp_taskScheduler);
+		}
 		const auto suns = getPlanetSuns(entity, frame.centre, iEditorMode);
 		rendering().getPlanet().setSun(suns[0].value_or(fallback));
 		rendering().getPlanet().setSecondSun(
@@ -2507,16 +2691,23 @@ void SceneRenderer::preparePlanetScatter() {
 		if (planet.settings.scatter.empty())
 			continue;
 		auto& state = m_planetScatter[handle];
+		if (planet.m_runtime.terrain && planet.m_runtime.terrain->isFar()) {
+			for (auto& rule: state.rules)
+				if (std::erase_if(rule.cells, [](const auto& iCell) -> bool { return !iCell.second.pending; }) > 0)
+					state.surface->getScatterCache().clear();
+		}
 		const auto& surface = planet.m_runtime.surface;
 		if (state.surface != surface) {
 			state.surface = surface;
 			state.rules.clear();
+			++m_scatterRevision;
 		}
 		state.rules.resize(planet.settings.scatter.size());
 		for (size_t index = 0; index < state.rules.size(); ++index) {
 			auto& rule = state.rules[index];
 			const auto authored = planet.settings.scatter[index].clamped();
 			if (rule.rule != authored) {
+				++m_scatterRevision;
 				rule.cells.clear();
 				rule.selectedEye.reset();
 				if (rule.rule.mesh != authored.mesh)
@@ -2630,7 +2821,7 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 		for (auto& rule: state.rules) {
 			if (!rule.mesh)
 				continue;
-			collectScatterCells(rule);
+			collectScatterCells(handle, rule, localEye);
 			selectRuleCells(*state.surface, rule, localEye);
 			for (const auto& key: rule.selected) {
 				auto& cell = rule.cells[key.packed()];
@@ -2638,6 +2829,8 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 				if (!cell.placed && !cell.pending && budget > 0) {
 					--budget;
 					requestScatterCell(state.surface, rule, key, cell);
+					if (cell.placed)
+						noteScatterArrival(handle, rule, localEye, *cell.placed);
 				}
 			}
 			// A cell a worker places stays until it comes back.
@@ -2691,13 +2884,31 @@ void SceneRenderer::selectRuleCells(const renderer::PlanetSurface& iSurface, Pla
 	});
 }
 
-void SceneRenderer::collectScatterCells(PlanetScatterState::Rule& ioRule) {
+void SceneRenderer::noteScatterArrival(const entt::entity iPlanet, const PlanetScatterState::Rule& iRule,
+									   const math::vec3d& iEye, const renderer::PlanetScatterCell& iCell) {
+	if (!iRule.rule.castShadows || !iRule.mesh || iCell.instances.empty())
+		return;
+	const float reach = iRule.rule.shadowDistance > 0.f ? std::min(iRule.rule.shadowDistance, iRule.rule.distance)
+														: iRule.rule.distance;
+	const double radius = iCell.extent + static_cast<double>(iRule.mesh->getBoundingRadius() * iRule.rule.maxScale);
+	if ((iCell.centre - iEye).norm() - radius > static_cast<double>(reach))
+		return;
+	m_scatterArrivals.push_back({.planet = iPlanet, .centre = iCell.centre, .radius = radius});
+	++m_scatterArrivalCount;
+	if (m_scatterArrivals.size() > g_maxScatterArrivals)
+		m_scatterArrivals.pop_front();
+}
+
+void SceneRenderer::collectScatterCells(const entt::entity iPlanet, PlanetScatterState::Rule& ioRule,
+										const math::vec3d& iEye) {
 	std::vector<std::pair<uint64_t, shared<const renderer::PlanetScatterCell>>> done;
 	{
 		const std::lock_guard<std::mutex> lock{ioRule.inbox->mutex};
 		done.swap(ioRule.inbox->done);
 	}
 	for (auto& [packed, placed]: done) {
+		if (placed)
+			noteScatterArrival(iPlanet, ioRule, iEye, *placed);
 		auto& cell = ioRule.cells[packed];
 		cell.placed = std::move(placed);
 		cell.pending = false;

@@ -39,6 +39,8 @@
 #include "renderer/RendererIsometricLayer.h"
 #include "renderer/RendererParticles.h"
 #include "renderer/RendererPlanet.h"
+#include "renderer/Residency.h"
+#include "renderer/ShadowCache.h"
 #include "scene/ComponentRegistry.h"
 #include "scene/Entity.h"
 #include "scene/PrefabSerializer.h"
@@ -460,6 +462,57 @@ auto luaSceneGetLoadedWorldCells(lua_State* iState) -> int {
 							   ? activeScene->getWorldStreamer().getStats().loaded
 							   : 0u;
 	pushInteger(iState, static_cast<int64_t>(count));
+	return 1;
+}
+
+auto luaSceneGetShadowStats(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	const auto stats = activeScene != nullptr ? activeScene->getShadowStatistics() : renderer::ShadowCacheStats{};
+	lua_createtable(iState, 0, 4);
+	const std::array<std::pair<const char*, uint32_t>, 4> fields{
+			std::pair{"cascades_drawn", stats.cascadesDrawn}, std::pair{"cascades_reused", stats.cascadesReused},
+			std::pair{"local_drawn", stats.localDrawn}, std::pair{"local_reused", stats.localReused}};
+	for (const auto& [key, value]: fields) {
+		pushInteger(iState, static_cast<int64_t>(value));
+		lua_setfield(iState, -2, key);
+	}
+	return 1;
+}
+
+auto luaSceneGetResidency(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	constexpr double megabyte = 1024.0 * 1024.0;
+	const auto setNumber = [iState](const char* iKey, const double iValue) -> void {
+		lua_pushnumber(iState, static_cast<lua_Number>(iValue));
+		lua_setfield(iState, -2, iKey);
+	};
+	if (lua_gettop(iState) >= 1 && !lua_isnil(iState, 1)) {
+		const auto planet = entityAt(iState, 1).value_or(scene::Entity{});
+		const auto memory = activeScene != nullptr && planet ? activeScene->getPlanetMemory(planet) : std::nullopt;
+		if (!memory.has_value()) {
+			lua_pushnil(iState);
+			return 1;
+		}
+		lua_createtable(iState, 0, 7);
+		lua_pushboolean(iState, memory->far ? 0 : 1);
+		lua_setfield(iState, -2, "resident");
+		setNumber("relief_mb", static_cast<double>(memory->relief) / megabyte);
+		setNumber("chunks_mb", static_cast<double>(memory->chunks) / megabyte);
+		setNumber("atlases_mb", static_cast<double>(memory->atlases) / megabyte);
+		setNumber("heights_mb", static_cast<double>(memory->heights) / megabyte);
+		setNumber("scatter_mb", static_cast<double>(memory->scatter) / megabyte);
+		setNumber("total_mb", static_cast<double>(memory->total()) / megabyte);
+		return 1;
+	}
+	const auto stats = activeScene != nullptr ? activeScene->getResidencyStatistics() : renderer::ResidencyStats{};
+	lua_createtable(iState, 0, 7);
+	setNumber("bodies", static_cast<double>(stats.resources));
+	setNumber("resident", static_cast<double>(stats.full));
+	setNumber("far", static_cast<double>(stats.far));
+	setNumber("resident_mb", static_cast<double>(stats.residentBytes) / megabyte);
+	setNumber("released_mb", static_cast<double>(stats.releasedBytes) / megabyte);
+	setNumber("releases", static_cast<double>(stats.releases));
+	setNumber("restores", static_cast<double>(stats.restores));
 	return 1;
 }
 
@@ -1242,6 +1295,19 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "scene", .name = "get_loaded_world_cells", .function = guarded<luaSceneGetLoadedWorldCells>,
 		 .description = "Number of world partition cells merged into the scene.",
 		 .returns = {{"count", Integer}}},
+		{.table = "scene", .name = "get_shadow_stats", .function = guarded<luaSceneGetShadowStats>,
+		 .description = "Shadow maps of the last frame: `{cascades_drawn, cascades_reused, local_drawn, local_reused}`, "
+						"the far cascades and the still lights keeping their map for `quality_shadow_cache_frames` "
+						"frames while nothing they cover moves.",
+		 .returns = {{"stats", Table}}},
+		{.table = "scene", .name = "get_residency", .function = guarded<luaSceneGetResidency>,
+		 .description = "Residency of the planets (`quality_far_body_pixels`, `quality_body_memory_mb`): without an "
+						"entity `{bodies, resident, far, resident_mb, released_mb, releases, restores}`, the bodies "
+						"keeping their maps, those given back to what their far drawing needs and the megabytes they "
+						"hold; with a planet `{resident, relief_mb, chunks_mb, atlases_mb, heights_mb, scatter_mb, "
+						"total_mb}`, nil for another entity.",
+		 .params = {{"planet_id", Entity, true}},
+		 .returns = {{"residency", Table}}},
 		{.table = "scene", .name = "set_world_streaming", .function = guarded<luaSceneSetWorldStreaming>,
 		 .description = "Switch the streaming of the world partition on or off; off unloads every cell.",
 		 .params = {{"enabled", Boolean}}},

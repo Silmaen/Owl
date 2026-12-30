@@ -1606,6 +1606,46 @@ public:
 	 */
 	[[nodiscard]] auto getReliefSide() const -> uint32_t { return m_relief ? m_reliefSide : 0; }
 
+	/**
+	 * @brief
+	 *  Texels along a face of the relief map of the whole terrain (`getPlanetReliefSide`), known once asked for.
+	 * @return The side, 0 before the first update or without a relief map.
+	 */
+	[[nodiscard]] auto getFullReliefSide() const -> uint32_t { return m_reliefFullSide; }
+
+	/**
+	 * @brief
+	 *  Keep only what a far drawing needs: the level-0 chunks and a relief map of `g_planetReliefFarSide` texels, the
+	 *  other chunks released at the next update; back to the whole terrain, the full relief map is baked again on the
+	 *  workers while the small one is drawn and the chunks stream back from the level-0 ones.
+	 * @param[in] iFar True to release.
+	 */
+	void setFar(const bool iFar) { m_far = iFar; }
+
+	/**
+	 * @brief
+	 *  Whether the terrain keeps only what a far drawing needs.
+	 * @return True when released.
+	 */
+	[[nodiscard]] auto isFar() const -> bool { return m_far; }
+
+	/// Bytes the terrain holds.
+	struct Memory {
+		/// The relief map, on the GPU.
+		uint64_t relief = 0;
+		/// The chunk meshes, on the GPU once drawn (on the CPU before, or on the Null backend).
+		uint64_t chunks = 0;
+		/// The level-0 chunk meshes, part of `chunks`.
+		uint64_t roots = 0;
+	};
+
+	/**
+	 * @brief
+	 *  Bytes the terrain holds.
+	 * @return The bytes of its maps and chunks.
+	 */
+	[[nodiscard]] auto getMemory() const -> Memory;
+
 	/// Chunks built on the calling thread per update without a scheduler.
 	static constexpr uint32_t g_syncBuildBudget = 24;
 	/// Chunk builds handed to the scheduler per update.
@@ -1626,6 +1666,8 @@ private:
 		Renderer3D::MeshHandle gpuLiquid;
 		/// Update count when the chunk, or a leaf below it, was last drawn.
 		uint64_t lastUsed = 0;
+		/// Bytes of its meshes, vertices and indices.
+		uint64_t bytes = 0;
 	};
 	/// Chunks finished by the workers, waiting for the main thread.
 	struct Inbox {
@@ -1641,7 +1683,8 @@ private:
 
 	/**
 	 * @brief
-	 *  Bake the relief map once per surface: on the workers with a scheduler, here without.
+	 *  Bake the relief map of the residency (the full side, or the far one) when the one drawn has another side: on the
+	 *  workers with a scheduler, here without; the map drawn stays until the new one is uploaded.
 	 * @param[in,out] ioScheduler The workers, or null.
 	 */
 	void requestRelief(core::task::Scheduler* ioScheduler);
@@ -1650,8 +1693,9 @@ private:
 	 * @brief
 	 *  Make the relief texture from its six baked faces.
 	 * @param[in] iFaces The faces.
+	 * @param[in] iSide Texels along a face.
 	 */
-	void uploadRelief(const std::array<std::vector<uint8_t>, g_planetFaces>& iFaces);
+	void uploadRelief(const std::array<std::vector<uint8_t>, g_planetFaces>& iFaces, uint32_t iSide);
 
 	/**
 	 * @brief
@@ -1734,6 +1778,12 @@ private:
 	uint32_t m_reliefSide = 0;
 	/// Whether the relief map of the surface was asked for.
 	bool m_reliefRequested = false;
+	/// Texels along a face of the relief map of the whole terrain.
+	uint32_t m_reliefFullSide = 0;
+	/// Texels along a face of the relief map being baked, 0 when none is.
+	uint32_t m_reliefBakeSide = 0;
+	/// Whether the terrain keeps only what a far drawing needs.
+	bool m_far = false;
 	/// Number of updates.
 	uint64_t m_frame = 0;
 	/// Counters.

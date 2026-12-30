@@ -216,6 +216,29 @@ public:
 
 	/**
 	 * @brief
+	 *  Declare a framebuffer the caller keeps across frames (`createTargetFramebuffer`) as a target that behaves like a
+	 *  transient one: cleared on its first write of a frame, its writers dropped when nothing reads it, readable
+	 *  without a writer in the frame (the content an earlier frame drew, a cached shadow map).
+	 * @param[in] iName Name of the target.
+	 * @param[in] iFormat Format of its colour attachment (the clear value).
+	 * @param[in] iFramebuffer The framebuffer, alive while the graph runs.
+	 * @return The target.
+	 */
+	auto keepTarget(std::string_view iName, TargetFormat iFormat, gpu::Framebuffer& iFramebuffer) -> Resource;
+
+	/**
+	 * @brief
+	 *  Create a framebuffer with the attachments of a transient target, for `keepTarget`.
+	 * @param[in,out] ioDevice The device.
+	 * @param[in] iFormat Format of its colour attachment.
+	 * @param[in] iSize Its size.
+	 * @return The framebuffer, null when it cannot be created.
+	 */
+	[[nodiscard]] static auto createTargetFramebuffer(gpu::RenderDevice& ioDevice, TargetFormat iFormat,
+													  const math::vec2ui& iSize) -> shared<gpu::Framebuffer>;
+
+	/**
+	 * @brief
 	 *  Declare a transient target, allocated when a kept pass uses it.
 	 * @param[in] iName Name of the target.
 	 * @param[in] iFormat Format of its colour attachment.
@@ -293,7 +316,7 @@ private:
 		std::string name;
 		/// Whether it is the framebuffer bound when `execute` runs, or `external`.
 		bool imported = false;
-		/// Framebuffer kept by the caller across frames (`importFramebuffer`), null otherwise.
+		/// Framebuffer kept by the caller across frames (`importFramebuffer`, `keepTarget`), null otherwise.
 		gpu::Framebuffer* external = nullptr;
 		/// Format of a transient target.
 		TargetFormat format = TargetFormat::Linear;

@@ -37,8 +37,10 @@ enum struct QualityPreset : uint8_t {
  * the stack are drawn at that fraction of the frame, then filtered up), `msaaSamples` (above 1, the 3D layers are
  * drawn multisampled, then resolved into the scene colour; ignored when the render scale is below 1) and
  * `textureScale` (the images of the meshes loaded afterwards skip their top mip levels), `volumeSteps` (the march
- * of the volumes), `cloudScale` (the size the volumetric planet clouds are marched at) and `anisotropy` (the
- * anisotropic filtering of the filtered textures, Vulkan).
+ * of the volumes), `cloudScale` (the size the volumetric planet clouds are marched at), `anisotropy` (the
+ * anisotropic filtering of the filtered textures, Vulkan) `shadowCacheFrames` (the frames a far shadow cascade
+ * or a still local light keeps its map, `ShadowCachePolicy`), `farBodyPixels` and `bodyMemoryMb` (the residency of
+ * the far bodies, `ResidencyPolicy`).
  */
 struct OWL_API QualitySettings {
 	/// Fraction of the frame size the 3D layers are drawn at, from 0.25 to 1; they are filtered up to the frame.
@@ -69,6 +71,12 @@ struct OWL_API QualitySettings {
 	bool dynamicResolution = false;
 	/// GPU frame time the dynamic resolution holds, in milliseconds, from 4 to 100.
 	float targetFrameMs = 16.667f;
+	/// Frames a far shadow cascade or the map of a still local light is kept, from 1 (drawn every frame) to 30.
+	uint32_t shadowCacheFrames = 1;
+	/// Size on screen, in pixels, under which a body far from every view gives back its maps (0 keeps them all).
+	float farBodyPixels = 0.f;
+	/// Megabytes the maps of the bodies of a scene may hold, the least recently seen released first (0: no budget).
+	uint32_t bodyMemoryMb = 0;
 
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
