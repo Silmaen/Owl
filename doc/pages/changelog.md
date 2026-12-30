@@ -285,8 +285,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `entity.set_visible` and `entity.is_visible` show, hide and read an entity in game; `entity.destroy(id, {keep_children = true})` destroys it alone, its children moving to its parent where they stand.
 - Planets have named liquid profiles (water, lava, methane, acid presets) with colours, emission, roughness, density, flow and underwater fog; the sea takes one, and a spherical `Fluid` on the planet takes its density.
 - Liquids can have animated waves and foamy shores, off by default per planet, and emissive liquids glow on the night side.
+- Liquids mix two matters (`pattern`: crust, veins, swirls, with their own colour, roughness and glow), reflect like water or metal and take a rainbow sheen; mercury, oil and plasma join the presets, and lava gets a dark crust over glowing cracks.
+- Near liquids are transparent (`clarity`), mirror the scenery on screen, and glowing ones light their banks and the objects near them; `liquidDetail` of the graphics quality sets their cost ([Liquids](planets.md#planets-liquid-scene)).
+- The waves and the pattern of a river flow along its bends, faster in the middle than at the banks.
+- `PlanetRiver` `lake` makes a level lake with its own liquid and level, and `shoreNoise` an irregular shore (**Planet Lake** in the Scene Hierarchy, `lake` of `entity.create_planet_river`).
 - With `seabed` on, a planet keeps the relief of its sea floor for drawing and physics, draws the sea surface over it, and a camera under the sea sees the liquid's fog and the surface from below.
 - A `PlanetRiver` on a spline child of a planet carves a river bed or a dry canyon into the relief used by both rendering and collision, filled with a liquid of the planet, and is created from the Scene Hierarchy (`entity.create_planet_river`).
+- The Engine Demo has a liquid lakes scene (door of the hub): water, lava, acid, mercury, oil and plasma side by side at dusk.
 - The Engine Demo far orbit shows Cinder's waves and a lava river beside the landing site.
 - Planets take up to eight named ground layers, each placed by altitude, slope, latitude and regional-noise bands, in place of the four fixed ones; older scenes load onto the temperate set.
 - Biome presets (temperate, desert, tundra, volcanic, airless) give a planet a ready-made set of ground layers from the Owl Nest inspector.
@@ -308,6 +313,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Consecutive 3D layers at a render scale below 1 share one reduced target and one composite, in place of a scene copy and a composite each: surfaces of different layers meet and blend as at full scale, for less GPU time ([Graphics quality](renderer.md#renderer-quality)).
 - A long river is sampled by runs of its path, so the ground, the surface objects and the collision near one are built much faster.
 - The depth attachment of a frame is sampled (`RenderGraph::getDepth`, Vulkan in its depth read-only layout, OpenGL, WebGPU through an `R32Float` copy): the depth of field, the motion blur, the lens flares, the outline and the composite of a layer at a render scale read it, and the effects read copies of it, instead of passes drawing the scene again ([Frame graph](renderer.md#renderer-frame-graph)).
 - The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
@@ -417,6 +423,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The bloom of a bright edge of the screen no longer shows on the opposite edge.
+- At a render scale below 1 the 2D behind a mesh or voxel layer stays sharp on OpenGL, and a material reading the scene behind sees the layers before its own.
+- A machine with a Vulkan driver and no usable device starts with OpenGL instead of crashing in the fallback.
 - The engine builds and passes its tests with every optional module off (`linux-clang-minimal`), the split Lua bindings left out.
 - The thumbnails of `UiImage` `previewSource`, `ui.set_image_preview` and `scene::renderPreview` were black in a scene whose first layer is 2D, dim under the default exposure, and ignored their first pitch and yaw.
 - Surface objects are drawn on ground higher than their distance, and the cells of a small free shape are all found by the collision and the scripts.
@@ -648,7 +657,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Engine Demo on a touch screen: a finger dragged walks (`touch_drag`), a second finger interacts (`touch_hold`), played by `hub_pigeon_loft_touch.owltest`.
 - The Engine Demo pigeon loft joins the host named by its `address` property instead of hosting, so two machines (a phone and a desktop) share one session.
 - `BindingCapture`, the "press an input" capture of the action map editor, moves to the engine (`input::BindingCapture`) and also reads raw joysticks.
@@ -881,7 +889,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Physics: the automatic solver thread count goes multi-threaded from 250 dynamic bodies instead of 2 000, which halves the step of 500 to 1 000 2D bodies on 4 workers; the 2D step is profiled and its targets revised ([Physics](physics.md#multi-threaded-solver)).
 - CI: the ccache of each runner grows to 20 GiB, so the presets it serves no longer evict each other and rebuild from scratch.
 - CI: on-demand jobs (▶, never blocking) for the presets no job builds: MinGW GCC Release and Debug, `linux-gcc-release`, `linux-clang-minimal`.
@@ -1175,7 +1182,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Owl Nest Editor Settings window: edits are a draft, **OK** applies and closes, **Apply** applies and stays open, **Cancel** forgets the changes since the last **Apply**, shortcuts included.
 - Owl Nest theme, log level and frame-trace period take effect on **Apply** rather than at once.
 - Owl Nest Project Settings: the five sections are tabs and the dialog fits the screen.
@@ -1342,7 +1348,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Roadmap replanned toward 1.0 at the end of 2026: v0.6.0 to v0.9.0 two weeks apart, a 0.9.x hardening phase, Android and the Web in 1.0, every target exported from every Owl Nest host, localisation, accessibility and a local crash reporter.
 - Vulkan presents in FIFO under vsync instead of MAILBOX, and under Wayland in MAILBOX paced to the refresh rate: an idle Owl Nest no longer keeps the GPU at full load.
 - The viewport frame chip shows the CPU and GPU cost of a frame, the waits for the display excluded (`FrameTimings::workMs`, `panel::FrameMeter`); the frame rate it allows and the draw calls stay in Stats.
@@ -1451,7 +1456,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Engine Demo controls appear as timed hints, its HUDs scale with the interface size, and the project is named
   `OwlEngineDemo` (`sample_project/` becomes `engine_demo/`).
 - Engine systems and scripts read input actions instead of keys; `RaycastDoor` / `RaycastPushWall` `interactionKey`
@@ -1558,7 +1562,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Scenes, prefabs and snapshots are read with rapidyaml (about 17 times faster) and prefab instantiation is about 60
   times faster.
 - Vulkan records one command buffer with two frames in flight, uses a per-frame ring and the Vulkan Memory Allocator,
@@ -1647,7 +1650,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Module taxonomy reorganised (breaking, public namespaces changed): `app` split from `core`.
 
 ### Removed
@@ -1701,7 +1703,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - `Renderer2D` rewritten as instanced with a per-instance storage buffer, and tilemaps routed through the instanced
   `RendererTilemap`.
 - Scene loading about 550 times faster.
@@ -1852,7 +1853,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The liquid of a river ends per pixel at its shore, where the depth interpolated toward the dry ring crosses zero: a smooth shore from orbit instead of the quads of the chunk ([Rivers](planets.md#planets-rivers)).
 - Version bumped to 0.1.1.
 - The editor menu bar, floating Play/Pause toolbar and gizmo `ButtonBar` are replaced by the ribbon; Show Stats moves
   to the Editor Settings panel.

@@ -46,8 +46,10 @@ VertexOutput vertexMain(VertexInput input) {
 	return output;
 }
 
+// The textures repeat: a tap past an edge would bring the light of the opposite one.
 float3 sampleSource(float2 uv) {
-	return gTextures[0].SampleLevel(uv, 0.0).rgb;
+	float2 inset = 0.5 * gParams.texel.xy;
+	return gTextures[0].SampleLevel(clamp(uv, inset, 1.0 - inset), 0.0).rgb;
 }
 
 // 13-tap downsample (Jimenez, Call of Duty: Advanced Warfare).
@@ -129,7 +131,7 @@ FragmentOutput fragmentMain(VertexOutput input) {
 	} else if (gParams.mode.x == 1) {
 		color = downsample(uv);
 	} else {
-		color = upsampleTent(uv) * gParams.threshold.z + gTextures[1].SampleLevel(uv, 0.0).rgb;
+		color = upsampleTent(uv) * gParams.threshold.z + gTextures[1].SampleLevel(clamp(uv, 0.5 * gParams.texel.zw, 1.0 - 0.5 * gParams.texel.zw), 0.0).rgb;
 	}
 	output.color = float4(max(color, 0.0), 1.0);
 	output.entityID = -1;

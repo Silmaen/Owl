@@ -59,6 +59,7 @@ auto QualitySettings::clamped() const -> QualitySettings {
 	result.shadowCacheFrames = std::clamp(shadowCacheFrames, 1u, 30u);
 	result.farBodyPixels = std::clamp(farBodyPixels, 0.f, 512.f);
 	result.bodyMemoryMb = std::min(bodyMemoryMb, 65536u);
+	result.liquidDetail = std::min(liquidDetail, 3u);
 	return result;
 }
 
@@ -77,7 +78,8 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 					.anisotropy = 2,
 					.shadowCacheFrames = 8,
 					.farBodyPixels = 64.f,
-					.bodyMemoryMb = 256};
+					.bodyMemoryMb = 256,
+					.liquidDetail = 0};
 		case QualityPreset::Medium:
 			return {.renderScale = 1.f,
 					.shadowScale = 0.5f,
@@ -91,7 +93,8 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 					.anisotropy = 8,
 					.shadowCacheFrames = 4,
 					.farBodyPixels = 32.f,
-					.bodyMemoryMb = 512};
+					.bodyMemoryMb = 512,
+					.liquidDetail = 1};
 		case QualityPreset::Ultra:
 			return {.renderScale = 1.f,
 					.shadowScale = 2.f,
@@ -101,7 +104,8 @@ auto QualitySettings::fromPreset(const QualityPreset iPreset) -> QualitySettings
 					.particleScale = 1.f,
 					.textureScale = 1.f,
 					.volumeSteps = 96,
-					.cloudScale = 1.f};
+					.cloudScale = 1.f,
+					.liquidDetail = 3};
 		case QualityPreset::High:
 		case QualityPreset::Custom:
 			break;
@@ -159,6 +163,15 @@ auto QualitySettings::parsePreset(const std::string_view iName) -> std::optional
 auto QualitySettings::scaledShadowResolution(const uint32_t iResolution) const -> uint32_t {
 	const auto scaled = static_cast<uint32_t>(std::lround(static_cast<float>(iResolution) * clamped().shadowScale));
 	return std::clamp(scaled, std::min(iResolution, g_minShadowResolution), g_maxShadowResolution);
+}
+
+auto QualitySettings::getLiquidLightCount() const -> uint32_t {
+	const uint32_t detail = std::min(liquidDetail, 3u);
+	return detail == 0 ? 0 : 2u << detail;
+}
+
+auto QualitySettings::getLiquidReflectionSteps() const -> uint32_t {
+	return liquidDetail < 2 ? 0 : liquidDetail == 2 ? 24 : 48;
 }
 
 auto QualitySettings::textureSkipLevels() const -> uint32_t {

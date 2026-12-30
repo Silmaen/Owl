@@ -577,6 +577,12 @@ private:
 	auto pushStarLight(const Entity& iLight, const math::vec3d& iEye, float iIndex) -> math::vec3;
 	/**
 	 * @brief
+	 *  Add the light of the glowing rivers and lakes near the eye to the lights of the frame, as rectangles facing up.
+	 * @param[in] iEye World position of the eye.
+	 */
+	void pushLiquidLights(const math::vec3d& iEye);
+	/**
+	 * @brief
 	 *  World position the draws of the view are relative to: the scene origin, or the eye of a far view.
 	 * @return The origin of the drawn space.
 	 */
@@ -829,12 +835,43 @@ private:
 	void copyEffectDepth(const renderer::RenderGraph::PassContext& iContext) const;
 	/**
 	 * @brief
-	 *  Check whether every drawn layer of the frame draws straight into the scene colour (no pixel art, render scale
-	 *  or multisampling): the effects can then read copies of its depth.
+	 *  Check whether a liquid surface of a planet layer is near enough to show the scene through it and on it.
+	 * @param[in] iLayer Name of the layer.
 	 * @param[in] iEditorMode True in the editor.
-	 * @return True when they all do.
+	 * @return True when one may be, with the `liquidDetail` of the quality above 0.
 	 */
-	[[nodiscard]] auto drawsEveryLayerInScene(bool iEditorMode) const -> bool;
+	[[nodiscard]] auto hasNearLiquids(const std::string& iLayer, bool iEditorMode) const -> bool;
+	/**
+	 * @brief
+	 *  Prepare the copy of the scene the near liquids of a planet layer read, and choose the layer drawing them.
+	 * @param[in,out] ioGraph The graph of the frame.
+	 * @param[in] iIndex Index of the planet layer in the stack.
+	 * @param[in] iInPlace True to draw them in the planet layer even when a mesh layer follows.
+	 * @param[in] iMultisampled True when the layer draws multisampled.
+	 */
+	void recordLiquidScene(renderer::RenderGraph& ioGraph, size_t iIndex, bool iInPlace, bool iMultisampled);
+	/**
+	 * @brief
+	 *  Copy the scene drawn so far, then draw the liquid surfaces kept by the planet renderer over it.
+	 * @param[in] iContext The context of the pass.
+	 */
+	void drawSceneLiquids(const renderer::RenderGraph::PassContext& iContext) const;
+	/// Where the depth the effects of the frame read comes from.
+	enum struct EffectDepth : uint8_t {
+		/// Copies of the depth of the scene colour: every layer draws straight into it.
+		Scene,
+		/// Copies of the depth of the reduced target every 3D layer draws in.
+		Reduced,
+		/// A pass of its own drawing the 3D scene: the layers draw in several targets.
+		Drawn,
+	};
+	/**
+	 * @brief
+	 *  Choose where the effect depth of the frame comes from, after the targets its layers draw in.
+	 * @param[in] iEditorMode True in the editor.
+	 * @return The source of the depth.
+	 */
+	[[nodiscard]] auto selectEffectDepth(bool iEditorMode) const -> EffectDepth;
 	/**
 	 * @brief
 	 *  Check whether the main view is drawn with the temporal anti-aliasing: on in the quality, in Play, not an
@@ -975,11 +1012,40 @@ private:
 	 * @param[in,out] ioGraph The graph of the frame.
 	 * @param[in] iIndex Index of the layer in the stack.
 	 * @param[in] iSceneColor The linear scene colour.
-	 * @param[in] iRenderScale Above 0, the layer is drawn at that fraction of the frame and filtered back up (the render
-	 *  scale of the graphics quality) instead of at the pixel-art height of its settings.
 	 */
 	void recordPixelArtPasses(renderer::RenderGraph& ioGraph, size_t iIndex,
-							  renderer::RenderGraph::Resource iSceneColor, float iRenderScale = 0.f);
+							  renderer::RenderGraph::Resource iSceneColor);
+	/**
+	 * @brief
+	 *  Get the size of the reduced target of the 3D layers: the frame times the render scale of the quality.
+	 * @return The size, in pixels.
+	 */
+	[[nodiscard]] auto getReducedSize() const -> math::vec2ui;
+	/**
+	 * @brief
+	 *  Check whether a layer draws in the shared reduced target of a run.
+	 * @param[in] iIndex Index of the layer in the stack.
+	 * @return True when it does.
+	 */
+	[[nodiscard]] auto isInReducedRun(size_t iIndex) const -> bool;
+	/**
+	 * @brief
+	 *  Start a run of consecutive 3D layers at the render scale: its reduced target, filled with the scene so far.
+	 * @param[in,out] ioGraph The graph of the frame.
+	 * @param[in] iSceneColor The linear scene colour.
+	 * @param[in] iOverScene Whether a layer was drawn before the run; the target starts cleared otherwise.
+	 * @return The index of the run in `m_reducedRuns`.
+	 */
+	auto openReducedRun(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iSceneColor, bool iOverScene)
+			-> size_t;
+	/**
+	 * @brief
+	 *  End a run of layers at the render scale: its composite over the scene colour, then the polylines of its layers.
+	 * @param[in,out] ioGraph The graph of the frame.
+	 * @param[in] iRun Index of the run in `m_reducedRuns`.
+	 * @param[in] iSceneColor The linear scene colour.
+	 */
+	void closeReducedRun(renderer::RenderGraph& ioGraph, size_t iRun, renderer::RenderGraph::Resource iSceneColor);
 	/**
 	 * @brief
 	 *  Add a 3D layer drawn multisampled to a frame graph (the MSAA of the graphics quality): its colour into the
@@ -1129,11 +1195,36 @@ private:
 		renderer::RenderGraph::Resource color;
 		/// Depth of the layer.
 		renderer::RenderGraph::Resource depth;
-		/// Depth of the layer with its blended meshes, for a layer at a render scale (where its colour lands).
-		renderer::RenderGraph::Resource blendedDepth;
 	};
 	/// Pixel-art targets of the frame being recorded, by index of the layer in the stack.
 	std::vector<PixelArtTargets> m_pixelArtTargets;
+	/**
+	 * @brief
+	 *  Consecutive 3D layers drawn in one target at the render scale in the frame being recorded.
+	 */
+	struct ReducedRun {
+		/// Colour (and depth) the layers of the run draw in.
+		renderer::RenderGraph::Resource color;
+		/// Depth with the blended meshes, where the colour lands; invalid for a run covering every pixel.
+		renderer::RenderGraph::Resource blendedDepth;
+		/// Whether a layer was drawn before the run.
+		bool overScene = false;
+		/// Indices of the layers in the stack.
+		std::vector<size_t> layers;
+	};
+	/// What a layer does with the near liquids of the planets.
+	struct LiquidPass {
+		/// Its planets keep them for later.
+		bool kept = false;
+		/// It draws those kept, once its opaque surfaces are drawn.
+		bool drawn = false;
+	};
+	/// The liquid work of the layers of the frame being recorded, by index in the stack.
+	std::vector<LiquidPass> m_liquidPasses;
+	/// Copy of the scene under the near liquids, invalid when none is near.
+	renderer::RenderGraph::Resource m_liquidScene{};
+	/// Runs of layers at the render scale of the frame being recorded.
+	std::vector<ReducedRun> m_reducedRuns;
 	/**
 	 * @brief
 	 *  The cloud passes of a planet layer in the frame being recorded.
@@ -1284,7 +1375,7 @@ private:
 	renderer::RenderGraph::Resource m_postDepth{};
 	/// Depth of the 3D scene the soft particles and the decals of the frame read, invalid when none needs it.
 	renderer::RenderGraph::Resource m_softParticleDepth{};
-	/// Whether `m_softParticleDepth` is a copy of the depth of the scene colour, taken by `copyEffectDepth`.
+	/// Whether `m_softParticleDepth` is a copy of the depth the 3D layers draw with, taken by `copyEffectDepth`.
 	bool m_effectDepthFromScene = false;
 	/// The camera of the view without the jitter of the temporal anti-aliasing, null when the frame has none.
 	const renderer::Camera* mp_unjitteredCamera = nullptr;

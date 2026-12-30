@@ -17,10 +17,13 @@
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/component/Planet.h>
+#include <scene/component/PlanetRiver.h>
+#include <scene/component/Spline.h>
 #include <scene/component/Transform.h>
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 
 using namespace owl;
@@ -69,6 +72,24 @@ TEST_F(LargeWorldCommandTest, CreatePlanetUndoesAndScalesItsRelief) {
 	ASSERT_TRUE(run("edit.undo", {}));
 	EXPECT_FALSE(m_scene->findEntityByUUID(result->entity));
 	EXPECT_FALSE(run("entity.create_planet", {{"radius", 0.5}}));
+}
+
+TEST_F(LargeWorldCommandTest, ALakeIsCreatedOnAPlanet) {
+	const auto planet = run("entity.create_planet", {{"radius", 1000.0}});
+	ASSERT_TRUE(planet);
+	const auto lake =
+			run("entity.create_planet_river", {{"planet", static_cast<int64_t>(static_cast<uint64_t>(planet->entity))},
+											   {"length", 100.0},
+											   {"lake", true}});
+	ASSERT_TRUE(lake);
+	const auto entity = m_scene->findEntityByUUID(lake->entity);
+	ASSERT_TRUE(entity && entity.hasComponent<scene::component::PlanetRiver>());
+	const auto& river = entity.getComponent<scene::component::PlanetRiver>();
+	EXPECT_TRUE(river.lake);
+	EXPECT_FLOAT_EQ(river.width, 80.f);
+	EXPECT_EQ(entity.getComponent<scene::component::Spline>().curve.getPoints().size(), 1u);
+	ASSERT_TRUE(run("edit.undo", {}));
+	EXPECT_FALSE(m_scene->findEntityByUUID(lake->entity));
 }
 
 TEST_F(LargeWorldCommandTest, ThePartitionSettingsAreEditedAndUndone) {

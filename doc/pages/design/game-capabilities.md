@@ -123,14 +123,17 @@ from the debris, and the menu buttons click.
 
 ## Planet worlds {#game-capabilities-worlds}
 
-- **Liquids**: named liquid profiles on a `Planet` (water, lava, methane, acid): colour, emission, roughness, density
-  and flow speed; the `Fluid` of the planet takes its density from the profile.
+- **Liquids**: named liquid profiles on a `Planet` (water, lava, methane, acid, mercury, oil, plasma): colour, emission,
+  roughness, reflectivity, iridescence, a second matter (crust, veins, swirls), density and flow speed; the `Fluid` of the planet takes its density from the profile.
+- **Scenery in the liquids**: the bed and the sunken objects show through a clear liquid, the surface mirrors the relief
+  and the craft of the frame, a glowing liquid lights its banks; each set by the graphics quality.
 - **Waves and shores**: animated waves on the liquid surface, foam along the shores, emissive liquids glowing on the
   dark side; off by default, enabled per planet.
 - **Below the surface**: the sea floor keeps its relief, the camera under a liquid sees the fog and the colour of its
   profile and the surface from below; off by default, enabled per planet.
 - **Rivers and channels**: splines on a planet carving a bed into the relief, filled with a liquid profile (a river,
-  a lava flow) or left dry (a canyon), edited in Owl Nest like the other splines.
+  a lava flow) or left dry (a canyon), flowing along their bends, or a level lake with its own liquid; edited in Owl
+  Nest like the other splines.
 - **Free materials and biomes**: any number of named ground layers, each with its altitude, slope, latitude and
   regional noise rules; biome presets (temperate, desert, tundra, volcanic, airless); scatter rules targeting layers
   by name, so rocks and plants follow the kind of planet.
@@ -254,7 +257,8 @@ A game of large worlds is playable on modest hardware and a handheld only when e
 - **Temporal image**: temporal anti-aliasing from the depth reprojection and a jittered projection, sharp on the craft
   the camera follows at orbital speed too, the upscaler of a lower render scale
   ([Temporal anti-aliasing](../renderer.md#renderer-temporal-aa)).
-- **Dynamic resolution**: the render scale held to a GPU frame time by the GPU timers, in steps of 0.05
+- **Dynamic resolution**: the render scale held to a GPU frame time by the GPU timers, in steps of 0.05, the 3D layers
+  that follow each other drawn in one reduced target
   ([Dynamic resolution](../renderer.md#renderer-dynamic-resolution)).
 - **Kept shadow maps**: the far cascades and the maps of still local lights kept for `shadowCacheFrames` frames while
   their light, their fit and the casters they cover stay (8 on `low`, 4 on `medium`), counted by

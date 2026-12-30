@@ -776,7 +776,9 @@ Entities:
         - {name: water, shallowColor: [0.12, 0.42, 0.45], deepColor: [0.04, 0.12, 0.3], depth: 300, roughness: 0.08,
           density: 1000, flowSpeed: 0.5, fogColor: [0.05, 0.25, 0.3], fogDensity: 0.04}
         - {name: lava, shallowColor: [0.95, 0.45, 0.08], deepColor: [0.25, 0.04, 0.02], depth: 2, emissionColor: [1, 0.38,
-            0.06], emission: 8000, roughness: 0.7, density: 3100, flowSpeed: 0.2, fogColor: [0.9, 0.3, 0.05], fogDensity: 2}
+            0.06], emission: 30000, roughness: 0.7, density: 3100, flowSpeed: 0.4, fogColor: [0.9, 0.3, 0.05], fogDensity: 2,
+          pattern: Crust, patternColor: [0.07, 0.05, 0.05], patternScale: 14, patternAmount: 0.55, patternGlow: 0.01,
+          patternRoughness: 0.95}
       seaLiquid: water
       ocean: true
       waves: true

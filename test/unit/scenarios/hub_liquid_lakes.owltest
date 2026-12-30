@@ -1,0 +1,13 @@
+# The liquid lakes door south of the large assembly door: E at it opens the six lakes, Escape comes back to the hub.
+scene: ../../../engine_demo/scenes/world_map.owl
+steps:
+  - frames: 30
+  - input: {key: W, frames: 120}
+  - input: {key: D, frames: 84}
+  - expect: {player: true, translation.x: {greater: 38.0, less: 41.0}, translation.y: {greater: -28.0, less: -25.0}}
+  - input: {key: E, frames: 3}
+  - frames: 60
+  - expect: {gamestate: lakes_facing, equals: water}
+  - input: {key: Escape, frames: 2}
+  - frames: 60
+  - expect: {entity: LakesDoor, exists: true}

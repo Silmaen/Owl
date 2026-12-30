@@ -381,17 +381,39 @@ when no profile has that name), the rivers name theirs. A planet without the key
 | `density`                    | Kilograms per cubic metre: the buoyancy of a spherical `Fluid` on the planet entity              |
 | `flowSpeed`                  | Metres per second the waves of the liquid drift by                                               |
 | `fogColor`, `fogDensity`     | Colour of the view under the surface and how much of it each metre adds ([Below](#planets-below))|
+| `reflectivity`               | Share of the light reflected head-on: 0.02 for water, 0.8 for a liquid metal                     |
+| `clarity`                    | Metres one sees through it: 8 for water, 0 for an opaque liquid ([Scenery](#planets-liquid-scene)) |
+| `iridescence`                | Strength of the rainbow sheen, 0 to 1: oil, a soap film                                          |
+| `pattern`                    | How a second matter spreads over the surface: `None`, `Crust`, `Veins` or `Swirl`                |
+| `patternColor`               | Colour of the second matter (sRGB)                                                               |
+| `patternScale`               | Size of a plate, of the space between veins or of a swirl, in metres                             |
+| `patternAmount`              | Share of the surface the second matter takes, 0 to 1                                             |
+| `patternGlow`                | Share of the emission it gives: 0 for a cold crust, above 1 for glowing veins (at most 10)       |
+| `patternRoughness`           | Perceptual roughness of the second matter                                                        |
 
-`renderer::PlanetLiquid::preset` gives the four ready-made profiles: `water` (the default), `lava` (dark crust, orange
-glow, rough, 3100 kg/m³), `methane` (pale amber, very glossy, 450 kg/m³) and `acid` (yellow-green, faint glow,
-1800 kg/m³). The deep colour of the liquid of the sea is the colour of the sea, an ocean or not.
+A pattern mixes two matters in one liquid, carried by its current: `Crust` draws plates of the second one with the
+liquid showing in the cracks (lava, ice floes), `Veins` thin threads, `Swirl` wide twisted bands.
+
+`renderer::PlanetLiquid::preset` gives the ready-made profiles:
+
+| Preset    | Look                                                          | Density (kg/m³) |
+|-----------|---------------------------------------------------------------|-----------------|
+| `water`   | The default                                                   | 1000            |
+| `lava`    | Orange glow in the cracks of a dark, cold crust               | 3100            |
+| `methane` | Pale amber, very glossy                                       | 450             |
+| `acid`    | Yellow-green with glowing veins                               | 1800            |
+| `mercury` | Liquid metal, a mirror                                        | 13500           |
+| `oil`     | Black and iridescent                                          | 870             |
+| `plasma`  | Glowing violet and cyan swirls                                | 1200            |
+
+The deep colour of the liquid of the sea is the colour of the sea, an ocean or not.
 
 With `ocean` on, the sea is drawn as its liquid by the surface block of the terrain: its colour goes from the shallow
 colour at the shore to the deep colour (darkened with the depth, or the sea of the colour ramp) where it is `depth`
 metres deep, the depth read from the height value under the surface; the surface is glossy with the roughness of the
 liquid (not metallic), so the sun draws its specular glint through the lighting of the scene; at grazing angles it
-reflects the colour of the sky by Fresnel (Schlick, 2 % head-on), the same sky colour as the aerial perspective,
-dimmed on the night side; the emission of the liquid is added on top. The aerial perspective applies after it, so a
+reflects the colour of the sky by Fresnel (Schlick, from `reflectivity` head-on), the sky colour of the aerial
+perspective, brighter toward the horizon, dimmed on the night side; the emission of the liquid is added on top. The aerial perspective applies after it, so a
 far sea fades into the haze like the land. Off (the default) the sea keeps its plain colour; a planet coloured by its
 ramp draws through `engine_assets/shaders/planet/planet_ramp.slangh` with it on. The values are read from the liquid
 texels of the layer table (`renderer::buildPlanetLiquidTable`).
@@ -400,6 +422,20 @@ A `Fluid` with the `Sphere` shape on the planet entity is its sea for the physic
 of the sea, and the `radius` of the planet when neither it nor a `GravitySource` gives one
 ([Physics](physics.md#fluids)).
 
+### Scenery in the liquids {#planets-liquid-scene}
+
+Within 4 km of the camera, the liquid of the rivers, of the lakes and of a sea over its `seabed` is drawn after the opaque
+objects and sees them:
+
+- **Transparency**: the bed and the sunken objects show through the surface, bent by its waves, and fade into the
+  colour of the liquid over `clarity` metres.
+- **Reflections**: the surface mirrors what the frame shows (relief, craft, buildings), the sky where nothing is hit.
+  What is out of the frame has no reflection, nor, multisampled (`ultra`), what a layer after the planet layer draws.
+- **Light**: an emissive liquid lights its banks and the objects near it, as rectangle lights over its surface.
+
+The `liquidDetail` of the [graphics quality](renderer.md#renderer-quality) sets their cost: opaque liquids that light
+nothing at 0, no reflections at 1. A sea without `seabed` is part of the ground: opaque, it mirrors the sky alone.
+
 ### Waves and shores {#planets-waves}
 
 With `waves` on, every liquid surface of the planet moves: four directional waves, the largest `waveHeight` metres high
@@ -407,7 +443,7 @@ and `waveLength` metres long, the others shorter, tilt the normal of the surface
 up), travel at the speed of deep-water waves plus the `flowSpeed` of the liquid, from the time of the scene, and fade
 out with the distance where they would shimmer. Each wave makes a whole number of cycles over the texture period of the
 planet, so the pattern has no seam. Where the liquid is shallower than `foamDepth` metres, the shore foams along the
-crests (0 draws no foam). Off by default.
+crests (0 draws no foam); a thick liquid, rougher than 0.3, foams less and less. Off by default.
 
 ### Below the surface {#planets-below}
 
@@ -429,6 +465,8 @@ A river is a child entity of the planet with a `Spline` and a `PlanetRiver` (YAM
 | `falloff` | Metres over which the banks rise back to the ground (6)                                       |
 | `fill`    | Share of the depth its liquid fills (0.8)                                                     |
 | `liquid`  | A liquid of the planet (`water`, `lava`...); empty, or a name the planet lacks, for a canyon  |
+| `lake`    | A level surface instead of one that follows the ground (`false`)                              |
+| `shoreNoise` | How far the shore wanders from the path, in metres (0: an even width)                      |
 
 The points of the spline are placed in the frame of the planet by the transform of the river entity; only their
 direction from the centre counts, the bed follows the ground under them. The curve is sampled every half width (at
@@ -439,6 +477,13 @@ per pixel at the shore: the vertices of the dry ring around it sit at the level 
 (the ground above it), and the liquid ends where the depth interpolated between them crosses zero, so the shore of a
 mare or a lake follows the ground, not the quads of a coarse chunk seen from orbit. The planet reads its
 rivers each frame (`component::syncPlanetRivers`) and builds its chunks again when one moves.
+
+The liquid of a river flows along its spline, from the first point to the last, at the `flowSpeed` of its profile (a
+negative one goes upstream), faster in the middle than along the banks: the waves and the pattern follow the bends.
+
+A `lake` holds its liquid level: the surface is at the lowest ground of its path less the unfilled share of the depth,
+and the banks are raised to hold it. A spline of one point gives a round lake, `width` metres wide; more points give a
+long or a branching one. Several lakes of a planet have their own levels and liquids.
 
 ## Surface objects {#planets-scatter}
 
@@ -621,9 +666,11 @@ precision, which steps the relief by a few centimetres at that radius.
   (a dropped `.owlpcg`), the **Seed**, the **Height Resolution**, **Eclipses** and the **Sun** picker (any directional
   light of the scene, none for the brightest); every edit is an undo step.
 - The **Sea and Liquids** group switches the sea, picks the liquid of the sea (or none: dry), switches the ocean, the
-  waves (height, length, foam depth) and the seabed, edits every field of each liquid, adds one from a preset (water, lava, methane, acid) and removes one.
+  waves (height, length, foam depth) and the seabed, edits every field of each liquid, adds one from a preset
+  (water, lava, methane, acid, mercury, oil, plasma) and removes one.
 - On a planet entity, **Scene Hierarchy > Effects > Planet River** (`entity.create_planet_river`: `planet`, `name`, `length`,
-  `liquid`) adds a river child, five spline points across the +Y pole of the planet; its points are moved in the
+  `liquid`, `lake`) adds a river child, five spline points across the +Y pole of the planet, and **Planet Lake** a round
+  lake there; its points are moved in the
   viewport like the points of any spline, its bed edited in the **Planet River** inspector (also in the World category
   of the Add Component menu).
 - A planet is picked in the viewport like a mesh.

@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <array>
 #include <core/Log.h>
 #include <math/matrices.h>
 #include <renderer/ColorEncoder.h>
@@ -154,6 +155,17 @@ TEST(QualitySettings, TheRendererKeepsTheQualityItIsGiven) {
 		EXPECT_FLOAT_EQ(renderer.getQuality().shadowScale, 2.f);
 	}
 	core::Log::invalidate();
+}
+
+TEST(QualitySettings, TheLiquidDetailGivesTheLightsAndTheReflections) {
+	const std::array<std::array<uint32_t, 2>, 4> expected{{{0, 0}, {4, 0}, {8, 24}, {16, 48}}};
+	for (uint32_t detail = 0; detail < 4; ++detail) {
+		const QualitySettings quality{.liquidDetail = detail};
+		EXPECT_EQ(quality.getLiquidLightCount(), expected[detail][0]);
+		EXPECT_EQ(quality.getLiquidReflectionSteps(), expected[detail][1]);
+	}
+	EXPECT_EQ(QualitySettings{.liquidDetail = 9}.clamped().liquidDetail, 3u);
+	EXPECT_EQ(QualitySettings::fromPreset(QualityPreset::Low).liquidDetail, 0u);
 }
 
 TEST(QualitySettings, TheParticleScaleScalesTheEmission) {

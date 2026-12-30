@@ -31,7 +31,7 @@ struct LightData {
 	float4 positionRange;// xyz: camera-relative position (point, spot, centre of an area light); w: range.
 	float4 directionType;// xyz: direction the light travels; w: 0 directional, 1 point, 2 spot, 3 rectangle, 4 disc, 5 sphere, 6 star.
 	float4 color;        // rgb: linear colour times illuminance, intensity or luminance (rectangle, disc).
-	float4 spotCosines;  // x: cosine of the inner angle, y: of the outer angle, z: local shadow entry (-1 none), w: angular radius.
+	float4 spotCosines;  // x: cosine of the inner angle, y: of the outer angle, z: local shadow entry (-1 none), w: angular radius, or metres the glow of a rectangle rises (a liquid).
 	float4 area;         // xyz: half width axis (rectangle) or half axis (disc); w: half height (rectangle) or radius.
 	                     // A star: x its index among the stars, y the share of it the eye sees.
 };
@@ -877,14 +877,25 @@ float3 areaLightColor(Surface s, int index, float3 f0, float3 dfg, int shadingMo
 	LightData light = gLights[index];
 	float3 centre = light.positionRange.xyz - s.position;
 	float3 forward = light.directionType.xyz;
+	float3 glow = float3(0.0f);
+	if (light.spotCosines.w > 0.0f) {
+		// The hot air over a glowing liquid: a soft light at that height, seen by the ground the face does not reach.
+		float3 toGlow = centre + forward * light.spotCosines.w;
+		float extentSq = dot(light.area.xyz, light.area.xyz) + light.area.w * light.area.w;
+		float distanceSq = dot(toGlow, toGlow);
+		float near = saturate(1.0f - distanceSq / max(light.positionRange.w * light.positionRange.w, 1e-4f));
+		float area = 4.0f * length(light.area.xyz) * light.area.w;
+		float facing = saturate(dot(s.normal, toGlow) / sqrt(max(distanceSq, 1e-6f)));
+		glow = light.color.rgb * s.albedo * (1.5f * area / (PI * (distanceSq + extentSq)) * facing * near * near * shadow);
+	}
 	// One-sided: nothing reaches a point behind the emitting face.
 	if (dot(centre, forward) >= 0.0f)
-		return float3(0.0f);
+		return glow;
 	float ratio = length(centre) / max(light.positionRange.w, 1e-4f);
 	float window = saturate(1.0f - ratio * ratio * ratio * ratio);
 	float attenuation = window * window * shadow;
 	if (attenuation <= 0.0f)
-		return float3(0.0f);
+		return glow;
 	float NoV = max(dot(s.normal, s.view), 1e-4f);
 	float3 t1 = s.view - s.normal * dot(s.view, s.normal);
 	if (dot(t1, t1) < 1e-8f)
@@ -908,9 +919,9 @@ float3 areaLightColor(Surface s, int index, float3 f0, float3 dfg, int shadingMo
 	}
 	float3 radiance = light.color.rgb * attenuation;
 	if (shadingModel == 2)
-		return radiance * s.albedo * diffuse;
+		return glow + radiance * s.albedo * diffuse;
 	float3 energy = 1.0f + f0 * (1.0f / max(dfg.x + dfg.y, 1e-4f) - 1.0f);
-	return radiance * (s.albedo * (1.0f - s.metallic) * diffuse + (f0 * dfg.x + dfg.y) * energy * specular);
+	return glow + radiance * (s.albedo * (1.0f - s.metallic) * diffuse + (f0 * dfg.x + dfg.y) * energy * specular);
 }
 
 // Direction towards the point of a sphere light nearest to the reflected ray (Karis, representative point).

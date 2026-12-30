@@ -1,0 +1,131 @@
+Scene: RenderTestPlanetLiquidScene
+FormatVersion: 7
+EnabledRenderers:
+- {Name: world, Enabled: false}
+- {Name: mesh_world, Enabled: true}
+- {Name: planet_world, Enabled: true}
+- {Name: mesh_fx, Enabled: true}
+- {Name: ui, Enabled: false}
+Entities:
+- Entity: 3850000000000000001
+  Tag: {tag: Camera}
+  Transform:
+    translation: [0, 1006.5, 54]
+    rotation: [-0.17, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Camera:
+    camera: {projectionType: Perspective, perspectiveFOV: 0.9, perspectiveNear: 0.5, perspectiveFar: 1000000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: true
+    fixedAspectRatio: false
+- Entity: 3850000000000000002
+  Tag: {tag: Sun}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [-0.7, 0.9, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Light:
+    type: Directional
+    intensity: 100000
+    castShadows: false
+- Entity: 3850000000000000003
+  Tag: {tag: Planet}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Planet:
+    seed: 7
+    heightResolution: 128
+    radius: 1000
+    heightScale: 60
+    seaLevel: 0.45
+    detailAmplitude: 0.02
+    detailFrequency: 24
+    maxLevel: 9
+    lodFactor: 2.5
+    chunkResolution: 16
+    liquids:
+    - {name: water, shallowColor: [0.15, 0.5, 0.5], deepColor: [0.04, 0.14, 0.36], depth: 8, flowSpeed: 1, clarity: 9}
+    landforms:
+    - {kind: Cap, axis: [0.1, 0.93, -0.36], angle: 5, width: 8, height: 1.4}
+    seaLiquid: water
+    lowColor: [0.3, 0.46, 0.18]
+    highColor: [0.46, 0.38, 0.28]
+    peakColor: [0.94, 0.94, 0.96]
+    atmosphere: true
+    atmosphereHeight: 400
+    rayleighDepth: [0.046, 0.108, 0.265]
+    mieDepth: 0.02
+    scatteringIntensity: 3
+    ocean: true
+    waves: true
+    waveHeight: 0.06
+    waveLength: 5
+    foamDepth: 0.15
+    aerialDistance: 1500
+    scaledSpaceDistance: 0
+- Entity: 3850000000000000004
+  Tag: {tag: Lake}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3850000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [0, 1000, 0]
+  PlanetRiver: {width: 90, depth: 7, falloff: 14, fill: 0.85, liquid: water, lake: true, shoreNoise: 4}
+- Entity: 3850000000000000005
+  Tag: {tag: Tower}
+  Transform:
+    translation: [-14, 1009.5, -50]
+    rotation: [0, 0.5, 0]
+    scale: [7, 16, 7]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.9, 0.25, 0.15, 1]
+    texture: 'nam:textures/plain.png'
+    transparent: false
+- Entity: 3850000000000000006
+  Tag: {tag: Buoy}
+  Transform:
+    translation: [9, 1002.3, 18]
+    rotation: [0.3, 0.6, 0.2]
+    scale: [4, 4, 4]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_fx}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.95, 0.85, 0.2, 1]
+    texture: 'nam:textures/plain.png'
+    transparent: false
+- Entity: 3850000000000000007
+  Tag: {tag: Sunk}
+  Transform:
+    translation: [-5, 1000.3, 34]
+    rotation: [0, 0.3, 0]
+    scale: [4, 1.5, 4]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [0.95, 0.95, 0.95, 1]
+    texture: 'nam:textures/plain.png'
+    transparent: false

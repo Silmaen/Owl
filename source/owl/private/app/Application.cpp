@@ -380,9 +380,10 @@ auto Application::fallBackRenderer() -> bool {
 	OWL_CORE_WARN("Application: Set 'renderer: {}' in 'config.yml' to skip the attempt.",
 				  magic_enum::enum_name(*fallback))
 	mp_engineContext->setInput(nullptr);
+	// The failed renderer releases its surface through the window still current.
+	mp_engineContext->setRenderer(mkUniq<renderer::Renderer>(*fallback));
 	// Closed after the new window exists: closing the last window ends GLFW, and a new glfwInit leaks X11 tables.
 	auto failedWindow = std::move(mp_appWindow);
-	mp_engineContext->setRenderer(mkUniq<renderer::Renderer>(*fallback));
 	if (getRenderer().getDevice().getState() != renderer::gpu::RenderAPI::State::Created) {
 		OWL_CORE_ERROR("Application: The {} fallback renderer could not be created.", magic_enum::enum_name(*fallback))
 		return false;

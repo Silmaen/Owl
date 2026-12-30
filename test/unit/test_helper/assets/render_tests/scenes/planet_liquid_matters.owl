@@ -1,0 +1,186 @@
+Scene: RenderTestPlanetLiquidMatters
+FormatVersion: 7
+EnabledRenderers:
+- {Name: world, Enabled: false}
+- {Name: planet_world, Enabled: true}
+- {Name: ui, Enabled: false}
+Entities:
+- Entity: 3850000000000000001
+  Tag: {tag: Camera}
+  Transform:
+    translation: [0, 1075, 60]
+    rotation: [-0.62, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Camera:
+    camera: {projectionType: Perspective, perspectiveFOV: 0.9, perspectiveNear: 0.5, perspectiveFar: 1000000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: true
+    fixedAspectRatio: false
+- Entity: 3850000000000000002
+  Tag: {tag: Sun}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [-0.8, 2.2, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Light:
+    type: Directional
+    intensity: 100000
+    castShadows: false
+- Entity: 3850000000000000003
+  Tag: {tag: Planet}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Planet:
+    seed: 7
+    heightResolution: 128
+    radius: 1000
+    heightScale: 60
+    seaLevel: 0.45
+    detailAmplitude: 0.02
+    detailFrequency: 24
+    maxLevel: 9
+    lodFactor: 2.5
+    chunkResolution: 16
+    liquids:
+    - {name: water, shallowColor: [0.15, 0.5, 0.5], deepColor: [0.04, 0.14, 0.36], depth: 5, flowSpeed: 1.5}
+    - {name: lava, shallowColor: [0.95, 0.45, 0.08], deepColor: [0.25, 0.04, 0.02], depth: 2, emissionColor: [1, 0.38, 0.06],
+      emission: 30000, roughness: 0.7, flowSpeed: 0.8, pattern: Crust, patternColor: [0.07, 0.05, 0.05], patternScale: 7,
+      patternAmount: 0.55, patternGlow: 0.01, patternRoughness: 0.95}
+    - {name: acid, shallowColor: [0.7, 0.85, 0.2], deepColor: [0.2, 0.35, 0.05], depth: 6, emissionColor: [0.6, 1, 0.2],
+      emission: 600, roughness: 0.1, pattern: Veins, patternColor: [0.85, 1, 0.35], patternScale: 6, patternAmount: 0.35,
+      patternGlow: 8, patternRoughness: 0.3}
+    - {name: mercury, shallowColor: [0.82, 0.82, 0.84], deepColor: [0.75, 0.76, 0.79], depth: 1, roughness: 0.04, reflectivity: 0.8}
+    - {name: oil, shallowColor: [0.09, 0.07, 0.05], deepColor: [0.02, 0.016, 0.015], depth: 0.5, roughness: 0.08,
+      reflectivity: 0.05, iridescence: 0.8}
+    - {name: plasma, shallowColor: [0.6, 0.2, 0.9], deepColor: [0.2, 0.05, 0.45], depth: 5, emissionColor: [0.62, 0.2, 1],
+      emission: 5000, roughness: 0.2, flowSpeed: 1.2, pattern: Swirl, patternColor: [0.1, 0.9, 1], patternScale: 14,
+      patternAmount: 0.5, patternGlow: 0.3, patternRoughness: 0.1}
+    seaLiquid: water
+    lowColor: [0.3, 0.46, 0.18]
+    highColor: [0.46, 0.38, 0.28]
+    peakColor: [0.94, 0.94, 0.96]
+    atmosphere: true
+    atmosphereHeight: 400
+    rayleighDepth: [0.046, 0.108, 0.265]
+    mieDepth: 0.02
+    scatteringIntensity: 3
+    ocean: true
+    waves: true
+    waveHeight: 0.4
+    waveLength: 8
+    foamDepth: 2
+    aerialDistance: 1500
+    scaledSpaceDistance: 0
+- Entity: 3850000000000000004
+  Tag: {tag: LavaRiver}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3850000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [-72, 1000, 60]
+      - [-64, 1000, 20]
+      - [-78, 1000, -20]
+      - [-68, 1000, -60]
+  PlanetRiver: {width: 26, depth: 6, falloff: 6, fill: 0.8, liquid: lava}
+- Entity: 3850000000000000005
+  Tag: {tag: AcidRiver}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3850000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [-24, 1000, 60]
+      - [-16, 1000, 20]
+      - [-30, 1000, -20]
+      - [-20, 1000, -60]
+  PlanetRiver: {width: 26, depth: 6, falloff: 6, fill: 0.8, liquid: acid}
+- Entity: 3850000000000000006
+  Tag: {tag: PlasmaRiver}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3850000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [24, 1000, 60]
+      - [32, 1000, 20]
+      - [18, 1000, -20]
+      - [28, 1000, -60]
+  PlanetRiver: {width: 26, depth: 6, falloff: 6, fill: 0.8, liquid: plasma}
+- Entity: 3850000000000000007
+  Tag: {tag: MercuryLake}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3850000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [-66, 1000, -110]
+  PlanetRiver: {width: 44, depth: 6, falloff: 12, fill: 0.85, liquid: mercury, lake: true, shoreNoise: 4}
+- Entity: 3850000000000000008
+  Tag: {tag: OilLake}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3850000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [0, 1000, -110]
+  PlanetRiver: {width: 44, depth: 6, falloff: 12, fill: 0.85, liquid: oil, lake: true, shoreNoise: 4}
+- Entity: 3850000000000000009
+  Tag: {tag: WaterLake}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3850000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [66, 1000, -110]
+  PlanetRiver: {width: 44, depth: 6, falloff: 12, fill: 0.85, liquid: water, lake: true, shoreNoise: 4}

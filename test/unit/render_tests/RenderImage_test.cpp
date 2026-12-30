@@ -79,10 +79,13 @@ constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},      std::strin
 								  std::string_view{"particles_lit"},  std::string_view{"temporal_aa"}};
 // Thirty frames: the planets whose chunks or clouds still settle after ten.
 constexpr std::array g_refinedScenes{
-		std::string_view{"planet_clouds"},   std::string_view{"planet_surface"},    std::string_view{"planet_layers"},
-		std::string_view{"planet_geomorph"}, std::string_view{"planet_aerial"},     std::string_view{"planet_ocean"},
-		std::string_view{"planet_scatter"},  std::string_view{"planet_roughness"},  std::string_view{"planet_normals"},
-		std::string_view{"planet_liquids"},  std::string_view{"planet_underwater"}, std::string_view{"planet_biomes"}};
+		std::string_view{"planet_clouds"},         std::string_view{"planet_surface"},
+		std::string_view{"planet_layers"},         std::string_view{"planet_geomorph"},
+		std::string_view{"planet_aerial"},         std::string_view{"planet_ocean"},
+		std::string_view{"planet_scatter"},        std::string_view{"planet_roughness"},
+		std::string_view{"planet_normals"},        std::string_view{"planet_liquids"},
+		std::string_view{"planet_liquid_matters"}, std::string_view{"planet_underwater"},
+		std::string_view{"planet_biomes"},         std::string_view{"planet_liquid_scene"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
 	if (std::ranges::contains(g_slowScenes, iScene))
@@ -786,6 +789,8 @@ INSTANTIATE_TEST_SUITE_P(
 						RenderCase{"planet_sky", "vulkan"}, RenderCase{"planet_sky", "opengl"},
 						RenderCase{"planet_continuous", "vulkan"}, RenderCase{"planet_continuous", "opengl"},
 						RenderCase{"planet_liquids", "vulkan"}, RenderCase{"planet_liquids", "opengl"},
+						RenderCase{"planet_liquid_matters", "vulkan"}, RenderCase{"planet_liquid_matters", "opengl"},
+						RenderCase{"planet_liquid_scene", "vulkan"}, RenderCase{"planet_liquid_scene", "opengl"},
 						RenderCase{"planet_underwater", "vulkan"}, RenderCase{"planet_underwater", "opengl"},
 						RenderCase{"planet_biomes", "vulkan"}, RenderCase{"planet_biomes", "opengl"},
 						RenderCase{"planet_freeshape", "vulkan"}, RenderCase{"planet_freeshape", "opengl"},
@@ -849,6 +854,17 @@ INSTANTIATE_TEST_SUITE_P(BlendedLayer, RenderImage,
 INSTANTIATE_TEST_SUITE_P(SceneHaze, RenderImage,
 						 testing::Values(RenderCase{"scene_haze", "vulkan"}, RenderCase{"scene_haze", "opengl"}));
 
+// At half the render scale: a voxel layer over the 2D behind it, kept at the frame size, and the haze reading the layers
+// before its own in the target they share.
+INSTANTIATE_TEST_SUITE_P(ReducedRun, RenderImage,
+						 testing::Values(RenderCase{"stylemix", "vulkan", g_captureSize, "low"},
+										 RenderCase{"stylemix", "opengl", g_captureSize, "low"},
+										 RenderCase{"scene_haze", "vulkan", g_captureSize, "low"},
+										 RenderCase{"scene_haze", "opengl", g_captureSize, "low"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_low_" + iInfo.param.backend;
+						 });
+
 // The planet, its sky and the crate drawn at four samples as at one: the two references differ on the edges only, and
 // the planet covers a good part of both.
 TEST(RenderImageCompare, aPlanetDrawsTheSameAtOneAndFourSamples) {
@@ -875,7 +891,7 @@ TEST(RenderImageCompare, aPlanetDrawsTheSameAtOneAndFourSamples) {
 	}
 }
 
-// A Vulkan run without any usable device falls back to OpenGL and renders the OpenGL reference.
+// A Vulkan run without any usable device, even with a driver, falls back to OpenGL and renders the OpenGL reference.
 TEST(RenderFallback, vulkanWithoutDeviceRendersWithOpenGl) {
 #ifndef OWL_RUNNER_EXECUTABLE
 	GTEST_SKIP() << "OwlRunner is not built (OWL_BUILD_NEST=OFF).";
@@ -887,29 +903,34 @@ TEST(RenderFallback, vulkanWithoutDeviceRendersWithOpenGl) {
 	std::filesystem::create_directories(outDir);
 	const auto actualFile = outDir / "fallback.actual.png";
 	const auto logFile = outDir / "fallback.log";
-	std::filesystem::remove(actualFile);
-	// An ICD file that does not exist leaves the Vulkan loader without any device.
-	const auto command = std::format(R"(env -u OWL_OPENGL_SHADERS {} VK_ICD_FILENAMES="{}" "{}" --frame-bench "{}" )"
-									 R"(--project "{}" --assets "{}" --backend vulkan --frames 2 --warmup {} )"
-									 R"(--size {}x{} --capture "{}" > "{}" 2>&1)",
-									 getDriverEnvironment("opengl"), (outDir / "no_icd.json").string(),
-									 OWL_RUNNER_EXECUTABLE, (fixtures / "scenes" / "sprites.owl").string(),
-									 (test::getRootPath() / "engine_demo").string(), fixtures.string(), g_warmupFrames,
-									 g_captureSize.x(), g_captureSize.y(), actualFile.string(), logFile.string());
-	// NOLINTNEXTLINE(bugprone-command-processor) The runner must run in its own process (one GPU context).
-	const int status = std::system(command.c_str());
-	const auto log = readFile(logFile);
-	ASSERT_EQ(status, 0) << "OwlRunner failed, log: " << logFile << "\n" << getLogTail(log);
-	EXPECT_NE(log.find("The Vulkan renderer could not start, falling back to OpenGL"), std::string::npos)
-			<< "No fallback logged, log: " << logFile;
-	const auto actual = renderer::decodeImageFile(actualFile, 4);
-	ASSERT_TRUE(actual.valid) << "No capture written, log: " << logFile;
-	const auto expected = renderer::decodeImageFile(fixtures / "references" / "opengl" / "sprites.png", 4);
-	ASSERT_TRUE(expected.valid);
-	ASSERT_TRUE(expected.size.x() == actual.size.x() && expected.size.y() == actual.size.y());
-	EXPECT_TRUE(compareImages(actual.size, actual.pixels, expected.pixels, ImageTolerance{}).match)
-			<< "The fallback capture differs from the OpenGL reference: " << actualFile;
-	std::filesystem::remove(actualFile);
+	// An ICD file that does not exist leaves the Vulkan loader without any driver; the driver of a GPU the machine lacks
+	// starts Vulkan, down to the surface of the window, then finds no device.
+	for (const auto& driver: {outDir / "no_icd.json", getVulkanIcd().parent_path() / "asahi_icd.json"}) {
+		SCOPED_TRACE(driver);
+		std::filesystem::remove(actualFile);
+		const auto command =
+				std::format(R"(env -u OWL_OPENGL_SHADERS {} VK_ICD_FILENAMES="{}" "{}" --frame-bench "{}" )"
+							R"(--project "{}" --assets "{}" --backend vulkan --frames 2 --warmup {} )"
+							R"(--size {}x{} --capture "{}" > "{}" 2>&1)",
+							getDriverEnvironment("opengl"), driver.string(), OWL_RUNNER_EXECUTABLE,
+							(fixtures / "scenes" / "sprites.owl").string(),
+							(test::getRootPath() / "engine_demo").string(), fixtures.string(), g_warmupFrames,
+							g_captureSize.x(), g_captureSize.y(), actualFile.string(), logFile.string());
+		// NOLINTNEXTLINE(bugprone-command-processor) The runner must run in its own process (one GPU context).
+		const int status = std::system(command.c_str());
+		const auto log = readFile(logFile);
+		ASSERT_EQ(status, 0) << "OwlRunner failed, log: " << logFile << "\n" << getLogTail(log);
+		EXPECT_NE(log.find("The Vulkan renderer could not start, falling back to OpenGL"), std::string::npos)
+				<< "No fallback logged, log: " << logFile;
+		const auto actual = renderer::decodeImageFile(actualFile, 4);
+		ASSERT_TRUE(actual.valid) << "No capture written, log: " << logFile;
+		const auto expected = renderer::decodeImageFile(fixtures / "references" / "opengl" / "sprites.png", 4);
+		ASSERT_TRUE(expected.valid);
+		ASSERT_TRUE(expected.size.x() == actual.size.x() && expected.size.y() == actual.size.y());
+		EXPECT_TRUE(compareImages(actual.size, actual.pixels, expected.pixels, ImageTolerance{}).match)
+				<< "The fallback capture differs from the OpenGL reference: " << actualFile;
+		std::filesystem::remove(actualFile);
+	}
 #endif
 }
 

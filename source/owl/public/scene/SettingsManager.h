@@ -300,6 +300,8 @@ public:
 	static constexpr auto KeyQualityFarBodyPixels = "quality_far_body_pixels";
 	/// Built-in key: megabytes the maps of the bodies of a scene may hold (0 for no budget).
 	static constexpr auto KeyQualityBodyMemoryMb = "quality_body_memory_mb";
+	/// Detail of the planet liquids, 0 to 3 (`QualitySettings::liquidDetail`).
+	static constexpr auto KeyQualityLiquidDetail = "quality_liquid_detail";
 
 	/**
 	 * @brief

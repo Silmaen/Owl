@@ -109,8 +109,11 @@ FragmentOutput fragmentMain(VertexOutput input) {
 		scene.b = gTextures[0].SampleLevel(clamp(uv + offset, inset, 1.0f - inset), 0.0).b;
 	}
 	float3 color = max(scene.rgb, float3(0.0));
-	if (gParams.mode.y != 0)
-		color += gTextures[1].SampleLevel(input.svPosition.xy / gParams.frame.xy, 0.0).rgb * gParams.post.y;
+	if (gParams.mode.y != 0) {
+		// The bloom is half the frame: a texel of the frame inside, its filter would reach the opposite edge.
+		float2 texel = 1.0f / gParams.frame.xy;
+		color += gTextures[1].SampleLevel(clamp(input.svPosition.xy * texel, texel, 1.0f - texel), 0.0).rgb * gParams.post.y;
+	}
 	float exposure = gParams.post.x;
 	if (gParams.frame.w > 0.0)
 		exposure *= exp2(gParams.frame.z - gTextures[3].SampleLevel(float2(0.5, 0.5), 0.0).r);

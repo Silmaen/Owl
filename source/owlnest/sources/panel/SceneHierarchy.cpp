@@ -338,6 +338,9 @@ void drawCreateEffectsMenu(const auto& iTarget, const std::optional<commands::Ar
 	}
 	if (iPlanet && gui::widgets::menuItem({.glyph = gui::icon::globe, .label = "Planet River"}))
 		std::ignore = iTarget.execute("entity.create_planet_river", commands::CommandArgs{{"planet", *iParent}});
+	if (iPlanet && gui::widgets::menuItem({.glyph = gui::icon::globe, .label = "Planet Lake"}))
+		std::ignore = iTarget.execute("entity.create_planet_river",
+									  commands::CommandArgs{{"planet", *iParent}, {"lake", true}});
 	ImGui::EndMenu();
 }
 

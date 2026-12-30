@@ -187,6 +187,20 @@ void emitLiquids(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSett
 		ioOut << core::yaml::Key << "flowSpeed" << core::yaml::Value << liquid.flowSpeed;
 		ioOut << core::yaml::Key << "fogColor" << core::yaml::Value << liquid.fogColor;
 		ioOut << core::yaml::Key << "fogDensity" << core::yaml::Value << liquid.fogDensity;
+		if (std::abs(liquid.reflectivity - renderer::PlanetLiquid{}.reflectivity) > 1e-6f)
+			ioOut << core::yaml::Key << "reflectivity" << core::yaml::Value << liquid.reflectivity;
+		ioOut << core::yaml::Key << "clarity" << core::yaml::Value << liquid.clarity;
+		if (liquid.iridescence > 0.f)
+			ioOut << core::yaml::Key << "iridescence" << core::yaml::Value << liquid.iridescence;
+		if (liquid.pattern != renderer::PlanetLiquidPattern::None) {
+			ioOut << core::yaml::Key << "pattern" << core::yaml::Value
+				  << std::string{magic_enum::enum_name(liquid.pattern)};
+			ioOut << core::yaml::Key << "patternColor" << core::yaml::Value << liquid.patternColor;
+			ioOut << core::yaml::Key << "patternScale" << core::yaml::Value << liquid.patternScale;
+			ioOut << core::yaml::Key << "patternAmount" << core::yaml::Value << liquid.patternAmount;
+			ioOut << core::yaml::Key << "patternGlow" << core::yaml::Value << liquid.patternGlow;
+			ioOut << core::yaml::Key << "patternRoughness" << core::yaml::Value << liquid.patternRoughness;
+		}
 		ioOut << core::yaml::EndMap;
 	}
 	ioOut << core::yaml::EndSeq;
@@ -222,6 +236,17 @@ void readLiquids(const core::YamlNode& iNode, renderer::PlanetSettings& ioSettin
 			readValue(node["flowSpeed"], liquid.flowSpeed);
 			readValue(node["fogColor"], liquid.fogColor);
 			readValue(node["fogDensity"], liquid.fogDensity);
+			readValue(node["reflectivity"], liquid.reflectivity);
+			readValue(node["clarity"], liquid.clarity);
+			readValue(node["iridescence"], liquid.iridescence);
+			if (const auto pattern = node["pattern"]; pattern)
+				liquid.pattern = magic_enum::enum_cast<renderer::PlanetLiquidPattern>(pattern.as<std::string>())
+										 .value_or(renderer::PlanetLiquidPattern::None);
+			readValue(node["patternColor"], liquid.patternColor);
+			readValue(node["patternScale"], liquid.patternScale);
+			readValue(node["patternAmount"], liquid.patternAmount);
+			readValue(node["patternGlow"], liquid.patternGlow);
+			readValue(node["patternRoughness"], liquid.patternRoughness);
 			ioSettings.liquids.push_back(std::move(liquid));
 		}
 		readValue(iNode["seaLiquid"], ioSettings.seaLiquid);

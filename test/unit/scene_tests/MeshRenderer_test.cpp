@@ -366,6 +366,52 @@ TEST_F(MeshRendererTest, anActorOfADepthSortedWalkAreaIsDrawnFlatInDepth) {
 	EXPECT_EQ(flatDraws(false, false), 0u);
 }
 
+TEST_F(MeshRendererTest, consecutiveLayersAtTheRenderScaleShareOneTarget) {
+	auto& engineRenderer = app::Application::get().getRenderer();
+	// The passes of three mesh layers, the middle one drawn as pixel art or not.
+	const auto passesOf = [&engineRenderer](const std::string& iMiddle,
+											const float iScale) -> std::vector<std::string> {
+		renderer::RendererStackConfig config;
+		config.entries.push_back({.typeKey = "Renderer2D", .name = "world", .defaultConfig = {}});
+		config.entries.push_back({.typeKey = "RendererMesh", .name = "mesh_world", .defaultConfig = {}});
+		config.entries.push_back({.typeKey = "RendererMesh", .name = "mesh_middle", .defaultConfig = iMiddle});
+		config.entries.push_back({.typeKey = "RendererMesh", .name = "mesh_front", .defaultConfig = {}});
+		engineRenderer.setRenderStack(
+				renderer::RenderStack::buildFromConfig(config, renderer::EnabledRenderersConfig{}));
+		const auto sc = makeScene(true);
+		auto sprite = sc->createEntity("Behind");
+		sprite.addComponent<scene::component::RendererTag>().rendererName = "world";
+		sprite.addComponent<scene::component::SpriteRenderer>();
+		for (const auto* const layer: {"mesh_middle", "mesh_front"}) {
+			auto crate = sc->createEntity(layer);
+			crate.addComponent<scene::component::RendererTag>().rendererName = layer;
+			crate.addComponent<scene::component::MeshRenderer>().setMeshPath(cubePath());
+		}
+		auto quality = engineRenderer.getQuality();
+		const auto before = quality;
+		quality.renderScale = iScale;
+		engineRenderer.setQuality(quality);
+		sc->onStartRuntime();
+		sc->onRenderRuntime();
+		const auto compiled = engineRenderer.getRenderGraph().getCompiledPasses();
+		std::vector<std::string> passes{compiled.begin(), compiled.end()};
+		sc->onEndRuntime();
+		engineRenderer.setQuality(before);
+		return passes;
+	};
+	const auto shared = passesOf({}, 0.5f);
+	EXPECT_EQ(std::ranges::count(shared, "mesh_front"), 1);
+	EXPECT_EQ(std::ranges::count(shared, "reduced scene"), 1);
+	EXPECT_EQ(std::ranges::count(shared, "reduced blended depth"), 1);
+	EXPECT_EQ(std::ranges::count(shared, "reduced composite"), 1);
+	EXPECT_LT(std::ranges::find(shared, "mesh_front"), std::ranges::find(shared, "reduced composite"));
+	// A pixel-art layer has a size of its own: it ends the run before it.
+	const auto split = passesOf("PixelHeight: 90", 0.5f);
+	EXPECT_EQ(std::ranges::count(split, "reduced composite"), 2);
+	EXPECT_LT(std::ranges::find(split, "reduced composite"), std::ranges::find(split, "mesh_middle"));
+	EXPECT_EQ(std::ranges::count(passesOf({}, 1.f), "reduced composite"), 0);
+}
+
 TEST_F(MeshRendererTest, aPixelArtLayerIsDrawnSmallThenCompositedInPlay) {
 	useStack(false, "PixelHeight: 90\nPixelColorLevels: 6\nPixelOutline: [0, 0, 0, 1]");
 	const auto layer = app::Application::get().getRenderer().getRenderStack().findByName("mesh_world");

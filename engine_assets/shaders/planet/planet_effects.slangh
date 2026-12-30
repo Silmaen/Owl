@@ -5,8 +5,9 @@
 // graph[3]):
 //   graph[1].w: the liquid modes of the draw, bits: 1 the sea drawn on the ground flattened below the sea level, 2 a
 //   liquid surface (its vertices carry the depth in metres in uv.x, negative past the shore, and the index of the liquid
-//   in uv.y), 4 a seabed
-//   under a sea drawn on its own, 8 the eye under that sea.
+//   in uv.y; their normal is the up of the planet tilted by half the current), 4 a seabed
+//   under a sea drawn on its own, 8 the eye under that sea, 16 a liquid surface drawn over a finished scene: slots 1 and
+//   2 hold the colour and the depth of that scene, graph[5].w the steps of the reflected ray (0: the sky only).
 //   graph[2].w: exposure of the frame, for the emission of the liquids.
 //   graph[3]: x the distance in metres from which the relief map (slot 4) fades in over the vertex normals, 0 for
 //   everywhere; y the texels along a face of that map, 0 without one; w the height value of the sea surface. The Z axis
@@ -23,12 +24,13 @@
 // a planet with an ocean, a liquid surface or a continuous atmosphere; its texel 9 holds in x the roughness of the
 // liquid of the sea, texel 11 the radii of the sea and of the shell and the scale heights in metres, texel 12 the
 // scattering coefficients per metre. The liquid texels follow (buildPlanetLiquidTable): texel 13 the waves (height,
-// length, foam depth in metres, 1 when on), texel 14 the sea (index of its liquid, height scale), then four texels per
-// liquid from texel 15: shallow colour and depth, deep colour and roughness, linear emission and flow speed, fog colour
-// and density.
+// length, foam depth in metres, 1 when on), texel 14 the sea (index of its liquid, height scale), then seven texels
+// per liquid from texel 15: shallow colour and depth, deep colour and roughness, linear emission and flow speed, fog
+// colour and density, pattern colour and scale, pattern kind, amount, glow and roughness, reflectivity, iridescence and
+// clarity.
 
 static const int PLANET_TABLE_SLOT = 5;
-static const float PLANET_TABLE_WIDTH = 47.0f;
+static const float PLANET_TABLE_WIDTH = 71.0f;
 static const int PLANET_LIQUID_TEXEL = 13;
 static const float PLANET_WAVE_PERIOD = 16384.0f;
 
@@ -167,10 +169,19 @@ struct PlanetLiquid {
 	float flow;
 	float3 fog;
 	float fogDensity;
+	float3 patternColour;
+	float patternScale;
+	int pattern;
+	float patternAmount;
+	float patternGlow;
+	float patternRoughness;
+	float reflectivity;
+	float iridescence;
+	float clarity;
 };
 
 PlanetLiquid planetLiquid(int index) {
-	int first = PLANET_LIQUID_TEXEL + 2 + 4 * clamp(index, 0, 7);
+	int first = PLANET_LIQUID_TEXEL + 2 + 7 * clamp(index, 0, 7);
 	float4 a = planetTable(first);
 	float4 b = planetTable(first + 1);
 	float4 c = planetTable(first + 2);
@@ -184,6 +195,18 @@ PlanetLiquid planetLiquid(int index) {
 	liquid.flow = c.w;
 	liquid.fog = d.rgb;
 	liquid.fogDensity = d.w;
+	float4 e = planetTable(first + 4);
+	float4 f = planetTable(first + 5);
+	float4 g = planetTable(first + 6);
+	liquid.patternColour = e.rgb;
+	liquid.patternScale = max(e.w, 0.05f);
+	liquid.pattern = int(f.x + 0.5f);
+	liquid.patternAmount = f.y;
+	liquid.patternGlow = f.z;
+	liquid.patternRoughness = f.w;
+	liquid.reflectivity = g.x;
+	liquid.iridescence = g.y;
+	liquid.clarity = g.z;
 	return liquid;
 }
 
@@ -195,6 +218,91 @@ float3 planetReduced(float3 position) {
 						   dot(offsetWorld, planetAxisZ())) *
 					centre.w;
 	return gMaterial.graph[5].xyz + offset;
+}
+
+// A direction of the world in the frame of the planet.
+float3 planetToLocal(float3 world) {
+	return float3(dot(world, gMaterial.graph[1].xyz), dot(world, gMaterial.graph[2].xyz), dot(world, planetAxisZ()));
+}
+
+float planetLatticeHash(int3 cell, int period) {
+	int3 wrapped = ((cell % period) + period) % period;
+	uint h = (uint(wrapped.x) * 73856093u) ^ (uint(wrapped.y) * 19349663u) ^ (uint(wrapped.z) * 83492791u);
+	h = (h ^ (h >> 13)) * 1274126177u;
+	h = h ^ (h >> 16);
+	return float(h & 0xffffffu) / 16777215.0f;
+}
+
+// Value noise in [0, 1] that repeats every `period` cells, so it has no seam where the coordinates wrap.
+float planetLatticeNoise(float3 x, int period) {
+	float3 base = floor(x);
+	float3 f = x - base;
+	f = f * f * (3.0f - 2.0f * f);
+	int3 i = int3(base);
+	float4 low = float4(planetLatticeHash(i, period), planetLatticeHash(i + int3(1, 0, 0), period),
+						planetLatticeHash(i + int3(0, 1, 0), period), planetLatticeHash(i + int3(1, 1, 0), period));
+	float4 high = float4(planetLatticeHash(i + int3(0, 0, 1), period), planetLatticeHash(i + int3(1, 0, 1), period),
+						 planetLatticeHash(i + int3(0, 1, 1), period), planetLatticeHash(i + int3(1, 1, 1), period));
+	float4 across = lerp(low, high, f.z);
+	return lerp(lerp(across.x, across.y, f.x), lerp(across.z, across.w, f.x), f.y);
+}
+
+// Share of the second matter of a liquid (0 to 1) at a point of the planet frame, for a cell size: the plates of a
+// crust (1 crust), veins (2) or swirls (3).
+float planetPatternAt(PlanetLiquid liquid, float3 reduced, float scale) {
+	int period = max(int(PLANET_WAVE_PERIOD / scale + 0.5f), 1);
+	float3 p = reduced * (float(period) / PLANET_WAVE_PERIOD);
+	float warp = planetLatticeNoise(p + 7.3f, period);
+	if (liquid.pattern == 3) {
+		float bands = planetLatticeNoise(p + float3(warp, -warp, warp) * 1.6f, period);
+		float wave = 0.5f + 0.5f * sin(12.0f * (bands + 0.35f * warp));
+		return smoothstep(1.0f - liquid.patternAmount - 0.3f, 1.0f - liquid.patternAmount + 0.3f, wave);
+	}
+	// The lines of a ridged noise: 1 along the cracks or the veins.
+	float3 q = p + (warp - 0.5f) * 0.9f;
+	float broad = 1.0f - abs(2.0f * planetLatticeNoise(q, period) - 1.0f);
+	float fine = 1.0f - abs(2.0f * planetLatticeNoise(q * 3.0f + 3.1f, period * 3) - 1.0f);
+	float lines = broad * broad * 0.75f + broad * fine * 0.25f;
+	if (liquid.pattern == 1) {
+		float edge = lerp(0.1f, 0.95f, liquid.patternAmount);
+		return 1.0f - smoothstep(edge - 0.1f, edge + 0.08f, lines);
+	}
+	float edge = lerp(1.0f, 0.55f, liquid.patternAmount);
+	return smoothstep(edge - 0.12f, edge, lines);
+}
+
+// The pattern with cells that stay a few pixels wide: their size doubles with the distance, then its mean share.
+float planetPatternFiltered(PlanetLiquid liquid, float3 reduced, float footprint) {
+	float level = max(log2(footprint * 5.0f / liquid.patternScale), 0.0f);
+	float last = max(log2(4096.0f / liquid.patternScale), 0.0f);
+	float mean = liquid.pattern == 2 ? liquid.patternAmount * 0.4f : liquid.patternAmount;
+	if (level >= last + 1.0f)
+		return mean;
+	float fine = floor(level);
+	float blend = smoothstep(0.6f, 1.0f, level - fine);
+	float share = planetPatternAt(liquid, reduced, liquid.patternScale * exp2(fine));
+	if (blend > 0.0f)
+		share = lerp(share, planetPatternAt(liquid, reduced, liquid.patternScale * exp2(fine + 1.0f)), blend);
+	return lerp(share, mean, saturate(level - last));
+}
+
+// Two offsets in time of what a current carries, and the weight of the second: each starts over while it weighs
+// nothing, so the surface flows without stretching.
+float3 planetCurrentPhases(float speed, float size) {
+	float cycle = frac(gMaterial.graphTime.x * abs(speed) / max(size, 0.05f));
+	float other = frac(cycle + 0.5f);
+	return float3((cycle - 0.5f) * size, (other - 0.5f) * size, abs(2.0f * cycle - 1.0f));
+}
+
+// The pattern of a liquid carried by its current (planet frame, 0 to 1 long).
+float planetLiquidPattern(PlanetLiquid liquid, float3 reduced, float3 current, float footprint) {
+	if (liquid.flow == 0.0f)
+		return planetPatternFiltered(liquid, reduced, footprint);
+	float3 phases = planetCurrentPhases(liquid.flow, liquid.patternScale * 1.5f);
+	float3 along = current * sign(liquid.flow);
+	float first = planetPatternFiltered(liquid, reduced - along * phases.x, footprint);
+	float second = planetPatternFiltered(liquid, reduced - along * phases.y, footprint);
+	return lerp(first, second, phases.z);
 }
 
 // The normal of the waves: four directional waves in the planet frame, each a whole number of cycles per texture
@@ -211,12 +319,17 @@ float4 planetWaveNormal(float3 up, float3 reduced, float distance, float flow, f
 	float time = gMaterial.graphTime.x;
 	float3 slope = float3(0.0f, 0.0f, 0.0f);
 	float crest = 0.0f;
+	if (fade <= 0.0f)
+		return float4(up, 0.0f);
+	// A slow noise shifts each wave its own way, so that they do not weave a regular grid.
+	int swell = max(int(PLANET_WAVE_PERIOD / max(length * 1.7f, 0.1f) + 0.5f), 1);
+	float wander = 7.0f * planetLatticeNoise(reduced * (float(swell) / PLANET_WAVE_PERIOD), swell);
 	for (int i = 0; i < 4; ++i) {
 		float3 cycles = round(directions[i] * (PLANET_WAVE_PERIOD / max(length * lengths[i], 0.1f)));
 		float3 k = cycles * (6.2831853f / PLANET_WAVE_PERIOD);
 		float number = max(sqrt(dot(k, k)), 1e-4f);
 		float speed = sqrt(9.81f / number) + flow;
-		float phase = dot(k, reduced) - number * speed * time;
+		float phase = dot(k, reduced) - number * speed * time + wander * (1.0f + 0.7f * float(i));
 		float amplitude = height * heights[i] * fade;
 		slope += k * (amplitude * cos(phase));
 		if (i == 0)
@@ -228,43 +341,206 @@ float4 planetWaveNormal(float3 up, float3 reduced, float distance, float flow, f
 	return float4(normalize(world), crest * fade);
 }
 
+// The waves of a liquid: those of the sea drift by its flow, those of a river are carried along its current.
+float4 planetLiquidWaves(PlanetLiquid liquid, float3 up, float3 reduced, float3 current, float distance, float4 waves) {
+	if (dot(current, current) < 1e-6f)
+		return planetWaveNormal(up, reduced, distance, liquid.flow, waves.x, waves.y);
+	float3 phases = planetCurrentPhases(liquid.flow, waves.y * 2.0f);
+	float3 along = current * sign(liquid.flow);
+	float4 first = planetWaveNormal(up, reduced - along * phases.x, distance, 0.0f, waves.x, waves.y);
+	float4 second = planetWaveNormal(up, reduced - along * phases.y, distance, 0.0f, waves.x, waves.y);
+	float4 mixed = lerp(first, second, phases.z);
+	return float4(normalize(mixed.xyz), mixed.w);
+}
+
+static const int PLANET_SCENE_COLOUR_SLOT = 1;
+static const int PLANET_SCENE_DEPTH_SLOT = 2;
+
+bool planetSeesScene() {
+	return (planetLiquidModes() & 16) != 0;
+}
+
+// Where a camera-relative point lands on the scene behind (xy), and its distance along the axis of the view (z).
+float3 planetSceneAt(float3 position) {
+	float4 clip = mul(gScene.viewProjection, float4(position, 1.0f));
+	float2 ndc = clip.xy / max(clip.w, 1e-6f);
+#if defined(BACKEND_WEBGPU)
+	ndc.y = -ndc.y;
+#endif
+	return float3(ndc * 0.5f + 0.5f, clip.w);
+}
+
+// Distance along the axis of the view of the scene behind; 1e9 for the sky. The third row of the projection is a
+// multiple of the fourth plus a constant, which turns a depth back into a distance.
+float planetSceneDistance(float2 uv) {
+	float depth = gTextures[PLANET_SCENE_DEPTH_SLOT].SampleLevel(uv, 0.0f).r;
+	float3 row = gScene.viewProjection[3].xyz;
+	float ratio = dot(gScene.viewProjection[2].xyz, row) / max(dot(row, row), 1e-12f);
+	float away = depth - ratio;
+	return depth <= 0.0f || away <= 1e-12f ? 1e9f : gScene.viewProjection[2][3] / away;
+}
+
+float2 planetSceneInside(float2 uv) {
+	uint width = 1;
+	uint height = 1;
+	gTextures[PLANET_SCENE_COLOUR_SLOT].GetDimensions(width, height);
+	float2 inset = 0.5f / float2(max(width, 1u), max(height, 1u));
+	return clamp(uv, inset, 1.0f - inset);
+}
+
+// What a liquid shows of the scene behind it: its colour bent by the waves (rgb), and the metres of liquid the view
+// goes through (w).
+float4 planetSceneThrough(float3 position, float3 normal, float3 up, float depthMetres) {
+	float metres = gMaterial.graph[0].w;
+	float3 here = planetSceneAt(position);
+	float slant = length(position) / max(here.z, 1e-6f);
+	float straight = planetSceneDistance(planetSceneInside(here.xy)) - here.z;
+	// The bend grows with the depth, so that the shore stays in place.
+	float3 bend = (normal - up * dot(normal, up)) * (min(depthMetres, 4.0f) * 0.7f / metres);
+	float2 bent = planetSceneInside(planetSceneAt(position + bend).xy);
+	float through = planetSceneDistance(bent) - here.z;
+	// A bent view that lands on something in front of the liquid is dropped.
+	if (through <= 0.0f) {
+		bent = planetSceneInside(here.xy);
+		through = straight;
+	}
+	return float4(gTextures[PLANET_SCENE_COLOUR_SLOT].SampleLevel(bent, 0.0f).rgb, max(through, 0.0f) * slant * metres);
+}
+
+// What a reflected ray meets of the scene: its colour (rgb) and how much it stands for the sky (w): steps that grow with
+// the distance, then a bisection; it fades at the edges of the image, past which nothing is known.
+float4 planetSceneReflected(float3 position, float3 direction, float dither) {
+	int steps = int(gMaterial.graph[5].w + 0.5f);
+	if (steps <= 0)
+		return float4(0.0f, 0.0f, 0.0f, 0.0f);
+	float metres = gMaterial.graph[0].w;
+	float start = max(length(position) * 0.004f, 0.05f / metres);
+	// From the first step to a few times the distance to the eye, at least two kilometres.
+	float reach = max(length(position) * 6.0f, 2000.0f / metres);
+	float growth = pow(reach / start, 1.0f / float(steps));
+	float before = 0.0f;
+	float along = start * lerp(1.0f, growth, dither);
+	for (int i = 0; i < steps; ++i) {
+		float3 at = planetSceneAt(position + direction * along);
+		if (at.z <= 0.0f || any(at.xy < 0.0f) || any(at.xy > 1.0f))
+			break;
+		float behind = at.z - planetSceneDistance(at.xy);
+		if (behind > 0.0f) {
+			// Thicker than the step: the ray passes behind an object of the foreground.
+			if (behind > (along - before) * 1.5f + at.z * 0.01f)
+				break;
+			float low = before;
+			float high = along;
+			for (int j = 0; j < 5; ++j) {
+				float middle = 0.5f * (low + high);
+				float3 probe = planetSceneAt(position + direction * middle);
+				if (probe.z > planetSceneDistance(probe.xy))
+					high = middle;
+				else
+					low = middle;
+			}
+			float2 hit = planetSceneInside(planetSceneAt(position + direction * high).xy);
+			float2 edge = saturate(min(hit, 1.0f - hit) * 10.0f);
+			return float4(gTextures[PLANET_SCENE_COLOUR_SLOT].SampleLevel(hit, 0.0f).rgb, edge.x * edge.y);
+		}
+		before = along;
+		along *= growth;
+	}
+	return float4(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
 // A liquid surface: from the shallow colour at the shore to the deep colour with the depth, the roughness of the
-// liquid (the sun specular of the lighting), the sky reflected by Fresnel (Schlick, water), its emission whatever the
-// light; with the waves on, their normal and the foam of the shallows. Seen from below, the light of the sky through it.
-void planetLiquidShade(inout MaterialSurface ioSurface, float3 position, float depthMetres, int index, float3 deep) {
+// liquid (the sun specular of the lighting), the sky reflected by Fresnel (Schlick), its emission whatever the light;
+// its second matter and the waves carried by the current (planet frame, 0 to 1 long, zero for a sea), the foam of the
+// shallows. Seen from below, the light of the sky through it.
+void planetLiquidShade(inout MaterialSurface ioSurface, float3 position, float depthMetres, int index, float3 deep,
+					   float3 current, float2 pixel) {
 	PlanetLiquid liquid = planetLiquid(index);
 	float3 up = normalize(position - planetCentreFromEye());
 	float3 view = normalize(-position);
 	float daylight = saturate(dot(up, gMaterial.graph[7].xyz) * 2.0f + 0.25f);
+	float distance = length(position) * gMaterial.graph[0].w;
+	float3 reduced = planetReduced(position);
 	float4 waves = planetTable(PLANET_LIQUID_TEXEL);
 	float3 normal = up;
 	float foam = 0.0f;
 	if (waves.w > 0.5f) {
-		float distance = length(position) * gMaterial.graph[0].w;
-		float4 wave = planetWaveNormal(up, planetReduced(position), distance, liquid.flow, waves.x, waves.y);
+		float4 wave = planetLiquidWaves(liquid, up, reduced, current, distance, waves);
 		normal = wave.xyz;
 		if (waves.z > 0.0f)
 			foam = saturate(1.0f - depthMetres / waves.z) * (0.55f + 0.45f * wave.w);
+		// A thick liquid (lava) does not foam.
+		foam *= 1.0f - smoothstep(0.3f, 0.6f, liquid.roughness);
 	}
-	ioSurface.metallic = 0.0f;
-	ioSurface.emissive += liquid.emission * gMaterial.graph[2].w;
+	float second = 0.0f;
+	if (liquid.pattern > 0) {
+		// A sea without a current turns slowly about the axis of the planet.
+		float3 localUp = planetToLocal(up);
+		float3 carried = dot(current, current) < 1e-6f ? float3(localUp.z, 0.0f, -localUp.x) : current;
+		// The metres a pixel covers, the surface seen at a slant.
+		float footprint = distance * 0.0012f / max(sqrt(abs(dot(up, view))), 0.2f);
+		second = planetLiquidPattern(liquid, reduced, carried, footprint);
+		foam *= 1.0f - second;
+	}
+	ioSurface.emissive += liquid.emission * (gMaterial.graph[2].w * lerp(1.0f, liquid.patternGlow, second));
 	if (dot(up, view) < 0.0f) {
 		// From below: the surface lets the light of the sky through, tinted by the liquid.
+		ioSurface.metallic = 0.0f;
 		ioSurface.base.rgb = float3(0.0f, 0.0f, 0.0f);
 		ioSurface.normal = -normal;
 		ioSurface.roughness = 1.0f;
 		ioSurface.emissive += planetSkyColour() * authoredColor(liquid.shallow) * daylight;
 		return;
 	}
-	// A rough liquid (lava) blurs the sky it reflects into its own colour.
-	float fresnel = (0.02f + 0.98f * pow(1.0f - saturate(dot(normal, view)), 5.0f)) *
-					(1.0f - 0.9f * smoothstep(0.2f, 1.0f, liquid.roughness));
+	float roughness = lerp(liquid.roughness, liquid.patternRoughness, second);
 	float depth = saturate(depthMetres / liquid.depth);
 	float3 colour = lerp(authoredColor(liquid.shallow), deep, depth);
-	ioSurface.base.rgb = lerp(colour * (1.0f - fresnel), float3(0.8f, 0.82f, 0.82f), foam);
+	colour = lerp(colour, authoredColor(liquid.patternColour), second);
+	// A liquid metal is lit as a metal: its colour is the one of its reflection.
+	float metal = smoothstep(0.1f, 0.5f, liquid.reflectivity) * (1.0f - second);
+	// A rough liquid (lava) blurs the sky it reflects into its own colour.
+	float facing = saturate(dot(normal, view));
+	float fresnel = (liquid.reflectivity + (1.0f - liquid.reflectivity) * pow(1.0f - facing, 5.0f)) *
+					(1.0f - 0.9f * smoothstep(0.2f, 1.0f, roughness));
+	float3 tint = lerp(float3(1.0f, 1.0f, 1.0f), colour, metal);
+	// The bed seen through the liquid, dimmed and tinted by the metres the view crosses; the rest is the liquid itself.
+	float clear = 0.0f;
+	if (planetSeesScene() && liquid.clarity > 0.0f) {
+		float4 bed = planetSceneThrough(position, normal, up, depthMetres);
+		clear = exp(-3.0f * bed.w / liquid.clarity) * (1.0f - second) * (1.0f - foam) * (1.0f - metal);
+		float3 filter = lerp(float3(1.0f, 1.0f, 1.0f), saturate(authoredColor(liquid.shallow) * 2.0f), saturate(bed.w / liquid.clarity));
+		ioSurface.emissive += bed.rgb * filter * (clear * (1.0f - fresnel));
+	}
+	if (liquid.iridescence > 0.0f) {
+		// A thin film: its colour turns with the angle and with its thickness.
+		float film = planetLatticeNoise(reduced * 0.25f, 4096) + 0.5f * planetLatticeNoise(reduced, 16384);
+		film *= saturate(1600.0f / max(distance, 1.0f));
+		float3 hue = 0.5f + 0.5f * cos(6.2831853f * (facing * 1.3f + film * 1.8f + float3(0.0f, 0.33f, 0.67f)));
+		float sheen = liquid.iridescence * (1.0f - second);
+		tint = lerp(tint, hue * 2.0f, sheen);
+		fresnel = max(fresnel, sheen * 0.25f);
+	}
+	ioSurface.base.rgb = lerp(colour * ((1.0f - fresnel * (1.0f - metal)) * (1.0f - clear)), float3(0.8f, 0.82f, 0.82f), foam);
+	ioSurface.metallic = metal * (1.0f - foam);
 	ioSurface.normal = normal;
-	ioSurface.roughness = lerp(liquid.roughness, 0.7f, foam);
-	ioSurface.emissive += planetSkyColour() * (fresnel * daylight * (1.0f - foam));
+	ioSurface.roughness = lerp(roughness, 0.7f, foam);
+	// The sky brightens and pales toward the horizon, where a slanted view reflects it.
+	float slant = pow(1.0f - saturate(dot(reflect(-view, normal), up)), 3.0f);
+	float3 sky = planetSkyColour();
+	sky = lerp(sky, float3(1.0f, 1.0f, 1.0f) * dot(sky, float3(0.2126f, 0.7152f, 0.0722f)), 0.35f * slant) *
+		  (1.0f + 1.8f * slant);
+	float3 reflected = sky * daylight;
+	if (planetSeesScene() && fresnel > 0.01f && roughness < 0.5f) {
+		// Far waves are thinner than a pixel: their mean surface reflects, or the image would sparkle.
+		float calm = saturate(distance / max(waves.y * 14.0f, 1.0f));
+		float3 ray = reflect(-view, normalize(lerp(normal, up, 0.9f * calm)));
+		// A wave tilted from the eye would send the ray under the surface.
+		ray = normalize(ray + up * max(0.02f - dot(ray, up), 0.0f));
+		float dither = frac(52.9829189f * frac(dot(pixel, float2(0.06711056f, 0.00583715f))));
+		float4 scene = planetSceneReflected(position, ray, dither);
+		reflected = lerp(reflected, scene.rgb, scene.w * (1.0f - smoothstep(0.2f, 0.5f, roughness)));
+	}
+	ioSurface.emissive += reflected * tint * (fresnel * (1.0f - foam));
 }
 
 // The sea on the flattened ground, below the sea surface value: the liquid of the sea, its deep colour that of the
@@ -274,7 +550,8 @@ void planetOcean(inout MaterialSurface ioSurface, float value, float3 position) 
 	if ((planetLiquidModes() & 1) == 0 || value >= seaLevel)
 		return;
 	float4 sea = planetTable(PLANET_LIQUID_TEXEL + 1);
-	planetLiquidShade(ioSurface, position, (seaLevel - value) * sea.y, int(sea.x + 0.5f), ioSurface.base.rgb);
+	planetLiquidShade(ioSurface, position, (seaLevel - value) * sea.y, int(sea.x + 0.5f), ioSurface.base.rgb,
+					  float3(0.0f, 0.0f, 0.0f), float2(0.0f, 0.0f));
 }
 
 // The ground fades toward the colour of the sky with the distance: its lit colour by the transmittance, the sky colour
@@ -475,7 +752,12 @@ MaterialSurface planetLiquidSurface(SurfaceInput input) {
 	m.sheenRoughness = 0.0f;
 	m.anisotropy = 0.0f;
 	m.anisotropyRotation = 0.0f;
-	planetLiquidShade(m, input.position, input.uv.x, index, authoredColor(planetLiquid(index).deep));
+	// The normal of the vertices is the up of the planet tilted by half the current.
+	float3 up = normalize(input.position - planetCentreFromEye());
+	float3 tilted = normalize(input.normal);
+	float3 current = planetToLocal(tilted / max(dot(tilted, up), 0.1f) - up) * 2.0f;
+	planetLiquidShade(m, input.position, input.uv.x, index, authoredColor(planetLiquid(index).deep), current,
+					  input.pixel.xy);
 	planetAerialPerspective(m, input.position);
 	planetAtmosphereAlongView(m, input.position);
 	planetUnderwater(m, input.position);

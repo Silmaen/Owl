@@ -209,6 +209,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.liquids.front().shallowColor = {0.2f, 0.5f, 0.6f};
 	planet.settings.liquids.front().depth = 75.f;
 	planet.settings.liquids.front().roughness = 0.2f;
+	planet.settings.liquids.front().clarity = 3.5f;
 	planet.settings.liquids.push_back(renderer::PlanetLiquid::preset(renderer::PlanetLiquidPreset::Lava));
 	planet.settings.seaLiquid = "lava";
 	planet.settings.waves = true;
@@ -265,9 +266,10 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_TRUE(read.settings.ocean);
 	EXPECT_FLOAT_EQ(read.settings.liquids.front().depth, 75.f);
 	EXPECT_FLOAT_EQ(read.settings.liquids.front().roughness, 0.2f);
+	EXPECT_FLOAT_EQ(read.settings.liquids.front().clarity, 3.5f);
 	ASSERT_EQ(read.settings.liquids.size(), 2u);
 	EXPECT_EQ(read.settings.getSeaLiquid().name, "lava");
-	EXPECT_FLOAT_EQ(read.settings.getSeaLiquid().emission, 8000.f);
+	EXPECT_EQ(read.settings.getSeaLiquid(), renderer::PlanetLiquid::preset(renderer::PlanetLiquidPreset::Lava));
 	EXPECT_TRUE(read.settings.waves);
 	EXPECT_FLOAT_EQ(read.settings.waveHeight, 0.7f);
 	EXPECT_FLOAT_EQ(read.settings.foamDepth, 2.5f);

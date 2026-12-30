@@ -1,0 +1,331 @@
+Scene: Liquid Lakes
+FormatVersion: 7
+EnabledRenderers:
+- {Name: world, Enabled: false}
+- {Name: mesh_world, Enabled: true}
+- {Name: planet_world, Enabled: true}
+- {Name: ui, Enabled: false}
+Entities:
+- Entity: 4600000000000000001
+  Tag: {tag: LakesCamera}
+  Transform:
+    translation: [0, 1020, 0]
+    rotation: [-0.27, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Camera:
+    camera: {projectionType: Perspective, perspectiveFOV: 0.95, perspectiveNear: 0.3, perspectiveFar: 1000000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10,
+      toneMapping: Aces, postProcess: {ev100: 11, exposure: 0, autoExposure: false, bloom: true, bloomThreshold: 1, bloomKnee: 0.5, bloomIntensity: 0.06, bloomScatter: 0.7}}
+    primary: true
+    fixedAspectRatio: false
+  LuaScript:
+    scriptPath: gid:7d3a91c4e85f2b70:scripts/world/liquid_lakes.lua
+- Entity: 4600000000000000002
+  Tag: {tag: LakesSun}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [-0.22, 0.6, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Light: {type: Directional, enabled: true, color: [1, 0.86, 0.7], intensity: 5000, castShadows: true}
+- Entity: 4600000000000000004
+  Tag: {tag: LakesSky}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Environment: {ambient: [0.45, 0.5, 0.62], intensity: 900, showSky: false}
+- Entity: 4600000000000000003
+  Tag: {tag: LakesPlanet}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Planet:
+    seed: 7
+    heightResolution: 128
+    radius: 1000
+    heightScale: 60
+    seaLevel: 0.45
+    detailAmplitude: 0.02
+    detailFrequency: 24
+    maxLevel: 8
+    lodFactor: 2.5
+    chunkResolution: 16
+    liquids:
+    - {name: water, shallowColor: [0.15, 0.5, 0.5], deepColor: [0.04, 0.14, 0.36], depth: 6, flowSpeed: 0.4, clarity: 9}
+    - {name: lava, clarity: 0, shallowColor: [0.95, 0.45, 0.08], deepColor: [0.25, 0.04, 0.02], depth: 2, emissionColor: [1, 0.38, 0.06],
+      emission: 30000, roughness: 0.7, flowSpeed: 0.8, pattern: Crust, patternColor: [0.07, 0.05, 0.05], patternScale: 7,
+      patternAmount: 0.55, patternGlow: 0.01, patternRoughness: 0.95}
+    - {name: acid, clarity: 3, shallowColor: [0.7, 0.85, 0.2], deepColor: [0.2, 0.35, 0.05], depth: 6, emissionColor: [0.6, 1, 0.2],
+      emission: 600, roughness: 0.1, pattern: Veins, patternColor: [0.85, 1, 0.35], patternScale: 6, patternAmount: 0.35,
+      patternGlow: 8, patternRoughness: 0.3}
+    - {name: mercury, clarity: 0, shallowColor: [0.82, 0.82, 0.84], deepColor: [0.75, 0.76, 0.79], depth: 1, roughness: 0.04, reflectivity: 0.8}
+    - {name: oil, clarity: 0, shallowColor: [0.09, 0.07, 0.05], deepColor: [0.02, 0.016, 0.015], depth: 0.5, roughness: 0.08,
+      reflectivity: 0.05, iridescence: 0.8}
+    - {name: plasma, clarity: 1, shallowColor: [0.6, 0.2, 0.9], deepColor: [0.2, 0.05, 0.45], depth: 5, emissionColor: [0.62, 0.2, 1],
+      emission: 5000, roughness: 0.2, flowSpeed: 1.2, pattern: Swirl, patternColor: [0.1, 0.9, 1], patternScale: 14,
+      patternAmount: 0.5, patternGlow: 0.3, patternRoughness: 0.1}
+    landforms:
+    - {kind: Cap, axis: [0.12, 0.93, -0.35], angle: 5, width: 8, height: 1.2}
+    - {kind: Cap, axis: [-0.36, 0.93, 0.08], angle: 4, width: 7, height: 1}
+    - {kind: Cap, axis: [0.2, 0.93, 0.33], angle: 4, width: 7, height: 1.1}
+    seaLiquid: water
+    lowColor: [0.34, 0.36, 0.24]
+    highColor: [0.46, 0.38, 0.28]
+    peakColor: [0.94, 0.94, 0.96]
+    atmosphere: true
+    atmosphereHeight: 400
+    rayleighDepth: [0.046, 0.108, 0.265]
+    mieDepth: 0.02
+    scatteringIntensity: 3
+    ocean: true
+    waves: true
+    waveHeight: 0.05
+    waveLength: 5
+    foamDepth: 0.12
+    aerialDistance: 1500
+    scaledSpaceDistance: 0
+- Entity: 4600000000000000010
+  Tag: {tag: WaterLake}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 4600000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [-0.00, 1000, -60.00]
+  PlanetRiver: {width: 42, depth: 6, falloff: 6, fill: 0.85, liquid: water, lake: true, shoreNoise: 3}
+- Entity: 4600000000000000011
+  Tag: {tag: WaterLandmark}
+  Transform:
+    translation: [-0.00, 999.96, -90.00]
+    rotation: [0, 0.500, 0]
+    scale: [1.0, 1.0, 1.0]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:e8ce29d275a76fba:meshes/orbit/station.glb
+    color: [0.85, 0.85, 0.88, 1]
+    transparent: false
+- Entity: 4600000000000000012
+  Tag: {tag: WaterRock}
+  Transform:
+    translation: [-0.00, 997.55, -50.00]
+    rotation: [0.3, 0.000, 0.2]
+    scale: [3, 3, 3]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+    color: [0.8, 0.76, 0.7, 1]
+    transparent: false
+- Entity: 4600000000000000020
+  Tag: {tag: LavaLake}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 4600000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [-51.96, 1000, -30.00]
+  PlanetRiver: {width: 42, depth: 6, falloff: 6, fill: 0.85, liquid: lava, lake: true, shoreNoise: 3}
+- Entity: 4600000000000000021
+  Tag: {tag: LavaLandmark}
+  Transform:
+    translation: [-77.94, 999.96, -45.00]
+    rotation: [0, 1.547, 0]
+    scale: [7, 7, 7]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+    color: [0.85, 0.85, 0.88, 1]
+    transparent: false
+- Entity: 4600000000000000022
+  Tag: {tag: LavaRock}
+  Transform:
+    translation: [-43.30, 997.55, -25.00]
+    rotation: [0.3, 1.047, 0.2]
+    scale: [3, 3, 3]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+    color: [0.8, 0.76, 0.7, 1]
+    transparent: false
+- Entity: 4600000000000000030
+  Tag: {tag: AcidLake}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 4600000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [-51.96, 1000, 30.00]
+  PlanetRiver: {width: 42, depth: 6, falloff: 6, fill: 0.85, liquid: acid, lake: true, shoreNoise: 3}
+- Entity: 4600000000000000031
+  Tag: {tag: AcidLandmark}
+  Transform:
+    translation: [-77.94, 999.96, 45.00]
+    rotation: [0, 2.594, 0]
+    scale: [7, 7, 7]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+    color: [0.85, 0.85, 0.88, 1]
+    transparent: false
+- Entity: 4600000000000000032
+  Tag: {tag: AcidRock}
+  Transform:
+    translation: [-43.30, 997.55, 25.00]
+    rotation: [0.3, 2.094, 0.2]
+    scale: [3, 3, 3]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+    color: [0.8, 0.76, 0.7, 1]
+    transparent: false
+- Entity: 4600000000000000040
+  Tag: {tag: MercuryLake}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 4600000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [-0.00, 1000, 60.00]
+  PlanetRiver: {width: 42, depth: 6, falloff: 6, fill: 0.85, liquid: mercury, lake: true, shoreNoise: 3}
+- Entity: 4600000000000000041
+  Tag: {tag: MercuryLandmark}
+  Transform:
+    translation: [-0.00, 999.96, 90.00]
+    rotation: [0, 3.642, 0]
+    scale: [1.5, 1.5, 1.5]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:0f32cf58bd96b825:meshes/orbit/relay.glb
+    color: [0.85, 0.85, 0.88, 1]
+    transparent: false
+- Entity: 4600000000000000042
+  Tag: {tag: MercuryRock}
+  Transform:
+    translation: [-0.00, 997.55, 50.00]
+    rotation: [0.3, 3.142, 0.2]
+    scale: [3, 3, 3]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+    color: [0.8, 0.76, 0.7, 1]
+    transparent: false
+- Entity: 4600000000000000050
+  Tag: {tag: OilLake}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 4600000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [51.96, 1000, 30.00]
+  PlanetRiver: {width: 42, depth: 6, falloff: 6, fill: 0.85, liquid: oil, lake: true, shoreNoise: 3}
+- Entity: 4600000000000000051
+  Tag: {tag: OilLandmark}
+  Transform:
+    translation: [77.94, 999.96, 45.00]
+    rotation: [0, 4.689, 0]
+    scale: [2, 2, 2]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:5a1e0b7c2d9f4e01:meshes/assembly/hull.glb
+    color: [0.85, 0.85, 0.88, 1]
+    transparent: false
+- Entity: 4600000000000000052
+  Tag: {tag: OilRock}
+  Transform:
+    translation: [43.30, 997.55, 25.00]
+    rotation: [0.3, 4.189, 0.2]
+    scale: [3, 3, 3]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+    color: [0.8, 0.76, 0.7, 1]
+    transparent: false
+- Entity: 4600000000000000060
+  Tag: {tag: PlasmaLake}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 4600000000000000003}
+  Spline:
+    interpolation: CatmullRom
+    closed: false
+    resolution: 16
+    up: [0, 1, 0]
+    points:
+      - [51.96, 1000, -30.00]
+  PlanetRiver: {width: 42, depth: 6, falloff: 6, fill: 0.85, liquid: plasma, lake: true, shoreNoise: 3}
+- Entity: 4600000000000000061
+  Tag: {tag: PlasmaLandmark}
+  Transform:
+    translation: [77.94, 999.96, -45.00]
+    rotation: [0, 5.736, 0]
+    scale: [8, 8, 8]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+    color: [0.85, 0.85, 0.88, 1]
+    transparent: false
+- Entity: 4600000000000000062
+  Tag: {tag: PlasmaRock}
+  Transform:
+    translation: [43.30, 997.55, -25.00]
+    rotation: [0.3, 5.236, 0.2]
+    scale: [3, 3, 3]
+  Visibility: {gameVisible: true}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb
+    color: [0.8, 0.76, 0.7, 1]
+    transparent: false

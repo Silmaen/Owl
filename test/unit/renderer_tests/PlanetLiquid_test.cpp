@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,11 @@ TEST(PlanetLiquid, ThePresetsAreNamedAndDiffer) {
 	EXPECT_GT(lava.density, water.density);
 	EXPECT_LT(methane.density, water.density);
 	EXPECT_EQ(lava, lava.clamped());
+	EXPECT_EQ(lava.pattern, PlanetLiquidPattern::Crust);
+	EXPECT_LT(lava.patternGlow, 1.f);
+	EXPECT_GT(PlanetLiquid::preset(PlanetLiquidPreset::Mercury).reflectivity, 0.5f);
+	EXPECT_GT(PlanetLiquid::preset(PlanetLiquidPreset::Oil).iridescence, 0.f);
+	EXPECT_EQ(PlanetLiquid::preset(PlanetLiquidPreset::Plasma).pattern, PlanetLiquidPattern::Swirl);
 }
 
 TEST(PlanetLiquid, TheSeaTakesItsNamedLiquidElseTheFirstElseWater) {
@@ -110,14 +116,24 @@ TEST(PlanetLiquid, TheLiquidTableHoldsTheWavesTheSeaAndEachLiquid) {
 	EXPECT_FLOAT_EQ(table[4], 1.f);// the sea is the second liquid
 	EXPECT_FLOAT_EQ(table[5], 100.f);
 	EXPECT_FLOAT_EQ(table[6], 1.f);
-	// The second liquid starts at texel 6: shallow colour and depth, deep colour and roughness, emission, fog.
+	// The second liquid starts at texel 9: shallow colour and depth, deep colour and roughness, emission, fog,
+	// then the pattern and the reflection.
 	const auto lava = PlanetLiquid::preset(PlanetLiquidPreset::Lava);
-	EXPECT_FLOAT_EQ(table[24], lava.shallowColor.x());
-	EXPECT_FLOAT_EQ(table[27], lava.depth);
-	EXPECT_FLOAT_EQ(table[31], lava.roughness);
-	EXPECT_GT(table[32], table[34]);// orange glow: more red than blue
-	EXPECT_FLOAT_EQ(table[35], lava.flowSpeed);
-	EXPECT_FLOAT_EQ(table[39], lava.fogDensity);
+	const auto texels = std::span{table}.subspan(size_t{4} * (2 + g_planetLiquidTexels));
+	EXPECT_FLOAT_EQ(texels[0], lava.shallowColor.x());
+	EXPECT_FLOAT_EQ(texels[3], lava.depth);
+	EXPECT_FLOAT_EQ(texels[7], lava.roughness);
+	EXPECT_GT(texels[8], texels[10]);// orange glow: more red than blue
+	EXPECT_FLOAT_EQ(texels[11], lava.flowSpeed);
+	EXPECT_FLOAT_EQ(texels[15], lava.fogDensity);
+	EXPECT_FLOAT_EQ(texels[16], lava.patternColor.x());
+	EXPECT_FLOAT_EQ(texels[19], lava.patternScale);
+	EXPECT_FLOAT_EQ(texels[20], 1.f);// a crust
+	EXPECT_FLOAT_EQ(texels[21], lava.patternAmount);
+	EXPECT_FLOAT_EQ(texels[22], lava.patternGlow);
+	EXPECT_FLOAT_EQ(texels[23], lava.patternRoughness);
+	EXPECT_FLOAT_EQ(texels[24], lava.reflectivity);
+	EXPECT_FLOAT_EQ(texels[25], lava.iridescence);
 	EXPECT_EQ(g_planetLayerTableWidth, g_planetLiquidTableStart + g_planetLiquidTableWidth);
 }
 
@@ -240,6 +256,88 @@ TEST(PlanetLiquid, AFilledRiverHasALiquidMeshAndADryOneNone) {
 	EXPECT_GT(shore, 0u);
 }
 
+TEST(PlanetLiquid, TheCurrentOfARiverTiltsTheNormalsAlongItsPath) {
+	auto settings = flatSettings();
+	settings.chunkResolution = 32;
+	const PlanetSurface filled{settings, uniformMap(0.8f), 1, {equatorRiver("water")}};
+	const auto middle = filled.sampleRivers({0.0, 0.0, 1.0});
+	EXPECT_NEAR(middle.current.x(), 1.f, 1e-3f);// the path goes toward +X
+	EXPECT_NEAR(middle.current.norm(), 1.f, 1e-3f);
+	const auto bank = filled.sampleRivers(math::vec3d{0.0, 0.015, 1.0}.normalized());
+	EXPECT_GT(bank.current.norm(), 0.f);
+	EXPECT_LT(bank.current.norm(), 0.9f);
+	const auto chunk = buildPlanetChunk(filled, {.face = 4, .level = 3, .x = 4, .y = 4});
+	float tilt = 0.f;
+	for (const auto& vertex: chunk.liquidVertices) {
+		const math::vec3d up =
+				(math::vec3d{static_cast<double>(vertex.position.x()), static_cast<double>(vertex.position.y()),
+							 static_cast<double>(vertex.position.z())} +
+				 chunk.center)
+						.normalized();
+		const math::vec3 upFloat{static_cast<float>(up.x()), static_cast<float>(up.y()), static_cast<float>(up.z())};
+		tilt = std::max(tilt, (vertex.normal * (1.f / (vertex.normal * upFloat)) - upFloat).norm() * 2.f);
+	}
+	EXPECT_NEAR(tilt, 1.f, 0.02f);
+}
+
+TEST(PlanetLiquid, ALakeIsLevelOnASlopeAndItsBanksHoldIt) {
+	auto settings = flatSettings();
+	settings.chunkResolution = 32;
+	// A ground sloping along the longitude: a coarse map with a step the sampling smooths.
+	PlanetHeightMap slope{.size = {8, 4}, .values = {}, .packed = {}};
+	for (int row = 0; row < 4; ++row)
+		for (int column = 0; column < 8; ++column) slope.values.push_back(0.6f + 0.04f * static_cast<float>(column));
+	const PlanetRiverPath lake{.points = {{0.0, 0.0, 1.0}},
+							   .width = 60.f,
+							   .depth = 10.f,
+							   .falloff = 20.f,
+							   .fill = 0.8f,
+							   .liquid = "water",
+							   .lake = true};
+	const PlanetSurface plain{settings, slope, 1};
+	const PlanetSurface dug{settings, slope, 1, {lake}};
+	ASSERT_TRUE(dug.hasLiquidMeshes());
+	const math::vec3d centre{0.0, 0.0, 1.0};
+	const auto sample = dug.sampleLake(centre);
+	EXPECT_FLOAT_EQ(sample.weight, 1.f);
+	EXPECT_NEAR(sample.level, plain.getValue(centre) - 0.02f, 1e-4f);// 2 m of 10 left unfilled
+	EXPECT_NEAR(dug.getValue(centre), sample.level - 0.08f, 1e-4f);
+	// Half way over the banks the ground is at the surface or above, on the low side too.
+	for (const double side: {-1.0, 1.0}) {
+		const auto bank = math::vec3d{side * 0.04, 0.0, 1.0}.normalized();
+		EXPECT_NEAR(dug.sampleLake(bank).weight, 0.5f, 0.02f);
+		EXPECT_GE(dug.getValue(bank), sample.level - 2e-3f);
+	}
+	const auto away = math::vec3d{0.2, 0.0, 1.0}.normalized();
+	EXPECT_FLOAT_EQ(dug.getValue(away), plain.getValue(away));
+	// One radius for every wet vertex.
+	const auto chunk = buildPlanetChunk(dug, {.face = 4, .level = 4, .x = 8, .y = 8});
+	ASSERT_FALSE(chunk.liquidIndices.empty());
+	for (const auto& vertex: chunk.liquidVertices) {
+		const math::vec3d position{static_cast<double>(vertex.position.x()), static_cast<double>(vertex.position.y()),
+								   static_cast<double>(vertex.position.z())};
+		EXPECT_NEAR((position + chunk.center).norm(), 1000.0 + dug.getHeightOf(sample.level), 1e-2);
+	}
+}
+
+TEST(PlanetLiquid, TheShoreNoiseMovesTheBanksWithinItsReach) {
+	const auto settings = flatSettings();
+	auto river = equatorRiver("water");
+	const PlanetSurface even{settings, uniformMap(0.8f), 1, {river}};
+	river.shoreNoise = 6.f;
+	const PlanetSurface wandering{settings, uniformMap(0.8f), 1, {river}};
+	size_t moved = 0;
+	for (int index = -20; index <= 20; ++index) {
+		const double along = 0.01 * static_cast<double>(index);
+		if (std::abs(wandering.sampleRivers(math::vec3d{along, 0.015, 1.0}.normalized()).weight -
+					 even.sampleRivers(math::vec3d{along, 0.015, 1.0}.normalized()).weight) > 0.02f)
+			++moved;
+		// 20 m of bed and banks and 6 m of noise: nothing past 26 m.
+		EXPECT_FLOAT_EQ(wandering.sampleRivers(math::vec3d{along, 0.028, 1.0}.normalized()).weight, 0.f);
+	}
+	EXPECT_GT(moved, 10u);
+}
+
 TEST(PlanetLiquid, ARiverUnderTheSeaLevelLeavesItToTheSea) {
 	auto settings = flatSettings();
 	const PlanetChunkKey key{.face = 4, .level = 3, .x = 4, .y = 4};
@@ -262,4 +360,32 @@ TEST(PlanetLiquid, TheTerrainKeepsItsChunksOnlyWhileTheRiversStay) {
 	const auto same = mkShared<const PlanetSurface>(recoloured, map, 1, rivers);
 	terrain.setSurface(same);
 	EXPECT_EQ(terrain.getSurface(), same);
+}
+
+TEST(PlanetLiquid, GlowingBedsLightTheirSurroundings) {
+	auto settings = flatSettings();
+	settings.liquids = {PlanetLiquid::preset(PlanetLiquidPreset::Water),
+						PlanetLiquid::preset(PlanetLiquidPreset::Lava)};
+	const math::vec3d eye{0.0, 0.0, 1050.0};
+	EXPECT_TRUE((
+			PlanetSurface{settings, uniformMap(0.8f), 1, {equatorRiver("water")}}.collectLiquidLights(eye, 8).empty()));
+	const PlanetSurface surface{settings, uniformMap(0.8f), 1, {equatorRiver("lava")}};
+	const auto all = surface.collectLiquidLights(eye, 64);
+	ASSERT_GT(all.size(), 2u);
+	double before = 0.0;
+	for (const auto& light: all) {
+		// On the surface of the liquid, along the equator, as wide as the bed, nearest first.
+		EXPECT_NEAR(light.position.y(), 0.0, 1.0);
+		EXPECT_NEAR(std::abs(light.along.y()), 0.0, 1e-3);
+		EXPECT_NEAR(light.along * light.position.normalized(), 0.0, 1e-9);
+		EXPECT_GT(light.luminance.x(), light.luminance.z());
+		EXPECT_GE((light.position - eye).norm(), before);
+		before = (light.position - eye).norm();
+	}
+	const auto some = surface.collectLiquidLights(eye, 2);
+	ASSERT_EQ(some.size(), 2u);
+	EXPECT_LE(some[1].luminance.x(), some[0].luminance.x());
+	EXPECT_LE(some[1].luminance.x(), all[1].luminance.x());
+	EXPECT_TRUE(surface.collectLiquidLights(eye, 0).empty());
+	EXPECT_TRUE(surface.collectLiquidLights({0.0, 0.0, 1e6}, 8).empty());
 }

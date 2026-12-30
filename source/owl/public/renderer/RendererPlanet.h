@@ -254,6 +254,38 @@ public:
 	 */
 	void setCloudComposite(const shared<gpu::Texture2D>& iClouds, const shared<gpu::Texture2D>& iSceneDepth);
 
+	/// Distance from the eye, in metres, under which a liquid shows and reflects the scene.
+	static constexpr double g_liquidSceneDistance = 4000.0;
+
+	/**
+	 * @brief
+	 *  Keep the liquid surfaces near the eye out of `drawPlanet`, for `drawLiquids` to draw over the finished scene.
+	 * @param[in] iDeferred True to keep those drawn from now on, dropping the ones already kept; false to draw them.
+	 */
+	void setLiquidsDeferred(bool iDeferred);
+
+	/**
+	 * @brief
+	 *  Leave the liquid surfaces out of `drawPlanet`: the depth of the beds under them.
+	 * @param[in] iHidden True to leave them out.
+	 */
+	void setLiquidsHidden(bool iHidden);
+
+	/**
+	 * @brief
+	 *  Check whether liquid surfaces wait for `drawLiquids`.
+	 * @return True when some do.
+	 */
+	[[nodiscard]] auto hasDeferredLiquids() const -> bool;
+
+	/**
+	 * @brief
+	 *  Draw the liquid surfaces kept, showing the scene through them and, by the quality, reflected on them.
+	 * @param[in] iColor Copy of the linear colour of the scene, null to draw them opaque under the sky only.
+	 * @param[in] iDepth Copy of its depth, of the same size.
+	 */
+	void drawLiquids(const shared<gpu::Texture2D>& iColor, const shared<gpu::Texture2D>& iDepth);
+
 	/**
 	 * @brief
 	 *  Counters since the last reset.

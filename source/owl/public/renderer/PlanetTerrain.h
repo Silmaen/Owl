@@ -300,7 +300,21 @@ enum struct PlanetLiquidPreset : uint8_t {
 	Water,///< Blue-green, glossy, 1000 kg/m3.
 	Lava,///< Dark red crust glowing orange, rough, 3100 kg/m3.
 	Methane,///< Pale amber, very glossy, 450 kg/m3.
-	Acid///< Yellow-green, faintly glowing, 1800 kg/m3.
+	Acid,///< Yellow-green with glowing veins, 1800 kg/m3.
+	Mercury,///< Liquid metal, a mirror, 13500 kg/m3.
+	Oil,///< Black and iridescent, 870 kg/m3.
+	Plasma///< Violet and cyan glowing swirls, 1200 kg/m3.
+};
+
+/**
+ * @brief
+ *  How the second matter of a liquid is spread over its surface.
+ */
+enum struct PlanetLiquidPattern : uint8_t {
+	None,///< One matter only.
+	Crust,///< Plates of the second matter, the liquid showing in the cracks between them: lava, ice floes.
+	Veins,///< Thin threads of the second matter in the liquid.
+	Swirl,///< Wide twisted bands of both.
 };
 
 /**
@@ -309,7 +323,8 @@ enum struct PlanetLiquidPreset : uint8_t {
  *
  * The colour goes from `shallowColor` at the shore to `deepColor` where the liquid is `depth` metres deep. The emission
  * is added whatever the light, so a glowing liquid shows on the night side. Under the surface the view fades into
- * `fogColor` by `fogDensity` per metre.
+ * `fogColor` by `fogDensity` per metre. A `pattern` spreads a second matter over the surface, carried by the current,
+ * with its own colour, roughness and share of the emission.
  */
 struct OWL_API PlanetLiquid {
 	/// Name the sea and the rivers refer to it by.
@@ -334,6 +349,24 @@ struct OWL_API PlanetLiquid {
 	math::vec3 fogColor{0.05f, 0.25f, 0.3f};
 	/// Fog of the view under the surface, per metre.
 	float fogDensity = 0.04f;
+	/// Share of the light reflected head-on, from 0 to 1: 0.02 for water, 0.8 for a liquid metal.
+	float reflectivity = 0.02f;
+	/// Depth, in metres, through which the bed stops showing; 0 for an opaque liquid.
+	float clarity = 8.f;
+	/// Strength of the rainbow sheen of the surface, from 0 to 1: oil, a soap film.
+	float iridescence = 0.f;
+	/// How the second matter is spread over the surface.
+	PlanetLiquidPattern pattern = PlanetLiquidPattern::None;
+	/// Colour of the second matter.
+	math::vec3 patternColor{0.05f, 0.04f, 0.04f};
+	/// Size of a plate, of the space between veins or of a swirl, in metres.
+	float patternScale = 12.f;
+	/// Share of the surface the second matter takes, from 0 to 1.
+	float patternAmount = 0.5f;
+	/// Share of the emission the second matter gives, from 0 (a cold crust) to 1, more for glowing veins (at most 10).
+	float patternGlow = 0.f;
+	/// Perceptual roughness of the second matter.
+	float patternRoughness = 0.9f;
 
 	/**
 	 * @brief
@@ -370,7 +403,8 @@ constexpr size_t g_planetMaxRiverPoints = 512;
  *  A river, a lava flow or a canyon carved into the relief of a planet along a path.
  *
  * Within `width / 2` of the path the ground is lowered by `depth`, then rises back over `falloff` metres. A river
- * named after a liquid of the planet is filled with it up to `fill` of its depth; without one it stays dry.
+ * named after a liquid of the planet is filled with it up to `fill` of its depth; without one it stays dry. A `lake`
+ * keeps a level surface instead of following the ground.
  */
 struct OWL_API PlanetRiverPath {
 	/// The path, unit directions from the centre of the planet, in the planet frame (at most `g_planetMaxRiverPoints`).
@@ -385,6 +419,10 @@ struct OWL_API PlanetRiverPath {
 	float fill = 0.8f;
 	/// Name of the liquid of the bed (a `PlanetLiquid` of the planet); empty or unknown leaves it dry.
 	std::string liquid;
+	/// A lake: the surface is level, at the lowest ground of the path less the unfilled depth, and the banks hold it.
+	bool lake = false;
+	/// How far the shore wanders from the path, in metres; 0 keeps the width even.
+	float shoreNoise = 0.f;
 
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
@@ -853,8 +891,10 @@ constexpr uint32_t g_planetAtlasColumns = 2;
 
 /// First texel of the liquid texels (`buildPlanetLiquidTable`) in the layer table the terrain shader reads.
 constexpr uint32_t g_planetLiquidTableStart = 13;
-/// Texels of the liquid table: two of waves, then four per liquid.
-constexpr uint32_t g_planetLiquidTableWidth = 2 + 4 * static_cast<uint32_t>(g_planetMaxLiquids);
+/// Texels a liquid takes in the liquid table.
+constexpr uint32_t g_planetLiquidTexels = 7;
+/// Texels of the liquid table: two of waves, then those of each liquid.
+constexpr uint32_t g_planetLiquidTableWidth = 2 + g_planetLiquidTexels * static_cast<uint32_t>(g_planetMaxLiquids);
 /// Texels of the layer table the terrain shader reads: those of `buildPlanetLayerTable`, the surface texels, the liquids.
 constexpr uint32_t g_planetLayerTableWidth = g_planetLiquidTableStart + g_planetLiquidTableWidth;
 
@@ -873,8 +913,9 @@ constexpr uint32_t g_planetLayerTableWidth = g_planetLiquidTableStart + g_planet
  * @brief
  *  The liquid texels that follow the surface texels in the texture the terrain shader reads: the waves (height and
  *  length in metres, foam depth in metres, 1 when the waves are on), the sea (index of its liquid, height scale in
- *  metres, 1 with a seabed, 0), then four texels per liquid: shallow colour (sRGB) and depth in metres, deep colour
- *  (sRGB) and roughness, linear emission times its luminance in nits and flow speed, fog colour (sRGB) and fog density.
+ *  metres, 1 with a seabed, 0), then seven texels per liquid: shallow colour (sRGB) and depth in metres, deep colour
+ *  (sRGB) and roughness, linear emission times its luminance in nits and flow speed, fog colour (sRGB) and fog density,
+ *  colour (sRGB) and scale of the pattern, its kind, amount, glow and roughness, then the reflectivity, iridescence and clarity.
  * @param[in] iSettings The planet settings.
  * @return `4 * g_planetLiquidTableWidth` floats.
  */
@@ -1002,6 +1043,23 @@ public:
 		int32_t liquid = -1;
 		/// Share of the depth of that bed its liquid fills.
 		float fill = 0.f;
+		/// Current of that bed: along its path, from 0 on the banks to 1 in the middle, in the planet frame.
+		math::vec3 current{0.f, 0.f, 0.f};
+	};
+
+	/**
+	 * @brief
+	 *  A lake in a direction.
+	 */
+	struct LakeSample {
+		/// 0 away from every lake, 0.5 where the banks stop holding the liquid, 1 over the flat bed.
+		float weight = 0.f;
+		/// Height value of the surface of the liquid.
+		float level = 0.f;
+		/// Height value of the bed.
+		float bed = 0.f;
+		/// Index of the liquid in the settings, -1 when the lake is dry.
+		int32_t liquid = -1;
 	};
 
 	/**
@@ -1019,6 +1077,14 @@ public:
 	 * @return The carve of the deepest bed there and its liquid.
 	 */
 	[[nodiscard]] auto sampleRivers(const math::vec3d& iDirection) const -> RiverSample;
+
+	/**
+	 * @brief
+	 *  The lake holding a direction.
+	 * @param[in] iDirection Unit direction from the centre.
+	 * @return The lake of the largest weight there.
+	 */
+	[[nodiscard]] auto sampleLake(const math::vec3d& iDirection) const -> LakeSample;
 
 	/**
 	 * @brief
@@ -1135,6 +1201,31 @@ public:
 
 	/**
 	 * @brief
+	 *  A stretch of a river or a lake whose liquid glows, as a rectangle of light facing up.
+	 */
+	struct LiquidLight {
+		/// Centre of the stretch on the surface of the liquid, in metres in the planet frame.
+		math::vec3d position{0.0, 0.0, 0.0};
+		/// Unit direction along the path, in the planet frame.
+		math::vec3d along{1.0, 0.0, 0.0};
+		/// Half length along the path and half width of the liquid, in metres.
+		math::vec2 halfSize{0.f, 0.f};
+		/// Linear colour times the mean luminance of the surface, in nits.
+		math::vec3 luminance{0.f, 0.f, 0.f};
+	};
+
+	/**
+	 * @brief
+	 *  The glowing stretches of the rivers and the lakes nearest to a point. The farthest ones fade out, so that a
+	 *  moving eye sees no light appear.
+	 * @param[in] iEye The point, in metres in the planet frame.
+	 * @param[in] iMaxCount Most stretches given.
+	 * @return The stretches, nearest first.
+	 */
+	[[nodiscard]] auto collectLiquidLights(const math::vec3d& iEye, size_t iMaxCount) const -> std::vector<LiquidLight>;
+
+	/**
+	 * @brief
 	 *  Whether the chunks carry a liquid mesh: the sea over a seabed, or a river filled with a liquid.
 	 * @return True when a chunk can have one.
 	 */
@@ -1179,7 +1270,35 @@ private:
 		float fill = 0.f;
 		/// Index of the liquid, -1 dry.
 		int32_t liquid = -1;
+		/// How far the shore wanders, in radians of the planet.
+		double shoreNoise = 0.0;
+		/// Cycles of the shore noise per planet radius.
+		float shoreFrequency = 0.f;
+		/// Height value of the surface of a lake.
+		float level = 0.f;
 	};
+	/// The nearest point of a path.
+	struct Nearest {
+		/// Distance to the path, in planet radii, the shore noise added.
+		double distance = 0.0;
+		/// Along the path there; zero for a path of one point.
+		math::vec3d along{0.0, 0.0, 0.0};
+	};
+	/**
+	 * @brief
+	 *  Nearest point of a path from a direction.
+	 * @param[in] iRiver The path.
+	 * @param[in] iDirection Unit direction from the centre.
+	 * @return The nearest point; none when the path is out of reach.
+	 */
+	[[nodiscard]] auto findNearest(const River& iRiver, const math::vec3d& iDirection) const -> std::optional<Nearest>;
+	/**
+	 * @brief
+	 *  Height value of the ground before the rivers, the lakes and the stamps.
+	 * @param[in] iDirection Unit direction from the centre.
+	 * @return The value.
+	 */
+	[[nodiscard]] auto getGroundValue(const math::vec3d& iDirection) const -> float;
 	/// Clamped settings.
 	PlanetSettings m_settings;
 	/// Height map.
@@ -1192,6 +1311,15 @@ private:
 	std::vector<PlanetRiverPath> m_rivers;
 	/// Rivers ready to sample.
 	std::vector<River> m_riverCaps;
+	/// The lakes, prepared for `sampleLake`.
+	std::vector<River> m_lakes;
+	/**
+	 * @brief
+	 *  Cut the glowing rivers and lakes into the stretches of `collectLiquidLights`.
+	 */
+	void buildLiquidLights();
+	/// Every glowing stretch of the planet.
+	std::vector<LiquidLight> m_liquidLights;
 	/// Radius map of a mesh shape.
 	PlanetShapeMap m_shapeMap;
 	/// Centre of mass of the shape of spheres, in planet radii.

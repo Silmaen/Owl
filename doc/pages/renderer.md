@@ -1143,11 +1143,11 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
 
 `renderer::DecalPass` (`engine_assets/shaders/decal/decal.slang`) projects the image of a `Decal` component onto the 3D
 scene. The frame keeps an `effect depth` target when a decal, a volume, a soft emitter or a material reading the scene
-exists. When every drawn layer draws into the scene colour, it holds copies of the depth of the scene colour
-(`Framebuffer::copyAttachment`, no geometry drawn again): a particle layer copies it before its particles, a mesh layer
+exists. When every 3D layer draws into one target, the scene colour or the reduced target of a render scale, it holds
+copies of the depth of that target (`Framebuffer::copyAttachment`, no geometry drawn again): a particle layer copies it before its particles, a mesh layer
 before its meshes and again once its opaque meshes are drawn (`RendererMesh::setAfterOpaque`), before its volumes, its
-blended meshes and its decals. With a layer drawn elsewhere (pixel art, a render scale, multisampling) the `effect
-depth` pass draws the opaque meshes and voxels into it instead. A mesh layer draws each decal routed to it
+blended meshes and its decals. With layers in several targets (pixel art, multisampling, a layer splitting those at a
+render scale) the `effect depth` pass draws the opaque meshes and voxels into it instead. A mesh layer draws each decal routed to it
 (`RendererTag`, else the first mesh layer) as one full-frame quad: the fragment shader rebuilds the world position of
 the scene depth (`inverseViewProjection`, reversed-Z), takes it into the box (`inverse` of the entity transform) and
 discards what lies outside, fades by the depth inside the box and, with `angleFade`, by the angle between the surface
@@ -1180,7 +1180,8 @@ flowchart LR
 
 `renderer::QualitySettings` is what a player chooses: `renderScale`, `shadowScale`, `maxCascades`, `lodBias`,
 `msaaSamples`, `particleScale`, `textureScale`, `volumeSteps`, `cloudScale`, `anisotropy`, `impostorScreenSize`,
-`shadowCacheFrames`, `farBodyPixels`, `bodyMemoryMb`, `temporalAntiAliasing`, `dynamicResolution` and `targetFrameMs`, with the presets `low`, `medium`, `high` (the defaults: nothing is
+`shadowCacheFrames`, `farBodyPixels`, `bodyMemoryMb`, `liquidDetail`,
+`temporalAntiAliasing`, `dynamicResolution` and `targetFrameMs`, with the presets `low`, `medium`, `high` (the defaults: nothing is
 scaled) and `ultra` (`QualitySettings::fromPreset`, `getPreset`, `presetName`, `parsePreset`). No preset sets the
 temporal anti-aliasing nor the dynamic resolution: `getPreset` does not look at them and choosing a preset keeps them
 (`withPresetValues`).
@@ -1205,15 +1206,17 @@ temporal anti-aliasing nor the dynamic resolution: `getPreset` does not look at 
 | `shadowCacheFrames` | Frames a far shadow cascade or the map of a still local light is kept, 1 to 30 (presets 8, 4, 1, 1; 1 draws every map every frame, see [kept shadow maps](#renderer-lights)) |
 | `farBodyPixels` | Size on screen, in pixels, under which a planet gives back its maps and finer chunks, 0 to 512 (presets 64, 32, 0, 0; 0 keeps every planet whole, see [far bodies](planets.md#planets-residency)) |
 | `bodyMemoryMb`  | Megabytes the planets of a scene may hold together, the least recently seen released first (presets 256, 512, 0, 0; 0 for no budget) |
+| `liquidDetail`  | What the liquids of the planets draw, 0 to 3 (presets 0, 1, 2, 3): lights cast by the glowing ones (0, 4, 8, 16), transparency from 1, reflections of the scenery from 2 (24 then 48 steps, see [liquids](planets.md#planets-liquid-scene)) |
 
-The render scale reuses the pixel-art path: a 3D layer is drawn into a target of the scaled size, then a composite
-pass reads its colour and its depth attachment and filters it up into the scene colour (colours weighted by coverage so a silhouette does not blend
-with the empty texels, depth written nearest so the layers after it test against it). 2D layers, the HUD, the editor and
-layers already drawn as pixel art keep their own size. A planet layer starts from a reduced copy of the scene and its
-composite writes every pixel, so its sky and atmosphere, blended over what is behind them, are not lost. Another layer
-starts from that copy too, and its composite lands the colour first where its blended meshes are in front (a depth of
-the layer with them, not written), then where its opaque meshes are, with their depth. The polylines of a reduced
-layer are drawn after its composite, at the frame size, tested against the depth it wrote. The texture scale applies to the images embedded in the mesh
+Consecutive 3D layers at a render scale below 1 draw into one target of the scaled size (`reduced scene`), their depth
+test and their blending as at full scale, then one `reduced composite` pass brings its colour and its depth attachment
+into the scene colour (depth written nearest, so the layers after it test against it). The run ends at a layer drawn
+otherwise: 2D, particles, pixel art. 2D layers, the HUD, the editor and layers drawn as pixel art keep their own size.
+The target starts from a reduced copy of the scene when a layer was drawn before the run. The composite covers every
+pixel when the run is drawn first or holds a planet layer, whose sky has no depth; otherwise it lands where the meshes
+of the run are, the blended ones included (`reduced blended depth`), and the 2D behind stays at the frame size. The
+polylines of the layers are drawn after the composite, at the frame size, tested against the depth it wrote.
+The texture scale applies to the images embedded in the mesh
 files (glTF, OBJ), raw or KTX2; sprites, HUD textures, atlases and `.owlmat` maps keep their size.
 
 With `msaaSamples` above 1 (the `ultra` preset has 4), a 3D layer is drawn into a multisampled target of the frame
@@ -1233,7 +1236,7 @@ under the settings of the player (the image tests use it).
 `SettingsManager` keeps them in the settings (`quality_preset`, `quality_render_scale`, `quality_shadow_scale`,
 `quality_max_cascades`, `quality_lod_bias`, `quality_msaa_samples`, `quality_particle_scale`, `quality_texture_scale`,
 `quality_volume_steps`, `quality_cloud_scale`, `quality_anisotropy`, `quality_impostor_size`,
-`quality_shadow_cache_frames`, `quality_far_body_pixels`, `quality_body_memory_mb`, `quality_temporal`,
+`quality_shadow_cache_frames`, `quality_far_body_pixels`, `quality_body_memory_mb`, `quality_liquid_detail`, `quality_temporal`,
 `quality_dynamic_resolution`, `quality_target_frame_ms`):
 the preset gives the values, each key overrides its field, `applyBuiltins` hands the result to the renderer. Lua:
 `settings.get_quality_preset`, `settings.set_quality_preset`, `settings.get_quality`, `settings.set_quality`.
@@ -1292,9 +1295,8 @@ without handing it over) and gives each new one to `renderer::DynamicResolution`
   of the settings when the option is off or the backend times no frame (WebGPU, Null); the temporal history, at the
   frame size, is kept across the steps.
 
-Below 1 each 3D layer pays a fixed cost at the frame size (a copy of the scene into its target, one or two
-composites), so the first steps under 1 may cost more than they save in a scene of several 3D layers: the scale then
-goes on down until the target is met. `OwlRunner --frame-bench` reports the scale of each frame (`render_scale`).
+Below 1 a run of 3D layers pays one fixed cost at the frame size, its composite: the first step under 1 may cost more
+than it saves in a frame of cheap pixels, and the scale then goes on down until the target is met. `OwlRunner --frame-bench` reports the scale of each frame (`render_scale`).
 
 A backend keeps at most `g_maxPendingTimings` (1024) timings for `popGpuFrameTimings` when nobody hands them over.
 

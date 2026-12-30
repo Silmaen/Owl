@@ -1,0 +1,10 @@
+# The liquid lakes: the camera turns past the six lakes and faces the lava after a sixth of its turn; the bed of a lake
+# is edited through the editor command, the edit undone.
+scene: ../../../engine_demo/scenes/liquid_lakes.owl
+steps:
+  - frames: 2
+  - expect: {gamestate: lakes_facing, equals: water}
+  - {command: component.set, args: {entity: LavaLake, component: PlanetRiver, values: {depth: 7}}}
+  - undo: 1
+  - frames: 600
+  - expect: {gamestate: lakes_facing, equals: lava}

@@ -184,7 +184,7 @@ auto createPlanet(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs)
 	return PreparedCommand{.command = mkUniq<CreateEntityCommand>(entity), .applied = true, .entity = entity.getUUID()};
 }
 
-// A river child of a planet: five spline points across its +Y pole, a bed filled with the liquid of the sea.
+// A river is five spline points across the +Y pole of the planet, a lake one point at the pole.
 auto createPlanetRiver(const shared<scene::Scene>& ioScene, const CommandArgs& iArgs) -> Prepared {
 	auto found = entityArg(*ioScene, iArgs, "planet");
 	if (!found)
@@ -196,11 +196,12 @@ auto createPlanetRiver(const shared<scene::Scene>& ioScene, const CommandArgs& i
 	const double length = iArgs.get<double>("length").value_or(120.0);
 	if (!std::isfinite(length) || length <= 0.0)
 		return fail(CommandError::InvalidArgument, "`length` must be positive");
-	auto entity = ioScene->createEntity(iArgs.getText("name", "River"));
+	const bool lake = iArgs.get<bool>("lake").value_or(false);
+	auto entity = ioScene->createEntity(iArgs.getText("name", lake ? "Lake" : "River"));
 	auto& spline = entity.addComponent<scene::component::Spline>();
 	std::vector<math::SplinePoint> points;
 	const double radius = settings.radius + static_cast<double>(settings.heightScale);
-	for (int index = -2; index <= 2; ++index) {
+	for (int index = lake ? 0 : -2; index <= (lake ? 0 : 2); ++index) {
 		const double along = length * 0.25 * static_cast<double>(index) / settings.radius;
 		const double across =
 				0.15 * length * 0.25 * (index % 2 == 0 ? 0.0 : static_cast<double>(index)) / settings.radius;
@@ -213,6 +214,12 @@ auto createPlanetRiver(const shared<scene::Scene>& ioScene, const CommandArgs& i
 	spline.curve.setPoints(std::move(points));
 	auto& river = entity.addComponent<scene::component::PlanetRiver>();
 	river.liquid = iArgs.getText("liquid", settings.getSeaLiquid().name);
+	if (lake) {
+		river.lake = true;
+		river.width = static_cast<float>(length * 0.8);
+		river.falloff = static_cast<float>(length * 0.2);
+		river.shoreNoise = static_cast<float>(length * 0.05);
+	}
 	ioScene->setParent(entity, planetEntity);
 	return PreparedCommand{.command = mkUniq<CreateEntityCommand>(entity), .applied = true, .entity = entity.getUUID()};
 }
@@ -437,7 +444,10 @@ void registerCreationCommands(CommandRegistry& ioRegistry) {
 					  {.name = "liquid",
 					   .type = ArgType::Text,
 					   .description = "Liquid of the bed, a liquid of the planet; empty for a dry canyon (the liquid "
-									  "of the sea when absent)."}},
+									  "of the sea when absent)."},
+					  {.name = "lake",
+					   .type = ArgType::Bool,
+					   .description = "A round lake with a level surface, `length` metres wide, instead of a river."}},
 			 .factory = createPlanetRiver});
 	ioRegistry.add(
 			{.name = "particles.preview",

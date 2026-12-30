@@ -176,6 +176,16 @@ struct InternalData {
 	bool rampProgramRead = false;
 };
 
+// A liquid surface kept for `drawLiquids`.
+struct QueuedLiquid {
+	Renderer3D::MeshHandle mesh;
+	math::mat4 model;
+	MeshDrawParams params;
+	std::array<math::vec4, g_materialBlockValueCount> values{};
+	std::array<shared<gpu::Texture2D>, 6> textures;
+	size_t textureCount = 0;
+};
+
 struct FrameData {
 	math::mat4 relativeViewProjection = math::identity<float, 4>();
 	PlanetSun sun;
@@ -190,6 +200,10 @@ struct FrameData {
 	std::vector<QueuedShell> captured;
 	shared<gpu::Texture2D> compositeClouds;
 	shared<gpu::Texture2D> compositeDepth;
+	// Whether `drawPlanet` keeps the near liquid surfaces for `drawLiquids`, and those kept.
+	bool deferLiquids = false;
+	bool hideLiquids = false;
+	std::vector<QueuedLiquid> liquids;
 };
 
 
@@ -559,6 +573,10 @@ constexpr uint32_t g_liquidSea = 1u;
 constexpr uint32_t g_liquidSurface = 2u;
 constexpr uint32_t g_liquidFloor = 4u;
 constexpr uint32_t g_liquidEyeUnder = 8u;
+constexpr uint32_t g_liquidOverScene = 16u;
+// Slots of the scene colour and depth of a liquid drawn over it, those of the layer atlases the liquids do not read.
+constexpr size_t g_sceneColorSlot = 0;
+constexpr size_t g_sceneDepthSlot = 1;
 
 // The liquid modes of the ground: flattened sea, seabed (also a body without a sea), the eye under it.
 static auto groundLiquidModes(const PlanetSettings& iSettings, const PlanetPlacement& iPlacement) -> uint32_t {
@@ -842,6 +860,13 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	// The view of the pass: the camera, or the light camera of a shadow cascade.
 	const bool cull = m_renderer.get3D().isReady();
 	const auto frustum = math::Frustum::fromViewProjection(m_renderer.get3D().getViewProjection());
+	// Seen from over its clouds, a planet keeps its liquids under them.
+	const bool deferLiquids =
+			data.deferLiquids && !depthOnly && !iParams.placement.scaledSpace &&
+			std::ranges::none_of(settings.shells, [&](const PlanetShell& iShell) -> bool {
+				return iShell.kind != PlanetShellKind::Ring && iShell.opacity > 0.f &&
+					   iParams.placement.center.norm() > (settings.radius + static_cast<double>(iShell.height)) * scale;
+			});
 	for (const auto& chunk: iTerrain.getDrawList()) {
 		const math::vec3d turned =
 				iParams.axisX * chunk.center.x() + iParams.axisY * chunk.center.y() + iParams.axisZ * chunk.center.z();
@@ -864,12 +889,21 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 		}
 		const math::mat4 model = modelOf(position, scale, iParams);
 		m_renderer.get3D().drawMesh(chunk.mesh, model, textureSpan, params);
-		if (!chunk.liquid || program == nullptr)
+		if (!chunk.liquid || program == nullptr || data.hideLiquids)
 			continue;
 		// The liquid surfaces do not geomorph: their uv carry the depth and the liquid.
 		auto liquidValues = values;
 		liquidValues[1].w() = static_cast<float>(g_liquidSurface | (groundModes & g_liquidEyeUnder));
 		liquidValues[4].w() = 0.f;
+		if (deferLiquids && position.norm() - chunk.extent * scale < RendererPlanet::g_liquidSceneDistance * scale) {
+			data.liquids.push_back({.mesh = chunk.liquid,
+									.model = model,
+									.params = params,
+									.values = liquidValues,
+									.textures = textures.slots,
+									.textureCount = textures.count});
+			continue;
+		}
 		params.programValues = liquidValues;
 		m_renderer.get3D().drawMesh(chunk.liquid, model, textureSpan, params);
 	}
@@ -987,6 +1021,39 @@ void RendererPlanet::setCloudComposite(const shared<gpu::Texture2D>& iClouds,
 	auto& data = *mp_frame;
 	data.compositeClouds = iClouds;
 	data.compositeDepth = iSceneDepth;
+}
+
+void RendererPlanet::setLiquidsDeferred(const bool iDeferred) {
+	auto& data = *mp_frame;
+	data.deferLiquids = iDeferred;
+	if (iDeferred)
+		data.liquids.clear();
+}
+
+void RendererPlanet::setLiquidsHidden(const bool iHidden) { mp_frame->hideLiquids = iHidden; }
+
+auto RendererPlanet::hasDeferredLiquids() const -> bool { return !mp_frame->liquids.empty(); }
+
+void RendererPlanet::drawLiquids(const shared<gpu::Texture2D>& iColor, const shared<gpu::Texture2D>& iDepth) {
+	OWL_PROFILE_FUNCTION()
+
+	auto& data = *mp_frame;
+	const bool overScene = iColor && iDepth;
+	const auto steps = static_cast<float>(m_renderer.getQuality().getLiquidReflectionSteps());
+	for (auto& queued: data.liquids) {
+		if (overScene) {
+			queued.textures[g_sceneColorSlot] = iColor;
+			queued.textures[g_sceneDepthSlot] = iDepth;
+			queued.values[1].w() += static_cast<float>(g_liquidOverScene);
+			queued.values[5].w() = steps;
+		}
+		queued.params.programValues = queued.values;
+		m_renderer.get3D().drawMesh(queued.mesh, queued.model,
+									std::span<const shared<gpu::Texture2D>>{queued.textures}.first(
+											std::max<size_t>(queued.textureCount, 2)),
+									queued.params);
+	}
+	data.liquids.clear();
 }
 
 auto RendererPlanet::getStats() -> Stats { return (*mp_frame).stats; }

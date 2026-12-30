@@ -266,6 +266,7 @@ auto SettingsManager::readQuality() const -> renderer::QualitySettings {
 	number(KeyQualityShadowCacheFrames, quality.shadowCacheFrames);
 	number(KeyQualityFarBodyPixels, quality.farBodyPixels);
 	number(KeyQualityBodyMemoryMb, quality.bodyMemoryMb);
+	number(KeyQualityLiquidDetail, quality.liquidDetail);
 	return quality.clamped();
 }
 
@@ -289,6 +290,7 @@ void SettingsManager::writeQuality(const renderer::QualitySettings& iQuality) {
 	set(KeyQualityShadowCacheFrames, static_cast<int64_t>(quality.shadowCacheFrames));
 	set(KeyQualityFarBodyPixels, quality.farBodyPixels);
 	set(KeyQualityBodyMemoryMb, static_cast<int64_t>(quality.bodyMemoryMb));
+	set(KeyQualityLiquidDetail, static_cast<int64_t>(quality.liquidDetail));
 }
 
 void SettingsManager::applyQuality() const {

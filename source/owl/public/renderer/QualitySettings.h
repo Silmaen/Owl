@@ -40,7 +40,7 @@ enum struct QualityPreset : uint8_t {
  * of the volumes), `cloudScale` (the size the volumetric planet clouds are marched at), `anisotropy` (the
  * anisotropic filtering of the filtered textures, Vulkan) `shadowCacheFrames` (the frames a far shadow cascade
  * or a still local light keeps its map, `ShadowCachePolicy`), `farBodyPixels` and `bodyMemoryMb` (the residency of
- * the far bodies, `ResidencyPolicy`).
+ * the far bodies, `ResidencyPolicy`), `liquidDetail` (what the liquids of the planets show, reflect and light).
  */
 struct OWL_API QualitySettings {
 	/// Fraction of the frame size the 3D layers are drawn at, from 0.25 to 1; they are filtered up to the frame.
@@ -77,6 +77,8 @@ struct OWL_API QualitySettings {
 	float farBodyPixels = 0.f;
 	/// Megabytes the maps of the bodies of a scene may hold, the least recently seen released first (0: no budget).
 	uint32_t bodyMemoryMb = 0;
+	/// Detail of the planet liquids, 0 to 3: opaque, then see-through and lighting the banks, reflecting the scene, finer.
+	uint32_t liquidDetail = 2;
 
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")
@@ -145,6 +147,20 @@ struct OWL_API QualitySettings {
 	 * @return The size, from 256 to 4096.
 	 */
 	[[nodiscard]] auto scaledShadowResolution(uint32_t iResolution) const -> uint32_t;
+
+	/**
+	 * @brief
+	 *  Most glowing stretches of liquid lighting the scene around the eye.
+	 * @return The count for `liquidDetail`: 0, 4, 8 or 16.
+	 */
+	[[nodiscard]] auto getLiquidLightCount() const -> uint32_t;
+
+	/**
+	 * @brief
+	 *  Steps of the ray looking for what a liquid reflects of the scene.
+	 * @return The count for `liquidDetail`: 0 (the sky only) under 2, then 24 or 48.
+	 */
+	[[nodiscard]] auto getLiquidReflectionSteps() const -> uint32_t;
 
 	/**
 	 * @brief

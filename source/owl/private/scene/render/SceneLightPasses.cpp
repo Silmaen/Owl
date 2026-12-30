@@ -326,6 +326,44 @@ auto SceneRenderer::pushStarLight(const Entity& iLight, const math::vec3d& iEye,
 	return toStar * -1.f;
 }
 
+void SceneRenderer::pushLiquidLights(const math::vec3d& iEye) {
+	const size_t budget = rendering().getQuality().getLiquidLightCount();
+	if (budget == 0)
+		return;
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	size_t count = 0;
+	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
+		const Entity entity{handle, &m_scene};
+		if (!planet.m_runtime.terrain || !planet.m_runtime.terrain->getSurface() ||
+			!m_scene.isEffectivelyVisible(entity, editorMode))
+			continue;
+		const auto frame = component::getPlanetFrame(m_scene, entity);
+		const math::vec3d offset = iEye - frame.centre;
+		const auto lights = planet.m_runtime.terrain->getSurface()->collectLiquidLights(
+				{offset * frame.axisX, offset * frame.axisY, offset * frame.axisZ}, budget - count);
+		const auto toWorld = [&frame](const math::vec3d& iVector) -> math::vec3d {
+			return frame.axisX * iVector.x() + frame.axisY * iVector.y() + frame.axisZ * iVector.z();
+		};
+		for (const auto& light: lights) {
+			if (m_gpuLights.size() >= renderer::Renderer3D::g_maxLights)
+				return;
+			const math::vec3 position = toFloatVector(frame.centre + toWorld(light.position) - getViewOrigin());
+			const math::vec3 up = toFloatVector(toWorld(light.position.normalized()));
+			const math::vec3 half = toFloatVector(toWorld(light.along)) * light.halfSize.x();
+			m_gpuLights.push_back(
+					{.positionRange = {position.x(), position.y(), position.z(),
+									   12.f * std::max(light.halfSize.x(), light.halfSize.y())},
+					 .directionType = {up.x(), up.y(), up.z(), static_cast<float>(component::Light::Type::Rectangle)},
+					 .color = {light.luminance.x(), light.luminance.y(), light.luminance.z(), 0.f},
+					 .spotCosines = {1.f, 0.f, -1.f, 0.7f * light.halfSize.y()},
+					 .area = {half.x(), half.y(), half.z(), light.halfSize.y()}});
+			++count;
+		}
+		if (count >= budget)
+			return;
+	}
+}
+
 void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 	using Graph = renderer::RenderGraph;
 	const bool editorMode = m_scene.status == Scene::Status::Editing;
@@ -414,6 +452,7 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 			m_shadowSettings.lightIndex = static_cast<int32_t>(m_gpuLights.size() - 1);
 		}
 	}
+	pushLiquidLights(eyeWorld);
 	rendering().get3D().setSceneLights(m_gpuLights);
 	// The layer sun stands in for a scene that has no light at all, never for lights switched off.
 	rendering().get3D().setLayerSun(m_scene.m_registry.view<component::Light>().empty());

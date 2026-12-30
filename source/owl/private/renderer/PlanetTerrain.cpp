@@ -221,12 +221,19 @@ auto PlanetLiquid::preset(const PlanetLiquidPreset iPreset) -> PlanetLiquid {
 					.deepColor = {0.25f, 0.04f, 0.02f},
 					.depth = 2.f,
 					.emissionColor = {1.f, 0.38f, 0.06f},
-					.emission = 8000.f,
+					.emission = 30000.f,
 					.roughness = 0.7f,
 					.density = 3100.f,
 					.flowSpeed = 0.2f,
 					.fogColor = {0.9f, 0.3f, 0.05f},
-					.fogDensity = 2.f};
+					.fogDensity = 2.f,
+					.clarity = 0.f,
+					.pattern = PlanetLiquidPattern::Crust,
+					.patternColor = {0.07f, 0.05f, 0.05f},
+					.patternScale = 14.f,
+					.patternAmount = 0.55f,
+					.patternGlow = 0.01f,
+					.patternRoughness = 0.95f};
 		case PlanetLiquidPreset::Methane:
 			return {.name = "methane",
 					.shallowColor = {0.55f, 0.45f, 0.25f},
@@ -238,7 +245,8 @@ auto PlanetLiquid::preset(const PlanetLiquidPreset iPreset) -> PlanetLiquid {
 					.density = 450.f,
 					.flowSpeed = 0.8f,
 					.fogColor = {0.35f, 0.25f, 0.1f},
-					.fogDensity = 0.02f};
+					.fogDensity = 0.02f,
+					.clarity = 25.f};
 		case PlanetLiquidPreset::Acid:
 			return {.name = "acid",
 					.shallowColor = {0.7f, 0.85f, 0.2f},
@@ -250,7 +258,58 @@ auto PlanetLiquid::preset(const PlanetLiquidPreset iPreset) -> PlanetLiquid {
 					.density = 1800.f,
 					.flowSpeed = 0.4f,
 					.fogColor = {0.4f, 0.55f, 0.1f},
-					.fogDensity = 0.15f};
+					.fogDensity = 0.15f,
+					.clarity = 1.5f,
+					.pattern = PlanetLiquidPattern::Veins,
+					.patternColor = {0.85f, 1.f, 0.35f},
+					.patternScale = 9.f,
+					.patternAmount = 0.35f,
+					.patternGlow = 8.f,
+					.patternRoughness = 0.3f};
+		case PlanetLiquidPreset::Mercury:
+			return {.name = "mercury",
+					.shallowColor = {0.82f, 0.82f, 0.84f},
+					.deepColor = {0.75f, 0.76f, 0.79f},
+					.depth = 1.f,
+					.roughness = 0.04f,
+					.density = 13500.f,
+					.flowSpeed = 0.3f,
+					.fogColor = {0.3f, 0.3f, 0.32f},
+					.fogDensity = 50.f,
+					.reflectivity = 0.8f,
+					.clarity = 0.f};
+		case PlanetLiquidPreset::Oil:
+			return {.name = "oil",
+					.shallowColor = {0.09f, 0.07f, 0.05f},
+					.deepColor = {0.02f, 0.016f, 0.015f},
+					.depth = 0.5f,
+					.roughness = 0.08f,
+					.density = 870.f,
+					.flowSpeed = 0.15f,
+					.fogColor = {0.02f, 0.015f, 0.01f},
+					.fogDensity = 5.f,
+					.reflectivity = 0.05f,
+					.clarity = 0.f,
+					.iridescence = 0.8f};
+		case PlanetLiquidPreset::Plasma:
+			return {.name = "plasma",
+					.shallowColor = {0.6f, 0.2f, 0.9f},
+					.deepColor = {0.2f, 0.05f, 0.45f},
+					.depth = 5.f,
+					.emissionColor = {0.62f, 0.2f, 1.f},
+					.emission = 5000.f,
+					.roughness = 0.2f,
+					.density = 1200.f,
+					.flowSpeed = 1.2f,
+					.fogColor = {0.5f, 0.2f, 0.8f},
+					.fogDensity = 0.3f,
+					.clarity = 1.f,
+					.pattern = PlanetLiquidPattern::Swirl,
+					.patternColor = {0.1f, 0.9f, 1.f},
+					.patternScale = 25.f,
+					.patternAmount = 0.5f,
+					.patternGlow = 0.3f,
+					.patternRoughness = 0.1f};
 	}
 	return {};
 }
@@ -268,6 +327,14 @@ auto PlanetLiquid::clamped() const -> PlanetLiquid {
 	out.flowSpeed = clampFinite(flowSpeed, -1e3f, 1e3f, defaults.flowSpeed);
 	out.fogColor = clampColor(fogColor);
 	out.fogDensity = clampFinite(fogDensity, 0.f, 1e3f, defaults.fogDensity);
+	out.clarity = clampFinite(clarity, 0.f, 1e5f, defaults.clarity);
+	out.reflectivity = clampFinite(reflectivity, 0.f, 1.f, defaults.reflectivity);
+	out.iridescence = clampFinite(iridescence, 0.f, 1.f, defaults.iridescence);
+	out.patternColor = clampColor(patternColor);
+	out.patternScale = clampFinite(patternScale, 0.05f, 4096.f, defaults.patternScale);
+	out.patternAmount = clampFinite(patternAmount, 0.f, 1.f, defaults.patternAmount);
+	out.patternGlow = clampFinite(patternGlow, 0.f, 10.f, defaults.patternGlow);
+	out.patternRoughness = clampFinite(patternRoughness, 0.f, 1.f, defaults.patternRoughness);
 	return out;
 }
 
@@ -671,6 +738,20 @@ auto PlanetHeightMap::sample(const math::vec3d& iDirection) const -> float {
 	return (project(z, y, x < 0.f) * wx + project(x, z, y < 0.f) * wy + project(x, y, z < 0.f) * wz) / total;
 }
 
+namespace {
+
+// Mean light a liquid gives off: its emission, less in the share its second matter takes.
+auto getPlanetLiquidLuminance(const PlanetLiquid& iLiquid) -> math::vec3 {
+	const float amount = iLiquid.pattern == PlanetLiquidPattern::None ? 0.f : iLiquid.patternAmount;
+	const float mean = iLiquid.emission * std::lerp(1.f, iLiquid.patternGlow, amount);
+	return math::vec3{ColorEncoder::srgbToLinear(iLiquid.emissionColor.x()),
+					  ColorEncoder::srgbToLinear(iLiquid.emissionColor.y()),
+					  ColorEncoder::srgbToLinear(iLiquid.emissionColor.z())} *
+		   mean;
+}
+
+}// namespace
+
 PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iHeights, const uint64_t iSeed,
 							 std::vector<PlanetRiverPath> iRivers, PlanetShapeMap iShapeMap)
 	: m_settings{iSettings.clamped()}, m_heights{std::move(iHeights)}, m_seed{iSeed},
@@ -685,6 +766,7 @@ PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iH
 		path.depth = clampFinite(path.depth, 0.f, 1e7f, PlanetRiverPath{}.depth);
 		path.falloff = clampFinite(path.falloff, 0.f, 1e7f, PlanetRiverPath{}.falloff);
 		path.fill = clampFinite(path.fill, 0.f, 1.f, PlanetRiverPath{}.fill);
+		path.shoreNoise = clampFinite(path.shoreNoise, 0.f, 1e7f, 0.f);
 		River river;
 		for (const auto& point: path.points) {
 			if (const double length = point.norm(); length > 0.0 && std::isfinite(length))
@@ -698,10 +780,13 @@ PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iH
 		river.centre = sum.norm() > 1e-9 ? sum.normalized() : river.points.front();
 		river.halfWidth = static_cast<double>(path.width) * 0.5 / radius;
 		river.falloff = static_cast<double>(path.falloff) / radius;
+		river.shoreNoise = static_cast<double>(path.shoreNoise) / radius;
+		// A bay of the shore every few times how far it wanders.
+		river.shoreFrequency = path.shoreNoise > 0.f ? static_cast<float>(radius) / (6.f * path.shoreNoise) : 0.f;
 		double widest = 0.0;
 		for (const auto& point: river.points)
 			widest = std::max(widest, std::acos(std::clamp(point * river.centre, -1.0, 1.0)));
-		river.reach = std::cos(std::min(widest + river.halfWidth + river.falloff, std::numbers::pi));
+		river.reach = std::cos(std::min(widest + river.halfWidth + river.falloff + river.shoreNoise, std::numbers::pi));
 		constexpr size_t runSegments = 8;
 		for (size_t first = 0; first == 0 || first + 1 < river.points.size(); first += runSegments) {
 			const size_t last = std::min(first + runSegments, river.points.size() - 1);
@@ -711,16 +796,25 @@ PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iH
 			centre = centre * (1.0 / static_cast<double>(held.size()));
 			double extent = 0.0;
 			for (const auto& point: held) extent = std::max(extent, (point - centre).norm());
-			const double reach = extent + river.halfWidth + river.falloff;
+			const double reach = extent + river.halfWidth + river.falloff + river.shoreNoise;
 			river.runs.push_back({.centre = centre, .reachSq = reach * reach, .first = first, .last = last});
 		}
 		river.depth = path.depth / m_settings.heightScale;
 		river.fill = path.fill;
 		river.liquid = m_settings.findLiquid(path.liquid);
-		m_riverCaps.push_back(std::move(river));
+		if (!path.lake) {
+			m_riverCaps.push_back(std::move(river));
+			continue;
+		}
+		float lowest = std::numeric_limits<float>::max();
+		for (const auto& point: river.points) lowest = std::min(lowest, getGroundValue(point));
+		river.level = lowest - river.depth * (1.f - river.fill);
+		m_lakes.push_back(std::move(river));
 	}
-	if (m_settings.shape.isSphere())
+	if (m_settings.shape.isSphere()) {
+		buildLiquidLights();
 		return;
+	}
 	m_shapeCentre = getPlanetShapeCentre(m_settings.shape);
 	// The extremes of the shape from directions around it, widened by a margin for the ones between them.
 	constexpr uint32_t samples = 24;
@@ -737,6 +831,93 @@ PlanetSurface::PlanetSurface(const PlanetSettings& iSettings, PlanetHeightMap iH
 	const double margin = (high - low) * 0.05 + m_settings.radius * 0.01;
 	m_minBase = std::max(low - margin, m_settings.radius * 0.005);
 	m_maxBase = high + margin;
+	buildLiquidLights();
+}
+
+void PlanetSurface::buildLiquidLights() {
+	const auto cut = [this](const River& iRiver, const bool iLake) -> void {
+		if (iRiver.liquid < 0)
+			return;
+		const auto& liquid = m_settings.liquids[static_cast<size_t>(iRiver.liquid)];
+		const math::vec3 luminance = getPlanetLiquidLuminance(liquid);
+		if (std::max({luminance.x(), luminance.y(), luminance.z()}) <= 0.f)
+			return;
+		const double radius = m_settings.radius;
+		double length = 0.0;
+		for (size_t index = 1; index < iRiver.points.size(); ++index)
+			length += (iRiver.points[index] - iRiver.points[index - 1]).norm();
+		const double width = 2.0 * iRiver.halfWidth;
+		// A pool is a square of the area of its disc.
+		constexpr double square = 0.886;
+		const bool pool = length < width;
+		const auto count =
+				pool ? size_t{1}
+					 : std::clamp<size_t>(static_cast<size_t>(std::round(length / width)), 1, g_planetMaxRiverPoints);
+		const double stretch = length / static_cast<double>(count);
+		double walked = 0.0;
+		size_t point = 1;
+		for (size_t index = 0; index < count; ++index) {
+			const double target = (static_cast<double>(index) + 0.5) * stretch;
+			math::vec3d direction = iRiver.points.front();
+			math::vec3d along = std::abs(direction.y()) < 0.9 ? math::vec3d{0.0, 1.0, 0.0} : math::vec3d{1.0, 0.0, 0.0};
+			for (; point < iRiver.points.size(); ++point) {
+				const math::vec3d segment = iRiver.points[point] - iRiver.points[point - 1];
+				const double norm = segment.norm();
+				if (walked + norm < target && point + 1 < iRiver.points.size()) {
+					walked += norm;
+					continue;
+				}
+				if (norm > 0.0) {
+					direction = (iRiver.points[point - 1] + segment * ((target - walked) / norm)).normalized();
+					along = segment;
+				}
+				break;
+			}
+			along = (along - direction * (along * direction)).normalized();
+			const float level = iLake ? iRiver.level : getGroundValue(direction) - iRiver.depth * (1.f - iRiver.fill);
+			if (m_settings.hasSea() && level <= m_settings.seaLevel)
+				continue;
+			const double halfWidth = iRiver.halfWidth * radius * (pool ? square : 1.0);
+			m_liquidLights.push_back(
+					{.position = direction * (getBaseRadius(direction) + getHeightOf(level)),
+					 .along = along,
+					 .halfSize = {static_cast<float>(pool ? halfWidth + length * 0.5 * radius : stretch * 0.5 * radius),
+								  static_cast<float>(halfWidth)},
+					 .luminance = luminance});
+		}
+	};
+	for (const auto& river: m_riverCaps) cut(river, false);
+	for (const auto& lake: m_lakes) cut(lake, true);
+}
+
+auto PlanetSurface::collectLiquidLights(const math::vec3d& iEye, const size_t iMaxCount) const
+		-> std::vector<LiquidLight> {
+	if (m_liquidLights.empty() || iMaxCount == 0)
+		return {};
+	// How far a stretch still lights something the eye tells apart, in half widths.
+	constexpr double reach = 120.0;
+	std::vector<std::pair<double, size_t>> near;
+	for (size_t index = 0; index < m_liquidLights.size(); ++index) {
+		const auto& light = m_liquidLights[index];
+		// Its distance relative to its reach: a wide lake counts from farther than a brook.
+		const double distance = (light.position - iEye).norm() / (reach * static_cast<double>(light.halfSize.y()));
+		if (distance < 1.0)
+			near.emplace_back(distance, index);
+	}
+	const size_t count = std::min(near.size(), iMaxCount);
+	const size_t sorted = std::min(near.size(), iMaxCount + 1);
+	std::ranges::partial_sort(near, near.begin() + static_cast<std::ptrdiff_t>(sorted));
+	const double last = near.size() > iMaxCount ? near[iMaxCount].first : 1.0;
+	std::vector<LiquidLight> lights;
+	lights.reserve(count);
+	for (size_t rank = 0; rank < count; ++rank) {
+		auto light = m_liquidLights[near[rank].second];
+		light.luminance =
+				light.luminance *
+				static_cast<float>(std::clamp((last - near[rank].first) / std::max(last * 0.25, 1e-9), 0.0, 1.0));
+		lights.push_back(light);
+	}
+	return lights;
 }
 
 auto PlanetSurface::getBaseRadius(const math::vec3d& iDirection) const -> double {
@@ -795,35 +976,78 @@ auto PlanetSurface::getMinSurfaceRadius() const -> double {
 	// A seabed and the river beds put the ground below the sea surface.
 	float carve = 0.f;
 	for (const auto& river: m_riverCaps) carve = std::max(carve, river.depth);
+	for (const auto& lake: m_lakes) carve = std::max(carve, lake.depth);
 	return m_minBase +
 		   std::min(0.0, getHeightOf(-m_settings.detailAmplitude - carve + landformRange(m_settings).first));
+}
+
+auto PlanetSurface::findNearest(const River& iRiver, const math::vec3d& iDirection) const -> std::optional<Nearest> {
+	if (iDirection * iRiver.centre < iRiver.reach)
+		return std::nullopt;
+	// Chord distance to the nearest segment: the arc on the scale of a river bed.
+	double nearest = std::numeric_limits<double>::max();
+	math::vec3d along{0.0, 0.0, 0.0};
+	for (const auto& run: iRiver.runs) {
+		if ((iDirection - run.centre).normSq() > run.reachSq)
+			continue;
+		nearest = std::min(nearest, (iDirection - iRiver.points[run.first]).normSq());
+		for (size_t index = run.first + 1; index <= run.last; ++index) {
+			const math::vec3d& start = iRiver.points[index - 1];
+			const math::vec3d segment = iRiver.points[index] - start;
+			const double lengthSq = segment.normSq();
+			const double t = lengthSq > 0.0 ? std::clamp(((iDirection - start) * segment) / lengthSq, 0.0, 1.0) : 0.0;
+			if (const double distance = (iDirection - (start + segment * t)).normSq(); distance <= nearest) {
+				nearest = distance;
+				along = segment;
+			}
+		}
+	}
+	if (nearest >= std::numeric_limits<double>::max())
+		return std::nullopt;
+	double distance = std::sqrt(nearest);
+	if (iRiver.shoreNoise > 0.0) {
+		const auto x = static_cast<float>(iDirection.x()) * iRiver.shoreFrequency;
+		const auto y = static_cast<float>(iDirection.y()) * iRiver.shoreFrequency;
+		const auto z = static_cast<float>(iDirection.z()) * iRiver.shoreFrequency;
+		distance = std::max(distance + iRiver.shoreNoise * static_cast<double>(std::clamp(
+																   m_noise.fbm(x, y, z, 3, 2.f, 0.5f), -1.f, 1.f)),
+							0.0);
+	}
+	return Nearest{.distance = distance, .along = along};
 }
 
 auto PlanetSurface::sampleRivers(const math::vec3d& iDirection) const -> RiverSample {
 	RiverSample sample;
 	for (const auto& river: m_riverCaps) {
-		if (iDirection * river.centre < river.reach)
+		const auto nearest = findNearest(river, iDirection);
+		if (!nearest)
 			continue;
-		// Chord distance to the nearest segment: the arc on the scale of a river bed.
-		double nearest = std::numeric_limits<double>::max();
-		for (const auto& run: river.runs) {
-			if ((iDirection - run.centre).normSq() > run.reachSq)
-				continue;
-			nearest = std::min(nearest, (iDirection - river.points[run.first]).normSq());
-			for (size_t index = run.first + 1; index <= run.last; ++index) {
-				const math::vec3d& start = river.points[index - 1];
-				const math::vec3d segment = river.points[index] - start;
-				const double lengthSq = segment.normSq();
-				const double t =
-						lengthSq > 0.0 ? std::clamp(((iDirection - start) * segment) / lengthSq, 0.0, 1.0) : 0.0;
-				nearest = std::min(nearest, (iDirection - (start + segment * t)).normSq());
-			}
-		}
 		const auto weight =
-				static_cast<float>(fallOff(river.halfWidth, river.halfWidth + river.falloff, std::sqrt(nearest)));
+				static_cast<float>(fallOff(river.halfWidth, river.halfWidth + river.falloff, nearest->distance));
 		const float carve = river.depth * weight;
-		if (carve > sample.carve)
-			sample = {.carve = carve, .weight = weight, .liquid = river.liquid, .fill = river.fill};
+		if (carve <= sample.carve)
+			continue;
+		sample = {.carve = carve, .weight = weight, .liquid = river.liquid, .fill = river.fill};
+		const math::vec3d along = nearest->along - iDirection * (nearest->along * iDirection);
+		if (const double length = along.norm(); length > 0.0)
+			sample.current = toFloat(along * (static_cast<double>(weight) / length));
+	}
+	return sample;
+}
+
+auto PlanetSurface::sampleLake(const math::vec3d& iDirection) const -> LakeSample {
+	LakeSample sample;
+	for (const auto& lake: m_lakes) {
+		const auto nearest = findNearest(lake, iDirection);
+		if (!nearest)
+			continue;
+		if (const auto weight =
+					static_cast<float>(fallOff(lake.halfWidth, lake.halfWidth + lake.falloff, nearest->distance));
+			weight > sample.weight)
+			sample = {.weight = weight,
+					  .level = lake.level,
+					  .bed = lake.level - lake.depth * lake.fill,
+					  .liquid = lake.liquid};
 	}
 	return sample;
 }
@@ -831,10 +1055,22 @@ auto PlanetSurface::sampleRivers(const math::vec3d& iDirection) const -> RiverSa
 auto PlanetSurface::hasLiquidMeshes() const -> bool {
 	if (m_settings.seabed && m_settings.ocean && m_settings.hasSea())
 		return true;
-	return std::ranges::any_of(m_riverCaps, [](const River& iRiver) -> bool { return iRiver.liquid >= 0; });
+	const auto filled = [](const River& iRiver) -> bool { return iRiver.liquid >= 0; };
+	return std::ranges::any_of(m_riverCaps, filled) || std::ranges::any_of(m_lakes, filled);
 }
 
-auto PlanetSurface::getValue(const math::vec3d& iDirection) const -> float {
+namespace {
+
+// The banks rise at least to the liquid at half the weight, then dip to the bed; the bed of a river mouth is not raised.
+auto digLake(const PlanetSurface::LakeSample& iLake, const float iGround, const float iRiverWeight) -> float {
+	const float bank = std::lerp(std::max(iGround, iLake.level), iGround, iRiverWeight);
+	return iLake.weight < 0.5f ? std::lerp(iGround, bank, iLake.weight * 2.f)
+							   : std::lerp(bank, std::min(bank, iLake.bed), iLake.weight * 2.f - 1.f);
+}
+
+}// namespace
+
+auto PlanetSurface::getGroundValue(const math::vec3d& iDirection) const -> float {
 	float value = m_heights.sample(iDirection);
 	for (const auto& landform: m_settings.landforms) value += landform.height * landform.getPresence(iDirection);
 	if (m_settings.detailAmplitude > 0.f && m_settings.detailFrequency > 0.f) {
@@ -848,8 +1084,20 @@ auto PlanetSurface::getValue(const math::vec3d& iDirection) const -> float {
 			detail *= 1.f - m_settings.detailMask * (1.f - std::clamp(value, 0.f, 1.f));
 		value += detail;
 	}
-	if (!m_riverCaps.empty())
-		value -= sampleRivers(iDirection).carve;
+	return value;
+}
+
+auto PlanetSurface::getValue(const math::vec3d& iDirection) const -> float {
+	float value = getGroundValue(iDirection);
+	float riverWeight = 0.f;
+	if (!m_riverCaps.empty()) {
+		const auto river = sampleRivers(iDirection);
+		value -= river.carve;
+		riverWeight = river.weight;
+	}
+	if (!m_lakes.empty())
+		if (const auto lake = sampleLake(iDirection); lake.weight > 0.f)
+			value = digLake(lake, value, riverWeight);
 	if (!m_settings.stamps.empty() && m_settings.heightScale > 0.f) {
 		const double radius = m_settings.radius;
 		for (const auto& stamp: m_settings.stamps) {
@@ -1038,6 +1286,7 @@ struct LiquidPoint {
 	float depth = 0.f;
 	int32_t liquid = -1;
 	bool sea = false;
+	math::vec3 current{0.f, 0.f, 0.f};
 };
 
 // The liquid of each vertex of a chunk grid (seabed sea, filled rivers); empty when the chunk is dry.
@@ -1057,17 +1306,23 @@ auto sampleLiquidGrid(const PlanetSurface& iSurface, const std::span<const math:
 			auto& point = grid[static_cast<size_t>(j) * side + i];
 			point.radius = ground;
 			// The sea lies on the base shape.
-			const double base = iSurface.getBaseRadius(iPoints[padded] * (1.0 / ground));
+			const math::vec3d direction = iPoints[padded] * (1.0 / ground);
+			const double base = iSurface.getBaseRadius(direction);
 			if (sea && value < settings.seaLevel) {
 				point = {.radius = base, .depth = static_cast<float>(base - ground), .liquid = seaIndex, .sea = true};
-			} else if (const auto river = iSurface.sampleRivers(iPoints[padded] * (1.0 / ground));
+			} else if (const auto lake = iSurface.sampleLake(direction);
+					   lake.liquid >= 0 && lake.weight > 0.5f && value < lake.level && lake.level > settings.seaLevel) {
+				const double surface = base + iSurface.getHeightOf(lake.level);
+				point = {.radius = surface, .depth = static_cast<float>(surface - ground), .liquid = lake.liquid};
+			} else if (const auto river = iSurface.sampleRivers(direction);
 					   river.liquid >= 0 && river.weight > 0.02f &&
 					   value + river.carve * river.fill > settings.seaLevel) {
 				const double surface = base + iSurface.getHeightOf(value + river.carve * river.fill);
 				point = {.radius = surface,
 						 .depth = static_cast<float>(surface - ground),
 						 .liquid = river.liquid,
-						 .sea = false};
+						 .sea = false,
+						 .current = river.current};
 			}
 			anyWet = anyWet || point.liquid >= 0;
 		}
@@ -1105,6 +1360,7 @@ auto extendLiquidToShore(const PlanetSurface& iSurface, const std::vector<Liquid
 									  : neighbour.radius;
 				if (out.liquid < 0 || level > out.radius) {
 					out.liquid = neighbour.liquid;
+					out.current = neighbour.current;
 					out.depth = static_cast<float>(level - point.radius);
 					out.radius = level;
 				}
@@ -1116,7 +1372,7 @@ auto extendLiquidToShore(const PlanetSurface& iSurface, const std::vector<Liquid
 	return dry;
 }
 
-// Liquid surfaces of a chunk grid; a dry vertex by the liquid has a negative depth, so the shore is cut at zero.
+// Liquid surfaces of a chunk grid, the current of the liquid as a tilt of their normals; a dry vertex by the liquid has a negative depth, so the shore is cut at zero.
 void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 						 const std::span<const math::vec3d> iPoints, const std::span<const float> iValues,
 						 const uint32_t iPadded) {
@@ -1143,7 +1399,7 @@ void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 		const math::vec3d direction = iPoints[static_cast<size_t>(j + 1) * iPadded + i + 1].normalized();
 		remap[iGrid] = static_cast<uint32_t>(ioMesh.liquidVertices.size());
 		ioMesh.liquidVertices.push_back({.position = toFloat(direction * point.radius - ioMesh.center),
-										 .normal = toFloat(direction),
+										 .normal = (toFloat(direction) + point.current * 0.5f).normalized(),
 										 .uv = {point.depth, static_cast<float>(std::max(point.liquid, 0))},
 										 .textureIndex = 1,
 										 .tileRect = {0.f, 0.f, 1.f, 1.f},
@@ -1553,7 +1809,7 @@ auto buildPlanetLiquidTable(const PlanetSettings& iSettings)
 			break;
 		const PlanetLiquid& liquid =
 				index < settings.liquids.size() ? settings.liquids[index] : settings.getSeaLiquid();
-		const size_t first = 2 + index * 4;
+		const size_t first = 2 + index * g_planetLiquidTexels;
 		set(first, liquid.shallowColor, liquid.depth);
 		set(first + 1, liquid.deepColor, liquid.roughness);
 		const math::vec3 emission{ColorEncoder::srgbToLinear(liquid.emissionColor.x()),
@@ -1561,6 +1817,10 @@ auto buildPlanetLiquidTable(const PlanetSettings& iSettings)
 								  ColorEncoder::srgbToLinear(liquid.emissionColor.z())};
 		set(first + 2, emission * liquid.emission, liquid.flowSpeed);
 		set(first + 3, liquid.fogColor, liquid.fogDensity);
+		set(first + 4, liquid.patternColor, liquid.patternScale);
+		set(first + 5, {static_cast<float>(liquid.pattern), liquid.patternAmount, liquid.patternGlow},
+			liquid.patternRoughness);
+		set(first + 6, {liquid.reflectivity, liquid.iridescence, liquid.clarity}, 0.f);
 	}
 	return table;
 }

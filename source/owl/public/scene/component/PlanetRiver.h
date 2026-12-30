@@ -31,7 +31,8 @@ namespace owl::scene::component {
  * The spline points are in the frame of the planet through the transform of the entity (only their direction from
  * the centre counts: the bed follows the ground under them). Within `width / 2` of the curve the ground is lowered by
  * `depth`, then rises back over `falloff` metres; a `liquid` named after a liquid of the planet fills the bed up to
- * `fill` of its depth, an empty one leaves a dry canyon.
+ * `fill` of its depth, an empty one leaves a dry canyon. A `lake` has a level surface instead: a spline of one point
+ * gives a round one, more points a long or a branching one.
  */
 struct OWL_API PlanetRiver {
 	/// Width of the bed, in metres.
@@ -44,6 +45,10 @@ struct OWL_API PlanetRiver {
 	float fill = 0.8f;
 	/// Name of the liquid of the planet filling the bed; empty for a dry bed.
 	std::string liquid = "water";
+	/// A lake or a pool: a level surface, at the lowest ground of the path less the unfilled depth, held by its banks.
+	bool lake = false;
+	/// How far the shore wanders from the path, in metres; 0 keeps the width even.
+	float shoreNoise = 0.f;
 
 	OWL_DIAG_PUSH
 	OWL_DIAG_DISABLE_CLANG("-Wfloat-equal")

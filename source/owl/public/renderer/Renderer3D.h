@@ -119,7 +119,8 @@ struct GpuLight {
 	/**
 	 * @brief
 	 *  x: cosine of the inner angle, y: cosine of the outer angle (spot); z: local shadow entry (-1 none, set by the
-	 *  renderer from `setLocalShadows`); w: angular radius of a directional light, in radians.
+	 *  renderer from `setLocalShadows`); w: angular radius of a directional light, in radians, or the height of the
+	 *  soft glow over an area light (a glowing liquid), 0 for none.
 	 */
 	math::vec4 spotCosines{1.f, 0.f, -1.f, 0.f};
 	/**

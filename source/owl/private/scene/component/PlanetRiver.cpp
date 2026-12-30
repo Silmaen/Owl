@@ -40,6 +40,10 @@ void PlanetRiver::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "falloff" << core::yaml::Value << falloff;
 	out << core::yaml::Key << "fill" << core::yaml::Value << fill;
 	out << core::yaml::Key << "liquid" << core::yaml::Value << liquid;
+	if (lake)
+		out << core::yaml::Key << "lake" << core::yaml::Value << lake;
+	if (shoreNoise > 0.f)
+		out << core::yaml::Key << "shoreNoise" << core::yaml::Value << shoreNoise;
 	out << core::yaml::EndMap;// PlanetRiver
 }
 
@@ -56,6 +60,10 @@ void PlanetRiver::deserialize(const core::Serializer& iNode) {
 		fill = clampedFinite(node["fill"].as<float>(), 0.f, 1.f, defaults.fill);
 	if (node["liquid"])
 		liquid = node["liquid"].as<std::string>();
+	if (node["lake"])
+		lake = node["lake"].as<bool>();
+	if (node["shoreNoise"])
+		shoreNoise = clampedFinite(node["shoreNoise"].as<float>(), 0.f, 1e7f, defaults.shoreNoise);
 }
 
 auto collectPlanetRivers(const Scene& iScene, const Entity& iPlanet) -> std::vector<renderer::PlanetRiverPath> {
@@ -74,7 +82,9 @@ auto collectPlanetRivers(const Scene& iScene, const Entity& iPlanet) -> std::vec
 									   .depth = river.depth,
 									   .falloff = river.falloff,
 									   .fill = river.fill,
-									   .liquid = river.liquid};
+									   .liquid = river.liquid,
+									   .lake = river.lake,
+									   .shoreNoise = river.shoreNoise};
 		const float length = spline.curve.getLength();
 		const size_t count =
 				spline.curve.getPoints().empty()

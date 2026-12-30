@@ -58,6 +58,8 @@ TEST_F(PlanetRiverTest, TheComponentRoundTripsThroughTheSceneFile) {
 	auto [planet, river] = addRiverPlanet(*scene);
 	river.getComponent<component::PlanetRiver>().fill = 0.5f;
 	river.getComponent<component::PlanetRiver>().liquid.clear();
+	river.getComponent<component::PlanetRiver>().lake = true;
+	river.getComponent<component::PlanetRiver>().shoreNoise = 2.5f;
 	const auto text = SceneSerializer(scene).serializeToString();
 	const auto loaded = mkShared<Scene>();
 	ASSERT_TRUE(SceneSerializer(loaded).deserializeFromBuffer(std::vector<uint8_t>{text.begin(), text.end()}));

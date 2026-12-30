@@ -836,6 +836,32 @@ void renderPlanetLiquids(renderer::PlanetSettings& ioSettings) {
 		resetColor("Fog Colour", liquid.fogColor, liquidDefaults.fogColor);
 		resetFloat("Fog Density", liquid.fogDensity, liquidDefaults.fogDensity, 0.001f, 0.f, 1e3f, "%.3f /m");
 		fieldTooltip("The view under the surface (with a seabed) fades into the fog colour by this much per metre.");
+		resetFloat("Reflectivity", liquid.reflectivity, liquidDefaults.reflectivity, 0.005f, 0.f, 1.f);
+		fieldTooltip("Share of the light reflected head-on: 0.02 for water, 0.8 for a liquid metal.");
+		resetFloat("Clarity", liquid.clarity, liquidDefaults.clarity, 0.1f, 0.f, 1e5f);
+		resetFloat("Iridescence", liquid.iridescence, liquidDefaults.iridescence, 0.01f, 0.f, 1.f);
+		fieldTooltip("Rainbow sheen of the surface: oil, a soap film.");
+		if (prop::BeginCombo("Pattern", std::string{magic_enum::enum_name(liquid.pattern)}.c_str())) {
+			for (const auto pattern: magic_enum::enum_values<renderer::PlanetLiquidPattern>())
+				if (ImGui::Selectable(std::string{magic_enum::enum_name(pattern)}.c_str(), pattern == liquid.pattern))
+					liquid.pattern = pattern;
+			ImGui::EndCombo();
+		}
+		fieldTooltip("A second matter over the liquid, carried by its current: plates of crust with the liquid in the "
+					 "cracks, thin veins, or wide swirls.");
+		if (liquid.pattern != renderer::PlanetLiquidPattern::None) {
+			resetColor("Pattern Colour", liquid.patternColor, liquidDefaults.patternColor);
+			resetFloat("Pattern Scale", liquid.patternScale, liquidDefaults.patternScale, 0.1f, 0.05f, 4096.f,
+					   "%.1f m");
+			fieldTooltip("Size of a plate, of the space between veins or of a swirl.");
+			resetFloat("Pattern Amount", liquid.patternAmount, liquidDefaults.patternAmount, 0.01f, 0.f, 1.f);
+			fieldTooltip("Share of the surface the second matter takes.");
+			resetFloat("Pattern Glow", liquid.patternGlow, liquidDefaults.patternGlow, 0.01f, 0.f, 10.f);
+			fieldTooltip(
+					"Share of the emission the second matter gives: 0 for a cold crust, above 1 for bright veins.");
+			resetFloat("Pattern Roughness", liquid.patternRoughness, liquidDefaults.patternRoughness, 0.005f, 0.f, 1.f);
+			fieldTooltip("Perceptual roughness of the second matter.");
+		}
 		ImGui::BeginDisabled(ioSettings.liquids.size() <= 1);
 		if (ImGui::Button("Remove"))
 			removed = index;
@@ -845,11 +871,10 @@ void renderPlanetLiquids(renderer::PlanetSettings& ioSettings) {
 	if (removed.has_value())
 		ioSettings.liquids.erase(ioSettings.liquids.begin() + static_cast<std::ptrdiff_t>(*removed));
 	ImGui::BeginDisabled(ioSettings.liquids.size() >= renderer::g_planetMaxLiquids);
-	bool first = true;
 	for (const auto preset: magic_enum::enum_values<renderer::PlanetLiquidPreset>()) {
-		if (!first)
+		// Rows of three buttons.
+		if (static_cast<uint32_t>(preset) % 3 != 0)
 			ImGui::SameLine();
-		first = false;
 		const std::string label = std::format("Add {}", magic_enum::enum_name(preset));
 		if (ImGui::Button(label.c_str())) {
 			auto liquid = renderer::PlanetLiquid::preset(preset);
@@ -1506,6 +1531,11 @@ void renderProps(PlanetRiver& ioComponent) {
 	resettable("Liquid", ioComponent.liquid, defaults.liquid,
 			   [](const char* iId, std::string& ioField) -> bool { return prop::InputText(iId, &ioField); });
 	fieldTooltip("Name of a liquid of the planet filling the bed (water, lava...); empty for a dry canyon.");
+	resetCheckbox("Lake", ioComponent.lake, defaults.lake);
+	fieldTooltip("A level surface held by its banks instead of a bed following the ground: one spline point gives a "
+				 "round lake, more a long or a branching one.");
+	resetFloat("Shore Noise", ioComponent.shoreNoise, defaults.shoreNoise, 0.1f, 0.f, 1e7f, "%.1f m");
+	fieldTooltip("How far the shore wanders from the path; 0 keeps the width even.");
 	ImGui::TextDisabled("Carves the planet this entity is a child of, along its Spline.");
 }
 

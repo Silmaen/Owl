@@ -111,7 +111,7 @@ auto isThreeDLayerType(const std::string_view iType) -> bool {
 // How the passes of a world layer are recorded.
 enum struct WorldPass : uint8_t {
 	PixelArt,// Low-resolution pixel-art passes.
-	Scaled,// Low-resolution passes at the render scale.
+	Scaled,// One pass in the reduced target of a run of layers at the render scale.
 	Msaa,// Multisampled passes.
 	ShadowsAndDepth,// One pass reading the shadow maps and the effect depth.
 	Shadows,// One pass reading the shadow maps.
@@ -1392,7 +1392,8 @@ auto SceneRenderer::isLayerSkipped(const renderer::RenderLayer& iLayer, const bo
 void SceneRenderer::recordSceneBehindPass(renderer::RenderGraph& ioGraph, const size_t iIndex,
 										  const renderer::RenderGraph::Resource iSceneColor) {
 	using Graph = renderer::RenderGraph;
-	m_sceneBehind[iIndex] = ioGraph.createTarget("scene behind", Graph::TargetFormat::Linear);
+	m_sceneBehind[iIndex] = ioGraph.createTarget("scene behind", Graph::TargetFormat::Linear,
+												 isInReducedRun(iIndex) ? getReducedSize() : math::vec2ui{0, 0});
 	ioGraph.addPass(
 			"scene behind",
 			[this, iIndex, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
@@ -1436,10 +1437,18 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 	const bool sceneReaders = hasSceneReaders();
 	m_sceneBehind.assign(layers.size(), {});
 	m_effectDepthFromScene = false;
+	m_reducedRuns.clear();
+	m_liquidPasses.assign(layers.size(), {});
+	m_liquidScene = {};
+	std::optional<size_t> openRun;
+	bool sceneDrawn = false;
 	if ((!editorMode && hasSoftParticles()) || hasDecals() || hasVolumes() || sceneReaders) {
-		const Graph::Resource effect = ioGraph.createTarget("effect depth", Graph::TargetFormat::Depth);
-		// Every layer drawn into the scene colour: the effects read a copy of its depth, taken in the world passes.
-		m_effectDepthFromScene = drawsEveryLayerInScene(editorMode);
+		// Every 3D layer drawn into one target: the effects read a copy of its depth, taken in the world passes.
+		const EffectDepth source = selectEffectDepth(editorMode);
+		const Graph::Resource effect =
+				ioGraph.createTarget("effect depth", Graph::TargetFormat::Depth,
+									 source == EffectDepth::Reduced ? getReducedSize() : math::vec2ui{0, 0});
+		m_effectDepthFromScene = source != EffectDepth::Drawn;
 		m_softParticleDepth = m_effectDepthFromScene ? Graph::getDepth(effect) : effect;
 		if (m_effectDepthFromScene)
 			ioGraph.addPass(
@@ -1455,9 +1464,29 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 		if (isLayerSkipped(*layer, editorMode))
 			continue;
 		const std::string_view type{layer->getTypeKey()};
-		const bool threeD = isThreeDLayerType(type);
+		const auto& quality = rendering().getQuality();
+		const WorldPass pass = selectWorldPass({.threeD = isThreeDLayerType(type),
+												.editorMode = editorMode,
+												.pixelArt = layer->getPixelArt().isActive(),
+												.renderScale = quality.renderScale,
+												.msaaSamples = quality.clamped().msaaSamples,
+												.effectDepth = m_softParticleDepth.isValid(),
+												.particles = type == "RendererParticles"});
+		// Consecutive layers at the render scale share one reduced target, composited before the next other layer.
+		if (pass == WorldPass::Scaled) {
+			if (!openRun)
+				openRun = openReducedRun(ioGraph, iSceneColor, sceneDrawn);
+			m_reducedRuns[*openRun].layers.push_back(index);
+		} else if (openRun) {
+			closeReducedRun(ioGraph, *openRun, iSceneColor);
+			openRun.reset();
+		}
+		sceneDrawn = true;
+		const Graph::Resource drawn = openRun ? m_reducedRuns[*openRun].color : iSceneColor;
 		if (sceneReaders && type == "RendererMesh")
-			recordSceneBehindPass(ioGraph, index, iSceneColor);
+			recordSceneBehindPass(ioGraph, index, drawn);
+		if (type == "RendererPlanet" && pass != WorldPass::PixelArt && hasNearLiquids(layer->getName(), editorMode))
+			recordLiquidScene(ioGraph, index, sceneReaders || pass == WorldPass::Msaa, pass == WorldPass::Msaa);
 		// Two pointer-sized captures at most: the body stays in the small buffer of `std::function`, no allocation.
 		const auto body = [this, index](const Graph::PassContext& iContext) -> void {
 			const auto& stackLayer = rendering().getRenderStack().getLayers()[index];
@@ -1469,11 +1498,17 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 				rendering().getParticles().setSceneDepth(iContext.getTexture(m_softParticleDepth));
 			}
 			// A mesh layer reads the depth of the layers before, then its own once its opaque meshes are drawn.
-			if (layerType == "RendererMesh" && m_effectDepthFromScene) {
+			if (layerType == "RendererMesh" && m_effectDepthFromScene)
 				copyEffectDepth(iContext);
-				rendering().getMesh().setAfterOpaque([this, &iContext]() -> void { copyEffectDepth(iContext); });
-			}
+			if (layerType == "RendererPlanet")
+				rendering().getPlanet().setLiquidsDeferred(m_liquidPasses[index].kept);
+			if (m_liquidPasses[index].drawn || (layerType == "RendererMesh" && m_effectDepthFromScene))
+				rendering().getMesh().setAfterOpaque([this, &iContext]() -> void {
+					drawSceneLiquids(iContext);
+					copyEffectDepth(iContext);
+				});
 			bindSceneBehind(iContext, index);
+			m_polylinesAfterComposite = isInReducedRun(index);
 			stackLayer->setViewport(m_scene.m_viewportSize);
 			stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
 			m_currentLayerName = stackLayer->getName();
@@ -1487,7 +1522,9 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			stackLayer->onEndFrame(rendering());
 			if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
 				renderDecals(iContext.getTexture(m_softParticleDepth));
+			m_polylinesAfterComposite = false;
 			rendering().getMesh().setAfterOpaque({});
+			rendering().getPlanet().setLiquidsDeferred(false);
 			rendering().getParticles().setSceneDepth(nullptr);
 			rendering().get3D().setSceneTextures(nullptr, nullptr);
 			m_currentLayerName.clear();
@@ -1498,10 +1535,11 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			ioBuilder.write(iSceneColor);
 			ioBuilder.read(m_softParticleDepth);
 		};
-		const auto writeSceneReadShadowsAndDepth = [this, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
-			ioBuilder.write(iSceneColor);
+		const auto writeDrawnReadShadowsAndDepth = [this, drawn](Graph::PassBuilder& ioBuilder) -> void {
+			ioBuilder.write(drawn);
 			readWorldInputs(ioBuilder);
-			ioBuilder.read(m_softParticleDepth);
+			if (m_softParticleDepth.isValid())
+				ioBuilder.read(m_softParticleDepth);
 		};
 		if (type == "RendererPlanet" && hasMarchedClouds(layer->getName(), editorMode))
 			recordCloudPasses(ioGraph, index);
@@ -1511,27 +1549,22 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 				readCloudTargets(ioBuilder, index);
 				if (m_sceneBehind[index].isValid())
 					ioBuilder.read(m_sceneBehind[index]);
+				if (m_liquidPasses[index].drawn) {
+					ioBuilder.read(m_liquidScene);
+					ioBuilder.read(Graph::getDepth(m_liquidScene));
+				}
 			};
 		};
-		const auto& quality = rendering().getQuality();
-		switch (selectWorldPass({.threeD = threeD,
-								 .editorMode = editorMode,
-								 .pixelArt = layer->getPixelArt().isActive(),
-								 .renderScale = quality.renderScale,
-								 .msaaSamples = quality.clamped().msaaSamples,
-								 .effectDepth = m_softParticleDepth.isValid(),
-								 .particles = type == "RendererParticles"})) {
+		switch (pass) {
 			case WorldPass::PixelArt:
 				recordPixelArtPasses(ioGraph, index, iSceneColor);
-				break;
-			case WorldPass::Scaled:
-				recordPixelArtPasses(ioGraph, index, iSceneColor, quality.renderScale);
 				break;
 			case WorldPass::Msaa:
 				recordMsaaPasses(ioGraph, index, iSceneColor);
 				break;
+			case WorldPass::Scaled:
 			case WorldPass::ShadowsAndDepth:
-				ioGraph.addPass(layer->getName(), withClouds(writeSceneReadShadowsAndDepth), body);
+				ioGraph.addPass(layer->getName(), withClouds(writeDrawnReadShadowsAndDepth), body);
 				break;
 			case WorldPass::Shadows:
 				ioGraph.addPass(layer->getName(), withClouds(writeSceneReadShadows), body);
@@ -1544,6 +1577,85 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 				break;
 		}
 	}
+	if (openRun)
+		closeReducedRun(ioGraph, *openRun, iSceneColor);
+}
+
+auto SceneRenderer::hasNearLiquids(const std::string& iLayer, const bool iEditorMode) const -> bool {
+	if (rendering().getQuality().liquidDetail == 0 || mp_renderCamera == nullptr)
+		return false;
+	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
+	const auto view = m_scene.m_registry.view<const component::Planet>();
+	return std::ranges::any_of(view, [&](const entt::entity iHandle) -> bool {
+		const auto& terrain = view.get<const component::Planet>(iHandle).m_runtime.terrain;
+		const Entity entity{iHandle, &m_scene};
+		return terrain && terrain->getSurface() && terrain->getSurface()->hasLiquidMeshes() &&
+			   m_scene.isEffectivelyVisible(entity, iEditorMode) && isPlanetOfLayer(rendering(), entity, iLayer) &&
+			   (component::getPlanetFrame(m_scene, entity).centre - eye).norm() <
+					   terrain->getSurface()->getMaxSurfaceRadius() + renderer::RendererPlanet::g_liquidSceneDistance;
+	});
+}
+
+void SceneRenderer::recordLiquidScene(renderer::RenderGraph& ioGraph, const size_t iIndex, const bool iInPlace,
+									  const bool iMultisampled) {
+	using Graph = renderer::RenderGraph;
+	const auto& layers = rendering().getRenderStack().getLayers();
+	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	// The meshes drawn next in the same target show in the liquids, unless their materials read the scene before them.
+	size_t drawn = iIndex;
+	for (size_t next = iIndex + 1; !iInPlace && next < layers.size(); ++next) {
+		if (isLayerSkipped(*layers[next], editorMode))
+			continue;
+		if (std::string_view{layers[next]->getTypeKey()} == "RendererMesh" && !layers[next]->getPixelArt().isActive())
+			drawn = next;
+		break;
+	}
+	m_liquidPasses[iIndex].kept = true;
+	m_liquidPasses[drawn].drawn = true;
+	if (m_liquidScene.isValid())
+		return;
+	m_liquidScene = ioGraph.createTarget("liquid scene", Graph::TargetFormat::Linear,
+										 isInReducedRun(iIndex) ? getReducedSize() : math::vec2ui{0, 0});
+	// Filled by `drawSceneLiquids`, in the pass that reads it; the depth of a multisampled target cannot be copied.
+	const Graph::Resource before = iMultisampled ? m_msaaChain : Graph::Resource{};
+	ioGraph.addPass(
+			"liquid scene",
+			[this, before](Graph::PassBuilder& ioBuilder) -> void {
+				ioBuilder.write(m_liquidScene);
+				ioBuilder.read(before);
+			},
+			[this, before, iIndex, iMultisampled](const Graph::PassContext& iContext) -> void {
+				if (!iMultisampled)
+					return;
+				rendering().getPlanet().setLiquidsHidden(true);
+				renderLayerDepth(iIndex, DepthKind::Opaque, before.isValid() ? iContext.getTexture(before) : nullptr,
+								 iContext.getSize());
+				rendering().getPlanet().setLiquidsHidden(false);
+			});
+}
+
+void SceneRenderer::drawSceneLiquids(const renderer::RenderGraph::PassContext& iContext) const {
+	auto& planet = rendering().getPlanet();
+	if (!m_liquidScene.isValid() || !planet.hasDeferredLiquids())
+		return;
+	auto* const scene = renderer::gpu::Framebuffer::getBound();
+	auto* const copy = iContext.getFramebuffer(m_liquidScene);
+	if (scene == nullptr || copy == nullptr || scene->getSpecification().size != copy->getSpecification().size) {
+		planet.drawLiquids(nullptr, nullptr);
+		return;
+	}
+	const auto depth = iContext.getTexture(renderer::RenderGraph::getDepth(m_liquidScene));
+	if (scene->getSpecification().samples > 1) {
+		// Unbinding resolves the colour drawn so far.
+		scene->unbind();
+		scene->bind();
+		planet.drawLiquids(scene->getAttachmentTexture(0), depth);
+		return;
+	}
+	scene->copyAttachment(0, *copy);
+	scene->copyAttachment(renderer::RenderGraph::g_depthAttachment, *copy);
+	planet.drawLiquids(iContext.getTexture(m_liquidScene), depth);
 }
 
 void SceneRenderer::copyEffectDepth(const renderer::RenderGraph::PassContext& iContext) const {
@@ -1551,24 +1663,35 @@ void SceneRenderer::copyEffectDepth(const renderer::RenderGraph::PassContext& iC
 		return;
 	auto* const scene = renderer::gpu::Framebuffer::getBound();
 	auto* const effect = iContext.getFramebuffer(m_softParticleDepth);
-	if (scene != nullptr && effect != nullptr && scene != effect)
+	// A layer drawn at the frame size reads the depth the reduced layers left.
+	if (scene != nullptr && effect != nullptr && scene != effect &&
+		scene->getSpecification().size == effect->getSpecification().size)
 		scene->copyAttachment(renderer::RenderGraph::g_depthAttachment, *effect);
 }
 
-auto SceneRenderer::drawsEveryLayerInScene(const bool iEditorMode) const -> bool {
+auto SceneRenderer::selectEffectDepth(const bool iEditorMode) const -> EffectDepth {
 	const auto& quality = rendering().getQuality();
-	return std::ranges::none_of(rendering().getRenderStack().getLayers(), [&](const auto& iLayer) -> bool {
-		if (isLayerSkipped(*iLayer, iEditorMode))
-			return false;
-		const auto pass = selectWorldPass({.threeD = isThreeDLayerType(iLayer->getTypeKey()),
+	size_t runs = 0;
+	bool inRun = false;
+	for (const auto& layer: rendering().getRenderStack().getLayers()) {
+		if (isLayerSkipped(*layer, iEditorMode))
+			continue;
+		const auto pass = selectWorldPass({.threeD = isThreeDLayerType(layer->getTypeKey()),
 										   .editorMode = iEditorMode,
-										   .pixelArt = iLayer->getPixelArt().isActive(),
+										   .pixelArt = layer->getPixelArt().isActive(),
 										   .renderScale = quality.renderScale,
 										   .msaaSamples = quality.clamped().msaaSamples,
 										   .effectDepth = false,
 										   .particles = false});
-		return pass == WorldPass::PixelArt || pass == WorldPass::Scaled || pass == WorldPass::Msaa;
-	});
+		if (pass == WorldPass::PixelArt || pass == WorldPass::Msaa)
+			return EffectDepth::Drawn;
+		const bool reduced = pass == WorldPass::Scaled;
+		runs += reduced && !inRun ? 1 : 0;
+		inRun = reduced;
+	}
+	if (runs == 0)
+		return EffectDepth::Scene;
+	return runs == 1 ? EffectDepth::Reduced : EffectDepth::Drawn;
 }
 
 auto SceneRenderer::hasSceneReaders() const -> bool {
@@ -1746,68 +1869,30 @@ auto SceneRenderer::hasSoftParticles() const -> bool {
 	});
 }
 
-namespace {
-// Low-resolution size of a 3D layer: its pixel-art height, or the frame times the render scale when that is above 0.
-auto scaledTargetSize(const renderer::PixelArtSettings& iSettings, const math::vec2ui& iFrameSize,
-					  const float iRenderScale) -> math::vec2ui {
-	if (iRenderScale <= 0.f)
-		return iSettings.getTargetSize(iFrameSize);
-	const auto scaled = [iRenderScale](const uint32_t iSize) -> uint32_t {
-		return std::clamp(static_cast<uint32_t>(std::lround(static_cast<float>(iSize) * iRenderScale)), 1u,
-						  std::max(iSize, 1u));
-	};
-	return {scaled(iFrameSize.x()), scaled(iFrameSize.y())};
-}
-}// namespace
-
 void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const size_t iIndex,
-										 const renderer::RenderGraph::Resource iSceneColor, const float iRenderScale) {
+										 const renderer::RenderGraph::Resource iSceneColor) {
 	using Graph = renderer::RenderGraph;
 	const auto& layer = rendering().getRenderStack().getLayers()[iIndex];
 	const auto* const bound = renderer::gpu::Framebuffer::getBound();
 	const math::vec2ui frameSize = bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize;
-	const math::vec2ui size = scaledTargetSize(layer->getPixelArt(), frameSize, iRenderScale);
 	if (m_pixelArtTargets.size() <= iIndex)
 		m_pixelArtTargets.resize(iIndex + 1);
 	auto& targets = m_pixelArtTargets[iIndex];
-	targets.color = ioGraph.createTarget("pixel art colour", Graph::TargetFormat::Linear, size);
-	// The composite reads the depth the layer drew its colour with (the cover of a copied scene stays empty there).
+	targets.color = ioGraph.createTarget("pixel art colour", Graph::TargetFormat::Linear,
+										 layer->getPixelArt().getTargetSize(frameSize));
+	// The composite reads the depth the layer drew its colour with.
 	targets.depth = Graph::getDepth(targets.color);
-	// A reduced planet layer starts from the scene and its composite covers every pixel: its sky is blended, not drawn.
-	const bool overScene = iRenderScale > 0.f && std::string_view{layer->getTypeKey()} == "RendererPlanet";
-	// Another reduced layer starts from the scene too, so its blended meshes blend over it where they land.
-	const bool blendedOver = iRenderScale > 0.f && !overScene;
-	const bool copyScene = overScene || blendedOver;
-	targets.blendedDepth = blendedOver
-								   ? ioGraph.createTarget("pixel art blended depth", Graph::TargetFormat::Depth, size)
-								   : Graph::Resource{};
 	ioGraph.addPass(
 			layer->getName(),
-			[this, iIndex, iSceneColor, copyScene](Graph::PassBuilder& ioBuilder) -> void {
+			[this, iIndex](Graph::PassBuilder& ioBuilder) -> void {
 				ioBuilder.write(m_pixelArtTargets[iIndex].color);
-				if (copyScene)
-					ioBuilder.read(iSceneColor);
 				readWorldInputs(ioBuilder);
 				readCloudTargets(ioBuilder, iIndex);
 				if (m_softParticleDepth.isValid())
 					ioBuilder.read(m_softParticleDepth);
 			},
-			[this, iIndex, iSceneColor, copyScene, size, iRenderScale](const Graph::PassContext& iContext) -> void {
+			[this, iIndex](const Graph::PassContext& iContext) -> void {
 				const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
-				m_polylinesAfterComposite = iRenderScale > 0.f;
-				if (copyScene) {
-					const auto scene = iContext.getTexture(iSceneColor);
-					rendering().getPixelArt().draw(
-							{.color = scene,
-							 .depth = scene,
-							 .size = iContext.getFramebuffer(iSceneColor)->getSpecification().size,
-							 .frameSize = size,
-							 .settings = {},
-							 .smooth = true,
-							 .cover = true,
-							 .copyScene = true,
-							 .coverRank = 0});
-				}
 				useShadowMaps(iContext);
 				stackLayer->setViewport(m_scene.m_viewportSize);
 				stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
@@ -1825,56 +1910,137 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 				m_currentLayerName.clear();
 				m_currentLayerIsFirst = true;
 				mp_currentLayer = nullptr;
-				m_polylinesAfterComposite = false;
 			});
-	if (blendedOver)
-		ioGraph.addPass(
-				"pixel art blended depth",
-				[this, iIndex](Graph::PassBuilder& ioBuilder) -> void {
-					ioBuilder.read(m_pixelArtTargets[iIndex].depth);
-					ioBuilder.write(m_pixelArtTargets[iIndex].blendedDepth);
-					readWorldInputs(ioBuilder);
-				},
-				[this, iIndex](const Graph::PassContext& iContext) -> void {
-					renderLayerDepth(iIndex, DepthKind::Blended, iContext.getTexture(m_pixelArtTargets[iIndex].depth),
-									 iContext.getSize());
-				});
 	ioGraph.addPass(
 			"pixel art composite",
-			[this, iIndex, iSceneColor, blendedOver](Graph::PassBuilder& ioBuilder) -> void {
+			[this, iIndex, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
 				ioBuilder.read(m_pixelArtTargets[iIndex].color);
 				ioBuilder.read(m_pixelArtTargets[iIndex].depth);
-				if (blendedOver)
-					ioBuilder.read(m_pixelArtTargets[iIndex].blendedDepth);
 				ioBuilder.write(iSceneColor);
 			},
-			[this, iIndex, iRenderScale, overScene, blendedOver](const Graph::PassContext& iContext) -> void {
+			[this, iIndex](const Graph::PassContext& iContext) -> void {
 				const auto settings = rendering().getRenderStack().getLayers()[iIndex]->getPixelArt();
 				const auto& layerTargets = m_pixelArtTargets[iIndex];
-				// The colour lands where the blended meshes too are in front; the depth keeps the opaque ones only.
-				if (blendedOver)
-					rendering().getPixelArt().draw(
-							{.color = iContext.getTexture(layerTargets.color),
-							 .depth = iContext.getTexture(layerTargets.blendedDepth),
-							 .size = scaledTargetSize(settings, iContext.getSize(), iRenderScale),
-							 .frameSize = iContext.getSize(),
-							 .settings = settings,
-							 .smooth = true,
-							 .cover = false,
-							 .depthWrite = false,
-							 .coverRank = static_cast<uint32_t>(iIndex)});
 				rendering().getPixelArt().draw({.color = iContext.getTexture(layerTargets.color),
 												.depth = iContext.getTexture(layerTargets.depth),
-												.size = scaledTargetSize(settings, iContext.getSize(), iRenderScale),
+												.size = settings.getTargetSize(iContext.getSize()),
 												.frameSize = iContext.getSize(),
 												.settings = settings,
-												// The temporal upscaler reads one sample per texel.
-												.smooth = iRenderScale > 0.f && mp_unjitteredCamera == nullptr,
-												.cover = overScene,
+												.smooth = false,
+												.cover = false,
 												.coverRank = static_cast<uint32_t>(iIndex)});
 			});
-	if (iRenderScale > 0.f)
-		recordCompositePolylines(ioGraph, iIndex, iSceneColor);
+}
+
+auto SceneRenderer::getReducedSize() const -> math::vec2ui {
+	const auto* const bound = renderer::gpu::Framebuffer::getBound();
+	const math::vec2ui frameSize = bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize;
+	const auto reduced = [scale = rendering().getQuality().clamped().renderScale](const uint32_t iSize) -> uint32_t {
+		return std::clamp(static_cast<uint32_t>(std::lround(static_cast<float>(iSize) * scale)), 1u,
+						  std::max(iSize, 1u));
+	};
+	return {reduced(frameSize.x()), reduced(frameSize.y())};
+}
+
+auto SceneRenderer::isInReducedRun(const size_t iIndex) const -> bool {
+	return std::ranges::any_of(m_reducedRuns, [iIndex](const ReducedRun& iRun) -> bool {
+		return std::ranges::find(iRun.layers, iIndex) != iRun.layers.end();
+	});
+}
+
+auto SceneRenderer::openReducedRun(renderer::RenderGraph& ioGraph, const renderer::RenderGraph::Resource iSceneColor,
+								   const bool iOverScene) -> size_t {
+	using Graph = renderer::RenderGraph;
+	const size_t run = m_reducedRuns.size();
+	auto& targets = m_reducedRuns.emplace_back();
+	targets.color = ioGraph.createTarget("reduced scene", Graph::TargetFormat::Linear, getReducedSize());
+	targets.overScene = iOverScene;
+	// The run starts from the scene drawn before it, so its blended surfaces blend over that scene; cleared without one.
+	ioGraph.addPass(
+			"reduced scene",
+			[this, run, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
+				ioBuilder.write(m_reducedRuns[run].color);
+				ioBuilder.read(iSceneColor);
+			},
+			[this, run, iSceneColor](const Graph::PassContext& iContext) -> void {
+				if (!m_reducedRuns[run].overScene)
+					return;
+				const auto scene = iContext.getTexture(iSceneColor);
+				rendering().getPixelArt().draw(
+						{.color = scene,
+						 .depth = scene,
+						 .size = iContext.getSize(),
+						 .frameSize = iContext.getFramebuffer(m_reducedRuns[run].color)->getSpecification().size,
+						 .settings = {},
+						 .smooth = true,
+						 .cover = true,
+						 .copyScene = true,
+						 .coverRank = 0});
+			});
+	return run;
+}
+
+void SceneRenderer::closeReducedRun(renderer::RenderGraph& ioGraph, const size_t iRun,
+									const renderer::RenderGraph::Resource iSceneColor) {
+	using Graph = renderer::RenderGraph;
+	const auto& layers = rendering().getRenderStack().getLayers();
+	auto& targets = m_reducedRuns[iRun];
+	const Graph::Resource depth = Graph::getDepth(targets.color);
+	// Every pixel for a run drawn first or a sky (it has no depth), else where the run drew: the 2D behind stays sharp.
+	const bool cover =
+			!targets.overScene || std::ranges::any_of(targets.layers, [&layers](const size_t iIndex) -> bool {
+				return std::string_view{layers[iIndex]->getTypeKey()} == "RendererPlanet";
+			});
+	if (!cover) {
+		targets.blendedDepth =
+				ioGraph.createTarget("reduced blended depth", Graph::TargetFormat::Depth, getReducedSize());
+		ioGraph.addPass(
+				"reduced blended depth",
+				[this, iRun, depth](Graph::PassBuilder& ioBuilder) -> void {
+					ioBuilder.read(depth);
+					ioBuilder.write(m_reducedRuns[iRun].blendedDepth);
+					readWorldInputs(ioBuilder);
+				},
+				[this, iRun, depth](const Graph::PassContext& iContext) -> void {
+					shared<renderer::gpu::Texture2D> base = iContext.getTexture(depth);
+					const auto size = iContext.getFramebuffer(m_reducedRuns[iRun].color)->getSpecification().size;
+					for (const size_t index: m_reducedRuns[iRun].layers)
+						renderLayerDepth(index, DepthKind::Blended, std::exchange(base, nullptr), size);
+				});
+	}
+	ioGraph.addPass(
+			"reduced composite",
+			[this, iRun, iSceneColor, depth](Graph::PassBuilder& ioBuilder) -> void {
+				ioBuilder.read(m_reducedRuns[iRun].color);
+				ioBuilder.read(depth);
+				if (m_reducedRuns[iRun].blendedDepth.isValid())
+					ioBuilder.read(m_reducedRuns[iRun].blendedDepth);
+				ioBuilder.write(iSceneColor);
+			},
+			[this, iRun, depth](const Graph::PassContext& iContext) -> void {
+				const auto& run = m_reducedRuns[iRun];
+				const bool blended = run.blendedDepth.isValid();
+				renderer::PixelArtPass::Inputs inputs{
+						.color = iContext.getTexture(run.color),
+						.depth = blended ? iContext.getTexture(run.blendedDepth) : nullptr,
+						.size = iContext.getFramebuffer(run.color)->getSpecification().size,
+						.frameSize = iContext.getSize(),
+						.settings = {},
+						.smooth = true,
+						.cover = false,
+						.depthWrite = false,
+						.coverRank = static_cast<uint32_t>(run.layers.back())};
+				// The colour lands where the blended meshes too are in front; the depth keeps the opaque ones only.
+				if (blended)
+					rendering().getPixelArt().draw(inputs);
+				inputs.depth = iContext.getTexture(depth);
+				// The temporal upscaler reads one sample per texel.
+				inputs.smooth = mp_unjitteredCamera == nullptr;
+				inputs.cover = !blended;
+				inputs.depthWrite = true;
+				rendering().getPixelArt().draw(inputs);
+			});
+	for (const size_t index: targets.layers) recordCompositePolylines(ioGraph, index, iSceneColor);
 }
 
 void SceneRenderer::recordMsaaPasses(renderer::RenderGraph& ioGraph, const size_t iIndex,
@@ -1896,6 +2062,8 @@ void SceneRenderer::recordMsaaPasses(renderer::RenderGraph& ioGraph, const size_
 				readCloudTargets(ioBuilder, iIndex);
 				if (m_softParticleDepth.isValid())
 					ioBuilder.read(m_softParticleDepth);
+				if (m_liquidPasses[iIndex].drawn)
+					ioBuilder.read(Graph::getDepth(m_liquidScene));
 			},
 			[this, iIndex, iSceneColor, before](const Graph::PassContext& iContext) -> void {
 				renderMultisampledLayer(iIndex, iSceneColor, before, iContext);
@@ -1996,6 +2164,11 @@ void SceneRenderer::renderMultisampledLayer(const size_t iIndex, const renderer:
 	useShadowMaps(iContext);
 	stackLayer->setViewport(m_scene.m_viewportSize);
 	m_polylinesAfterComposite = true;
+	const auto& liquids = m_liquidPasses[iIndex];
+	if (std::string_view{stackLayer->getTypeKey()} == "RendererPlanet")
+		rendering().getPlanet().setLiquidsDeferred(liquids.kept);
+	if (liquids.drawn)
+		rendering().getMesh().setAfterOpaque([this, &iContext]() -> void { drawSceneLiquids(iContext); });
 	stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
 	m_currentLayerName = stackLayer->getName();
 	m_currentLayerIsFirst = iIndex == 0;
@@ -2006,6 +2179,8 @@ void SceneRenderer::renderMultisampledLayer(const size_t iIndex, const renderer:
 	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
 		queueVolumes(iContext.getTexture(m_softParticleDepth));
 	stackLayer->onEndFrame(rendering());
+	rendering().getMesh().setAfterOpaque({});
+	rendering().getPlanet().setLiquidsDeferred(false);
 	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
 		renderDecals(iContext.getTexture(m_softParticleDepth));
 	m_currentLayerName.clear();
