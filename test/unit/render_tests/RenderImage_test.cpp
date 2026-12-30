@@ -71,23 +71,23 @@ auto getCaseStem(const RenderCase& iCase) -> std::string {
 }
 // Frames run before the capture: every frame finishes the async loads, ten let a still scene settle.
 constexpr uint32_t g_warmupFrames = 10;
-// The scenes whose capture moves after that (particles, streaming, voxel meshing, lens effects): sixty frames.
+// Sixty frames: particles, voxel meshing, lens effects, temporal history.
 constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},      std::string_view{"lens_effects"},
 								  std::string_view{"mesh"},           std::string_view{"mixed"},
 								  std::string_view{"particles"},      std::string_view{"particles_2d"},
-								  std::string_view{"particles_soft"}, std::string_view{"particles_lit"},
-								  std::string_view{"volume"},         std::string_view{"planet_clouds"},
-								  std::string_view{"planet_surface"}, std::string_view{"planet_shells"},
-								  std::string_view{"planet_layers"},  std::string_view{"planet_geomorph"},
-								  std::string_view{"planet_aerial"},  std::string_view{"planet_ocean"},
-								  std::string_view{"planet_scatter"}, std::string_view{"planet_roughness"},
-								  std::string_view{"planet_normals"}, std::string_view{"planet_continuous"},
-								  std::string_view{"planet_liquids"}, std::string_view{"planet_underwater"},
-								  std::string_view{"planet_biomes"},  std::string_view{"planet_freeshape"},
-								  std::string_view{"voxel"},          std::string_view{"temporal_aa"}};
+								  std::string_view{"particles_soft"}, std::string_view{"voxel"},
+								  std::string_view{"particles_lit"},  std::string_view{"temporal_aa"}};
+// Thirty frames: the planets whose chunks or clouds still settle after ten.
+constexpr std::array g_refinedScenes{
+		std::string_view{"planet_clouds"},   std::string_view{"planet_surface"},    std::string_view{"planet_layers"},
+		std::string_view{"planet_geomorph"}, std::string_view{"planet_aerial"},     std::string_view{"planet_ocean"},
+		std::string_view{"planet_scatter"},  std::string_view{"planet_roughness"},  std::string_view{"planet_normals"},
+		std::string_view{"planet_liquids"},  std::string_view{"planet_underwater"}, std::string_view{"planet_biomes"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
-	return std::ranges::contains(g_slowScenes, iScene) ? 60 : g_warmupFrames;
+	if (std::ranges::contains(g_slowScenes, iScene))
+		return 60;
+	return std::ranges::contains(g_refinedScenes, iScene) ? 30 : g_warmupFrames;
 }
 
 auto readFile(const std::filesystem::path& iPath) -> std::string {

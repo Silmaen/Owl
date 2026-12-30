@@ -352,7 +352,7 @@ static void setMaterial(InternalData& ioData, const Material* iMaterial, const b
 	ioData.materialUniformBuffer->setData(&ubo, sizeof(MaterialUbo), 0);
 }
 
-static auto buildMaterialShader(InternalData& ioData, [[maybe_unused]] const std::string& iName,
+static auto buildMaterialShader([[maybe_unused]] InternalData& ioData, [[maybe_unused]] const std::string& iName,
 								[[maybe_unused]] const std::string& iBaseShader,
 								[[maybe_unused]] const MaterialProgram& iProgram) -> shared<gpu::Shader> {
 #if OWL_WITH_RENDER

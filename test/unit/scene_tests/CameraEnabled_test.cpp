@@ -91,7 +91,13 @@ TEST_F(CameraEnabledTest, aDisabledCameraIsWrittenAndReadBack) {
 	camera.enabled = false;
 	const auto text = scene::SceneSerializer::serializeComponentToString(eye, "Camera");
 	EXPECT_NE(text.find("enabled: false"), std::string::npos);
-	camera.enabled = true;
+}
+
+TEST_F(CameraEnabledTest, aScriptSwitchesACameraOff) {
+	OWL_REQUIRE_MODULE(SCRIPT);
+	const auto sc = mkShared<scene::Scene>();
+	auto eye = sc->createEntity("Eye");
+	const auto& camera = eye.addComponent<scene::component::Camera>();
 	const std::string script = "function on_create()\n"
 							   "  off = entity.set_camera_enabled(entity_id, false)\n"
 							   "  read = entity.is_camera_enabled(entity_id)\n"

@@ -167,6 +167,7 @@ TEST_F(PluginManagerTest, LoadRegistersAndUnloadRemoves) {
 }
 
 TEST_F(PluginManagerTest, ALuaFunctionOfThePluginIsCallableFromAScript) {
+	OWL_REQUIRE_MODULE(SCRIPT);
 	ASSERT_TRUE(m_manager->load("test.native", "test_native", OWL_TEST_PLUGIN).has_value());
 	const auto instance = run("function on_create()\n"
 							  "  local r = test_native.add{a = 2, b = 3.5}\n"

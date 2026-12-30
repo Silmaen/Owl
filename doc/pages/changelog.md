@@ -414,6 +414,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The engine builds and passes its tests with every optional module off (`linux-clang-minimal`), the split Lua bindings left out.
 - The thumbnails of `UiImage` `previewSource`, `ui.set_image_preview` and `scene::renderPreview` were black in a scene whose first layer is 2D, dim under the default exposure, and ignored their first pitch and yaw.
 - Surface objects are drawn on ground higher than their distance, and the cells of a small free shape are all found by the collision and the scripts.
 - A child far from a turning root (a site on a planet) is drawn and placed from the root's pose in double: buildings 600 km from the centre of their planet stay steady ([Large worlds](design/large-worlds.md)).

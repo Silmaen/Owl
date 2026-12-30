@@ -10,6 +10,7 @@
 #include "script/ScriptInstance.h"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -36,6 +37,13 @@ auto ScriptInstance::operator=(ScriptInstance&& iOther) noexcept -> ScriptInstan
 void ScriptInstance::setEntityName([[maybe_unused]] const std::string& iEntityName) const {}
 
 void ScriptInstance::setModuleReader([[maybe_unused]] const ModuleReader& iReader) const {}
+
+void ScriptInstance::setModAccess([[maybe_unused]] const std::string& iPackId,
+								  [[maybe_unused]] const data::assets::pack::PermissionSet& iGranted) const {}
+
+auto ScriptInstance::getModPack() const -> std::optional<std::string> { return std::nullopt; }
+
+void ScriptInstance::setTimeSink([[maybe_unused]] const shared<ScriptTime>& iSink) const {}
 
 void ScriptInstance::setScene(scene::Scene* iScene) const {
 	if (mp_impl)
@@ -73,6 +81,8 @@ void ScriptInstance::onCreate() const {}
 void ScriptInstance::onUpdate([[maybe_unused]] const float iDeltaTime) const {}
 
 void ScriptInstance::onTick([[maybe_unused]] const float iTickTime) const {}
+
+void ScriptInstance::onLateUpdate([[maybe_unused]] const float iDeltaTime) const {}
 
 void ScriptInstance::onCoarseTick([[maybe_unused]] const float iSeconds) const {}
 
@@ -135,6 +145,8 @@ auto ScriptInstance::getPropertyBool([[maybe_unused]] const std::string& iName) 
 auto ScriptInstance::getWatchValues() const -> std::vector<WatchValue> { return {}; }
 
 auto ScriptInstance::hasFunction([[maybe_unused]] const std::string& iName) const -> bool { return false; }
+
+auto ScriptInstance::isRemoteFunction([[maybe_unused]] const std::string& iName) const -> bool { return false; }
 
 auto ScriptInstance::getProbeValues() const -> std::vector<WatchValue> { return {}; }
 

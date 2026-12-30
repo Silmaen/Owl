@@ -382,6 +382,7 @@ TEST(MaterialGraph, SceneNodesReadTheSceneBehindInTheLastMapSlots) {
 	EXPECT_FALSE(crowded.diagnostics.empty());
 }
 
+#if OWL_WITH_RENDER
 TEST(MaterialGraph, SceneNodesCompileWithSlang) {
 	OWL_REQUIRE_SHADER_COMPILER;
 	core::Log::init(core::Log::Level::Off);
@@ -397,3 +398,4 @@ TEST(MaterialGraph, SceneNodesCompileWithSlang) {
 	}
 	core::Log::invalidate();
 }
+#endif

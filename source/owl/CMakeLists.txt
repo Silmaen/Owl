@@ -52,8 +52,8 @@ endif ()
 if (${PROJECT_PREFIX}_MODULE_SCRIPT)
     list(APPEND _owl_excluded "/private/script/disabled/")
 else ()
-    list(APPEND _owl_excluded "/private/script/(LuaBindings|LuaEngine|LuaNetBindings|ScriptConsole|ScriptEngine|ScriptInstance|ScriptTypeChecker|visual/BindingNodes)\\.cpp$"
-            "/private/script/(LuaBindings|LuaEngine|LuaNetBindings)\\.h$"
+    list(APPEND _owl_excluded "/private/script/(Lua[A-Za-z]*|ComponentYamlFields|ScriptConsole|ScriptEngine|ScriptInstance|ScriptTypeChecker|visual/BindingNodes)\\.cpp$"
+            "/private/script/(Lua[A-Za-z]*|ComponentYamlFields)\\.h$"
             "/private/core/external/(lua|luau_analysis|luau_codegen)\\.h$")
 endif ()
 if (NOT ${PROJECT_PREFIX}_MODULE_GUI)

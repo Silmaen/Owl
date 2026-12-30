@@ -22,7 +22,9 @@
 #include "renderer/gpu/RenderPass.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/UniformBuffer.h"
+#if OWL_WITH_RENDER
 #include "renderer/utils/shaderFileUtils.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -342,8 +344,9 @@ static void queueShells(FrameData& ioFrame, const float iExposure, const PlanetD
 	}
 }
 
-static auto readProgram(MaterialProgram& ioProgram, bool& ioRead, const std::string_view iFile)
-		-> const MaterialProgram* {
+static auto readProgram([[maybe_unused]] MaterialProgram& ioProgram, [[maybe_unused]] bool& ioRead,
+						[[maybe_unused]] const std::string_view iFile) -> const MaterialProgram* {
+#if OWL_WITH_RENDER
 	if (!ioRead) {
 		ioRead = true;
 		if (const auto file = Renderer::TextureLibrary::find(std::string{iFile}); file.has_value())
@@ -352,6 +355,9 @@ static auto readProgram(MaterialProgram& ioProgram, bool& ioRead, const std::str
 			OWL_CORE_WARN("RendererPlanet: The shader block {} is not found, the default surface draws instead.", iFile)
 	}
 	return ioProgram.code.empty() ? nullptr : &ioProgram;
+#else
+	return nullptr;
+#endif
 }
 
 static auto readTerrainProgram(InternalData& ioData) -> const MaterialProgram* {

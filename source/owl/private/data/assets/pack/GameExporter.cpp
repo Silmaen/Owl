@@ -35,11 +35,11 @@
 #include "renderer/RenderStack.h"
 #include "renderer/RendererPlanet.h"
 #include "renderer/RendererSet.h"
+#include "renderer/gpu/RenderDevice.h"
 #include "renderer/gpu/Shader.h"
 #include "scene/component/Planet.h"
 #include "scene/pcg/PcgGraph.h"
 #if OWL_WITH_RENDER
-#include "renderer/gpu/RenderDevice.h"
 #include "renderer/utils/shaderFileUtils.h"
 #endif
 

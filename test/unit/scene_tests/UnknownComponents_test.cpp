@@ -168,6 +168,7 @@ Entities:
 }
 
 TEST(UnknownComponents, listedFromLua) {
+	OWL_REQUIRE_MODULE(SCRIPT);
 	core::Log::init(core::Log::Level::Off);
 	const auto scene = loadScene(g_Scene);
 	const script::ScriptInstance instance;
