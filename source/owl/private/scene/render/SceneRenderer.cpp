@@ -37,6 +37,7 @@
 #include "renderer/RendererPlanet.h"
 #include "renderer/RendererPlanetLayer.h"
 #include "renderer/RendererRaycast.h"
+#include "renderer/RendererRaycastLayer.h"
 #include "renderer/RendererTilemap.h"
 #include "renderer/RendererVoxel.h"
 #include "renderer/TextureDecoder.h"
@@ -418,6 +419,83 @@ auto SceneRenderer::projectToViewport(const Entity& iEntity, const math::vec3& i
 	if (layer != nullptr)
 		return layer->projectToViewport(*mp_renderCamera, iViewport, iWorld);
 	return renderer::projectToViewport(mp_renderCamera->getViewProjection(), iViewport, iWorld);
+}
+
+auto SceneRenderer::projectionView(const Entity& iCamera) const -> std::optional<ProjectionView> {
+	// In the frame being drawn (the HUD pass), its own camera: the editor one in the editor viewport.
+	if (!iCamera && mp_renderCamera != nullptr && !m_drawingRenderTarget)
+		return ProjectionView{.camera = *mp_renderCamera,
+							  .origin = getViewOrigin(),
+							  .viewport = m_scene.m_viewportSize};
+	const Entity camera = iCamera ? iCamera : m_scene.getPrimaryCamera();
+	if (!camera || !camera.hasComponent<component::Camera>())
+		return std::nullopt;
+	scene::SceneCamera sceneCamera = camera.getComponent<component::Camera>().camera;
+	math::vec2ui viewport = m_scene.m_viewportSize;
+	bool target = false;
+	if (const auto* renderTarget =
+				m_scene.m_registry.try_get<component::RenderTarget>(static_cast<entt::entity>(camera));
+		renderTarget != nullptr && renderTarget->enabled && !renderTarget->targetName.empty()) {
+		viewport = renderTarget->size;
+		target = true;
+	}
+	if (viewport.x() == 0 || viewport.y() == 0)
+		return std::nullopt;
+	sceneCamera.setViewportSize(viewport);
+	// As `renderTargets` draws it: a render target far from the floating origin is relative to its own eye.
+	math::vec3d origin = m_scene.m_worldOrigin;
+	if (target) {
+		const math::vec3d eye = getPreciseWorldPosition(camera);
+		if ((eye - m_scene.m_worldOrigin).norm() > g_farViewDistance)
+			origin = eye;
+	}
+	sceneCamera.setTransform(origin == m_scene.m_worldOrigin ? m_scene.getWorldTransform(camera)()
+															 : worldRelativeTo(camera, origin)());
+	return ProjectionView{.camera = sceneCamera, .origin = origin, .viewport = viewport};
+}
+
+auto SceneRenderer::projectInView(const ProjectionView& iView, const Entity& iRouted, const math::vec3& iPoint) const
+		-> renderer::ViewportPoint {
+	// Without a renderer (a scene of a test), the plain view-projection of the camera.
+	shared<renderer::RenderLayer> layer;
+	if (const auto* engine = m_scene.getRenderer(); engine != nullptr) {
+		const auto& stack = engine->getRenderStack();
+		layer = iRouted && iRouted.hasComponent<component::RendererTag>()
+						? stack.findByName(iRouted.getComponent<component::RendererTag>().rendererName)
+						: stack.getDefaultLayer();
+	}
+	auto point = layer != nullptr
+						 ? layer->projectToViewport(iView.camera, iView.viewport, iPoint)
+						 : renderer::projectToViewport(iView.camera.getViewProjection(), iView.viewport, iPoint);
+	// A raycast layer measures along its own axis; any other along the view axis of the camera.
+	if (dynamic_cast<const renderer::RendererRaycastLayer*>(layer.get()) == nullptr) {
+		const math::vec4 eyeSpace = iView.camera.getView() * math::vec4{iPoint.x(), iPoint.y(), iPoint.z(), 1.f};
+		point.depth = -eyeSpace.z();
+	}
+	return point;
+}
+
+auto SceneRenderer::worldToViewport(const math::vec3& iWorld, const Entity& iCamera, const Entity& iRouted) const
+		-> std::optional<renderer::ViewportPoint> {
+	const auto view = projectionView(iCamera);
+	if (!view)
+		return std::nullopt;
+	const math::vec3 point = view->origin == m_scene.m_worldOrigin
+									 ? iWorld
+									 : toFloat(toDoubleVector(iWorld) + (m_scene.m_worldOrigin - view->origin));
+	return projectInView(*view, iRouted, point);
+}
+
+auto SceneRenderer::entityToViewport(const Entity& iEntity, const math::vec3& iOffset, const Entity& iCamera) const
+		-> std::optional<renderer::ViewportPoint> {
+	const auto view = projectionView(iCamera);
+	if (!view || !iEntity)
+		return std::nullopt;
+	const auto [columns, place] = m_scene.composeWorldInDouble(iEntity);
+	const math::vec3d offset = columns[0] * static_cast<double>(iOffset.x()) +
+							   columns[1] * static_cast<double>(iOffset.y()) +
+							   columns[2] * static_cast<double>(iOffset.z());
+	return projectInView(*view, iEntity, toFloat(place + offset - view->origin));
 }
 
 auto SceneRenderer::getViewerPosition() const -> std::optional<math::vec3> {
@@ -835,8 +913,12 @@ auto SceneRenderer::drawnWorld(const Entity& iEntity) const -> math::Transform {
 	const bool child = hierarchy != nullptr && hierarchy->parentId != core::UUID{0};
 	if (!m_farView && !child)
 		return m_scene.getWorldTransform(iEntity);
+	return worldRelativeTo(iEntity, getViewOrigin());
+}
+
+auto SceneRenderer::worldRelativeTo(const Entity& iEntity, const math::vec3d& iOrigin) const -> math::Transform {
 	const auto [columns, place] = m_scene.composeWorldInDouble(iEntity);
-	const math::vec3d drawn = place - getViewOrigin();
+	const math::vec3d drawn = place - iOrigin;
 	math::mat4 world = math::identity<float, 4>();
 	for (size_t row = 0; row < 3; ++row) {
 		for (size_t column = 0; column < 3; ++column) world(row, column) = static_cast<float>(columns[column][row]);
@@ -2388,10 +2470,9 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 							   .axisZ = toFloat(frame.axisZ),
 							   .depthRow = {m_lodViewProjection(3, 0), m_lodViewProjection(3, 1),
 											m_lodViewProjection(3, 2), m_lodViewProjection(3, 3)},
-							   .sizeScale = rendering().getQuality().biasedScreenSize(
-									   math::vec3{m_lodViewProjection(1, 0), m_lodViewProjection(1, 1),
-												  m_lodViewProjection(1, 2)}
-											   .norm())};
+							   .sizeScale = rendering().getQuality().biasedScreenSize(math::vec3{
+									   m_lodViewProjection(1, 0), m_lodViewProjection(1, 1), m_lodViewProjection(1, 2)}
+																							  .norm())};
 		for (auto& rule: state.rules) {
 			if (!rule.mesh)
 				continue;

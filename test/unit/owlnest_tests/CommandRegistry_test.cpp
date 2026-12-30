@@ -797,6 +797,23 @@ TEST_F(HudCommandsTest, AddWidgetMakesAPlotAndEditsItAndUndoes) {
 	EXPECT_NE(std::ranges::find(kinds, "plot"), kinds.end());
 }
 
+TEST_F(HudCommandsTest, SetComponentPinsAWidgetToTheWorldAndUndoes) {
+	const auto label = addWidget("label", {{"name", std::string{"Pinned"}}});
+	ASSERT_TRUE(label);
+	const auto set = run(
+			"component.set",
+			{{"entity", idOf(label)},
+			 {"component", std::string{"UI Rect"}},
+			 {"values", std::string{R"({"follow": {"target": "Point", "offset": [1, 2, 3], "clampToEdge": true}})"}}});
+	ASSERT_TRUE(set.has_value()) << set.error().message;
+	const auto& follow = label.getComponent<scene::component::UiRect>().follow;
+	EXPECT_EQ(follow.target, scene::component::UiRect::Follow::Target::Point);
+	EXPECT_FLOAT_EQ(follow.offset.z(), 3.f);
+	EXPECT_TRUE(follow.clampToEdge);
+	m_undo.undo(*m_scene);
+	EXPECT_FALSE(label.getComponent<scene::component::UiRect>().follow.isActive());
+}
+
 TEST_F(HudCommandsTest, SetComponentEditsAListAndAScrollViewAndUndoes) {
 	const auto view = addWidget("scroll_view");
 	const auto list = addWidget("list");

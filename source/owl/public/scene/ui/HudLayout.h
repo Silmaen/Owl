@@ -25,6 +25,9 @@
 
 namespace owl::scene {
 class Scene;
+namespace component {
+struct UiWindow;
+}// namespace component
 }// namespace owl::scene
 
 /**
@@ -126,6 +129,32 @@ struct OWL_API HudNode {
 
 /**
  * @brief
+ *  Areas of a laid out window, in screen pixels; a part the window does not have is empty.
+ */
+struct OWL_API WindowParts {
+	/// The whole title bar.
+	component::UiRect::Bounds titleBar;
+	/// The title bar left of its buttons.
+	component::UiRect::Bounds title;
+	/// The close button.
+	component::UiRect::Bounds closeButton;
+	/// The fold button.
+	component::UiRect::Bounds foldButton;
+	/// The resize grip, in the bottom-right corner.
+	component::UiRect::Bounds grip;
+};
+
+/**
+ * @brief
+ *  Get the areas of a window: what the pointer reaches is what is drawn.
+ * @param[in] iWindow The window.
+ * @param[in] iNode Its laid out widget.
+ * @return The areas.
+ */
+[[nodiscard]] OWL_API auto getWindowParts(const component::UiWindow& iWindow, const HudNode& iNode) -> WindowParts;
+
+/**
+ * @brief
  *  A laid out scroll container (`UiScrollView` or `UiList`): its viewport, its bars and where it is scrolled to.
  */
 struct OWL_API HudScroll {
@@ -181,7 +210,8 @@ struct OWL_API HudScroll {
  * The children of a `UiWindow` are laid out in the area under its title bar, and a window stays inside the screen. A
  * widget carrying a `UiLayout` places its children itself. Windows, panels with `clipChildren`, scroll views and lists
  * give their descendants a clip rectangle; the children of a scroll view are shifted by its offset, which the layout
- * keeps inside the content (and writes back to the component).
+ * keeps inside the content (and writes back to the component). In game, a widget whose `UiRect` follows a world
+ * entity or point has its pivot put where the frame draws that point (`placeFollower`), its subtree hidden with it.
  */
 class OWL_API HudLayout final {
 public:
@@ -206,9 +236,11 @@ public:
 	 *  Lay out the HUD of a scene for a viewport.
 	 * @param[in] iScene The scene.
 	 * @param[in] iViewport The viewport size in pixels (nothing is laid out when it is empty).
-	 * @param[in] iEditorMode Use the editor visibility instead of the game one.
+	 * @param[in] iEditorMode Use the editor visibility instead of the game one (the follows are left out).
+	 * @param[in] iWorld Scene drawn under the HUD, whose camera and entities the follows of `UiRect` use; null for
+	 * `iScene` itself.
 	 */
-	void compute(Scene& iScene, const math::vec2ui& iViewport, bool iEditorMode);
+	void compute(Scene& iScene, const math::vec2ui& iViewport, bool iEditorMode, const Scene* iWorld = nullptr);
 
 	/**
 	 * @brief
@@ -396,6 +428,8 @@ private:
 	bool m_valid = false;
 	/// Number of `compute` calls.
 	uint64_t m_computeCount = 0;
+	/// Scene the follows are projected in during a `compute`, null outside one.
+	const Scene* mp_world = nullptr;
 };
 
 }// namespace owl::scene::ui

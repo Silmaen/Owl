@@ -28,9 +28,9 @@ nothing the game changed stays.
 - **Toolbar**: the preview resolution (presets or custom), fit / 1:1 (the wheel zooms, a middle drag pans, `F`
   fits), outlines and the reference frame, the backdrop (a colour or a dropped image), snapping (pixel grid, edges),
   draw order and delete.
-- **Palette**: Canvas, Panel, Label, Image, Button, Slider, Progress Bar, Window, Layout, Scroll View, List. A click
-  adds the widget at the centre; a drag drops it into the panel, window or scroll view under the mouse, else into the
-  canvas (created when missing). A texture dragged from the Content Browser makes an Image.
+- **Palette**: Canvas, Panel, Label, Image, Button, Slider, Progress Bar, Window, Layout, Scroll View, List, Table,
+  Plot, Line. A click adds the widget at the centre; a drag drops it into the panel, window or scroll view under the
+  mouse, else into the canvas (created when missing). A texture dragged from the Content Browser makes an Image.
 - **Preview**: a click selects, `Ctrl`-click toggles, a drag on empty space selects with a box. The selection is the
   Scene Hierarchy's.
 
@@ -56,9 +56,14 @@ The inspector edits each widget:
   the focus can wrap around.
 - **UI Rect**: anchor preset (Custom when stretched), Anchor Min / Max, Pivot, Width, Height, Offset X / Y in
   reference pixels or, with the unit selector, a ratio of the parent or of the screen (changing the unit keeps the
-  widget in place).
+  widget in place). Its **Follow** section pins the widget in Play to an entity of the world (picked by name) or to a
+  world point: the local or world point, a screen offset, hide behind the camera or off screen, clamp to the screen
+  edge with a margin ([UiRect follow](scene.md#uirect-follow)); the preview keeps the anchored place.
 - **UI Text / Image / Panel / Button / Slider / Progress Bar**: their content, colours and the Lua handler a button
   or a slider calls.
+- **UI Line**: its points (add, remove, reverse, clear), in pixels or fractions of the rectangle, width, colour,
+  closed, dashes, arrow heads, and its two ends attached to another widget (picked by name, a point of its rectangle)
+  or to an entity of the world ([UiLine](scene.md#uiline)).
 - **UI Window / Layout / Tooltip / Tool Cursor**: a draggable closable window, a row, column or grid, a hover
   tooltip, a sprite that follows the mouse.
 - **UI Focus**: focusable, initial, its neighbours by name, its callback and the colour of its frame, for pads and

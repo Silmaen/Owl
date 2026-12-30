@@ -17,7 +17,7 @@
 namespace owl::scene::component {
 /**
  * @brief
- *  HUD window: a panel with a title bar that the player drags, raises by clicking and closes.
+ *  HUD window: a panel with a title bar that the player drags, raises by clicking, resizes, folds and closes.
  *
  * The window rectangle (`UiRect`) includes the title bar. Its children are laid out in the content area under the bar
  * and clipped to it. A window stays inside the screen, blocks the mouse for the world and the widgets under it, and is
@@ -46,10 +46,24 @@ struct OWL_API UiWindow {
 	bool draggable = true;
 	/// Whether the title bar shows a close button.
 	bool closable = true;
+	/// Whether a grip in the bottom-right corner resizes the window.
+	bool resizable = false;
+	/// Smallest size the grip gives the window, in reference pixels (never less than the title bar).
+	math::vec2 minSize{120.f, 60.f};
+	/// Whether the title bar shows a button folding the window to its bar.
+	bool collapsible = false;
+	/// Whether the window is folded: only its title bar shows, its children are neither drawn nor reached.
+	bool collapsed = false;
 	/// Whether the window, while shown, is a dialog: the mouse and the focus reach nothing else.
 	bool modal = false;
 	/// Lua function called when the close button is pressed (before the window is hidden).
 	std::string onCloseCallback;
+	/// Lua function called when a drag of the title bar ends, with the place in `_window_x` and `_window_y`.
+	std::string onMoveCallback;
+	/// Lua function called when a drag of the grip ends, with the size in `_window_width` and `_window_height`.
+	std::string onResizeCallback;
+	/// Lua function called when the fold button is pressed, with the new state in `_window_collapsed`.
+	std::string onCollapseCallback;
 
 	/**
 	 * @brief

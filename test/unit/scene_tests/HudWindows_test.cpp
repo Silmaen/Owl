@@ -315,6 +315,60 @@ TEST_F(HudWindowsTest, aButtonInsideAWindowStillClicks) {
 	EXPECT_EQ(far.getComponent<scene::component::UiButton>().state, scene::component::UiButton::State::Normal);
 }
 
+TEST_F(HudWindowsTest, theGripResizesAWindowFromItsTopLeftCorner) {
+	scene::Scene scn;
+	scn.status = scene::Scene::Status::Playing;
+	const auto canvas = makeCanvas(scn);
+	auto window = makeWindow(scn, canvas, {200.f, 150.f}, {200.f, 100.f});
+	window.getComponent<UiRect>().pivot = {0.5f, 1.f};
+	window.getComponent<UiRect>().anchorOffset = {300.f, 250.f};
+	window.getComponent<UiWindow>().resizable = true;
+	window.getComponent<UiWindow>().minSize = {80.f, 50.f};
+	// A button under the grip does not take its click.
+	const auto button = addButton(scn, window, {100.f, 30.f}, {100.f, 50.f});
+	hover(scn, {395.f, 245.f});
+	EXPECT_EQ(button.getComponent<scene::component::UiButton>().state, scene::component::UiButton::State::Normal);
+	press(scn, {395.f, 245.f});
+	press(scn, {445.f, 275.f});
+	expectCorner(nodeOf(scn, window), {200.f, 150.f});
+	expectSize(nodeOf(scn, window), {250.f, 130.f});
+	// Never under the minimum, never past the screen.
+	press(scn, {0.f, 0.f});
+	expectSize(nodeOf(scn, window), {80.f, 50.f});
+	press(scn, {2000.f, 2000.f});
+	expectSize(nodeOf(scn, window), {600.f, 450.f});
+	hover(scn, {2000.f, 2000.f});
+	expectCorner(nodeOf(scn, window), {200.f, 150.f});
+	EXPECT_TRUE(scn.getUiInputState().dragWindow == entt::null);
+}
+
+TEST_F(HudWindowsTest, theFoldButtonFoldsAWindowToItsBar) {
+	scene::Scene scn;
+	scn.status = scene::Scene::Status::Playing;
+	const auto canvas = makeCanvas(scn);
+	auto window = makeWindow(scn, canvas, {100.f, 100.f}, {200.f, 150.f}, 20.f);
+	window.getComponent<UiWindow>().collapsible = true;
+	window.getComponent<UiWindow>().resizable = true;
+	const auto child = makeWidget(scn, window, {5.f, 5.f}, {10.f, 10.f});
+	// The close button is in the corner, the fold button left of it.
+	const math::vec2 fold{270.f, 110.f};
+	hover(scn, fold);
+	press(scn, fold);
+	EXPECT_TRUE(window.getComponent<UiWindow>().collapsed);
+	expectCorner(nodeOf(scn, window), {100.f, 100.f});
+	expectSize(nodeOf(scn, window), {200.f, 20.f});
+	EXPECT_EQ(nodeOf(scn, child), nullptr);
+	// The place of the body lets the mouse through; the editor lays the window out open.
+	hover(scn, {150.f, 200.f});
+	EXPECT_FALSE(scene::UiInputSystem::isUIConsuming(scn));
+	scn.getHudLayout().compute(scn, g_viewport, true);
+	EXPECT_NE(scn.getHudLayout().findNode(static_cast<entt::entity>(child)), nullptr);
+	hover(scn, fold);
+	press(scn, fold);
+	EXPECT_FALSE(window.getComponent<UiWindow>().collapsed);
+	expectSize(nodeOf(scn, window), {200.f, 150.f});
+}
+
 TEST_F(HudWindowsTest, clickingAWindowRaisesIt) {
 	scene::Scene scn;
 	scn.status = scene::Scene::Status::Playing;
@@ -458,6 +512,19 @@ TEST_F(HudWindowsTest, windowComponentsRoundTripThroughYaml) {
 	data.draggable = false;
 	data.onCloseCallback = "on_close";
 	data.modal = true;
+	data.resizable = true;
+	data.minSize = {21.f, 22.f};
+	data.collapsible = true;
+	data.collapsed = true;
+	data.onMoveCallback = "on_move";
+	data.onResizeCallback = "on_resize";
+	data.onCollapseCallback = "on_fold";
+	auto& bar = window.addComponent<scene::component::UiProgressBar>();
+	bar.shape = scene::component::UiProgressBar::Shape::Radial;
+	bar.direction = scene::component::UiProgressBar::Direction::Up;
+	bar.startAngle = 10.f;
+	bar.endAngle = -20.f;
+	bar.innerRadius = 0.5f;
 	auto& layout = window.addComponent<UiLayout>();
 	layout.arrangement = UiLayout::Arrangement::Grid;
 	layout.crossAlign = UiLayout::CrossAlign::End;
@@ -472,6 +539,19 @@ TEST_F(HudWindowsTest, windowComponentsRoundTripThroughYaml) {
 	EXPECT_FALSE(found.getComponent<UiWindow>().closable);
 	EXPECT_EQ(found.getComponent<UiWindow>().onCloseCallback, "on_close");
 	EXPECT_TRUE(found.getComponent<UiWindow>().modal);
+	EXPECT_TRUE(found.getComponent<UiWindow>().resizable);
+	EXPECT_NEAR(found.getComponent<UiWindow>().minSize.y(), 22.f, 1e-6f);
+	EXPECT_TRUE(found.getComponent<UiWindow>().collapsible);
+	EXPECT_TRUE(found.getComponent<UiWindow>().collapsed);
+	EXPECT_EQ(found.getComponent<UiWindow>().onMoveCallback, "on_move");
+	EXPECT_EQ(found.getComponent<UiWindow>().onResizeCallback, "on_resize");
+	EXPECT_EQ(found.getComponent<UiWindow>().onCollapseCallback, "on_fold");
+	const auto& gauge = found.getComponent<scene::component::UiProgressBar>();
+	EXPECT_EQ(gauge.shape, scene::component::UiProgressBar::Shape::Radial);
+	EXPECT_EQ(gauge.direction, scene::component::UiProgressBar::Direction::Up);
+	EXPECT_NEAR(gauge.startAngle, 10.f, 1e-6f);
+	EXPECT_NEAR(gauge.endAngle, -20.f, 1e-6f);
+	EXPECT_NEAR(gauge.innerRadius, 0.5f, 1e-6f);
 	EXPECT_EQ(found.getComponent<UiLayout>().columns, 5u);
 	EXPECT_EQ(found.getComponent<UiLayout>().arrangement, UiLayout::Arrangement::Grid);
 	EXPECT_EQ(found.getComponent<scene::component::UiTooltip>().text, "Hint");

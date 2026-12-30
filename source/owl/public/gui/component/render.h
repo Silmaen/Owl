@@ -450,6 +450,14 @@ OWL_API void renderProps(scene::component::UiPlot& ioComponent);
 
 /**
  * @brief
+ *  Render a Gui for editing the line: its points, look, arrows and the widgets or entities its ends attach to.
+ * @param ioComponent The component to edit.
+ * @param iOwner The entity owning the component (its scene lists the widgets an end attaches to).
+ */
+OWL_API void renderProps(scene::component::UiLine& ioComponent, const scene::Entity& iOwner);
+
+/**
+ * @brief
  *  Render a Gui for editing the component: the model size, the rows, the colours and the callbacks.
  * @param ioComponent The component to edit.
  */
@@ -1056,7 +1064,7 @@ using DrawableComponents = std::tuple<
 		scene::component::UiSlider, scene::component::UiProgressBar, scene::component::UiWindow,
 		scene::component::UiLayout, scene::component::UiTooltip, scene::component::UiToolCursor,
 		scene::component::UiFocus, scene::component::UiScrollView, scene::component::UiList, scene::component::UiTable,
-		scene::component::UiDragDrop, scene::component::UiPlot>;
+		scene::component::UiDragDrop, scene::component::UiPlot, scene::component::UiLine>;
 
 
 }// namespace owl::gui::component

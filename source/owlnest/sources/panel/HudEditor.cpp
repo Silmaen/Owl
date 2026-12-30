@@ -55,7 +55,7 @@ struct PaletteEntry {
 	const char* description;
 };
 
-constexpr std::array<PaletteEntry, 13> palette{
+constexpr std::array<PaletteEntry, 14> palette{
 		{{"canvas", "Canvas", gui::icon::panelsTopLeft, "A root of widgets, with its own reference resolution."},
 		 {"panel", "Panel", gui::icon::square, "A coloured rectangle holding other widgets."},
 		 {"label", "Label", gui::icon::type, "A text."},
@@ -70,7 +70,9 @@ constexpr std::array<PaletteEntry, 13> palette{
 		 {"list", "List", gui::icon::list, "A virtualised list: only the rows in view are drawn, filled from Lua."},
 		 {"table", "Table", gui::icon::table,
 		  "Columns and rows of cells: a click on a header sorts, a click on a row selects it."},
-		 {"plot", "Plot", gui::icon::trendingUp, "Lines over axes with a grid and a legend, filled from Lua."}}};
+		 {"plot", "Plot", gui::icon::trendingUp, "Lines over axes with a grid and a legend, filled from Lua."},
+		 {"line", "Line", gui::icon::spline,
+		  "A polyline with arrows, dashes and ends attached to widgets or world entities."}}};
 
 auto isTexture(const std::filesystem::path& iPath) -> bool {
 	auto extension = iPath.extension().string();

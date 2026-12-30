@@ -304,6 +304,14 @@ INSTANTIATE_TEST_SUITE_P(HudWindows, RenderImage,
 												iInfo.param.size.x(), iInfo.param.size.y());
 						 });
 
+// Widgets pinned to the world by their `UiRect` follow: a label over a block, a tag on a point of a child of a turned
+// arm (in its frame), a marker clamped to the right edge towards a far point and one hidden off screen.
+INSTANTIATE_TEST_SUITE_P(HudFollow, RenderImage,
+						 testing::Values(RenderCase{"hud_follow", "vulkan"}, RenderCase{"hud_follow", "opengl"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.backend;
+						 });
+
 // A render target camera 45 million kilometres from the floating origin, its two blocks a few metres from it: drawn
 // relative to its own eye, they stand where they do in the near view above, not on the float step of that distance.
 INSTANTIATE_TEST_SUITE_P(FarRenderTarget, RenderImage,
@@ -819,3 +827,11 @@ TEST(RenderFallback, vulkanWithoutDeviceRendersWithOpenGl) {
 	std::filesystem::remove(actualFile);
 #endif
 }
+
+// Lines drawn by the HUD: a solid polyline with arrow heads, a closed dashed box, and a leader from a card to a point
+// of a block in the world, its ends attached (one turned with its widget).
+INSTANTIATE_TEST_SUITE_P(HudLine, RenderImage,
+						 testing::Values(RenderCase{"hud_line", "vulkan"}, RenderCase{"hud_line", "opengl"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return iInfo.param.scene + "_" + iInfo.param.backend;
+						 });

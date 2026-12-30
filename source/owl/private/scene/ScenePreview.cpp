@@ -13,6 +13,9 @@
 #include "app/EngineContext.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "renderer/MeshCache.h"
+#include "renderer/RenderLayer.h"
+#include "renderer/RenderStack.h"
+#include "renderer/Renderer.h"
 #include "scene/Entity.h"
 #include "scene/PrefabSerializer.h"
 #include "scene/Scene.h"
@@ -26,8 +29,10 @@
 #include <filesystem>
 #include <format>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -112,6 +117,27 @@ auto countRigs(Scene& iScene) -> size_t {
 	return count;
 }
 
+// Put the untagged meshes of a model on the first mesh layer: the default layer of a 2D game draws no mesh.
+void placeOnMeshLayer(Scene& ioScene, const Entity& iModel) {
+	const auto* const renderer = ioScene.getRenderer();
+	if (renderer == nullptr)
+		return;
+	const auto& layers = renderer->getRenderStack().getLayers();
+	const auto layer = std::ranges::find_if(layers, [](const auto& iLayer) -> bool {
+		return std::string_view{iLayer->getTypeKey()} == "RendererMesh";
+	});
+	if (layer == layers.end())
+		return;
+	std::vector<entt::entity> meshes;
+	for (const auto view = ioScene.view<component::MeshRenderer>(); const auto handle: view) {
+		if (ioScene.isInSubtree(handle, static_cast<entt::entity>(iModel)) &&
+			!Entity{handle, &ioScene}.hasComponent<component::RendererTag>())
+			meshes.push_back(handle);
+	}
+	for (const auto handle: meshes)
+		Entity{handle, &ioScene}.addComponent<component::RendererTag>().rendererName = (*layer)->getName();
+}
+
 void destroyRig(Scene& ioScene, const std::string& iTargetName) {
 	for (const auto& suffix: {std::string{}, std::string{":camera"}, std::string{":light"}}) {
 		if (auto entity = findByTag(ioScene, rigTag(iTargetName) + suffix); entity)
@@ -168,6 +194,7 @@ auto renderPreview(Scene& ioScene, const PreviewSettings& iSettings) -> bool {
 		model = ioScene.createEntity("PreviewMesh");
 		model.addComponent<component::MeshRenderer>().setMeshPath(iSettings.source);
 	}
+	placeOnMeshLayer(ioScene, model);
 	Bounds bounds;
 	growBounds(ioScene, model, bounds);
 	const math::vec3 center = bounds.any ? (bounds.low + bounds.high) * 0.5f : math::vec3{0.f, 0.f, 0.f};
@@ -176,11 +203,12 @@ auto renderPreview(Scene& ioScene, const PreviewSettings& iSettings) -> bool {
 					   : 1.f;
 	auto pivot = ioScene.createEntity(rigTag(iSettings.targetName));
 	pivot.getComponent<component::Transform>().transform.translation() = origin;
-	pivot.getComponent<component::Transform>().transform.rotation() = {iSettings.pitch, iSettings.yaw, 0.f};
 	// The object goes where its centre meets the pivot, then hangs from it so the pivot turns it about its centre.
 	model.getComponent<component::Transform>().transform.translation() =
 			model.getComponent<component::Transform>().transform.translation() + origin - center;
 	ioScene.setParent(model, pivot);
+	// Attaching keeps the world pose of the model: the pivot turns afterwards.
+	pivot.getComponent<component::Transform>().transform.rotation() = {iSettings.pitch, iSettings.yaw, 0.f};
 	const float fov = std::clamp(iSettings.fieldOfView, 0.1f, 2.5f);
 	const float distance = radius / std::sin(fov * 0.5f) * 1.05f;
 	auto camera = ioScene.createEntity(rigTag(iSettings.targetName) + ":camera");
@@ -193,11 +221,12 @@ auto renderPreview(Scene& ioScene, const PreviewSettings& iSettings) -> bool {
 	target.targetName = iSettings.targetName;
 	target.size = iSettings.size;
 	auto light = ioScene.createEntity(rigTag(iSettings.targetName) + ":light");
-	light.getComponent<component::Transform>().transform.translation() = {
-			origin.x() + radius * 2.f, origin.y() + radius * 2.f, origin.z() + distance};
+	const math::vec3 toLight{radius * 2.f, radius * 2.f, distance};
+	light.getComponent<component::Transform>().transform.translation() = origin + toLight;
 	auto& lightData = light.addComponent<component::Light>();
 	lightData.type = component::Light::Type::Point;
-	lightData.intensity = 2000.f * distance * distance;
+	// The lumens that give the object the illuminance of the default sun, which the camera is exposed for.
+	lightData.intensity = 4.f * std::numbers::pi_v<float> * component::g_defaultSunIlluminance * toLight.normSq();
 	lightData.range = distance * 8.f;
 	return true;
 }

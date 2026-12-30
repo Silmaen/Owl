@@ -21,6 +21,7 @@
 #include "scene/component/UiScrollView.h"
 #include "scene/component/UiTable.h"
 #include "scene/component/UiWindow.h"
+#include "scene/ui/HudFollow.h"
 
 #include <algorithm>
 #include <cmath>
@@ -61,7 +62,7 @@ struct HudLayout::Pools {
 	entt::storage_for_t<component::UiTable>& table;
 };
 
-void HudLayout::compute(Scene& iScene, const math::vec2ui& iViewport, const bool iEditorMode) {
+void HudLayout::compute(Scene& iScene, const math::vec2ui& iViewport, const bool iEditorMode, const Scene* iWorld) {
 	OWL_PROFILE_FUNCTION()
 
 	++m_computeCount;
@@ -80,7 +81,9 @@ void HudLayout::compute(Scene& iScene, const math::vec2ui& iViewport, const bool
 	// The entity breaks the ties so the order does not depend on the storage order.
 	std::ranges::sort(m_canvases);
 	const Pools pools{scene::RegistryAccess::get(iScene)};
+	mp_world = iEditorMode ? nullptr : (iWorld != nullptr ? iWorld : &iScene);
 	for (const auto& canvas: m_canvases | std::views::values) layoutCanvas(iScene, pools, canvas, iEditorMode);
+	mp_world = nullptr;
 }
 
 namespace {
@@ -259,7 +262,19 @@ void HudLayout::layoutCanvas(Scene& iScene, const Pools& iPools, const entt::ent
 					 .clipped = false,
 					 .clipsChildren = false,
 					 .window = HudNode::noParent};
+		if (rect->follow.isActive() && mp_world != nullptr) {
+			const auto placement =
+					placeFollower(projectFollow(*mp_world, iScene, rect->follow), rect->follow, screen, scale);
+			if (!placement.visible)
+				continue;
+			node.bounds.position = {placement.position.x() - rect->pivot.x() * node.bounds.size.x(),
+									placement.position.y() - rect->pivot.y() * node.bounds.size.y()};
+		}
 		const auto* window = findIn(iPools.window, entity);
+		// The editor lays a folded window out open, so its children stay editable.
+		const bool folded = window != nullptr && window->collapsed && !iEditorMode;
+		if (folded)
+			node.bounds.size.y() = std::min(window->titleBarHeight * scale, node.bounds.size.y());
 		if (window != nullptr)
 			clampToScreen(node.bounds, screen);
 		node.content = node.bounds;
@@ -296,8 +311,33 @@ void HudLayout::layoutCanvas(Scene& iScene, const Pools& iPools, const entt::ent
 					HudNode::turnPoint(pivot - HudNode::turnPoint(pivot, rect->rotation), parentAngle) + parentOffset;
 		}
 		m_nodes.push_back(node);
-		pushChildren(iScene, iPools, entity, m_nodes.size() - 1, iEditorMode);
+		if (!folded)
+			pushChildren(iScene, iPools, entity, m_nodes.size() - 1, iEditorMode);
 	}
+}
+
+auto getWindowParts(const component::UiWindow& iWindow, const HudNode& iNode) -> WindowParts {
+	const auto& [position, size] = iNode.bounds;
+	WindowParts parts;
+	parts.titleBar = {.position = position,
+					  .size = {size.x(), std::min(iWindow.titleBarHeight * iNode.scale, size.y())}};
+	const float side = parts.titleBar.size.y();
+	float right = position.x() + size.x();
+	if (iWindow.closable) {
+		right -= side;
+		parts.closeButton = {.position = {right, position.y()}, .size = {side, side}};
+	}
+	if (iWindow.collapsible) {
+		right -= side;
+		parts.foldButton = {.position = {right, position.y()}, .size = {side, side}};
+	}
+	parts.title = {.position = position, .size = {std::max(0.f, right - position.x()), side}};
+	if (iWindow.resizable && size.y() > side) {
+		constexpr float gripReference = 14.f;
+		const float grip = std::min({gripReference * iNode.scale, size.x(), size.y() - side});
+		parts.grip = {.position = position + size - math::vec2{grip, grip}, .size = {grip, grip}};
+	}
+	return parts;
 }
 
 namespace {

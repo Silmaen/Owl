@@ -203,6 +203,28 @@ public:
 
 	/**
 	 * @brief
+	 *  Project a point of the scene to the viewport as a camera draws it (`Scene::worldToViewport`).
+	 * @param[in] iWorld The point, in the space of the scene.
+	 * @param[in] iCamera The camera entity; empty for the camera of the frame being drawn, else the primary one.
+	 * @param[in] iRouted Entity whose layer projects the point; empty for the first layer.
+	 * @return The viewport point, nothing without a camera.
+	 */
+	[[nodiscard]] auto worldToViewport(const math::vec3& iWorld, const Entity& iCamera, const Entity& iRouted) const
+			-> std::optional<renderer::ViewportPoint>;
+
+	/**
+	 * @brief
+	 *  Project a point of an entity, given in its own frame, composed in double (`Scene::entityToViewport`).
+	 * @param[in] iEntity The entity, whose layer projects the point.
+	 * @param[in] iOffset The point in the frame of the entity.
+	 * @param[in] iCamera The camera entity; empty for the camera of the frame being drawn, else the primary one.
+	 * @return The viewport point, nothing without a camera.
+	 */
+	[[nodiscard]] auto entityToViewport(const Entity& iEntity, const math::vec3& iOffset, const Entity& iCamera) const
+			-> std::optional<renderer::ViewportPoint>;
+
+	/**
+	 * @brief
 	 *  Position of the viewer: the primary player, else the camera of the frame being drawn.
 	 * @return The position, nothing without a player outside a frame.
 	 */
@@ -483,6 +505,43 @@ private:
 	 * @return The transform.
 	 */
 	[[nodiscard]] auto drawnWorld(const Entity& iEntity) const -> math::Transform;
+	/**
+	 * @brief
+	 *  World transform of an entity relative to a world position, composed in double from its root's pose.
+	 * @param[in] iEntity The entity.
+	 * @param[in] iOrigin The world position the transform is relative to.
+	 * @return The transform.
+	 */
+	[[nodiscard]] auto worldRelativeTo(const Entity& iEntity, const math::vec3d& iOrigin) const -> math::Transform;
+	/**
+	 * @brief
+	 *  A camera as it projects the world: the camera, its viewport and the world position its view is relative to.
+	 */
+	struct ProjectionView {
+		/// The camera, its transform set.
+		renderer::Camera camera;
+		/// World position the view is relative to.
+		math::vec3d origin;
+		/// Viewport size in pixels.
+		math::vec2ui viewport;
+	};
+	/**
+	 * @brief
+	 *  The view a projection goes through: the frame being drawn, or the camera entity (the primary one when empty).
+	 * @param[in] iCamera The camera entity, or empty.
+	 * @return The view, nothing without a camera.
+	 */
+	[[nodiscard]] auto projectionView(const Entity& iCamera) const -> std::optional<ProjectionView>;
+	/**
+	 * @brief
+	 *  Project a point of the drawn space of a view through the layer of an entity.
+	 * @param[in] iView The view.
+	 * @param[in] iRouted Entity whose layer projects the point; empty for the first layer.
+	 * @param[in] iPoint The point, relative to the origin of the view.
+	 * @return The viewport point.
+	 */
+	[[nodiscard]] auto projectInView(const ProjectionView& iView, const Entity& iRouted, const math::vec3& iPoint) const
+			-> renderer::ViewportPoint;
 	/**
 	 * @brief
 	 *  World position of an entity in double: its root's `WorldPosition` plus the float offset of its hierarchy.

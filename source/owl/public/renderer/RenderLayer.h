@@ -49,6 +49,8 @@ struct OWL_API ViewportPoint {
 	math::vec2 position{0.f, 0.f};
 	/// Whether the point lies in front of the camera.
 	bool ahead = true;
+	/// Distance from the eye along the view axis, in world units (the clip w of a perspective projection).
+	float depth = 0.f;
 };
 
 /**

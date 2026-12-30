@@ -61,6 +61,7 @@
 #include "scene/nav/WalkQueries.h"
 #include "scene/pcg/PcgTilemap.h"
 #include "scene/ui/HudLayout.h"
+#include "scene/ui/HudLine.h"
 #include "script/LuaEngine.h"
 #include "script/LuaValues.h"
 #include "script/ScriptEngine.h"
@@ -187,6 +188,183 @@ auto luaUiGetRotation(lua_State* iState) -> int {
 	return 1;
 }
 
+// A number field of the table at a stack index, or a fallback.
+auto numberField(lua_State* iState, const int iTable, const char* iKey, const float iDefault) -> float {
+	lua_getfield(iState, iTable, iKey);
+	const float value = lua_isnumber(iState, -1) != 0 ? static_cast<float>(lua_tonumber(iState, -1)) : iDefault;
+	lua_pop(iState, 1);
+	return value;
+}
+
+// A boolean field of the table at a stack index, or a fallback.
+auto booleanField(lua_State* iState, const int iTable, const char* iKey, const bool iDefault) -> bool {
+	lua_getfield(iState, iTable, iKey);
+	const bool value = lua_isboolean(iState, -1) ? lua_toboolean(iState, -1) != 0 : iDefault;
+	lua_pop(iState, 1);
+	return value;
+}
+
+// The options of a follow from the table at a stack index (left as they are when there is none).
+void readFollowOptions(lua_State* iState, const int iTable, scene::component::UiRect::Follow& ioFollow) {
+	if (!lua_istable(iState, iTable))
+		return;
+	ioFollow.screenOffset = {numberField(iState, iTable, "screen_x", ioFollow.screenOffset.x()),
+							 numberField(iState, iTable, "screen_y", ioFollow.screenOffset.y())};
+	ioFollow.hideBehind = booleanField(iState, iTable, "hide_behind", ioFollow.hideBehind);
+	ioFollow.hideOffscreen = booleanField(iState, iTable, "hide_offscreen", ioFollow.hideOffscreen);
+	ioFollow.clampToEdge = booleanField(iState, iTable, "clamp", ioFollow.clampToEdge);
+	ioFollow.edgeMargin = numberField(iState, iTable, "margin", ioFollow.edgeMargin);
+}
+
+auto luaUiFollow(lua_State* iState) -> int {
+	const auto widget = findEntity(iState);
+	const auto target = entityAt(iState, 2);
+	if (!widget || !target || !widget->hasComponent<scene::component::UiRect>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& follow = widget->getComponent<scene::component::UiRect>().follow;
+	follow.target = scene::component::UiRect::Follow::Target::Entity;
+	follow.entity = target->getUUID();
+	follow.offset = {static_cast<float>(luaL_optnumber(iState, 3, 0.0)),
+					 static_cast<float>(luaL_optnumber(iState, 4, 0.0)),
+					 static_cast<float>(luaL_optnumber(iState, 5, 0.0))};
+	readFollowOptions(iState, 6, follow);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaUiFollowPoint(lua_State* iState) -> int {
+	const math::vec3 point{static_cast<float>(luaL_checknumber(iState, 2)),
+						   static_cast<float>(luaL_checknumber(iState, 3)),
+						   static_cast<float>(luaL_checknumber(iState, 4))};
+	const auto widget = findEntity(iState);
+	if (!widget || !widget->hasComponent<scene::component::UiRect>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& follow = widget->getComponent<scene::component::UiRect>().follow;
+	follow.target = scene::component::UiRect::Follow::Target::Point;
+	follow.entity = core::UUID{0};
+	follow.offset = point;
+	readFollowOptions(iState, 5, follow);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaUiUnfollow(lua_State* iState) -> int {
+	if (const auto widget = findEntity(iState); widget && widget->hasComponent<scene::component::UiRect>())
+		widget->getComponent<scene::component::UiRect>().follow.target = scene::component::UiRect::Follow::Target::None;
+	return 0;
+}
+
+auto lineOf(lua_State* iState) -> scene::component::UiLine* {
+	const auto entity = findEntity(iState);
+	return entity && entity->hasComponent<scene::component::UiLine>()
+				   ? &entity->getComponent<scene::component::UiLine>()
+				   : nullptr;
+}
+
+// A flat list of points `{x1, y1, x2, y2, ...}` at the top of the stack.
+void pushPoints(lua_State* iState, const std::vector<math::vec2>& iPoints) {
+	lua_createtable(iState, static_cast<int>(iPoints.size() * 2), 0);
+	int index = 0;
+	for (const auto& point: iPoints) {
+		lua_pushnumber(iState, static_cast<lua_Number>(point.x()));
+		lua_rawseti(iState, -2, ++index);
+		lua_pushnumber(iState, static_cast<lua_Number>(point.y()));
+		lua_rawseti(iState, -2, ++index);
+	}
+}
+
+auto luaUiSetPoints(lua_State* iState) -> int {
+	luaL_checktype(iState, 2, LUA_TTABLE);
+	auto* line = lineOf(iState);
+	if (line == nullptr) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	line->points.clear();
+	const auto count = static_cast<int>(lua_objlen(iState, 2));
+	for (int i = 1; i + 1 <= count; i += 2) {
+		lua_rawgeti(iState, 2, i);
+		lua_rawgeti(iState, 2, i + 1);
+		line->points.emplace_back(static_cast<float>(lua_tonumber(iState, -2)),
+								  static_cast<float>(lua_tonumber(iState, -1)));
+		lua_pop(iState, 2);
+	}
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaUiGetPoints(lua_State* iState) -> int {
+	const auto* line = lineOf(iState);
+	pushPoints(iState, line != nullptr ? line->points : std::vector<math::vec2>{});
+	return 1;
+}
+
+auto luaUiLineAttach(lua_State* iState) -> int {
+	const std::string_view which = luaL_checkstring(iState, 2);
+	const auto line = findEntity(iState);
+	const auto target = entityAt(iState, 3);
+	if (!line || !target || !line->hasComponent<scene::component::UiLine>() || (which != "start" && which != "end")) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	auto& component = line->getComponent<scene::component::UiLine>();
+	auto& end = which == "start" ? component.start : component.end;
+	using Attach = scene::component::UiLineEnd::Attach;
+	// A widget of the same surface is attached by its rectangle, anything else as an entity of the world.
+	const bool widget = target->getScene() == line->getScene() && target->hasComponent<scene::component::UiRect>();
+	end.target = target->getUUID();
+	if (widget) {
+		end.attach = Attach::Widget;
+		end.anchor = {static_cast<float>(luaL_optnumber(iState, 4, 0.5)),
+					  static_cast<float>(luaL_optnumber(iState, 5, 0.5))};
+	} else {
+		end.attach = Attach::Entity;
+		end.offset = {static_cast<float>(luaL_optnumber(iState, 4, 0.0)),
+					  static_cast<float>(luaL_optnumber(iState, 5, 0.0)),
+					  static_cast<float>(luaL_optnumber(iState, 6, 0.0))};
+	}
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaUiLineDetach(lua_State* iState) -> int {
+	const std::string_view which = luaL_checkstring(iState, 2);
+	if (auto* line = lineOf(iState); line != nullptr) {
+		if (which == "start" || which == "both")
+			line->start = {};
+		if (which == "end" || which == "both")
+			line->end = {};
+	}
+	return 0;
+}
+
+auto luaUiGetLinePath(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	const auto entity = findEntity(iState);
+	if (activeScene == nullptr || !entity || !entity->hasComponent<scene::component::UiLine>()) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	auto* surface = entity->getScene();
+	auto& layout = surface->getHudLayout();
+	if (const auto viewport = activeScene->getViewportSize(); !layout.isComputedFor(viewport))
+		layout.compute(*surface, viewport, false, activeScene);
+	const auto* node = layout.findNode(static_cast<entt::entity>(*entity));
+	const auto path = node != nullptr ? scene::ui::getLinePath(entity->getComponent<scene::component::UiLine>(), *node,
+															   *surface, *activeScene, layout)
+									  : std::nullopt;
+	if (!path) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	pushPoints(iState, *path);
+	return 1;
+}
+
 auto luaUiGetRect(lua_State* iState) -> int {
 	auto* activeScene = getBoundScene(iState);
 	const auto entity = findEntity(iState);
@@ -197,7 +375,7 @@ auto luaUiGetRect(lua_State* iState) -> int {
 	auto* surface = entity->getScene();
 	auto& layout = surface->getHudLayout();
 	if (const auto viewport = activeScene->getViewportSize(); !layout.isComputedFor(viewport))
-		layout.compute(*surface, viewport, false);
+		layout.compute(*surface, viewport, false, activeScene);
 	const auto* node = layout.findNode(static_cast<entt::entity>(*entity));
 	if (node == nullptr) {
 		lua_pushnil(iState);
@@ -274,6 +452,21 @@ auto luaUiRaiseWindow(lua_State* iState) -> int {
 	return 0;
 }
 
+auto luaUiSetWindowCollapsed(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiWindow>())
+		entity->getComponent<scene::component::UiWindow>().collapsed = lua_toboolean(iState, 2) != 0;
+	return 0;
+}
+
+auto luaUiIsWindowCollapsed(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushboolean(iState, entity && entity->hasComponent<scene::component::UiWindow>() &&
+											entity->getComponent<scene::component::UiWindow>().collapsed
+									? 1
+									: 0);
+	return 1;
+}
+
 auto luaUiSetWindowTitle(lua_State* iState) -> int {
 	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiWindow>())
 		entity->getComponent<scene::component::UiWindow>().title = luaL_checkstring(iState, 2);
@@ -330,6 +523,8 @@ auto luaUiSetColor(lua_State* iState) -> int {
 			paint(bar->fillColor, &bar->style, UiStyleProperty::Accent);
 		if (auto* image = registry.try_get<scene::component::UiImage>(handle); image != nullptr)
 			paint(image->tint, nullptr, UiStyleProperty::Background);
+		if (auto* line = registry.try_get<scene::component::UiLine>(handle); line != nullptr)
+			paint(line->color, &line->style, UiStyleProperty::Accent);
 	}
 	lua_pushboolean(iState, colored ? 1 : 0);
 	return 1;
@@ -882,6 +1077,43 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 						"arrow aimed at a button at any interface size); nil when it is hidden or has no `UiRect`.",
 		 .params = {entityId},
 		 .returns = {{"x", Number}, {"y", Number}, {"width", Number}, {"height", Number}}},
+		{.table = "ui", .name = "follow", .function = guarded<luaUiFollow>,
+		 .description = "Pin a widget to an entity of the world: every frame its pivot goes where the frame draws the "
+						"point `ox`, `oy`, `oz` of the entity's frame (interpolated poses, floating origin), without "
+						"shaking. `options`: `screen_x`, `screen_y` (reference pixels from the point to the pivot, Y "
+						"down), `hide_behind` (true), `hide_offscreen`, `clamp` (keep it on the screen edge towards the "
+						"entity), `margin` (from the border when clamped). False when the widget has no `UiRect`.",
+		 .params = {entityId, {"target", Entity}, {"ox", Number, true}, {"oy", Number, true}, {"oz", Number, true},
+					{"options", Table, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "ui", .name = "follow_point", .function = guarded<luaUiFollowPoint>,
+		 .description = "Pin a widget to a world point, as `ui.follow` with the same `options`.",
+		 .params = {entityId, {"x", Number}, {"y", Number}, {"z", Number}, {"options", Table, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "ui", .name = "unfollow", .function = guarded<luaUiUnfollow>,
+		 .description = "Stop pinning a widget: its anchors place it again.", .params = {entityId}},
+		{.table = "ui", .name = "set_points", .function = guarded<luaUiSetPoints>,
+		 .description = "Replace the points of a `UiLine` with a flat list `{x1, y1, x2, y2, ...}`, in reference pixels "
+						"from the top left of its `UiRect` (fractions of its size when the line is `normalized`); false "
+						"when the entity has no `UiLine`.",
+		 .params = {entityId, {"points", Table}}, .returns = {{"done", Boolean}}},
+		{.table = "ui", .name = "get_points", .function = guarded<luaUiGetPoints>,
+		 .description = "Points of a `UiLine`, a flat list `{x1, y1, ...}` (empty without a line).",
+		 .params = {entityId}, .returns = {{"points", Table}}},
+		{.table = "ui", .name = "line_attach", .function = guarded<luaUiLineAttach>,
+		 .description = "Attach the `start` or `end` of a `UiLine` to a widget of its HUD (a point `a`, `b` of its "
+						"rectangle, its centre by default) or to an entity of the world (a point `a`, `b`, `c` of its "
+						"frame): the end follows it every frame, a leader line from a window to a part needs no script.",
+		 .params = {entityId, {"side", String}, {"target", Entity}, {"a", Number, true}, {"b", Number, true},
+					{"c", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "ui", .name = "line_detach", .function = guarded<luaUiLineDetach>,
+		 .description = "Free the `start`, `end` or `both` ends of a `UiLine`: its own points draw them again.",
+		 .params = {entityId, {"side", String}}},
+		{.table = "ui", .name = "get_line_path", .function = guarded<luaUiGetLinePath>,
+		 .description = "Points a `UiLine` draws, in viewport pixels (its ends where they are attached), a flat list; "
+						"nil when the line is hidden or an attached end cannot be placed.",
+		 .params = {entityId}, .returns = {{"path", Table}}},
 		{.table = "ui", .name = "set_image", .function = blocking<luaUiSetImage>,
 		 .description = "Show a texture asset in a `UiImage` (an empty path clears it); false when the entity has no "
 						"`UiImage` or the texture cannot be loaded.",
@@ -901,6 +1133,12 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Set the value of a `UiProgressBar` (0 to 1).", .params = {entityId, {"value", Number}}},
 		{.table = "ui", .name = "raise_window", .function = guarded<luaUiRaiseWindow>,
 		 .description = "Draw a `UiWindow` over its siblings (a click on it does the same).", .params = {entityId}},
+		{.table = "ui", .name = "set_window_collapsed", .function = guarded<luaUiSetWindowCollapsed>,
+		 .description = "Fold a `UiWindow` to its title bar, or open it again.",
+		 .params = {entityId, {"collapsed", Boolean}}},
+		{.table = "ui", .name = "is_window_collapsed", .function = guarded<luaUiIsWindowCollapsed>,
+		 .description = "Whether a `UiWindow` is folded to its title bar.", .params = {entityId},
+		 .returns = {{"collapsed", Boolean}}},
 		{.table = "ui", .name = "set_window_title", .function = guarded<luaUiSetWindowTitle>,
 		 .description = "Set the title of a `UiWindow`.", .params = {entityId, {"title", String}}},
 		{.table = "ui", .name = "set_style", .function = guarded<luaUiSetStyle>,

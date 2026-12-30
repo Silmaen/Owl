@@ -86,7 +86,9 @@ static_assert(sizeof(Light2DGpu) == 64, "Light2DGpu must match Light2D of light2
 
 struct CircleInstance {
 	int32_t worldIndex;
-	uint32_t _pad0[3];
+	float arcStart;
+	float arcSweep;
+	uint32_t _pad0;
 	math::vec4 color;
 	float thickness;
 	float fade;
@@ -821,7 +823,9 @@ void Renderer2D::drawCircle(const CircleData& iCircleData) {
 		nextBatch();
 	const int32_t worldIndex = resolveWorldIndex(*mp_data, iCircleData.worldIndex, iCircleData.transform);
 	mp_data->circle.instances.push_back(utils::CircleInstance{.worldIndex = worldIndex,
-															  ._pad0 = {0u, 0u, 0u},
+															  .arcStart = iCircleData.arcStart,
+															  .arcSweep = iCircleData.arcSweep,
+															  ._pad0 = 0u,
 															  .color = iCircleData.color,
 															  .thickness = iCircleData.thickness,
 															  .fade = iCircleData.fade,

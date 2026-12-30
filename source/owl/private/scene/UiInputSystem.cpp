@@ -291,6 +291,11 @@ auto nearestTouchTarget(const Scene& iScene, const ui::HudLayout& iLayout, const
 	return nearest;
 }
 
+auto isOnGrip(const Scene& iScene, const ui::HudNode& iWindow, const math::vec2& iPoint) -> bool {
+	const auto* window = scene::RegistryAccess::get(iScene).try_get<component::UiWindow>(iWindow.entity);
+	return window != nullptr && window->resizable && ui::getWindowParts(*window, iWindow).grip.contains(iPoint);
+}
+
 auto probeSurface(const Scene& iScene, const ui::HudLayout& iLayout, const math::vec2& iPoint, const bool iTouch)
 		-> Probe {
 	Probe result;
@@ -300,6 +305,11 @@ auto probeSurface(const Scene& iScene, const ui::HudLayout& iLayout, const math:
 			continue;
 		if (result.top == nullptr)
 			result.top = &node;
+		// The grip of a window lies over its content.
+		if (node.window != ui::HudNode::noParent && isOnGrip(iScene, nodes[node.window], iPoint)) {
+			result.window = &nodes[node.window];
+			return result;
+		}
 		const auto* scroll = scrollOf(iLayout, node);
 		if (isInteractive(iScene, node.entity) || (scroll != nullptr && barUnder(*scroll, iPoint) != BarHit::None)) {
 			result.interactive = &node;
@@ -360,10 +370,10 @@ void updateSlider(const Scene* iActive, const Entity& iWidget, const ui::HudNode
 }
 
 // The layout of a surface (the scene or its HUD), reused from the frame drawn or computed again.
-auto layoutOf(Scene& ioSurface, const math::vec2ui& iViewportSize) -> const ui::HudLayout& {
+auto layoutOf(Scene& ioSurface, const math::vec2ui& iViewportSize, const Scene& iWorld) -> const ui::HudLayout& {
 	auto& layout = ioSurface.getHudLayout();
 	if (!layout.isComputedFor(iViewportSize))
-		layout.compute(ioSurface, iViewportSize, false);
+		layout.compute(ioSurface, iViewportSize, false, &iWorld);
 	return layout;
 }
 
@@ -407,10 +417,22 @@ auto UiInputSystem::raiseWindow(Scene& ioScene, const entt::entity iWindow) -> b
 
 namespace {
 
-// The title bar of a window: where a click drags it, closes it, or does neither.
-auto titleBarOf(const ui::HudNode& iNode, const component::UiWindow& iWindow) -> component::UiRect::Bounds {
-	return {.position = iNode.bounds.position,
-			.size = {iNode.bounds.size.x(), std::min(iWindow.titleBarHeight * iNode.scale, iNode.bounds.size.y())}};
+// Tell a script of a window moved, resized or folded: its place and size as `ui.set_offset` and `ui.set_size` take them.
+void invokeWindowCallback(const Scene* iSurface, const Scene* iActive, const Entity& iWindow,
+						  const std::string& iCallbackName) {
+	const auto uuid = iWindow.getUUID();
+	const auto& rect = iWindow.getComponent<component::UiRect>();
+	const math::vec2 place = rect.anchorOffset;
+	const math::vec2 size = rect.size;
+	const bool collapsed = iWindow.getComponent<component::UiWindow>().collapsed;
+	invokeCallback(iSurface, iActive, iWindow, iCallbackName, [=](const script::ScriptInstance& iInstance) -> void {
+		iInstance.setProperty("_window_entity", handleFor(iInstance, uuid));
+		iInstance.setProperty("_window_x", place.x());
+		iInstance.setProperty("_window_y", place.y());
+		iInstance.setProperty("_window_width", size.x());
+		iInstance.setProperty("_window_height", size.y());
+		iInstance.setProperty("_window_collapsed", collapsed);
+	});
 }
 
 void closeWindow(Scene& ioSurface, const Scene* iActive, const Entity& iWindow) {
@@ -420,34 +442,56 @@ void closeWindow(Scene& ioSurface, const Scene* iActive, const Entity& iWindow) 
 		ioSurface.setVisible(iWindow, false, false);
 }
 
-// A click on a window raises it, then its title bar closes or drags it.
+// A click on a window raises it, then its title bar closes, folds or drags it and its grip resizes it.
 void clickWindow(Scene& ioSurface, Scene& ioActive, const bool iInHud, const Probe& iProbe,
 				 const math::vec2& iMousePos) {
 	const Entity window{iProbe.window->entity, &ioSurface};
 	UiInputSystem::raiseWindow(ioSurface, iProbe.window->entity);
 	if (iProbe.interactive != nullptr)
 		return;
-	const auto& data = window.getComponent<component::UiWindow>();
-	const auto titleBar = titleBarOf(*iProbe.window, data);
-	if (!titleBar.contains(iMousePos))
+	auto& data = window.getComponent<component::UiWindow>();
+	const auto parts = ui::getWindowParts(data, *iProbe.window);
+	const bool resize = parts.grip.contains(iMousePos);
+	if (!resize && !parts.titleBar.contains(iMousePos))
 		return;
-	const float buttonSize = titleBar.size.y();
-	const component::UiRect::Bounds closeButton{
-			.position = {titleBar.position.x() + titleBar.size.x() - buttonSize, titleBar.position.y()},
-			.size = {buttonSize, buttonSize}};
-	if (data.closable && closeButton.contains(iMousePos)) {
+	if (data.closable && parts.closeButton.contains(iMousePos)) {
 		closeWindow(ioSurface, &ioActive, window);
 		return;
 	}
-	if (!data.draggable)
+	if (data.collapsible && parts.foldButton.contains(iMousePos)) {
+		data.collapsed = !data.collapsed;
+		const std::string callback = data.onCollapseCallback;
+		invokeWindowCallback(&ioSurface, &ioActive, window, callback);
+		return;
+	}
+	if (!resize && !data.draggable)
 		return;
 	auto& state = ioActive.getUiInputState();
+	const auto& bounds = iProbe.window->bounds;
 	state.dragWindow = iProbe.window->entity;
 	state.dragInHud = iInHud;
-	state.dragGrab = iMousePos - iProbe.window->bounds.position;
+	state.dragResizes = resize;
+	state.dragChanged = false;
+	state.dragGrab = iMousePos - (resize ? bounds.position + bounds.size : bounds.position);
 }
 
-// Move the dragged window under the mouse, inside the screen; false once the drag is over.
+// The end of a window drag: the script hears it when the window changed.
+void endWindowDrag(Scene& ioActive, Scene& ioSurface) {
+	auto& state = ioActive.getUiInputState();
+	const auto entity = state.dragWindow;
+	const bool changed = state.dragChanged;
+	state.dragWindow = entt::null;
+	state.dragChanged = false;
+	if (!changed || !ioSurface.isValid(entity) ||
+		!scene::RegistryAccess::get(ioSurface).all_of<component::UiWindow, component::UiRect>(entity))
+		return;
+	const Entity window{entity, &ioSurface};
+	const auto& data = window.getComponent<component::UiWindow>();
+	const std::string callback = state.dragResizes ? data.onResizeCallback : data.onMoveCallback;
+	invokeWindowCallback(&ioSurface, &ioActive, window, callback);
+}
+
+// Move the dragged window under the mouse, or its corner, inside the screen; false once the drag is over.
 auto dragWindow(Scene& ioActive, Scene* iHud, const math::vec2ui& iViewportSize, const math::vec2& iMousePos,
 				const bool iMousePressed) -> bool {
 	auto& state = ioActive.getUiInputState();
@@ -455,27 +499,47 @@ auto dragWindow(Scene& ioActive, Scene* iHud, const math::vec2ui& iViewportSize,
 		return false;
 	Scene& surface = state.dragInHud && iHud != nullptr ? *iHud : ioActive;
 	const auto* node = surface.isValid(state.dragWindow) && iMousePressed
-							   ? layoutOf(surface, iViewportSize).findNode(state.dragWindow)
+							   ? layoutOf(surface, iViewportSize, ioActive).findNode(state.dragWindow)
 							   : nullptr;
 	if (node == nullptr) {
-		state.dragWindow = entt::null;
+		endWindowDrag(ioActive, surface);
 		return false;
 	}
 	const math::vec2 screen{static_cast<float>(iViewportSize.x()), static_cast<float>(iViewportSize.y())};
-	const math::vec2 wanted = iMousePos - state.dragGrab;
-	const math::vec2 target{std::clamp(wanted.x(), 0.f, std::max(0.f, screen.x() - node->bounds.size.x())),
-							std::clamp(wanted.y(), 0.f, std::max(0.f, screen.y() - node->bounds.size.y()))};
-	// The offset may be a ratio: the move in reference pixels goes through the frame of the window.
-	const auto& layout = layoutOf(surface, iViewportSize);
+	// The offset and the size may be ratios: the change in reference pixels goes through the frame of the window.
+	const auto& layout = layoutOf(surface, iViewportSize, ioActive);
 	const auto above = node->parent == ui::HudNode::noParent
 							   ? component::UiRect::Bounds{.position = {0.f, 0.f}, .size = screen}
 							   : layout.getNodes()[node->parent].childArea();
 	const component::UiRect::Frame frame{
 			.parent = {.position = above.position / node->scale, .size = above.size / node->scale},
 			.screen = screen / node->scale};
-	scene::RegistryAccess::get(surface)
-			.get<component::UiRect>(state.dragWindow)
-			.moveBy((target - node->bounds.position) / node->scale, frame);
+	auto& rect = scene::RegistryAccess::get(surface).get<component::UiRect>(state.dragWindow);
+	const auto& bounds = node->bounds;
+	const math::vec2 wanted = iMousePos - state.dragGrab;
+	const auto clampAxis = [](const float iValue, const float iLow, const float iHigh) -> float {
+		return std::clamp(iValue, iLow, std::max(iLow, iHigh));
+	};
+	math::vec2 delta;
+	if (state.dragResizes) {
+		const auto& data = scene::RegistryAccess::get(surface).get<component::UiWindow>(state.dragWindow);
+		const float bar = data.titleBarHeight * node->scale;
+		const math::vec2 least{std::max(data.minSize.x() * node->scale, bar),
+							   std::max(data.minSize.y() * node->scale, bar)};
+		const math::vec2 room = screen - bounds.position;
+		const math::vec2 size = wanted - bounds.position;
+		delta = math::vec2{clampAxis(size.x(), least.x(), room.x()), clampAxis(size.y(), least.y(), room.y())} -
+				bounds.size;
+		// The top-left corner stays in place: the pivot moves by its share of the growth.
+		rect.setPixelSize(rect.getPixelSize(frame) + delta / node->scale, frame);
+		rect.moveBy(math::vec2{delta.x() * rect.pivot.x(), delta.y() * rect.pivot.y()} / node->scale, frame);
+	} else {
+		delta = math::vec2{clampAxis(wanted.x(), 0.f, screen.x() - bounds.size.x()),
+						   clampAxis(wanted.y(), 0.f, screen.y() - bounds.size.y())} -
+				bounds.position;
+		rect.moveBy(delta / node->scale, frame);
+	}
+	state.dragChanged = state.dragChanged || std::abs(delta.x()) > 1e-3f || std::abs(delta.y()) > 1e-3f;
 	return true;
 }
 
@@ -534,7 +598,7 @@ auto dragScrollBar(Scene& ioActive, Scene* iHud, const math::vec2ui& iViewportSi
 	if (state.dragScroll == entt::null)
 		return false;
 	Scene& surface = state.dragScrollInHud && iHud != nullptr ? *iHud : ioActive;
-	const auto& layout = layoutOf(surface, iViewportSize);
+	const auto& layout = layoutOf(surface, iViewportSize, ioActive);
 	const auto* node = surface.isValid(state.dragScroll) && iMousePressed ? layout.findNode(state.dragScroll) : nullptr;
 	const auto* scroll = node != nullptr ? scrollOf(layout, *node) : nullptr;
 	if (scroll == nullptr) {
@@ -1064,8 +1128,8 @@ auto surfacesOf(Scene& ioScene, const shared<Scene>& iHud, const math::vec2ui& i
 	Scene* const hud = iHud && iHud.get() != &ioScene ? iHud.get() : nullptr;
 	return {.active = &ioScene,
 			.hud = hud,
-			.activeLayout = &layoutOf(ioScene, iViewportSize),
-			.hudLayout = hud != nullptr ? &layoutOf(*hud, iViewportSize) : nullptr};
+			.activeLayout = &layoutOf(ioScene, iViewportSize, ioScene),
+			.hudLayout = hud != nullptr ? &layoutOf(*hud, iViewportSize, ioScene) : nullptr};
 }
 
 // Scroll the view holding the focus with the `ui_scroll` action (right stick, Page Up / Page Down).
@@ -1082,7 +1146,7 @@ void scrollWithAction(Scene& ioScene, const math::vec2ui& iViewportSize, const i
 	Scene* const surface = state.focusInHud && hudHandle ? hudHandle.get() : &ioScene;
 	if (!surface->isValid(state.focus))
 		return;
-	const auto& layout = layoutOf(*surface, iViewportSize);
+	const auto& layout = layoutOf(*surface, iViewportSize, ioScene);
 	const auto* node = layout.findNode(state.focus);
 	for (const auto nodes = layout.getNodes(); node != nullptr;
 		 node = node->scrollAncestor == ui::HudNode::noParent ? nullptr : &nodes[node->scrollAncestor]) {
@@ -1392,7 +1456,7 @@ void finishDrag(const PointerFrame& iFrame, Scene::UiInputState& ioState) {
 // A press on a source starts a pending drag; a move of a few pixels makes it a drag; the release drops it.
 void updateDragDrop(const PointerFrame& iFrame, Scene::UiInputState& ioState, const bool iReleased) {
 	const auto& pointer = *iFrame.pointer;
-	if (iFrame.clicked && !ioState.dragDropActive && !iFrame.dragging) {
+	if (iFrame.clicked && !ioState.dragDropActive && !iFrame.dragging && ioState.dragWindow == entt::null) {
 		ioState.dragDropPending = false;
 		const auto source =
 				findDragNode(iFrame, pointer.position, [](const Scene& iSurface, const entt::entity iEntity) -> bool {
@@ -1497,8 +1561,8 @@ void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer)
 	Scene* const hud = hudHandle && hudHandle.get() != scene ? hudHandle.get() : nullptr;
 	const bool dragging = dragWindow(*scene, hud, iPointer.viewport, iPointer.position, iPointer.pressed) ||
 						  dragScrollBar(*scene, hud, iPointer.viewport, iPointer.position, iPointer.pressed);
-	const ui::HudLayout* hudLayout = hud != nullptr ? &layoutOf(*hud, iPointer.viewport) : nullptr;
-	const auto& layout = layoutOf(*scene, iPointer.viewport);
+	const ui::HudLayout* hudLayout = hud != nullptr ? &layoutOf(*hud, iPointer.viewport, *scene) : nullptr;
+	const auto& layout = layoutOf(*scene, iPointer.viewport, *scene);
 	Probe hudProbe = hud != nullptr && !dragging ? probeSurface(*hud, *hudLayout, iPointer.position, state.touchPointer)
 												 : Probe{};
 	Probe sceneProbe = dragging || hudProbe.consumes()

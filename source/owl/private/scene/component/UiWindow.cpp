@@ -12,6 +12,8 @@
 #include "math/YamlSerializers.h"
 #include "scene/component/UiWindow.h"
 
+#include "Vec2Yaml.h"
+
 namespace owl::scene::component {
 
 void UiWindow::serialize(const core::Serializer& iOut) const {
@@ -26,8 +28,15 @@ void UiWindow::serialize(const core::Serializer& iOut) const {
 	emitter << core::yaml::Key << "titleTextColor" << core::yaml::Value << titleTextColor;
 	emitter << core::yaml::Key << "draggable" << core::yaml::Value << draggable;
 	emitter << core::yaml::Key << "closable" << core::yaml::Value << closable;
+	emitter << core::yaml::Key << "resizable" << core::yaml::Value << resizable;
+	emitVec2(emitter, "minSize", minSize);
+	emitter << core::yaml::Key << "collapsible" << core::yaml::Value << collapsible;
+	emitter << core::yaml::Key << "collapsed" << core::yaml::Value << collapsed;
 	emitter << core::yaml::Key << "modal" << core::yaml::Value << modal;
 	emitter << core::yaml::Key << "onCloseCallback" << core::yaml::Value << onCloseCallback;
+	emitter << core::yaml::Key << "onMoveCallback" << core::yaml::Value << onMoveCallback;
+	emitter << core::yaml::Key << "onResizeCallback" << core::yaml::Value << onResizeCallback;
+	emitter << core::yaml::Key << "onCollapseCallback" << core::yaml::Value << onCollapseCallback;
 	utils::emitBox(iOut.getImpl()->emitter, box);
 	utils::emitStyleRef(iOut.getImpl()->emitter, style);
 	emitter << core::yaml::EndMap;
@@ -51,10 +60,23 @@ void UiWindow::deserialize(const core::Serializer& iNode) {
 		draggable = node["draggable"].as<bool>();
 	if (node["closable"])
 		closable = node["closable"].as<bool>();
+	if (node["resizable"])
+		resizable = node["resizable"].as<bool>();
+	readVec2(node, "minSize", minSize);
+	if (node["collapsible"])
+		collapsible = node["collapsible"].as<bool>();
+	if (node["collapsed"])
+		collapsed = node["collapsed"].as<bool>();
 	if (node["modal"])
 		modal = node["modal"].as<bool>();
 	if (node["onCloseCallback"])
 		onCloseCallback = node["onCloseCallback"].as<std::string>();
+	if (node["onMoveCallback"])
+		onMoveCallback = node["onMoveCallback"].as<std::string>();
+	if (node["onResizeCallback"])
+		onResizeCallback = node["onResizeCallback"].as<std::string>();
+	if (node["onCollapseCallback"])
+		onCollapseCallback = node["onCollapseCallback"].as<std::string>();
 	utils::readBox(iNode.getImpl()->node, box);
 	utils::readStyleRef(iNode.getImpl()->node, style);
 }

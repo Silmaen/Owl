@@ -1,0 +1,108 @@
+Scene: RenderTestHudLine
+EnabledRenderers:
+- {Name: raycast_world, Enabled: false}
+Entities:
+- Entity: 9410000000000000001
+  Tag: {tag: MainCamera}
+  Transform:
+    translation: [0, 0, 5]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Camera:
+    camera: {projectionType: Orthographic, perspectiveFOV: 0.785398185, perspectiveNear: 0.00999999978, perspectiveFar: 1000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: true
+    fixedAspectRatio: false
+- Entity: 9410000000000000002
+  Tag: {tag: Background}
+  Transform:
+    translation: [0, 0, -1]
+    rotation: [0, 0, 0]
+    scale: [30, 20, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  SpriteRenderer:
+    color: [0.1, 0.12, 0.16, 1]
+    tilingFactor: 1
+- Entity: 9410000000000000003
+  Tag: {tag: Part}
+  Transform:
+    translation: [6, -3, 0]
+    rotation: [0, 0, 0.4]
+    scale: [1.5, 1.5, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  SpriteRenderer:
+    color: [0.9, 0.6, 0.2, 1]
+    tilingFactor: 1
+- Entity: 9410000000000000010
+  Tag: {tag: HudCanvas}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Canvas:
+    space: ScreenOverlay
+    sortOrder: 0
+    referenceResolution: [320, 180]
+    scaleMode: ScaleWithHeight
+- Entity: 9410000000000000011
+  Tag: {tag: Zigzag}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9410000000000000010}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [120, 40], offset: [10, 10]}
+  UiLine: {points: [0, 40, 40, 0, 80, 40, 120, 0], width: 3, color: [0.4, 0.9, 1, 1], endArrow: true, startArrow: true, arrowSize: 8}
+- Entity: 9410000000000000012
+  Tag: {tag: Dashed}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9410000000000000010}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [100, 60], offset: [150, 10]}
+  UiLine: {points: [0.1, 0.1, 0.9, 0.1, 0.9, 0.9, 0.1, 0.9], normalized: true, closed: true, width: 2, dashLength: 8, gapLength: 4, color: [1, 1, 0.4, 1]}
+- Entity: 9410000000000000013
+  Tag: {tag: Card}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9410000000000000010}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [70, 36], offset: [20, 110]}
+  UiPanel: {backgroundColor: [0.2, 0.25, 0.4, 1]}
+- Entity: 9410000000000000014
+  Tag: {tag: Leader}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9410000000000000010}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [10, 10], offset: [0, 0]}
+  UiLine:
+    points: [0, 0, 150, 128, 0, 0]
+    width: 2
+    color: [1, 0.5, 0.3, 1]
+    endArrow: true
+    start: {attach: Widget, target: 9410000000000000013, anchor: [1, 0.5]}
+    end: {attach: Entity, target: 9410000000000000003, offset: [0, 0, 0]}
+- Entity: 9410000000000000015
+  Tag: {tag: Turned}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9410000000000000010}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0.5, 0.5], size: [60, 20], offset: [280, 110], rotation: 0.6}
+  UiLine: {points: [0, 10, 60, 10], width: 4, color: [0.6, 1, 0.5, 1], endArrow: true, arrowSize: 10}

@@ -100,7 +100,8 @@ Implementation notes:
 - `UiWindow`: a title bar over the body; the title bar drags the window (kept inside the screen), a click raises it
   (it becomes the last child of its parent, hence drawn last), the close button hides it (`Visibility`, Lua
   `ui.set_visible` shows it again, `onCloseCallback` runs first). The rectangle includes the bar; the children live in
-  the content area under it and are clipped to it.
+  the content area under it and are clipped to it. A `resizable` window has a grip over its content in the bottom-right
+  corner, a `collapsible` one folds to its bar; `getWindowParts` gives the parts to the input and to the drawing.
 - A window under the mouse blocks every widget under it, in the scene and in the HUD, and the world
   (`UiInputSystem::isUIConsuming`); so does a drag in progress.
 - `UiLayout`: row, column and grid arrangement of the children that carry a `UiRect`, with spacing, padding, a cross

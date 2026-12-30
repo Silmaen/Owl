@@ -11,11 +11,13 @@
 #include "scene/component/UiRect.h"
 
 #include "Vec2Yaml.h"
+#include "math/YamlSerializers.h"
 
 #include <magic_enum/magic_enum.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 
 namespace owl::scene::component {
@@ -46,6 +48,40 @@ void readUnits(const core::YamlNode& iNode, const char* iKey, UiRect::Units& oUn
 	};
 	oUnits.x = unitOf(seq[0]);
 	oUnits.y = unitOf(seq[1]);
+}
+
+// Written only for a widget that follows something, so the files of the others stay as they were.
+void emitFollow(core::YamlEmitter& ioEmitter, const UiRect::Follow& iFollow) {
+	if (!iFollow.isActive())
+		return;
+	ioEmitter << core::yaml::Key << "follow" << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "target" << core::yaml::Value << std::string{magic_enum::enum_name(iFollow.target)};
+	if (iFollow.target == UiRect::Follow::Target::Entity)
+		ioEmitter << core::yaml::Key << "entity" << core::yaml::Value << static_cast<uint64_t>(iFollow.entity);
+	ioEmitter << core::yaml::Key << "offset" << core::yaml::Value << iFollow.offset;
+	ioEmitter << core::yaml::Key << "screenOffset" << core::yaml::Value << iFollow.screenOffset;
+	ioEmitter << core::yaml::Key << "hideBehind" << core::yaml::Value << iFollow.hideBehind;
+	ioEmitter << core::yaml::Key << "hideOffscreen" << core::yaml::Value << iFollow.hideOffscreen;
+	ioEmitter << core::yaml::Key << "clampToEdge" << core::yaml::Value << iFollow.clampToEdge;
+	ioEmitter << core::yaml::Key << "edgeMargin" << core::yaml::Value << iFollow.edgeMargin;
+	ioEmitter << core::yaml::EndMap;
+}
+
+void readFollow(const core::YamlNode& iNode, UiRect::Follow& oFollow) {
+	oFollow = {};
+	const auto node = iNode["follow"];
+	if (!node || !node.isMap())
+		return;
+	oFollow.target = magic_enum::enum_cast<UiRect::Follow::Target>(node["target"].as<std::string>(std::string{}))
+							 .value_or(UiRect::Follow::Target::None);
+	oFollow.entity = core::UUID{node["entity"].as<uint64_t>(0)};
+	if (const auto value = node["offset"]; value)
+		oFollow.offset = value.as<math::vec3>();
+	readVec2(node, "screenOffset", oFollow.screenOffset);
+	oFollow.hideBehind = node["hideBehind"].as<bool>(oFollow.hideBehind);
+	oFollow.hideOffscreen = node["hideOffscreen"].as<bool>(oFollow.hideOffscreen);
+	oFollow.clampToEdge = node["clampToEdge"].as<bool>(oFollow.clampToEdge);
+	oFollow.edgeMargin = node["edgeMargin"].as<float>(oFollow.edgeMargin);
 }
 
 }// namespace
@@ -203,6 +239,7 @@ void UiRect::serialize(const core::Serializer& iOut) const {
 	emitUnits(emitter, "offsetUnit", offsetUnit);
 	if (rotation != 0.f)
 		emitter << core::yaml::Key << "rotation" << core::yaml::Value << rotation;
+	emitFollow(emitter, follow);
 	emitter << core::yaml::EndMap;
 }
 
@@ -216,6 +253,7 @@ void UiRect::deserialize(const core::Serializer& iNode) {
 	readUnits(node, "sizeUnit", sizeUnit);
 	readUnits(node, "offsetUnit", offsetUnit);
 	rotation = node["rotation"].as<float>(0.f);
+	readFollow(node, follow);
 }
 
 }// namespace owl::scene::component

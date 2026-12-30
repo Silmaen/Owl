@@ -1,0 +1,27 @@
+# The follow of the HUD widgets scene: the beacon label stays centred over the moving beacon (UiRect follow, no script
+# moving it), the home marker, pinned to a point far right, stays on the right edge of the screen, and the leader line
+# from the bin to the beacon (UiLine ends attached, no script moving them) ends on the beacon.
+scene: ../../../engine_demo/scenes/hud_widgets.owl
+steps:
+  - frames: 30
+  - expect: {gamestate: follow_dx, less: 4}
+  - expect: {gamestate: follow_above, equals: 1}
+  - expect: {gamestate: leader_dx, less: 4}
+  - frames: 90
+  - expect: {gamestate: follow_dx, less: 4}
+  - expect: {gamestate: home_gap, less: 120}
+  - expect: {gamestate: leader_dx, less: 4}
+  - input: {mouse_pos: [1036, 948], frames: 2}
+  - input: {mouse: Left, mouse_pos: [1036, 948], frames: 2}
+  - input: {mouse: Left, mouse_pos: [956, 948], frames: 2}
+  - input: {mouse_pos: [956, 948], frames: 2}
+  - expect: {gamestate: tanks_width, equals: 240, tolerance: 0.5}
+  - input: {mouse_pos: [700, 810], frames: 2}
+  - input: {mouse: Left, mouse_pos: [700, 810], frames: 2}
+  - input: {mouse: Left, mouse_pos: [780, 810], frames: 2}
+  - input: {mouse_pos: [780, 810], frames: 2}
+  - expect: {gamestate: tanks_x, equals: 540, tolerance: 0.5}
+  - input: {mouse_pos: [1024, 810], frames: 2}
+  - input: {mouse: Left, mouse_pos: [1024, 810], frames: 2}
+  - input: {mouse_pos: [1024, 810], frames: 2}
+  - expect: {gamestate: tanks_folded, equals: 1}

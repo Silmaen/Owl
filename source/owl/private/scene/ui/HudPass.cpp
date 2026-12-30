@@ -23,6 +23,7 @@
 #include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/component/components.h"
+#include "scene/ui/HudLine.h"
 #include "scene/ui/HudMarkerPlacement.h"
 
 #include <algorithm>
@@ -49,15 +50,22 @@ auto uniformTextTransform(math::Transform iTransform) -> math::Transform {
 	return iTransform;
 }
 
-// A bar filled from its left edge up to a fraction of its width.
-auto leftFill(const math::Transform& iTransform, const float iFraction) -> math::Transform {
+// The part of a bar filled from one of its sides up to a fraction, turned with it.
+auto fillOf(const math::Transform& iTransform, const float iFraction,
+			const component::UiProgressBar::Direction iDirection = component::UiProgressBar::Direction::Right)
+		-> math::Transform {
+	using Direction = component::UiProgressBar::Direction;
+	const bool vertical = iDirection == Direction::Up || iDirection == Direction::Down;
+	const float sign = iDirection == Direction::Right || iDirection == Direction::Up ? -1.f : 1.f;
 	math::Transform fill = iTransform;
-	fill.scale().x() *= iFraction;
-	// Along the bar, turned with it.
-	const float shift = iTransform.scale().x() * (1.f - iFraction) * 0.5f;
+	float& extent = vertical ? fill.scale().y() : fill.scale().x();
+	const float shift = sign * extent * (1.f - iFraction) * 0.5f;
+	extent *= iFraction;
 	const float angle = iTransform.rotation().z();
-	fill.translation().x() -= shift * std::cos(angle);
-	fill.translation().y() -= shift * std::sin(angle);
+	const math::vec2 axis =
+			vertical ? math::vec2{-std::sin(angle), std::cos(angle)} : math::vec2{std::cos(angle), std::sin(angle)};
+	fill.translation().x() += shift * axis.x();
+	fill.translation().y() += shift * axis.y();
 	return fill;
 }
 
@@ -207,29 +215,83 @@ void drawBoxedText(renderer::Renderer& ioRenderer, const component::UiRect::Boun
 void drawWindow(renderer::Renderer& ioRenderer, const component::UiWindow& iWindow, const HudNode& iNode,
 				const float iHeight, const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
 	static constexpr math::vec4 closeColor{0.65f, 0.18f, 0.18f, 1.f};
-	drawStyledBox(ioRenderer, pixelTransform(iNode.bounds, iHeight), iWindow.bodyColor, iWindow.box, BoxPart::Whole,
-				  iNode.scale, iEntityId, iRank, ioOrder);
-	const component::UiRect::Bounds bar{
-			.position = iNode.bounds.position,
-			.size = {iNode.bounds.size.x(), std::min(iWindow.titleBarHeight * iNode.scale, iNode.bounds.size.y())}};
-	drawStyledBox(ioRenderer, pixelTransform(bar, iHeight), iWindow.titleColor, iWindow.box, BoxPart::Inner,
-				  iNode.scale, iEntityId, iRank, ioOrder);
+	const auto parts = getWindowParts(iWindow, iNode);
+	const auto drawBox = [&](const component::UiRect::Bounds& iBounds, const math::vec4& iColor,
+							 const BoxPart iPart) -> void {
+		drawStyledBox(ioRenderer, pixelTransform(iBounds, iHeight), iColor, iWindow.box, iPart, iNode.scale, iEntityId,
+					  iRank, ioOrder);
+	};
+	drawBox(iNode.bounds, iWindow.bodyColor, BoxPart::Whole);
+	drawBox(parts.titleBar, iWindow.titleColor, BoxPart::Inner);
 	const float margin = 6.f * iNode.scale;
-	const float buttonSize = iWindow.closable ? bar.size.y() : 0.f;
 	const component::UiRect::Bounds titleBox{
-			.position = {bar.position.x() + margin, bar.position.y()},
-			.size = {std::max(0.f, bar.size.x() - buttonSize - 2.f * margin), bar.size.y()}};
+			.position = {parts.title.position.x() + margin, parts.title.position.y()},
+			.size = {std::max(0.f, parts.title.size.x() - 2.f * margin), parts.title.size.y()}};
 	drawBoxedText(ioRenderer, titleBox, iNode.scale, iHeight, iWindow.title, iWindow.titleTextColor,
 				  iWindow.titleFontSize, data::fonts::HorizontalAlignment::Left, iEntityId, iRank);
-	if (!iWindow.closable)
+	const auto drawMark = [&](const component::UiRect::Bounds& iButton, const std::string& iMark) -> void {
+		drawBoxedText(ioRenderer, iButton, iNode.scale, iHeight, iMark, iWindow.titleTextColor,
+					  iWindow.titleFontSize * 1.3f, data::fonts::HorizontalAlignment::Center, iEntityId, iRank);
+	};
+	if (iWindow.collapsible)
+		drawMark(parts.foldButton, iWindow.collapsed ? "+" : "-");
+	if (iWindow.closable) {
+		drawBox(parts.closeButton, closeColor, BoxPart::Inner);
+		// U+00D7 MULTIPLICATION SIGN, in the Latin-1 range of the default charset.
+		drawMark(parts.closeButton, "\xC3\x97");
+	}
+}
+
+// The grip of a resizable window: three dots in its corner, over the content.
+void drawWindowGrip(const component::UiWindow& iWindow, const HudNode& iNode, const float iHeight, const int iEntityId,
+					const float iRank, ShapeOrder& ioOrder) {
+	const auto grip = getWindowParts(iWindow, iNode).grip;
+	if (grip.size.x() <= 0.f)
 		return;
-	const component::UiRect::Bounds button{.position = {bar.position.x() + bar.size.x() - buttonSize, bar.position.y()},
-										   .size = {buttonSize, buttonSize}};
-	drawStyledBox(ioRenderer, pixelTransform(button, iHeight), closeColor, iWindow.box, BoxPart::Inner, iNode.scale,
-				  iEntityId, iRank, ioOrder);
-	// U+00D7 MULTIPLICATION SIGN, in the Latin-1 range of the default charset.
-	drawBoxedText(ioRenderer, button, iNode.scale, iHeight, "\xC3\x97", iWindow.titleTextColor,
-				  iWindow.titleFontSize * 1.3f, data::fonts::HorizontalAlignment::Center, iEntityId, iRank);
+	const float dot = std::max(1.f, grip.size.x() * 0.2f);
+	const math::vec2 corner = grip.position + grip.size - math::vec2{dot, dot} * 2.f;
+	for (const auto& step: {math::vec2{0.f, 0.f}, math::vec2{1.f, 0.f}, math::vec2{0.f, 1.f}})
+		ioOrder.drawShape(
+				{.transform = pixelTransform({.position = corner - step * (2.f * dot), .size = {dot, dot}}, iHeight),
+				 .color = iWindow.titleTextColor,
+				 .entityId = iEntityId},
+				iRank);
+}
+
+// A gauge: a bar filled from a side, or an arc of the largest circle in its rectangle filled from its start angle.
+void drawProgress(renderer::Renderer& ioRenderer, const component::UiProgressBar& iBar,
+				  const math::Transform& iTransform, const float iScale, const int iEntityId, const float iRank,
+				  ShapeOrder& ioOrder) {
+	const float fraction = std::clamp(iBar.value, 0.f, 1.f);
+	if (iBar.shape == component::UiProgressBar::Shape::Bar) {
+		drawStyledBox(ioRenderer, iTransform, iBar.backgroundColor, iBar.box, BoxPart::Whole, iScale, iEntityId, iRank,
+					  ioOrder);
+		if (fraction > 0.f)
+			drawStyledBox(ioRenderer, fillOf(iTransform, fraction, iBar.direction), iBar.fillColor, iBar.box,
+						  BoxPart::Inner, iScale, iEntityId, iRank, ioOrder);
+		return;
+	}
+	const float side = std::min(iTransform.scale().x(), iTransform.scale().y());
+	if (side <= 0.f)
+		return;
+	math::Transform circle = iTransform;
+	circle.scale() = {side, side, 1.f};
+	const auto drawArc = [&](const float iSweep, const math::vec4& iColor) -> void {
+		constexpr float degree = std::numbers::pi_v<float> / 180.f;
+		// The edges are softened over a pixel and a half, whatever the size of the dial.
+		ioRenderer.get2D().drawCircle({.transform = circle,
+									   .color = iColor,
+									   .thickness = 1.f - std::clamp(iBar.innerRadius, 0.f, 0.99f),
+									   .fade = 3.f / side,
+									   .arcStart = (iBar.startAngle + std::min(iSweep, 0.f)) * degree,
+									   .arcSweep = std::abs(iSweep) * degree,
+									   .entityId = iEntityId,
+									   .depth = hudDepth(iRank, HudLayer::Circle)});
+	};
+	const float sweep = iBar.endAngle - iBar.startAngle;
+	drawArc(sweep, iBar.backgroundColor);
+	if (fraction > 0.f)
+		drawArc(sweep * fraction, iBar.fillColor);
 }
 
 // A text with markup: each glyph styled by its run, the icons drawn in the place of theirs, the links kept for the clicks.
@@ -358,7 +420,7 @@ void drawSlider(renderer::Renderer& ioRenderer, const component::UiSlider& iSlid
 				  ioOrder);
 	const float norm = iSlider.getNormalized();
 	if (norm > 0.f)
-		drawStyledBox(ioRenderer, leftFill(iTransform, norm), iSlider.fillColor, iSlider.box, BoxPart::Inner, iScale,
+		drawStyledBox(ioRenderer, fillOf(iTransform, norm), iSlider.fillColor, iSlider.box, BoxPart::Inner, iScale,
 					  iEntityId, iRank, ioOrder);
 	const float width = iTransform.scale().x();
 	const float height = iTransform.scale().y();
@@ -491,9 +553,10 @@ void drawTableHeader(renderer::Renderer& ioRenderer, const component::UiList& iL
 	}
 }
 
-// A segment of a plot as a thin quad turned along it, from and to in Y-down pixels.
+// A segment as a thin quad turned along it, from and to in Y-down pixels, lengthened by `iCap` at both ends.
 void drawSegment(ShapeOrder& ioOrder, const math::vec2& iFrom, const math::vec2& iTo, const float iWidth,
-				 const math::vec4& iColor, const float iHeight, const int iEntityId, const float iRank) {
+				 const math::vec4& iColor, const float iHeight, const int iEntityId, const float iRank,
+				 const float iCap = 0.f) {
 	const math::vec2 delta = iTo - iFrom;
 	const float length = std::sqrt(delta * delta);
 	if (length < 1e-3f)
@@ -501,7 +564,7 @@ void drawSegment(ShapeOrder& ioOrder, const math::vec2& iFrom, const math::vec2&
 	math::Transform transform;
 	transform.translation() = {(iFrom.x() + iTo.x()) * 0.5f, iHeight - (iFrom.y() + iTo.y()) * 0.5f, 0.f};
 	transform.rotation() = {0.f, 0.f, std::atan2(-delta.y(), delta.x())};
-	transform.scale() = {length, iWidth, 1.f};
+	transform.scale() = {length + 2.f * iCap, iWidth, 1.f};
 	ioOrder.drawShape({.transform = transform, .color = iColor, .entityId = iEntityId}, iRank);
 }
 
@@ -589,6 +652,30 @@ void drawPlot(renderer::Renderer& ioRenderer, const component::UiPlot& iPlot, co
 	}
 }
 
+// A line: its segments (dashed or not, square caps on a solid one) and its arrow heads.
+void drawLine(const component::UiLine& iLine, const HudNode& iNode, const Scene& iSurface, const Scene& iWorld,
+			  const HudLayout& iLayout, const float iHeight, const int iEntityId, const float iRank,
+			  ShapeOrder& ioOrder) {
+	const auto path = getLinePath(iLine, iNode, iSurface, iWorld, iLayout);
+	if (!path || path->size() < 2)
+		return;
+	const float scale = iNode.scale;
+	const float width = std::max(1.f, iLine.width * scale);
+	const float cap = iLine.dashLength <= 0.f ? width * 0.5f : 0.f;
+	for (const auto& [from, to]:
+		 component::UiLine::getSegments(*path, iLine.closed, iLine.dashLength * scale, iLine.gapLength * scale))
+		drawSegment(ioOrder, from, to, width, iLine.color, iHeight, iEntityId, iRank, cap);
+	const float arrow = iLine.arrowSize * scale;
+	const auto drawArrow = [&](const math::vec2& iTip, const math::vec2& iFrom) -> void {
+		for (const auto& barb: component::UiLine::getArrowBarbs(iTip, iFrom, arrow))
+			drawSegment(ioOrder, iTip, barb, width, iLine.color, iHeight, iEntityId, iRank, width * 0.5f);
+	};
+	if (iLine.startArrow)
+		drawArrow(path->front(), (*path)[1]);
+	if (iLine.endArrow)
+		drawArrow(path->back(), (*path)[path->size() - 2]);
+}
+
 // The image of a render target of the world, its rows the right way up on either backend.
 void setRenderTargetImage(renderer::Quad2DData& ioQuad, const Scene& iWorld, const std::string& iName) {
 	const auto framebuffer = iWorld.getRenderTarget(iName);
@@ -603,7 +690,7 @@ void setRenderTargetImage(renderer::Quad2DData& ioQuad, const Scene& iWorld, con
 
 void drawWidget(renderer::Renderer& ioRenderer, const Scene& iWorld, const Entity& iEntity, const HudNode& iNode,
 				const math::Transform& iTransform, const float iHeight, const HudScroll* iScroll, const float iRank,
-				ShapeOrder& ioOrder) {
+				ShapeOrder& ioOrder, const HudLayout& iLayout) {
 	const int entityId = static_cast<int>(static_cast<entt::entity>(iEntity));
 	if (iEntity.hasComponent<component::UiWindow>())
 		drawWindow(ioRenderer, iEntity.getComponent<component::UiWindow>(), iNode, iHeight, entityId, iRank, ioOrder);
@@ -657,6 +744,9 @@ void drawWidget(renderer::Renderer& ioRenderer, const Scene& iWorld, const Entit
 	}
 	if (iEntity.hasComponent<component::UiPlot>())
 		drawPlot(ioRenderer, iEntity.getComponent<component::UiPlot>(), iNode, iHeight, entityId, iRank, ioOrder);
+	if (iEntity.hasComponent<component::UiLine>())
+		drawLine(iEntity.getComponent<component::UiLine>(), iNode, *iEntity.getScene(), iWorld, iLayout, iHeight,
+				 entityId, iRank, ioOrder);
 	if (iEntity.hasComponent<component::UiText>())
 		drawText(ioRenderer, iEntity, iNode, iTransform, entityId, iRank);
 	if (iEntity.hasComponent<component::UiButton>()) {
@@ -664,14 +754,9 @@ void drawWidget(renderer::Renderer& ioRenderer, const Scene& iWorld, const Entit
 		drawStyledBox(ioRenderer, iTransform, button.getCurrentColor(), button.box, BoxPart::Whole, iNode.scale,
 					  entityId, iRank, ioOrder);
 	}
-	if (iEntity.hasComponent<component::UiProgressBar>()) {
-		const auto& bar = iEntity.getComponent<component::UiProgressBar>();
-		drawStyledBox(ioRenderer, iTransform, bar.backgroundColor, bar.box, BoxPart::Whole, iNode.scale, entityId,
-					  iRank, ioOrder);
-		if (const float fraction = std::clamp(bar.value, 0.f, 1.f); fraction > 0.f)
-			drawStyledBox(ioRenderer, leftFill(iTransform, fraction), bar.fillColor, bar.box, BoxPart::Inner,
-						  iNode.scale, entityId, iRank, ioOrder);
-	}
+	if (iEntity.hasComponent<component::UiProgressBar>())
+		drawProgress(ioRenderer, iEntity.getComponent<component::UiProgressBar>(), iTransform, iNode.scale, entityId,
+					 iRank, ioOrder);
 	if (iEntity.hasComponent<component::UiSlider>())
 		drawSlider(ioRenderer, iEntity.getComponent<component::UiSlider>(), iTransform, iNode.scale, entityId, iRank,
 				   ioOrder);
@@ -737,7 +822,7 @@ void drawCanvases(renderer::Renderer& ioRenderer, Scene& ioScene, const Scene& i
 	if (const auto theme = ioScene.getHudTheme(); theme)
 		applyHudTheme(ioScene, *theme);
 	auto& layout = ioScene.getHudLayout();
-	layout.compute(ioScene, iViewport, iEditorMode);
+	layout.compute(ioScene, iViewport, iEditorMode, &iWorld);
 	if (layout.getNodes().empty())
 		return;
 	const auto height = static_cast<float>(iViewport.y());
@@ -766,18 +851,24 @@ void drawCanvases(renderer::Renderer& ioRenderer, Scene& ioScene, const Scene& i
 	const auto ownClip = [](const HudNode& iNode) -> std::optional<component::UiRect::Bounds> {
 		return iNode.clipped ? std::optional{iNode.clip} : std::nullopt;
 	};
-	// Scroll views draw their bars once their children are drawn, so the bars lie over the content.
+	// Scroll views draw their bars and windows their grip once their children are drawn, so they lie over the content.
 	std::vector<size_t> pendingBars;
 	const auto isBelow = [&nodes](size_t iIndex, const size_t iAncestor) -> bool {
 		while (iIndex != HudNode::noParent && iIndex != iAncestor) iIndex = nodes[iIndex].parent;
 		return iIndex == iAncestor;
 	};
+	const auto windowOf = [&ioScene](const HudNode& iNode) -> const component::UiWindow* {
+		return scene::RegistryAccess::get(ioScene).try_get<component::UiWindow>(iNode.entity);
+	};
 	const auto flushBars = [&](const size_t iNext) -> void {
 		while (!pendingBars.empty() && (iNext == nodes.size() || !isBelow(iNext, pendingBars.back()))) {
 			const auto& owner = nodes[pendingBars.back()];
 			setClip(ownClip(owner));
-			drawScrollBars(scrolls[owner.scroll], height, static_cast<int>(static_cast<entt::entity>(owner.entity)),
-						   rank, order);
+			const auto id = static_cast<int>(owner.entity);
+			if (owner.scroll != HudNode::noParent && !scrolls[owner.scroll].isList)
+				drawScrollBars(scrolls[owner.scroll], height, id, rank, order);
+			if (const auto* window = windowOf(owner); window != nullptr)
+				drawWindowGrip(*window, owner, height, id, ranks[pendingBars.back()], order);
 			pendingBars.pop_back();
 		}
 	};
@@ -791,8 +882,9 @@ void drawCanvases(renderer::Renderer& ioRenderer, Scene& ioScene, const Scene& i
 		setClip(wanted);
 		rank = ranks[index];
 		drawWidget(ioRenderer, iWorld, Entity{node.entity, &ioScene}, node, nodeTransform(node, height), height, scroll,
-				   rank, order);
-		if (scroll != nullptr && !scroll->isList)
+				   rank, order, layout);
+		const auto* window = windowOf(node);
+		if ((scroll != nullptr && !scroll->isList) || (window != nullptr && window->resizable))
 			pendingBars.push_back(index);
 	}
 	flushBars(nodes.size());

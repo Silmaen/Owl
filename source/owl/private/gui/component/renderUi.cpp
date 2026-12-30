@@ -294,6 +294,40 @@ void clickSoundField(std::string& ioSound, const char* iTooltip) {
 	if (std::filesystem::path dropped; widgets::assetDropTarget(widgets::AssetKind::Sound, dropped))
 		ioSound = dropped.string();
 }
+// What a widget follows in Play: an entity or a world point, and how it shows near the screen edges.
+void followProps(UiRect::Follow& ioFollow) {
+	if (!widgets::subHeader("Follow"))
+		return;
+	enumCombo("Follow", ioFollow.target);
+	fieldTooltip(
+			"In Play, put the pivot where the frame draws an entity of the world (a label over a craft) or a world "
+			"point, every frame; the HUD editor shows the anchored place.");
+	if (!ioFollow.isActive())
+		return;
+	if (ioFollow.target == UiRect::Follow::Target::Entity) {
+		auto target = static_cast<uint64_t>(ioFollow.entity);
+		prop::row("Entity", [&](const char*) -> bool {
+			if (!scriptEntityPicker(target, ImGui::GetContentRegionAvail().x))
+				return false;
+			ioFollow.entity = core::UUID{target};
+			return true;
+		});
+		fieldTooltip("Entity followed, of the world the HUD is drawn over (ui.follow sets it from a script).");
+	}
+	prop::DragFloat3(ioFollow.target == UiRect::Follow::Target::Entity ? "Local Point" : "World Point",
+					 &ioFollow.offset.x(), 0.05f, -1.0e6f, 1.0e6f, "%.3f");
+	fieldTooltip("Point followed: in the frame of the entity (its rotation and scale apply), or in the world.");
+	prop::DragFloat2("Screen Offset", ioFollow.screenOffset.data(), 1.0f, -10000.f, 10000.f);
+	fieldTooltip("From the projected point to the pivot, in reference pixels (positive Y goes down).");
+	prop::Checkbox("Hide Behind", &ioFollow.hideBehind);
+	fieldTooltip("Hide the widget while the point is behind the camera.");
+	prop::Checkbox("Hide Off Screen", &ioFollow.hideOffscreen);
+	fieldTooltip("Hide the widget while the point is outside the viewport.");
+	prop::Checkbox("Clamp To Edge", &ioFollow.clampToEdge);
+	fieldTooltip("Keep the widget on the screen edge towards a point outside the viewport or behind the camera.");
+	if (ioFollow.clampToEdge)
+		prop::DragFloat("Edge Margin", &ioFollow.edgeMargin, 0.5f, 0.0f, 500.0f);
+}
 }// namespace
 
 void renderProps(UiRect& ioComponent, const Entity& iOwner) {
@@ -343,6 +377,7 @@ void renderProps(UiRect& ioComponent, const Entity& iOwner) {
 		ioComponent.rotation = math::radians(std::clamp(degrees, -360.f, 360.f));
 	fieldTooltip("Turn of the widget about its pivot, counter-clockwise; its children turn with it and clicks follow "
 				 "the turned shape. Windows, lists, scroll views, sliders, plots and tables are drawn upright.");
+	followProps(ioComponent.follow);
 }
 
 void renderProps(UiText& ioComponent) {
@@ -558,6 +593,20 @@ void renderProps(UiProgressBar& ioComponent) {
 	styled(widget, Background,
 		   [&]() -> void { prop::ColorEdit4("Background", colorData(ioComponent.backgroundColor)); });
 	styled(widget, Accent, [&]() -> void { prop::ColorEdit4("Fill Color", colorData(ioComponent.fillColor)); });
+	enumCombo("Shape", ioComponent.shape);
+	fieldTooltip("Bar: the rectangle filled from a side. Radial: an arc of the largest circle in the rectangle.");
+	if (ioComponent.shape == UiProgressBar::Shape::Radial) {
+		prop::DragFloat("Start Angle", &ioComponent.startAngle, 1.0f, -360.0f, 360.0f);
+		fieldTooltip("Angle of the empty gauge, in degrees clockwise from the top.");
+		prop::DragFloat("End Angle", &ioComponent.endAngle, 1.0f, -360.0f, 360.0f);
+		fieldTooltip(
+				"Angle of the full gauge; below Start Angle it fills anticlockwise, 360 degrees apart make a ring.");
+		prop::DragFloat("Inner Radius", &ioComponent.innerRadius, 0.01f, 0.0f, 0.99f);
+		fieldTooltip("Radius of the hole, as a share of the radius; 0 fills a pie.");
+		return;
+	}
+	enumCombo("Direction", ioComponent.direction);
+	fieldTooltip("The way the bar fills.");
 	boxProps(widget, ioComponent.box);
 }
 
@@ -578,10 +627,26 @@ void renderProps(UiWindow& ioComponent) {
 	fieldTooltip("The title bar drags the window; it stays inside the screen.");
 	prop::Checkbox("Closable", &ioComponent.closable);
 	fieldTooltip("Show a close button that hides the window (ui.set_visible shows it again).");
+	prop::Checkbox("Resizable", &ioComponent.resizable);
+	fieldTooltip("A grip in the bottom-right corner resizes the window in Play.");
+	if (ioComponent.resizable) {
+		prop::DragFloat2("Min Size", ioComponent.minSize.data(), 1.0f, 0.0f, 10000.0f);
+		fieldTooltip("Smallest size the grip gives the window, in reference pixels.");
+	}
+	prop::Checkbox("Collapsible", &ioComponent.collapsible);
+	fieldTooltip("Show a button that folds the window to its title bar.");
+	prop::Checkbox("Collapsed", &ioComponent.collapsed);
+	fieldTooltip("Start folded in Play; the editor always shows the window open.");
 	prop::Checkbox("Modal", &ioComponent.modal);
 	fieldTooltip("While shown, the window keeps the focus and the mouse reaches nothing outside it (a dialog).");
 	handlerRow("On Close Callback", ioComponent.onCloseCallback, nullptr,
 			   "Lua function called when the close button is pressed.");
+	handlerRow("On Move Callback", ioComponent.onMoveCallback, nullptr,
+			   "Lua function called when a drag of the title bar ends; _window_x and _window_y suit ui.set_offset.");
+	handlerRow("On Resize Callback", ioComponent.onResizeCallback, nullptr,
+			   "Lua function called when a drag of the grip ends; _window_width and _window_height suit ui.set_size.");
+	handlerRow("On Collapse Callback", ioComponent.onCollapseCallback, nullptr,
+			   "Lua function called when the fold button is pressed; _window_collapsed is the new state.");
 	boxProps(widget, ioComponent.box);
 }
 
@@ -715,6 +780,79 @@ void renderProps(UiPlot& ioComponent) {
 	prop::ColorEdit4("Axis Color", colorData(ioComponent.axisColor));
 	prop::ColorEdit4("Grid Color", colorData(ioComponent.gridColor));
 	styled(widget, TextColor, [&]() -> void { prop::ColorEdit4("Text Color", colorData(ioComponent.textColor)); });
+}
+
+namespace {
+// One end of a line: free, on a point of another widget, or on a point of an entity of the world.
+void lineEndProps(const char* iTitle, UiLineEnd& ioEnd, const Entity& iOwner) {
+	ImGui::PushID(iTitle);
+	enumCombo(iTitle, ioEnd.attach);
+	fieldTooltip("Attach the end to a widget (a point of its rectangle) or to an entity of the world (a point of its "
+				 "frame, where the frame draws it); it then replaces the first or last point and follows its target.");
+	if (ioEnd.attach == UiLineEnd::Attach::Widget) {
+		uiEntityPicker("Widget", ioEnd.target, iOwner);
+		prop::DragFloat2("Anchor", ioEnd.anchor.data(), 0.01f, 0.0f, 1.0f);
+		fieldTooltip("Point of the rectangle of the widget: (0,0) top-left, (1,1) bottom-right.");
+	} else if (ioEnd.attach == UiLineEnd::Attach::Entity) {
+		auto target = static_cast<uint64_t>(ioEnd.target);
+		prop::row("Entity", [&](const char*) -> bool {
+			if (!scriptEntityPicker(target, ImGui::GetContentRegionAvail().x))
+				return false;
+			ioEnd.target = core::UUID{target};
+			return true;
+		});
+		prop::DragFloat3("Local Point", &ioEnd.offset.x(), 0.05f, -1.0e6f, 1.0e6f, "%.3f");
+	}
+	ImGui::PopID();
+}
+}// namespace
+
+void renderProps(UiLine& ioComponent, const Entity& iOwner) {
+	ImGui::TextDisabled("Points: %zu (ui.set_points from Lua).", ioComponent.points.size());
+	prop::Checkbox("Normalized", &ioComponent.normalized);
+	fieldTooltip("Points in fractions of the rectangle ((1,1) its bottom-right corner) instead of reference pixels, "
+				 "so resizing the widget scales the line.");
+	std::optional<size_t> removed;
+	const float speed = ioComponent.normalized ? 0.005f : 1.0f;
+	for (size_t index = 0; index < ioComponent.points.size(); ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		prop::DragFloat2(std::format("Point {}", index + 1).c_str(), ioComponent.points[index].data(), speed, -10000.f,
+						 10000.f);
+		ImGui::SameLine();
+		if (ImGui::SmallButton(gui::icon::trash2))
+			removed = index;
+		ImGui::PopID();
+	}
+	if (removed)
+		ioComponent.points.erase(ioComponent.points.begin() + static_cast<std::ptrdiff_t>(*removed));
+	if (ImGui::SmallButton("Add Point")) {
+		const math::vec2 last = ioComponent.points.empty() ? math::vec2{0.f, 0.f} : ioComponent.points.back();
+		ioComponent.points.push_back(last + (ioComponent.normalized ? math::vec2{0.1f, 0.f} : math::vec2{20.f, 0.f}));
+	}
+	ImGui::SameLine();
+	if (ImGui::SmallButton("Reverse"))
+		std::ranges::reverse(ioComponent.points);
+	ImGui::SameLine();
+	if (ImGui::SmallButton("Clear"))
+		ioComponent.points.clear();
+	prop::DragFloat("Width", &ioComponent.width, 0.1f, 0.5f, 64.0f);
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	styled(widget, Accent, [&]() -> void { prop::ColorEdit4("Color", colorData(ioComponent.color)); });
+	prop::Checkbox("Closed", &ioComponent.closed);
+	fieldTooltip("Join the last point to the first.");
+	prop::DragFloat("Dash Length", &ioComponent.dashLength, 0.2f, 0.0f, 1000.0f);
+	fieldTooltip("Length of a dash in reference pixels; 0 draws a solid line.");
+	if (ioComponent.dashLength > 0.f)
+		prop::DragFloat("Gap Length", &ioComponent.gapLength, 0.2f, 0.0f, 1000.0f);
+	prop::Checkbox("Start Arrow", &ioComponent.startArrow);
+	prop::Checkbox("End Arrow", &ioComponent.endArrow);
+	if (ioComponent.startArrow || ioComponent.endArrow)
+		prop::DragFloat("Arrow Size", &ioComponent.arrowSize, 0.2f, 1.0f, 200.0f);
+	if (widgets::subHeader("Ends")) {
+		lineEndProps("Start", ioComponent.start, iOwner);
+		lineEndProps("End", ioComponent.end, iOwner);
+	}
 }
 
 void renderProps(UiDragDrop& ioComponent) {

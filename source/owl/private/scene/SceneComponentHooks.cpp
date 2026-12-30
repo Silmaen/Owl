@@ -428,6 +428,10 @@ OWL_API void Scene::onComponentAdded<component::UiPlot>([[maybe_unused]] const E
 														[[maybe_unused]] component::UiPlot& ioComponent) {}
 
 template<>
+OWL_API void Scene::onComponentAdded<component::UiLine>([[maybe_unused]] const Entity& iEntity,
+														[[maybe_unused]] component::UiLine& ioComponent) {}
+
+template<>
 OWL_API void Scene::onComponentAdded<component::PrefabLink>([[maybe_unused]] const Entity& iEntity,
 															[[maybe_unused]] component::PrefabLink& ioComponent) {}
 

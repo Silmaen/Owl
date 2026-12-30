@@ -826,6 +826,8 @@ TEST(LuaBindings, uiWindowTooltipAndToolCursor) {
 			"  has = entity.has_component(entity_id, 'UiWindow') and entity.has_component(entity_id, 'UiTooltip')"
 			" and entity.has_component(entity_id, 'UiToolCursor')\n"
 			"  ui.set_window_title(entity_id, 'Depot')\n"
+			"  ui.set_window_collapsed(entity_id, true)\n"
+			"  has = has and ui.is_window_collapsed(entity_id)\n"
 			"  ui.set_tooltip(entity_id, 'Hint')\n"
 			"  ui.set_tool_cursor(entity_id, true)\n"
 			"  ui.raise_window(entity_id)\n"

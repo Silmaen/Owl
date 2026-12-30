@@ -943,6 +943,25 @@ auto Scene::projectToViewport(const Entity& iEntity, const math::vec3& iWorld, c
 	return mp_sceneRenderer->projectToViewport(iEntity, iWorld, iViewport);
 }
 
+auto Scene::worldToViewport(const math::vec3& iWorld, const Entity& iCamera, const Entity& iRouted) const
+		-> std::optional<renderer::ViewportPoint> {
+	return mp_sceneRenderer->worldToViewport(iWorld, iCamera, iRouted);
+}
+
+auto Scene::worldToViewport(const math::vec3& iWorld) const -> std::optional<renderer::ViewportPoint> {
+	return mp_sceneRenderer->worldToViewport(iWorld, Entity{}, Entity{});
+}
+
+auto Scene::entityToViewport(const Entity& iEntity, const math::vec3& iOffset) const
+		-> std::optional<renderer::ViewportPoint> {
+	return mp_sceneRenderer->entityToViewport(iEntity, iOffset, Entity{});
+}
+
+auto Scene::entityToViewport(const Entity& iEntity, const math::vec3& iOffset, const Entity& iCamera) const
+		-> std::optional<renderer::ViewportPoint> {
+	return mp_sceneRenderer->entityToViewport(iEntity, iOffset, iCamera);
+}
+
 auto Scene::getViewerPosition() const -> std::optional<math::vec3> { return mp_sceneRenderer->getViewerPosition(); }
 
 void Scene::renderTargets() { mp_sceneRenderer->renderTargets(); }

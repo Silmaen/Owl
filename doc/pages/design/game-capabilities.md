@@ -281,6 +281,20 @@ A game looks right and stays playable on a small GPU or a handheld, and a runawa
 - **Saves that survive a bad write**: the previous save kept as the backup of its slot, loaded when the slot is
   corrupt.
 
+## HUD over a moving world {#game-capabilities-hud}
+
+Windows, labels and gauges of a vehicle game read the world as the frame draws it and stay where the player put them.
+
+- **Widgets pinned to the world**: a `UiRect` `follow` places a widget on an entity or a world point as the frame
+  draws it (interpolated poses, floating origin, far render targets), hidden behind the camera or clamped to the
+  screen edge; `scene.world_to_viewport`, `scene.entity_to_viewport` and their batches project from Lua
+  ([UiRect follow](../scene.md#uirect-follow)).
+- **Lines and leader lines**: `UiLine` draws a polyline, dashed or closed, with arrow heads, each end attached to a
+  widget or to a world entity, so a line from a part window to its part needs no script ([UiLine](../scene.md#uiline)).
+- **Windows the player arranges**: a `UiWindow` resized by a grip, folded to its title bar, telling a script where it
+  was left so its place is saved and restored ([UiWindow](../scene.md#uiwindow)).
+- **Gauges**: `UiProgressBar` fills any way, or along an arc round a dial ([UiProgressBar](../scene.md#uiprogressbar)).
+
 ## Freeze of the experimental sets {#game-capabilities-freeze}
 
 *Celestial bodies*, *Vehicles*, *Planets* and *Low-level drawing*, with everything the entries above add, are part of

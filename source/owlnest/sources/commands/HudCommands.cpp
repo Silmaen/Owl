@@ -411,7 +411,7 @@ struct KindDefaults {
 	math::vec2 size;
 };
 
-constexpr std::array<KindDefaults, 13> kindDefaults{{{"canvas", {0.f, 0.f}},
+constexpr std::array<KindDefaults, 14> kindDefaults{{{"canvas", {0.f, 0.f}},
 													 {"panel", {240.f, 160.f}},
 													 {"label", {160.f, 32.f}},
 													 {"image", {96.f, 96.f}},
@@ -423,7 +423,8 @@ constexpr std::array<KindDefaults, 13> kindDefaults{{{"canvas", {0.f, 0.f}},
 													 {"scroll_view", {240.f, 160.f}},
 													 {"list", {240.f, 200.f}},
 													 {"table", {320.f, 220.f}},
-													 {"plot", {360.f, 220.f}}}};
+													 {"plot", {360.f, 220.f}},
+													 {"line", {200.f, 80.f}}}};
 
 // The serialized name of a texture given as a path of an asset folder (absolute or not) or already serialized.
 auto textureName(const std::string& iTexture) -> std::string {
@@ -480,6 +481,10 @@ void addKindComponents(scene::Entity& ioEntity, const std::string& iKind, const 
 		const auto line = plot.addSeries("Signal", {0.4f, 0.8f, 1.f, 1.f});
 		for (int i = 0; i <= 20; ++i)
 			plot.addPoint(line, {static_cast<float>(i), std::sin(static_cast<float>(i) * 0.5f)});
+	} else if (iKind == "line") {
+		auto& line = ioEntity.addComponent<comp::UiLine>();
+		line.points = {{0.f, 80.f}, {100.f, 0.f}, {200.f, 40.f}};
+		line.endArrow = true;
 	} else if (iKind == "table") {
 		auto& list = ioEntity.addComponent<comp::UiList>();
 		auto& table = ioEntity.addComponent<comp::UiTable>();

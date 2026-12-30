@@ -1719,6 +1719,49 @@ size of the children are those of the unturned widget.
 The 9 presets (`UiRect::Anchor`, `setAnchor`, `getAnchor`) put both anchors on one point of the parent. Older files
 migrate without moving a widget ([Format versions](#format-versions-and-migrations)).
 
+##### Following a world entity or point {#uirect-follow}
+
+In Play, a `UiRect` with a `follow` puts its pivot where the frame draws an entity of the world, or a world point, plus
+a screen offset: a label over a craft, a window pinned to a part of a vessel. The point is projected in the HUD pass,
+through the camera of the frame and the layer of the entity, from the poses the frame draws (interpolated physics,
+the floating origin, a child composed in double from its root), so the widget never shakes against what it follows.
+Its children move with it. The HUD editor shows the anchored place. The entity is looked up in the scene drawn under
+the HUD, so a widget of an `.owlhud` follows an entity of the scene playing it (`ui.follow` sets it from a script).
+
+| Field           | Type     | YAML Key        | Description                                                               |
+|-----------------|----------|-----------------|---------------------------------------------------------------------------|
+| `target`        | `enum`   | `target`        | `None`, `Entity` or `Point`                                               |
+| `entity`        | `UUID`   | `entity`        | Entity followed (`Entity`)                                                |
+| `offset`        | `vec3`   | `offset`        | Point in the frame of the entity (its rotation and scale apply), or world |
+| `screenOffset`  | `vec2`   | `screenOffset`  | From the projected point to the pivot, in reference pixels, Y down        |
+| `hideBehind`    | `bool`   | `hideBehind`    | Hide the widget while the point is behind the camera (on by default)      |
+| `hideOffscreen` | `bool`   | `hideOffscreen` | Hide the widget while the point is outside the viewport                   |
+| `clampToEdge`   | `bool`   | `clampToEdge`   | Keep the widget on the screen edge towards the point when out of view     |
+| `edgeMargin`    | `float`  | `edgeMargin`    | Distance between a clamped widget and the border, in reference pixels     |
+
+The `follow` map is written only when `target` is not `None`. The same projection is public:
+`Scene::worldToViewport` (a point of the scene, an optional camera entity and an entity routing it to a layer) and
+`Scene::entityToViewport` (a point in the frame of an entity) give viewport pixels, the depth along the view axis and
+whether the point is ahead. Outside the frame they use the primary camera (or the one given) at its pose of now; a camera
+with a `RenderTarget` projects into its target, relative to its eye when it is far from the floating origin. Lua:
+`scene.world_to_viewport`, `scene.entity_to_viewport`, `scene.points_to_viewport` and `scene.entities_to_viewport`
+(batches), `ui.follow`, `ui.follow_point`, `ui.unfollow`.
+
+```yaml
+UiRect:
+  pivot: [0.5, 1]
+  size: [150, 28]
+  follow:
+    target: Entity
+    entity: 4500000000000000060
+    offset: [0, 0, 0]
+    screenOffset: [0, -24]
+    hideBehind: true
+    hideOffscreen: false
+    clampToEdge: false
+    edgeMargin: 8
+```
+
 #### UiText
 
 | Field                 | Type     | Description                                                         |
@@ -1807,6 +1850,11 @@ or `ui.set_image_preview` from Lua; calling them again with the same source only
 | `value`           | `float` | Current value (0–1) |
 | `backgroundColor` | `vec4`  | Track colour        |
 | `fillColor`       | `vec4`  | Fill bar colour     |
+| `shape`           | `Bar`, `Radial` | A bar filled from a side, or an arc of the largest circle in the rectangle (no box) |
+| `direction`       | `Right`, `Left`, `Up`, `Down` | The way a bar fills |
+| `startAngle`      | `float` | Angle of an empty radial gauge, in degrees clockwise from the top |
+| `endAngle`        | `float` | Angle of a full one; below `startAngle` it fills anticlockwise, 360 degrees apart make a ring |
+| `innerRadius`     | `float` | Radius of the hole of a radial gauge, as a share of its radius (0: a pie) |
 
 #### UiWindow
 
@@ -1827,8 +1875,19 @@ windows included.
 | `titleTextColor`  | `vec4`   | Colour of the title and of the close mark        |
 | `draggable`       | `bool`   | The title bar drags the window                   |
 | `closable`        | `bool`   | Show the close button                            |
+| `resizable`       | `bool`   | A grip in the bottom-right corner resizes the window, its top-left corner in place |
+| `minSize`         | `vec2`   | Smallest size the grip gives, in reference pixels |
+| `collapsible`     | `bool`   | Show the button folding the window to its bar    |
+| `collapsed`       | `bool`   | Folded: only the bar shows (the editor shows the window open) |
 | `modal`           | `bool`   | While shown, keep the focus and the mouse in it  |
 | `onCloseCallback` | `string` | Lua function called when the close button is hit |
+| `onMoveCallback`  | `string` | Lua function called when a drag of the bar ends  |
+| `onResizeCallback` | `string` | Lua function called when a drag of the grip ends |
+| `onCollapseCallback` | `string` | Lua function called when the fold button is hit |
+
+The move, resize and collapse callbacks read `_window_entity`, `_window_x`, `_window_y`, `_window_width`,
+`_window_height` (as `ui.set_offset` and `ui.set_size` take them, so a script saves them and puts the window back) and
+`_window_collapsed`. `ui.set_window_collapsed` folds a window from a script.
 
 #### UiLayout
 
@@ -2008,6 +2067,42 @@ range is widened so the axes always have a length.
 | `backgroundColor`        | `vec4`   | Colour of the background                                                             |
 | `axisColor`, `gridColor` | `vec4`   | Colour of the axes and of the grid lines                                             |
 | `textColor`              | `vec4`   | Colour of the labels and of the legend                                               |
+
+#### UiLine {#uiline}
+
+A polyline drawn by the HUD pass: links and arrows between widgets, a leader line from a window to a part of a vessel.
+Its points are in reference pixels from the top-left corner of its `UiRect` (fractions of its size with `normalized`),
+so the line moves, scales and turns with its widget. A solid line has square caps; a dashed one runs its pattern on
+across the corners. Either end may attach to another widget of the same HUD (a point of its laid out rectangle) or to
+an entity of the world (a point of its frame, projected as a [UiRect follow](#uirect-follow)): it replaces the first or
+the last point, or is added when the line has fewer than two, and follows its target every frame without a script. A
+line whose attached end cannot be placed (a hidden widget, an entity behind the camera) is not drawn.
+
+| Field                      | Type     | Description                                                                   |
+|----------------------------|----------|-------------------------------------------------------------------------------|
+| `points`                   | `list`   | Flat list `x1, y1, x2, y2, ...`                                               |
+| `normalized`               | `bool`   | The points are fractions of the size of the rectangle                         |
+| `width`                    | `float`  | Thickness, in reference pixels                                                |
+| `color`                    | `vec4`   | Colour of the line and of its arrow heads (the accent of a HUD theme style)   |
+| `closed`                   | `bool`   | The last point joins the first                                                |
+| `dashLength`, `gapLength`  | `float`  | Dash and gap, in reference pixels; a dash of 0 draws a solid line             |
+| `startArrow`, `endArrow`   | `bool`   | Arrow heads at the first and the last point                                   |
+| `arrowSize`                | `float`  | Length of an arrow head, in reference pixels                                  |
+| `start`, `end`             | `map`    | `attach` (`Widget`, `Entity`), `target` (UUID), `anchor` (widget) or `offset` |
+
+Lua: `ui.set_points`, `ui.get_points`, `ui.line_attach`, `ui.line_detach`, `ui.get_line_path` (the drawn points),
+`ui.set_color`.
+
+```yaml
+UiLine:
+  points: []
+  width: 2
+  dashLength: 8
+  gapLength: 5
+  endArrow: true
+  start: {attach: Widget, target: 4500000000000000022, anchor: [1, 0.5]}
+  end: {attach: Entity, target: 4500000000000000060, offset: [0, 0, 0]}
+```
 
 #### HudMarker {#hudmarker}
 

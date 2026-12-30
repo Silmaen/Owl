@@ -28,7 +28,7 @@ Entities:
         perspectiveFar: 100
         orthographicSize: 8
         orthographicNear: -1
-        orthographicFar: 10
+        orthographicFar: 20
       primary: true
       fixedAspectRatio: false
     Visibility:
@@ -323,3 +323,233 @@ Entities:
       verticalAlignment: Middle
       kerning: 0
       lineSpacing: 0
+  - Entity: 4500000000000000060
+    Tag: {tag: Beacon}
+    Transform:
+      translation: [5.1, -2, 0]
+      rotation: [0, 0, 0.785398]
+      scale: [0.7, 0.7, 1]
+    SpriteRenderer:
+      color: [1, 0.75, 0.25, 1]
+    Oscillator:
+      enabled: true
+      offset: [0, 4, 0]
+      period: 6
+      phase: 0
+      easing: Smooth
+    Visibility: {gameVisible: true}
+  - Entity: 4500000000000000061
+    Tag: {tag: BeaconLabel}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0.5, 1]
+      size: [150, 28]
+      sizeUnit: [Pixels, Pixels]
+      offset: [1100, 120]
+      offsetUnit: [Pixels, Pixels]
+      follow:
+        target: Entity
+        entity: 4500000000000000060
+        offset: [0, 0, 0]
+        screenOffset: [0, -24]
+        hideBehind: true
+        hideOffscreen: false
+        clampToEdge: false
+        edgeMargin: 8
+    UiPanel:
+      backgroundColor: [0.1, 0.12, 0.16, 0.85]
+    UiText:
+      text: Beacon
+      color: [1, 0.85, 0.5, 1]
+      fontSize: 16
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+  - Entity: 4500000000000000062
+    Tag: {tag: HomeMarker}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0.5, 0.5]
+      size: [110, 28]
+      sizeUnit: [Pixels, Pixels]
+      offset: [1200, 690]
+      offsetUnit: [Pixels, Pixels]
+      follow:
+        target: Point
+        offset: [40, -10, 0]
+        screenOffset: [0, 0]
+        hideBehind: true
+        hideOffscreen: false
+        clampToEdge: true
+        edgeMargin: 60
+    UiPanel:
+      backgroundColor: [0.25, 0.45, 0.3, 0.9]
+    UiText:
+      text: "Home >"
+      color: [1, 1, 1, 1]
+      fontSize: 16
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0
+  - Entity: 4500000000000000063
+    Tag: {tag: BeaconLeader}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [10, 10]
+      sizeUnit: [Pixels, Pixels]
+      offset: [0, 0]
+      offsetUnit: [Pixels, Pixels]
+    UiLine:
+      points: []
+      normalized: false
+      width: 2
+      color: [1, 0.75, 0.3, 0.9]
+      closed: false
+      dashLength: 8
+      gapLength: 5
+      startArrow: false
+      endArrow: true
+      arrowSize: 10
+      start: {attach: Widget, target: 4500000000000000022, anchor: [1, 0.5]}
+      end: {attach: Entity, target: 4500000000000000060, offset: [0, 0, 0]}
+  - Entity: 4500000000000000070
+    Tag: {tag: Tanks}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [300, 118]
+      sizeUnit: [Pixels, Pixels]
+      offset: [480, 596]
+      offsetUnit: [Pixels, Pixels]
+    UiWindow:
+      title: Tanks
+      titleBarHeight: 24
+      titleFontSize: 14
+      resizable: true
+      minSize: [220, 80]
+      collapsible: true
+      closable: false
+      onMoveCallback: on_tanks_changed
+      onResizeCallback: on_tanks_changed
+      onCollapseCallback: on_tanks_changed
+  - Entity: 4500000000000000071
+    Tag: {tag: TankFuel}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000070}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [18, 78]
+      sizeUnit: [Pixels, Pixels]
+      offset: [14, 8]
+      offsetUnit: [Pixels, Pixels]
+    UiProgressBar:
+      value: 0.8
+      direction: Up
+      fillColor: [1, 0.7, 0.3, 1]
+      backgroundColor: [0.2, 0.22, 0.28, 1]
+  - Entity: 4500000000000000072
+    Tag: {tag: TankAir}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000070}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [18, 78]
+      sizeUnit: [Pixels, Pixels]
+      offset: [42, 8]
+      offsetUnit: [Pixels, Pixels]
+    UiProgressBar:
+      value: 0.5
+      direction: Up
+      fillColor: [0.4, 0.8, 1, 1]
+      backgroundColor: [0.2, 0.22, 0.28, 1]
+  - Entity: 4500000000000000073
+    Tag: {tag: TankThrottle}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000070}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [78, 78]
+      sizeUnit: [Pixels, Pixels]
+      offset: [76, 8]
+      offsetUnit: [Pixels, Pixels]
+    UiProgressBar:
+      value: 0.5
+      shape: Radial
+      startAngle: -135
+      endAngle: 135
+      innerRadius: 0.72
+      fillColor: [0.5, 1, 0.5, 1]
+      backgroundColor: [0.2, 0.22, 0.28, 1]
+  - Entity: 4500000000000000074
+    Tag: {tag: TankCharge}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000070}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [50, 50]
+      sizeUnit: [Pixels, Pixels]
+      offset: [164, 22]
+      offsetUnit: [Pixels, Pixels]
+    UiProgressBar:
+      value: 0.5
+      shape: Radial
+      startAngle: 0
+      endAngle: -360
+      innerRadius: 0
+      fillColor: [1, 0.9, 0.4, 1]
+      backgroundColor: [0.2, 0.22, 0.28, 1]

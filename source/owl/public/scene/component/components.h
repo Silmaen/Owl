@@ -88,6 +88,7 @@
 #include "UiFocus.h"
 #include "UiImage.h"
 #include "UiLayout.h"
+#include "UiLine.h"
 #include "UiList.h"
 #include "UiPanel.h"
 #include "UiPlot.h"
@@ -135,7 +136,7 @@ using EngineComponents =
 				   UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker,
 				   UiWindow, UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle, CharacterController, Fluid,
 				   PhysicsRegion, Frame, Decal, Volume, UiTable, Subspace, UiDragDrop, UiPlot, Star, AssemblyDrawing,
-				   UnknownComponents>;
+				   UiLine, UnknownComponents>;
 
 namespace detail {
 /**

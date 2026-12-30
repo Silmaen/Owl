@@ -22,6 +22,7 @@
 #include "scene/Scene.h"
 #include "scene/component/UiButton.h"
 #include "scene/component/UiLayout.h"
+#include "scene/component/UiLine.h"
 #include "scene/component/UiList.h"
 #include "scene/component/UiPanel.h"
 #include "scene/component/UiPlot.h"
@@ -235,6 +236,10 @@ void apply(const HudStyle& iStyle, component::UiTable& ioTable) {
 	const auto& ref = ioTable.style;
 	take(ref, iStyle, UiStyleProperty::Secondary, ioTable.headerColor, iStyle.secondary);
 	take(ref, iStyle, UiStyleProperty::TextColor, ioTable.headerTextColor, iStyle.textColor);
+}
+
+void apply(const HudStyle& iStyle, component::UiLine& ioLine) {
+	take(ioLine.style, iStyle, UiStyleProperty::Accent, ioLine.color, iStyle.accent);
 }
 
 void apply(const HudStyle& iStyle, component::UiPlot& ioPlot) {
@@ -453,6 +458,7 @@ void applyHudTheme(Scene& ioScene, const HudTheme& iTheme) {
 	applyAll<component::UiList>(ioScene, iTheme);
 	applyAll<component::UiTable>(ioScene, iTheme);
 	applyAll<component::UiPlot>(ioScene, iTheme);
+	applyAll<component::UiLine>(ioScene, iTheme);
 	applyAll<component::UiWindow>(ioScene, iTheme);
 }
 

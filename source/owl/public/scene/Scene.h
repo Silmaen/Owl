@@ -205,6 +205,7 @@ struct UiPanel;
 struct UiProgressBar;
 struct UiDragDrop;
 struct UiPlot;
+struct UiLine;
 struct UiRect;
 struct UiTable;
 struct UiScrollView;
@@ -846,6 +847,54 @@ public:
 	 */
 	[[nodiscard]] auto projectToViewport(const Entity& iEntity, const math::vec3& iWorld,
 										 const math::vec2ui& iViewport) const -> std::optional<renderer::ViewportPoint>;
+
+	/**
+	 * @brief
+	 *  Where a point of the scene lands in the viewport, as the frame draws it.
+	 *
+	 * In the frame being drawn (the HUD pass) the point goes through the camera of the frame; outside it, through the
+	 * camera entity given, else the primary camera, from its pose of now: the drawn pose from `on_late_update` on (the
+	 * physics writes the interpolated poses there). A camera with a render target projects into the pixels of its
+	 * target, relative to its own eye when it is far from the floating origin, as `renderTargets` draws it.
+	 * @param[in] iWorld The point, in the space of the scene (relative to the floating origin, as the transforms).
+	 * @param[in] iCamera The camera entity, or empty.
+	 * @param[in] iRouted Entity whose layer (`RendererTag`) projects the point; empty for the first layer.
+	 * @return Its place in pixels from the top-left corner and its depth along the view axis, nothing without camera.
+	 */
+	[[nodiscard]] auto worldToViewport(const math::vec3& iWorld, const Entity& iCamera, const Entity& iRouted) const
+			-> std::optional<renderer::ViewportPoint>;
+
+	/**
+	 * @brief
+	 *  Where a point of the scene lands in the viewport through the frame's camera, else the primary one.
+	 * @param[in] iWorld The point, in the space of the scene.
+	 * @return Its place and depth, nothing without a camera.
+	 */
+	[[nodiscard]] auto worldToViewport(const math::vec3& iWorld) const -> std::optional<renderer::ViewportPoint>;
+
+	/**
+	 * @brief
+	 *  Where a point of an entity lands in the viewport, as the frame draws it (see `worldToViewport`).
+	 *
+	 * The point is composed in double from the pose of the entity's root, so a part of a vessel far from the floating
+	 * origin keeps its place on screen; it goes through the layer of the entity.
+	 * @param[in] iEntity The entity.
+	 * @param[in] iOffset The point in the frame of the entity (its rotation and scale apply).
+	 * @param[in] iCamera The camera entity, or empty.
+	 * @return Its place and depth, nothing without a camera.
+	 */
+	[[nodiscard]] auto entityToViewport(const Entity& iEntity, const math::vec3& iOffset, const Entity& iCamera) const
+			-> std::optional<renderer::ViewportPoint>;
+
+	/**
+	 * @brief
+	 *  Where a point of an entity lands in the viewport through the frame's camera, else the primary one.
+	 * @param[in] iEntity The entity.
+	 * @param[in] iOffset The point in the frame of the entity (its origin by default).
+	 * @return Its place and depth, nothing without a camera.
+	 */
+	[[nodiscard]] auto entityToViewport(const Entity& iEntity, const math::vec3& iOffset = {0.f, 0.f, 0.f}) const
+			-> std::optional<renderer::ViewportPoint>;
 
 	/**
 	 * @brief
@@ -1957,9 +2006,13 @@ public:
 		bool touchPointer = false;
 		/// Mouse position of the last update, in Y-down viewport pixels.
 		math::vec2 mousePosition{0.f, 0.f};
-		/// `UiWindow` whose title bar is being dragged (`entt::null` for none).
+		/// `UiWindow` whose title bar or grip is being dragged (`entt::null` for none).
 		entt::entity dragWindow = entt::null;
-		/// Distance from the top-left corner of the dragged window to the mouse, in pixels.
+		/// Whether the drag of `dragWindow` resizes it (its grip) instead of moving it.
+		bool dragResizes = false;
+		/// Whether the drag of `dragWindow` changed the window.
+		bool dragChanged = false;
+		/// Distance from the top-left corner of the dragged window (the bottom-right one for its grip) to the mouse, in pixels.
 		math::vec2 dragGrab{0.f, 0.f};
 		/// Whether `dragWindow` belongs to the HUD asset rather than to the scene.
 		bool dragInHud = false;
@@ -3235,6 +3288,9 @@ OWL_API void Scene::onComponentAdded<component::UiDragDrop>(const Entity& iEntit
 
 template<>
 OWL_API void Scene::onComponentAdded<component::UiPlot>(const Entity& iEntity, component::UiPlot& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::UiLine>(const Entity& iEntity, component::UiLine& ioComponent);
 
 template<>
 OWL_API void Scene::onComponentAdded<component::PrefabLink>(const Entity& iEntity, component::PrefabLink& ioComponent);

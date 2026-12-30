@@ -18,6 +18,9 @@ ConstantBuffer<Camera> gCamera;
 
 struct CircleInstance {
 	int worldIndex;
+	// Start and extent of the arc drawn, in radians clockwise from the top; a turn or more is the whole circle.
+	float arcStart;
+	float arcSweep;
 	float4 color;
 	float thickness;
 	float fade;
@@ -52,6 +55,7 @@ struct FragmentInput {
 	[[vk::location(2)]] float thickness : TEXCOORD0;
 	[[vk::location(3)]] float fade : TEXCOORD1;
 	[[vk::location(4)]] nointerpolation int entityID : TEXCOORD2;
+	[[vk::location(5)]] nointerpolation float2 arc : TEXCOORD3;
 };
 
 struct FragmentOutput {
@@ -95,7 +99,19 @@ VertexOutput vertexMain(VertexInput input, uint iid : SV_InstanceID) {
 	output.frag.thickness = inst.thickness;
 	output.frag.fade = inst.fade;
 	output.frag.entityID = inst.entityId;
+	output.frag.arc = float2(inst.arcStart, inst.arcSweep);
 	return output;
+}
+
+static const float kTurn = 6.2831853f;
+
+// Coverage of the arc at a point of the circle, its two ends softened over `fade`.
+float arcCoverage(float2 position, float2 arc, float fade) {
+	if (arc.y >= kTurn - 1e-4f)
+		return 1.0f;
+	float angle = atan2(position.x, position.y) - arc.x;
+	angle -= kTurn * floor(angle / kTurn);
+	return smoothstep(0.0f, fade, min(angle, arc.y - angle) * length(position));
 }
 
 [shader("fragment")]
@@ -105,6 +121,7 @@ FragmentOutput fragmentMain(FragmentInput input) {
 	float dist = 1.0 - length(input.localPosition);
 	float circle = smoothstep(0.0, input.fade, dist);
 	circle *= smoothstep(input.thickness + input.fade, input.thickness, dist);
+	circle *= arcCoverage(input.localPosition.xy, input.arc, input.fade);
 
 	if (circle < 0.001)
 		discard;

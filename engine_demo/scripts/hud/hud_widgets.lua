@@ -6,7 +6,11 @@
 -- UiList reorderable and onReorderCallback, UiDragDrop (dragSource, dropTarget, accepts, onDropCallback),
 -- ui.list_set_row, ui.list_set_count, ui.is_dragging, input.get_typed_text, UiPlot (ui.plot_add_series,
 -- ui.plot_add_point, ui.plot_set_points, ui.plot_get_count), UiImage previewSource and ui.set_image_preview (a mesh
--- drawn as a thumbnail, scene.has_preview), a UiText with markup and its link (on_text_link), gamestate.
+-- drawn as a thumbnail, scene.has_preview), a UiText with markup and its link (on_text_link), a label pinned to a
+-- moving beacon and a marker kept on the screen edge towards a far point (UiRect follow), scene.entity_to_viewport,
+-- a dashed leader line from the bin to the beacon (UiLine ends attached, ui.get_line_path), gamestate.
+-- UiWindow resizable, collapsible, onMoveCallback, onResizeCallback and onCollapseCallback, UiProgressBar filling
+-- upwards and as a radial gauge.
 
 local leaving = false
 local frames = 0
@@ -123,6 +127,37 @@ function on_stock_picked()
     gamestate.set("table_selected_row", _selected_row)
 end
 
+-- The label follows the beacon by its UiRect alone; the script only writes where the frame draws the beacon.
+function on_late_update(dt)
+    local beacon = scene.find_entity("Beacon")
+    local label = ui.find("BeaconLabel")
+    local px, py = scene.entity_to_viewport(beacon)
+    local x, y, w, h = ui.get_rect(label)
+    if px ~= nil and x ~= nil then
+        ui.set_text(label, string.format("Beacon %d, %d", math.floor(px), math.floor(py)))
+        gamestate.set("follow_dx", math.abs(x + w * 0.5 - px))
+        gamestate.set("follow_above", (y + h < py) and 1 or 0)
+    end
+    -- The leader line ends on the beacon, its start on the bin, without a script moving it.
+    local path = ui.get_line_path(ui.find("BeaconLeader"))
+    if path ~= nil and px ~= nil then
+        gamestate.set("leader_dx", math.abs(path[#path - 1] - px) + math.abs(path[#path] - py))
+    end
+    -- The home marker sits on the right edge, its far point being off screen.
+    local hx, _, hw = ui.get_rect(ui.find("HomeMarker"))
+    local vw = scene.get_viewport_size()
+    if hx ~= nil then
+        gamestate.set("home_gap", vw - (hx + hw))
+    end
+end
+
+-- The Tanks window was dragged, resized or folded: its place and size are what ui.set_offset and ui.set_size take.
+function on_tanks_changed()
+    gamestate.set("tanks_x", _window_x)
+    gamestate.set("tanks_width", _window_width)
+    gamestate.set("tanks_folded", _window_collapsed and 1 or 0)
+end
+
 function on_update(dt)
     frames = frames + 1
     if frames == 2 then
@@ -136,6 +171,11 @@ function on_update(dt)
     ui.plot_add_point(plot, sine, phase % 6.28, math.sin(phase))
     ui.plot_add_point(plot, cosine, phase % 6.28, math.cos(phase))
     gamestate.set("plot_points", ui.plot_get_count(plot, sine))
+    -- The gauges of the Tanks window: two bars filling upwards, a dial and a pie.
+    ui.set_progress(ui.find("TankFuel"), 1 - (phase * 0.05) % 1)
+    ui.set_progress(ui.find("TankAir"), 0.5 + 0.4 * math.sin(phase * 0.5))
+    ui.set_progress(ui.find("TankThrottle"), 0.5 + 0.5 * math.sin(phase))
+    ui.set_progress(ui.find("TankCharge"), (phase * 0.1) % 1)
     type_job()
     -- Escape (the pause action) goes back to the hub.
     if not leaving and input.is_action_just_pressed("pause") then

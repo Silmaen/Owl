@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/Serializer.h"
+#include "core/UUID.h"
 #include "math/vectors.h"
 
 #include <cstdint>
@@ -151,6 +152,45 @@ struct OWL_API UiRect {
 	Units offsetUnit;
 	/// Turn of the widget about its pivot, in radians, counter-clockwise on screen; its children turn with it.
 	float rotation = 0.f;
+
+	/**
+	 * @brief
+	 *  What a widget follows on screen: an entity of the world or a world point, projected every frame as the frame
+	 *  draws it (interpolated poses, floating origin), its pivot put there in place of the anchors.
+	 */
+	struct OWL_API Follow {
+		/// What is followed.
+		enum struct Target : uint8_t {
+			None,///< Nothing: the anchors place the widget.
+			Entity,///< An entity, `offset` being a point in its frame.
+			Point,///< A world point, `offset`.
+		};
+		/// What is followed.
+		Target target = Target::None;
+		/// The entity followed (`Target::Entity`), of the world the HUD is drawn over.
+		core::UUID entity{0};
+		/// Point in the frame of the entity (`Target::Entity`) or in the world (`Target::Point`).
+		math::vec3 offset{0.f, 0.f, 0.f};
+		/// Distance from the projected point to the pivot, in reference pixels (positive Y goes down).
+		math::vec2 screenOffset{0.f, 0.f};
+		/// Whether the widget hides while the point is behind the camera.
+		bool hideBehind = true;
+		/// Whether the widget hides while the point is outside the viewport.
+		bool hideOffscreen = false;
+		/// Whether the widget stays on the screen edge towards a point outside the viewport or behind the camera.
+		bool clampToEdge = false;
+		/// Distance kept between a clamped widget and the screen border, in reference pixels.
+		float edgeMargin = 8.f;
+
+		/**
+		 * @brief
+		 *  Check whether the widget follows anything.
+		 * @return True for an entity or a point.
+		 */
+		[[nodiscard]] auto isActive() const -> bool { return target != Target::None; }
+	};
+	/// What the widget follows in Play (nothing by default; the HUD editor shows the anchored place).
+	Follow follow;
 
 	/**
 	 * @brief

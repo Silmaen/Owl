@@ -19,6 +19,7 @@
 
 #include <array>
 #include <cstdint>
+#include <numbers>
 #include <span>
 #include <string>
 #include <vector>
@@ -140,6 +141,10 @@ struct OWL_API CircleData {
 	float thickness = 1.0f;
 	/// Fading of the circle.
 	float fade = 0.005f;
+	/// Angle an arc starts at, in radians clockwise from the top of the circle.
+	float arcStart = 0.f;
+	/// Angle an arc covers clockwise, in radians; a turn or more draws the whole circle.
+	float arcSweep = 2.f * std::numbers::pi_v<float>;
 	/// unique ID for the entity.
 	int entityId = -1;
 	/**
