@@ -639,7 +639,9 @@ auto SceneRenderer::projectionView(const Entity& iCamera) const -> std::optional
 	}
 	sceneCamera.setTransform(origin == m_scene.m_worldOrigin ? m_scene.getWorldTransform(camera)()
 															 : worldRelativeTo(camera, origin)());
-	return ProjectionView{.camera = sceneCamera, .origin = origin, .viewport = viewport};
+	return ProjectionView{.camera = static_cast<const renderer::Camera&>(sceneCamera),
+						  .origin = origin,
+						  .viewport = viewport};
 }
 
 auto SceneRenderer::projectInView(const ProjectionView& iView, const Entity& iRouted, const math::vec3& iPoint) const
@@ -1115,13 +1117,15 @@ void SceneRenderer::updateResidency() {
 			body.residency = residency;
 			body.settleFrames = 1;
 			body.bytesBefore = body.bytes;
-		} else if (body.settleFrames > 0 && ++body.settleFrames > g_residencySettleFrames) {
+		} else if (body.settleFrames > g_residencySettleFrames) {
 			body.settleFrames = 0;
 			OWL_CORE_INFO("Residency: '{}' {}, {:.1f} to {:.1f} MB (relief {:.1f}, chunks {:.1f}, atlases {:.1f}).",
 						  Entity(handle, &m_scene).getName(), residency == renderer::Residency::Far ? "far" : "near",
 						  toMegabytes(body.bytesBefore), toMegabytes(memory.total()), toMegabytes(memory.relief),
 						  toMegabytes(memory.chunks), toMegabytes(memory.atlases))
 		}
+		if (body.settleFrames > 0)
+			++body.settleFrames;
 		body.bytes = memory.total();
 	}
 	m_residency.update(m_residencyClock);
@@ -1415,6 +1419,72 @@ void SceneRenderer::recordSceneBehindPass(renderer::RenderGraph& ioGraph, const 
 			});
 }
 
+void SceneRenderer::recordEffectDepth(renderer::RenderGraph& ioGraph, const bool iEditorMode,
+									  const bool iSceneReaders) {
+	using Graph = renderer::RenderGraph;
+	if ((iEditorMode || !hasSoftParticles()) && !hasDecals() && !hasVolumes() && !iSceneReaders)
+		return;
+	// Every 3D layer drawn into one target: the effects read a copy of its depth, taken in the world passes.
+	const EffectDepth source = selectEffectDepth(iEditorMode);
+	const Graph::Resource effect =
+			ioGraph.createTarget("effect depth", Graph::TargetFormat::Depth,
+								 source == EffectDepth::Reduced ? getReducedSize() : math::vec2ui{0, 0});
+	m_effectDepthFromScene = source != EffectDepth::Drawn;
+	m_softParticleDepth = m_effectDepthFromScene ? Graph::getDepth(effect) : effect;
+	if (m_effectDepthFromScene)
+		ioGraph.addPass(
+				"effect depth", [effect](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(effect); },
+				[](const Graph::PassContext&) -> void {});
+	else
+		ioGraph.addPass(
+				"effect depth", [effect](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(effect); },
+				[this](const Graph::PassContext&) -> void { renderShadowCasters(*mp_renderCamera); });
+}
+
+void SceneRenderer::drawWorldLayer(const renderer::RenderGraph::PassContext& iContext, const size_t iIndex) {
+	const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
+	const std::string_view layerType{stackLayer->getTypeKey()};
+	if (isThreeDLayerType(layerType))
+		useShadowMaps(iContext);
+	if (layerType == "RendererParticles" && m_softParticleDepth.isValid()) {
+		copyEffectDepth(iContext);
+		rendering().getParticles().setSceneDepth(iContext.getTexture(m_softParticleDepth));
+	}
+	// A mesh layer reads the depth of the layers before, then its own once its opaque meshes are drawn.
+	if (layerType == "RendererMesh" && m_effectDepthFromScene)
+		copyEffectDepth(iContext);
+	if (layerType == "RendererPlanet")
+		rendering().getPlanet().setLiquidsDeferred(m_liquidPasses[iIndex].kept);
+	if (m_liquidPasses[iIndex].drawn || (layerType == "RendererMesh" && m_effectDepthFromScene))
+		rendering().getMesh().setAfterOpaque([this, &iContext]() -> void {
+			drawSceneLiquids(iContext);
+			copyEffectDepth(iContext);
+		});
+	bindSceneBehind(iContext, iIndex);
+	m_polylinesAfterComposite = isInReducedRun(iIndex);
+	stackLayer->setViewport(m_scene.m_viewportSize);
+	stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
+	m_currentLayerName = stackLayer->getName();
+	m_currentLayerIsFirst = iIndex == 0;
+	mp_currentLayer = stackLayer.get();
+	stackLayer->onRender(rendering(), m_scene);
+	if (!stackLayer->drawsOwnEntities())
+		render();
+	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
+		queueVolumes(iContext.getTexture(m_softParticleDepth));
+	stackLayer->onEndFrame(rendering());
+	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
+		renderDecals(iContext.getTexture(m_softParticleDepth));
+	m_polylinesAfterComposite = false;
+	rendering().getMesh().setAfterOpaque({});
+	rendering().getPlanet().setLiquidsDeferred(false);
+	rendering().getParticles().setSceneDepth(nullptr);
+	rendering().get3D().setSceneTextures(nullptr, nullptr);
+	m_currentLayerName.clear();
+	m_currentLayerIsFirst = true;
+	mp_currentLayer = nullptr;
+}
+
 void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 									  const renderer::RenderGraph::Resource iSceneColor) {
 	using Graph = renderer::RenderGraph;
@@ -1442,23 +1512,7 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 	m_liquidScene = {};
 	std::optional<size_t> openRun;
 	bool sceneDrawn = false;
-	if ((!editorMode && hasSoftParticles()) || hasDecals() || hasVolumes() || sceneReaders) {
-		// Every 3D layer drawn into one target: the effects read a copy of its depth, taken in the world passes.
-		const EffectDepth source = selectEffectDepth(editorMode);
-		const Graph::Resource effect =
-				ioGraph.createTarget("effect depth", Graph::TargetFormat::Depth,
-									 source == EffectDepth::Reduced ? getReducedSize() : math::vec2ui{0, 0});
-		m_effectDepthFromScene = source != EffectDepth::Drawn;
-		m_softParticleDepth = m_effectDepthFromScene ? Graph::getDepth(effect) : effect;
-		if (m_effectDepthFromScene)
-			ioGraph.addPass(
-					"effect depth", [effect](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(effect); },
-					[](const Graph::PassContext&) -> void {});
-		else
-			ioGraph.addPass(
-					"effect depth", [effect](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(effect); },
-					[this](const Graph::PassContext&) -> void { renderShadowCasters(*mp_renderCamera); });
-	}
+	recordEffectDepth(ioGraph, editorMode, sceneReaders);
 	for (size_t index = 0; index < layers.size(); ++index) {
 		const auto& layer = layers[index];
 		if (isLayerSkipped(*layer, editorMode))
@@ -1489,47 +1543,7 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 			recordLiquidScene(ioGraph, index, sceneReaders || pass == WorldPass::Msaa, pass == WorldPass::Msaa);
 		// Two pointer-sized captures at most: the body stays in the small buffer of `std::function`, no allocation.
 		const auto body = [this, index](const Graph::PassContext& iContext) -> void {
-			const auto& stackLayer = rendering().getRenderStack().getLayers()[index];
-			const std::string_view layerType{stackLayer->getTypeKey()};
-			if (isThreeDLayerType(layerType))
-				useShadowMaps(iContext);
-			if (layerType == "RendererParticles" && m_softParticleDepth.isValid()) {
-				copyEffectDepth(iContext);
-				rendering().getParticles().setSceneDepth(iContext.getTexture(m_softParticleDepth));
-			}
-			// A mesh layer reads the depth of the layers before, then its own once its opaque meshes are drawn.
-			if (layerType == "RendererMesh" && m_effectDepthFromScene)
-				copyEffectDepth(iContext);
-			if (layerType == "RendererPlanet")
-				rendering().getPlanet().setLiquidsDeferred(m_liquidPasses[index].kept);
-			if (m_liquidPasses[index].drawn || (layerType == "RendererMesh" && m_effectDepthFromScene))
-				rendering().getMesh().setAfterOpaque([this, &iContext]() -> void {
-					drawSceneLiquids(iContext);
-					copyEffectDepth(iContext);
-				});
-			bindSceneBehind(iContext, index);
-			m_polylinesAfterComposite = isInReducedRun(index);
-			stackLayer->setViewport(m_scene.m_viewportSize);
-			stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
-			m_currentLayerName = stackLayer->getName();
-			m_currentLayerIsFirst = index == 0;
-			mp_currentLayer = stackLayer.get();
-			stackLayer->onRender(rendering(), m_scene);
-			if (!stackLayer->drawsOwnEntities())
-				render();
-			if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
-				queueVolumes(iContext.getTexture(m_softParticleDepth));
-			stackLayer->onEndFrame(rendering());
-			if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
-				renderDecals(iContext.getTexture(m_softParticleDepth));
-			m_polylinesAfterComposite = false;
-			rendering().getMesh().setAfterOpaque({});
-			rendering().getPlanet().setLiquidsDeferred(false);
-			rendering().getParticles().setSceneDepth(nullptr);
-			rendering().get3D().setSceneTextures(nullptr, nullptr);
-			m_currentLayerName.clear();
-			m_currentLayerIsFirst = true;
-			mp_currentLayer = nullptr;
+			drawWorldLayer(iContext, index);
 		};
 		const auto writeSceneReadSoftDepth = [this, iSceneColor](Graph::PassBuilder& ioBuilder) -> void {
 			ioBuilder.write(iSceneColor);
@@ -2782,6 +2796,21 @@ auto SceneRenderer::getScreenSize(const renderer::MeshResource& iMesh, const mat
 	return radius * rowScale / depth;
 }
 
+auto SceneRenderer::isFlatInDepth(const entt::entity iEntity) const -> bool {
+	const auto* agent = m_scene.m_registry.try_get<component::WalkAgent>(iEntity);
+	if (agent == nullptr) {
+		const auto* hierarchy = m_scene.m_registry.try_get<component::Hierarchy>(iEntity);
+		if (hierarchy == nullptr || hierarchy->parentId == core::UUID{0})
+			return false;
+		const Entity parent = m_scene.findEntityByUUID(hierarchy->parentId);
+		agent = parent ? m_scene.m_registry.try_get<component::WalkAgent>(static_cast<entt::entity>(parent)) : nullptr;
+	}
+	if (agent == nullptr)
+		return false;
+	const Entity area = m_scene.findEntityByUUID(agent->area);
+	return area && area.hasComponent<component::WalkArea>() && area.getComponent<component::WalkArea>().depthSort;
+}
+
 void SceneRenderer::renderMeshes(const bool iEditorMode) {
 	OWL_PROFILE_FUNCTION()
 
@@ -2790,22 +2819,6 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 	m_scene.m_cullingStats.meshesInFrustum =
 			Scene::markVisible(m_scene.m_meshIndex, getCullingViewProjection(rendering().get3D().getViewProjection()),
 							   m_scene.m_meshVisible);
-	// An agent of a depth-sorted area (or its child) is drawn flat at the depth of its feet: hidden whole or not at all.
-	const auto flatInDepth = [this](const entt::entity iEntity) -> bool {
-		const auto* agent = m_scene.m_registry.try_get<component::WalkAgent>(iEntity);
-		if (agent == nullptr) {
-			const auto* hierarchy = m_scene.m_registry.try_get<component::Hierarchy>(iEntity);
-			if (hierarchy == nullptr || hierarchy->parentId == core::UUID{0})
-				return false;
-			const Entity parent = m_scene.findEntityByUUID(hierarchy->parentId);
-			agent = parent ? m_scene.m_registry.try_get<component::WalkAgent>(static_cast<entt::entity>(parent))
-						   : nullptr;
-		}
-		if (agent == nullptr)
-			return false;
-		const Entity area = m_scene.findEntityByUUID(agent->area);
-		return area && area.hasComponent<component::WalkArea>() && area.getComponent<component::WalkArea>().depthSort;
-	};
 	// The outline mask draws the parts of its subtree one by one, never through their merge.
 	const bool merges = m_meshFilterRoot == entt::null;
 	for (const auto view = m_scene.m_registry.view<component::Transform, component::MeshRenderer>();
@@ -2830,7 +2843,7 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 		const bool skinned =
 				mesh.isSkinned() && animator != nullptr && animator->hasPose(mesh.getSkeleton()->getBoneCount());
 		const uint32_t firstMatrix = skinned ? rendering().getMesh().pushSkin(animator->skinMatrices) : 0;
-		const bool flat = flatInDepth(entity);
+		const bool flat = isFlatInDepth(entity);
 		const auto submeshCount = std::min(mesh.getSubmeshes().size(), meshRenderer.materials.size());
 		for (size_t index = 0; index < submeshCount; ++index) {
 			const auto& slot = meshRenderer.materials[index];
@@ -2960,6 +2973,69 @@ void appendScatterCell(const renderer::PlanetScatterCell& iCell, const ScatterVi
 
 }// namespace
 
+void SceneRenderer::updateScatterRule(const entt::entity iPlanet, const shared<const renderer::PlanetSurface>& iSurface,
+									  PlanetScatterState::Rule& ioRule, const math::vec3d& iEye, uint32_t& ioBudget) {
+	collectScatterCells(iPlanet, ioRule, iEye);
+	selectRuleCells(*iSurface, ioRule, iEye);
+	for (const auto& key: ioRule.selected) {
+		auto& cell = ioRule.cells[key.packed()];
+		cell.lastUsed = m_scatterFrame;
+		if (!cell.placed && !cell.pending && ioBudget > 0) {
+			--ioBudget;
+			requestScatterCell(iSurface, ioRule, key, cell);
+			if (cell.placed)
+				noteScatterArrival(iPlanet, ioRule, iEye, *cell.placed);
+		}
+	}
+	// A cell a worker places stays until it comes back.
+	std::erase_if(ioRule.cells, [this](const auto& iCell) -> bool {
+		return !iCell.second.pending && iCell.second.lastUsed + renderer::PlanetTerrain::g_cacheFrames < m_scatterFrame;
+	});
+}
+
+void SceneRenderer::drawScatterRule(const entt::entity iPlanet, const PlanetScatterState::Rule& iRule,
+									const component::PlanetFrame& iFrame, const math::vec3d& iEye,
+									const math::Frustum& iFrustum) {
+	const bool shadowPass = rendering().get3D().isShadowPass();
+	const auto toFloat = [](const math::vec3d& iVector) -> math::vec3 {
+		return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
+	};
+	const ScatterView view{.axisX = toFloat(iFrame.axisX),
+						   .axisY = toFloat(iFrame.axisY),
+						   .axisZ = toFloat(iFrame.axisZ),
+						   .depthRow = {m_lodViewProjection(3, 0), m_lodViewProjection(3, 1), m_lodViewProjection(3, 2),
+										m_lodViewProjection(3, 3)},
+						   .sizeScale = rendering().getQuality().biasedScreenSize(math::vec3{
+								   m_lodViewProjection(1, 0), m_lodViewProjection(1, 1), m_lodViewProjection(1, 2)}
+																						  .norm())};
+	const float reach = shadowPass && iRule.rule.shadowDistance > 0.f
+								? std::min(iRule.rule.shadowDistance, iRule.rule.distance)
+								: iRule.rule.distance;
+	const auto meshRadius = static_cast<double>(iRule.mesh->getBoundingRadius() * iRule.rule.maxScale);
+	m_scatterModels.resize(std::max(m_scatterModels.size(), iRule.mesh->getLodCount() + 1));
+	for (auto& models: m_scatterModels) models.clear();
+	for (const auto& key: iRule.selected) {
+		const auto& placed = iRule.cells.at(key.packed()).placed;
+		if (!placed || placed->instances.empty() ||
+			(placed->centre - iEye).norm() - placed->extent > static_cast<double>(reach))
+			continue;
+		const math::vec3d centre = iFrame.toWorld(placed->centre) - getViewOrigin();
+		if (!renderer::isPlanetChunkInView(iFrustum, centre, placed->extent + meshRadius))
+			continue;
+		appendScatterCell(*placed, view, toFloat(centre), toFloat(iEye - placed->centre), reach, iRule.rule.distance,
+						  *iRule.mesh, m_scatterModels);
+	}
+	for (size_t lod = 0; lod < m_scatterModels.size(); ++lod) {
+		if (m_scatterModels[lod].empty())
+			continue;
+		for (size_t submesh = 0; submesh < iRule.mesh->getSubmeshes().size(); ++submesh)
+			if (const auto& material = iRule.mesh->getFileMaterial(submesh); material)
+				rendering().getMesh().drawSubmeshCopies(
+						*iRule.mesh, submesh, lod, m_scatterModels[lod],
+						{.entityId = static_cast<int>(iPlanet), .material = material.get()});
+	}
+}
+
 void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 	OWL_PROFILE_FUNCTION()
 
@@ -2982,65 +3058,12 @@ void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
 		if (renderer::placePlanet(planet.settings, frame.centre - eye).scaledSpace)
 			continue;
 		const math::vec3d localEye = frame.toLocal(eye);
-		const auto toFloat = [](const math::vec3d& iVector) -> math::vec3 {
-			return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
-		};
-		const ScatterView view{.axisX = toFloat(frame.axisX),
-							   .axisY = toFloat(frame.axisY),
-							   .axisZ = toFloat(frame.axisZ),
-							   .depthRow = {m_lodViewProjection(3, 0), m_lodViewProjection(3, 1),
-											m_lodViewProjection(3, 2), m_lodViewProjection(3, 3)},
-							   .sizeScale = rendering().getQuality().biasedScreenSize(math::vec3{
-									   m_lodViewProjection(1, 0), m_lodViewProjection(1, 1), m_lodViewProjection(1, 2)}
-																							  .norm())};
 		for (auto& rule: state.rules) {
 			if (!rule.mesh)
 				continue;
-			collectScatterCells(handle, rule, localEye);
-			selectRuleCells(*state.surface, rule, localEye);
-			for (const auto& key: rule.selected) {
-				auto& cell = rule.cells[key.packed()];
-				cell.lastUsed = m_scatterFrame;
-				if (!cell.placed && !cell.pending && budget > 0) {
-					--budget;
-					requestScatterCell(state.surface, rule, key, cell);
-					if (cell.placed)
-						noteScatterArrival(handle, rule, localEye, *cell.placed);
-				}
-			}
-			// A cell a worker places stays until it comes back.
-			std::erase_if(rule.cells, [this](const auto& iCell) -> bool {
-				return !iCell.second.pending &&
-					   iCell.second.lastUsed + renderer::PlanetTerrain::g_cacheFrames < m_scatterFrame;
-			});
-			if (shadowPass && !rule.rule.castShadows)
-				continue;
-			const float reach = shadowPass && rule.rule.shadowDistance > 0.f
-										? std::min(rule.rule.shadowDistance, rule.rule.distance)
-										: rule.rule.distance;
-			const double meshRadius = static_cast<double>(rule.mesh->getBoundingRadius() * rule.rule.maxScale);
-			m_scatterModels.resize(std::max(m_scatterModels.size(), rule.mesh->getLodCount() + 1));
-			for (auto& models: m_scatterModels) models.clear();
-			for (const auto& key: rule.selected) {
-				const auto& placed = rule.cells[key.packed()].placed;
-				if (!placed || placed->instances.empty() ||
-					(placed->centre - localEye).norm() - placed->extent > static_cast<double>(reach))
-					continue;
-				const math::vec3d centre = frame.toWorld(placed->centre) - getViewOrigin();
-				if (!renderer::isPlanetChunkInView(frustum, centre, placed->extent + meshRadius))
-					continue;
-				appendScatterCell(*placed, view, toFloat(centre), toFloat(localEye - placed->centre), reach,
-								  rule.rule.distance, *rule.mesh, m_scatterModels);
-			}
-			for (size_t lod = 0; lod < m_scatterModels.size(); ++lod) {
-				if (m_scatterModels[lod].empty())
-					continue;
-				for (size_t submesh = 0; submesh < rule.mesh->getSubmeshes().size(); ++submesh)
-					if (const auto& material = rule.mesh->getFileMaterial(submesh); material)
-						rendering().getMesh().drawSubmeshCopies(
-								*rule.mesh, submesh, lod, m_scatterModels[lod],
-								{.entityId = static_cast<int>(handle), .material = material.get()});
-			}
+			updateScatterRule(handle, state.surface, rule, localEye, budget);
+			if (!shadowPass || rule.rule.castShadows)
+				drawScatterRule(handle, rule, frame, localEye, frustum);
 		}
 	}
 }
@@ -3160,6 +3183,29 @@ auto turnedAxis(const component::PlanetFrame& iFrame, const math::vec3d& iLocal,
 			{iLocal.x() * iCosine - iLocal.z() * iSine, iLocal.y(), iLocal.x() * iSine + iLocal.z() * iCosine});
 }
 
+// World matrix of an object of the field at a place relative to the view origin, turned by the orbit of its cell.
+auto debrisModel(const component::PlanetFrame& iFrame, const component::DebrisObject& iObject,
+				 const math::vec3d& iPlace, const double iCosine, const double iSine) -> math::mat4 {
+	const auto x = static_cast<double>(iObject.rotation.x());
+	const auto y = static_cast<double>(iObject.rotation.y());
+	const auto z = static_cast<double>(iObject.rotation.z());
+	const auto w = static_cast<double>(iObject.rotation.w());
+	const std::array axes{
+			turnedAxis(iFrame, {1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)}, iCosine,
+					   iSine),
+			turnedAxis(iFrame, {2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)}, iCosine,
+					   iSine),
+			turnedAxis(iFrame, {2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)}, iCosine,
+					   iSine)};
+	math::mat4 model = math::identity<float, 4>();
+	for (size_t row = 0; row < 3; ++row) {
+		for (size_t column = 0; column < 3; ++column)
+			model(row, column) = static_cast<float>(axes[column][row]) * iObject.scale;
+		model(row, 3) = static_cast<float>(iPlace[row]);
+	}
+	return model;
+}
+
 }// namespace
 
 auto getDrawnRailsTime(const Scene& iScene) -> double {
@@ -3168,6 +3214,18 @@ auto getDrawnRailsTime(const Scene& iScene) -> double {
 		return iScene.getRailsTime();
 	const double tick = iScene.getSimulationClock().getStepSeconds() * iScene.getRailsFactor();
 	return iScene.getRailsTime() - tick * (1.0 - std::max(alpha, 0.0));
+}
+
+auto SceneRenderer::getDebrisSeconds(const entt::entity iEntity, DebrisState& ioState) const -> double {
+	if (!ioState.field.ownClock)
+		return getDrawnRailsTime(m_scene);
+	const double time = m_scene.m_registry.get<component::DebrisField>(iEntity).time;
+	if (m_scene.status != Scene::Status::Playing) {
+		ioState.clock = {};
+		return time;
+	}
+	ioState.clock.update(time, m_scene.getSimulationClock().getTotalTickCount());
+	return ioState.clock.at(static_cast<double>(physics::PhysicCommand::getInterpolationAlpha(m_scene)));
 }
 
 void SceneRenderer::renderDebrisFields(const bool iEditorMode) {
@@ -3179,26 +3237,12 @@ void SceneRenderer::renderDebrisFields(const bool iEditorMode) {
 		return;
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3d eye = getViewOrigin() + toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
-	const double railsSeconds = getDrawnRailsTime(m_scene);
-	const bool playing = m_scene.status == Scene::Status::Playing;
-	const auto alpha = static_cast<double>(physics::PhysicCommand::getInterpolationAlpha(m_scene));
-	const uint64_t tick = m_scene.getSimulationClock().getTotalTickCount();
 	++m_debrisFrame;
 	for (auto& [handle, state]: m_debris) {
 		const Entity entity{handle, &m_scene};
 		if (!state.mesh || !m_scene.isEffectivelyVisible(entity, iEditorMode))
 			continue;
-		double seconds = railsSeconds;
-		if (state.field.ownClock) {
-			const double time = m_scene.m_registry.get<component::DebrisField>(handle).time;
-			if (playing) {
-				state.clock.update(time, tick);
-				seconds = state.clock.at(alpha);
-			} else {
-				state.clock = {};
-				seconds = time;
-			}
-		}
+		const double seconds = getDebrisSeconds(handle, state);
 		const auto frame = component::getPlanetFrame(m_scene, entity);
 		const double parameter = debrisParameter(m_scene, entity, state.field);
 		const math::vec3d localEye = frame.toLocal(eye);
@@ -3223,24 +3267,8 @@ void SceneRenderer::renderDebrisFields(const bool iEditorMode) {
 					local.y() += component::getDebrisLift(state.field, local, *moon);
 				if ((local - localEye).norm() > reach)
 					continue;
-				const auto x = static_cast<double>(object.rotation.x());
-				const auto y = static_cast<double>(object.rotation.y());
-				const auto z = static_cast<double>(object.rotation.z());
-				const auto w = static_cast<double>(object.rotation.w());
-				const std::array axes{
-						turnedAxis(frame, {1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)},
-								   cosine, sine),
-						turnedAxis(frame, {2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)},
-								   cosine, sine),
-						turnedAxis(frame, {2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)},
-								   cosine, sine)};
-				const math::vec3d place = frame.toWorld(local) - getViewOrigin();
-				math::mat4 model = math::identity<float, 4>();
-				for (size_t row = 0; row < 3; ++row) {
-					for (size_t column = 0; column < 3; ++column)
-						model(row, column) = static_cast<float>(axes[column][row]) * object.scale;
-					model(row, 3) = static_cast<float>(place[row]);
-				}
+				const math::mat4 model =
+						debrisModel(frame, object, frame.toWorld(local) - getViewOrigin(), cosine, sine);
 				drawScatterMesh(rendering(), *state.mesh, model, static_cast<int>(handle));
 			}
 		}

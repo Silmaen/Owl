@@ -67,7 +67,7 @@ public:
 	 *  Set the layout the borrowed image is in when a draw samples it.
 	 * @param[in] iLayout The layout (the depth read-only layout for a depth attachment).
 	 */
-	void setSampledLayout(VkImageLayout iLayout);
+	void setSampledLayout(VkImageLayout iLayout) const;
 
 	~Texture2D() override;
 

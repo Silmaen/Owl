@@ -1472,7 +1472,7 @@ auto SceneRenderer::findShadowAnchor(const math::vec3d& iEye, const float iShado
 	if (m_scene.status == Scene::Status::Editing)
 		return {};
 	const renderer::ShadowBody* nearest = nullptr;
-	double altitude = static_cast<double>(iShadowDistance);
+	auto altitude = static_cast<double>(iShadowDistance);
 	for (const auto& body: m_shadowBodies) {
 		// A voxel world or a debris field is no ground to ride: the world or the craft carries the eye there.
 		if (body.radius >= g_unboundedShadowBody)
@@ -1554,7 +1554,8 @@ auto SceneRenderer::collectShadowChanges(ShadowSeen& ioSeen, const renderer::Sha
 			m_shadowChangeBoxes.push_back(renderer::measureShadowMove(
 					move, m_scene.m_spatialOriginBefore, m_scene.m_spatialOrigin, iAnchorBefore, iAnchor.pose));
 	if (!changes.everything) {
-		for (size_t index = m_scatterArrivals.size() - static_cast<size_t>(arrived); index < m_scatterArrivals.size(); ++index) {
+		for (size_t index = m_scatterArrivals.size() - static_cast<size_t>(arrived); index < m_scatterArrivals.size();
+			 ++index) {
 			const auto& cell = m_scatterArrivals[index];
 			const auto body = std::ranges::find(m_shadowBodies, shadowKeyOf(cell.planet), &renderer::ShadowBody::id);
 			if (body == m_shadowBodies.end())

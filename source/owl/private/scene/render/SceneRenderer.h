@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "math/Frustum.h"
 #include "math/Transform.h"
 #include "math/box.h"
 #include "math/matrices.h"
@@ -67,6 +68,7 @@ struct Layer2DLighting;
 namespace component {
 struct Environment;
 struct MeshRenderer;
+struct PlanetFrame;
 struct ProceduralSky;
 struct RenderTarget;
 }// namespace component
@@ -124,7 +126,7 @@ struct PlanetResidency {
 	/// Whether the atlases were given back: the next ones are made on a worker.
 	bool atlasesReleased = false;
 	/// The atlases being made on a worker.
-	shared<PlanetAtlasBuild> atlasBuild{};
+	shared<PlanetAtlasBuild> atlasBuild;
 	/// Residency of the last frame (a change is logged).
 	renderer::Residency residency = renderer::Residency::Full;
 	/// Frames since the last change, until its memory is logged.
@@ -418,6 +420,14 @@ private:
 	 * @param[in] iEditorMode True if the scene is being drawn for the editor view.
 	 */
 	void renderMeshes(bool iEditorMode);
+	/**
+	 * @brief
+	 *  Whether a mesh is an agent of a depth-sorted area, or its child: drawn flat at the depth of its feet, it is hidden
+	 *  whole or not at all.
+	 * @param[in] iEntity The mesh entity.
+	 * @return True when it is drawn flat.
+	 */
+	[[nodiscard]] auto isFlatInDepth(entt::entity iEntity) const -> bool;
 
 	/**
 	 * @brief
@@ -530,6 +540,22 @@ private:
 	 * @param[in] iSceneColor The linear scene colour target.
 	 */
 	void recordWorldPasses(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iSceneColor);
+	/**
+	 * @brief
+	 *  Add the pass giving the effects of the 3D layers (soft particles, decals, volumes, materials reading the scene) a
+	 *  depth to read: every 3D layer drawn into one target, or a copy taken in the world passes.
+	 * @param[in,out] ioGraph The frame graph.
+	 * @param[in] iEditorMode Whether the scene is edited.
+	 * @param[in] iSceneReaders Whether a material reads the scene behind it.
+	 */
+	void recordEffectDepth(renderer::RenderGraph& ioGraph, bool iEditorMode, bool iSceneReaders);
+	/**
+	 * @brief
+	 *  Draw one layer of the stack in its world pass, with the inputs its effects read.
+	 * @param[in] iContext The pass.
+	 * @param[in] iIndex Index of the layer in the stack.
+	 */
+	void drawWorldLayer(const renderer::RenderGraph::PassContext& iContext, size_t iIndex);
 	/**
 	 * @brief
 	 *  Add the editor passes: one world-space 2D composite, then the 3D layers with content in editing.
@@ -1329,6 +1355,28 @@ private:
 	 */
 	void requestScatterCell(const shared<const renderer::PlanetSurface>& iSurface, PlanetScatterState::Rule& ioRule,
 							const renderer::PlanetChunkKey& iKey, PlanetScatterState::Cell& ioCell) const;
+	/**
+	 * @brief
+	 *  Bring the cells of a rule up to date with the eye: take the placed ones, ask for the missing ones, drop the old.
+	 * @param[in] iPlanet The planet.
+	 * @param[in] iSurface Its surface.
+	 * @param[in,out] ioRule The rule.
+	 * @param[in] iEye The eye, in the planet frame.
+	 * @param[in,out] ioBudget Cells that may still be asked for this frame.
+	 */
+	void updateScatterRule(entt::entity iPlanet, const shared<const renderer::PlanetSurface>& iSurface,
+						   PlanetScatterState::Rule& ioRule, const math::vec3d& iEye, uint32_t& ioBudget);
+	/**
+	 * @brief
+	 *  Queue the objects of a rule in view on the mesh renderer.
+	 * @param[in] iPlanet The planet.
+	 * @param[in] iRule The rule, its cells up to date.
+	 * @param[in] iFrame The frame of the planet.
+	 * @param[in] iEye The eye, in the planet frame.
+	 * @param[in] iFrustum The frustum of the pass.
+	 */
+	void drawScatterRule(entt::entity iPlanet, const PlanetScatterState::Rule& iRule,
+						 const component::PlanetFrame& iFrame, const math::vec3d& iEye, const math::Frustum& iFrustum);
 	/// Objects a debris field lays around the camera: its mesh and its placed cells.
 	struct DebrisState {
 		/// The objects of one cell and when they were last drawn.
@@ -1349,6 +1397,14 @@ private:
 	};
 	/// Debris state of the fields, by entity.
 	std::unordered_map<entt::entity, DebrisState> m_debris;
+	/**
+	 * @brief
+	 *  Orbit time a field is drawn at: the rails of the scene, or its own clock blended between ticks.
+	 * @param[in] iEntity The field.
+	 * @param[in,out] ioState Its state.
+	 * @return The time, in seconds.
+	 */
+	[[nodiscard]] auto getDebrisSeconds(entt::entity iEntity, DebrisState& ioState) const -> double;
 	/// Cells of the field being drawn (kept for its capacity).
 	std::vector<component::DebrisCellKey> m_debrisCells;
 	/// Matrices of the objects being drawn, by level of detail (kept for their capacity).
@@ -1465,9 +1521,9 @@ private:
 		/// Whether the map is drawn again this frame.
 		renderer::LocalShadowCache cache{};
 		/// Map of a spot light.
-		shared<renderer::gpu::Framebuffer> map{};
+		shared<renderer::gpu::Framebuffer> map;
 		/// Cube of a point light.
-		shared<renderer::gpu::TextureCube> cube{};
+		shared<renderer::gpu::TextureCube> cube;
 		/// What the map saw of the casters.
 		ShadowSeen seen{};
 		/// `m_shadowPassCount` when the light was last drawn.

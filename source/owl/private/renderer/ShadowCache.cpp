@@ -191,7 +191,7 @@ auto ShadowCascadeCache::update(const ShadowCascades& iFresh, const math::vec3& 
 		else if (kept.resolution != iResolution || m_count != iFresh.count)
 			reason = ShadowRedraw::Settings;
 		else if (anchorChanged)
-			reason = ShadowRedraw::FitMoved;
+			reason = ShadowRedraw::FitMoved;// NOLINT(bugprone-branch-clone): the tests go from cheap to costly.
 		else if (hasTurned(toFloat(kept.anchor.carryDirection(m_anchor.pose, toDouble(kept.lightDirection))),
 						   iLightDirection, iPolicy.maxLightTurn))
 			reason = ShadowRedraw::LightTurned;

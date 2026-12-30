@@ -2677,7 +2677,7 @@ private:
 		/// Box of the entity in its own space.
 		math::box3f localBox;
 		/// World box it was filed with, when it was filed.
-		std::optional<math::box3f> previous{};
+		std::optional<math::box3f> previous;
 		/// Whether only its world matrix changed (the same entity and mesh).
 		bool moved = false;
 	};
@@ -2744,6 +2744,29 @@ private:
 	 *  matrix or its mesh changed; the entities gone are removed.
 	 */
 	void updateSpatialIndex();
+
+	/**
+	 * @brief
+	 *  Record a mesh that changed: the shadow maps covering its old or its new place may be drawn again.
+	 * @param[in] iMove The places of the mesh.
+	 */
+	void trackMeshChange(const renderer::ShadowMove& iMove);
+
+	/**
+	 * @brief
+	 *  Record the change of a mesh filed in the spatial index, and the world matrix it is filed with.
+	 * @param[in] iJob The filing.
+	 * @param[in] iBox The world box it is filed with.
+	 */
+	void trackFiledMesh(const SpatialJob& iJob, const math::box3f& iBox);
+
+	/**
+	 * @brief
+	 *  Remove from a spatial index the entities the current update did not see.
+	 * @param[in,out] ioEntries The sources of the index.
+	 * @param[in,out] ioIndex The index.
+	 */
+	void sweepSpatialEntries(std::vector<SpatialEntry>& ioEntries, data::geometry::LooseOctree& ioIndex);
 
 	/**
 	 * @brief

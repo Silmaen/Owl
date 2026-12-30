@@ -408,6 +408,21 @@ private:
 	 */
 	void layoutCanvas(Scene& iScene, const Pools& iPools, entt::entity iCanvas, bool iEditorMode);
 
+	/**
+	 * @brief
+	 *  Give a widget the clipping, the window and the scroll container of its parent.
+	 * @param[in,out] ioNode The widget.
+	 */
+	void inheritFromParent(HudNode& ioNode) const;
+
+	/**
+	 * @brief
+	 *  Turn a widget: the turn of its parent, then its own about its pivot (its children turn with it).
+	 * @param[in,out] ioNode The widget, its bounds completed.
+	 * @param[in] iRect Its rectangle.
+	 */
+	void turnNode(HudNode& ioNode, const component::UiRect& iRect) const;
+
 	/// Laid out widgets, in draw order.
 	std::vector<HudNode> m_nodes;
 	/// Canvases of the current pass with their sort order (kept to reuse its storage).

@@ -150,7 +150,7 @@ TEST_F(AssemblyImpostorTest, EachLayerDrawsItsOwnImpostors) {
 	// The near assembly and its parts on `mesh_fx`, so that the layer has a pass.
 	scene::Entity near;
 	for (const auto entity: sc->view<scene::component::AssemblyDrawing>())
-		if (scene::Entity root{entity, sc.get()}; root.getName() == "Assembly0")
+		if (const scene::Entity root{entity, sc.get()}; root.getName() == "Assembly0")
 			near = root;
 	near.addOrReplaceComponent<scene::component::RendererTag>().rendererName = "mesh_fx";
 	for (const auto& child: near.getComponent<scene::component::Hierarchy>().childrenIds)

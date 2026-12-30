@@ -195,7 +195,8 @@ auto reachNode(core::YamlRef iNode, const std::vector<std::string_view>& iKeys) 
 }
 
 // Whether a component kept the value written: numbers to the precision of a float, a map by the keys written.
-auto sameValue(const core::YamlNode& iWritten, const core::YamlNode& iRead) -> bool {
+auto sameValue(const core::YamlNode& iWritten,// NOLINT(misc-no-recursion): as deep as the value written.
+			   const core::YamlNode& iRead) -> bool {
 	if (iWritten.isScalar() && iRead.isScalar()) {
 		if (iWritten.getScalar() == iRead.getScalar())
 			return true;
@@ -277,8 +278,9 @@ auto setComponentYamlField(lua_State* iState, const int iValueIndex, const scene
 		const auto readBack = findNode(after.getRoot()[desc->key], keys);
 		if (readBack.isDefined() ? sameValue(target->view(), readBack) : written != before)
 			return true;
-	} catch (const core::YamlError&) {
+	} catch (const core::YamlError& error) {
 		// A value the component cannot read may throw half way through: the component is read back whole below.
+		OWL_CORE_DEBUG("Script: The field '{}' of '{}' refuses the value: {}.", iPath, iComponent, error.what())
 	}
 	const core::YamlDocument original{before};
 	readComponent(*desc, iEntity, original.getRoot()[desc->key]);

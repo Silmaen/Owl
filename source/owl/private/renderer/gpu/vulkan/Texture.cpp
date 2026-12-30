@@ -71,7 +71,7 @@ void Texture2D::setBorrowed(VkImageView iView, VkSampler iSampler, const math::v
 	m_specification.size = iSize;
 }
 
-void Texture2D::setSampledLayout(const VkImageLayout iLayout) {
+void Texture2D::setSampledLayout(const VkImageLayout iLayout) const {
 	internal::Descriptors::get().getTextureData(m_textureId).sampledLayout = iLayout;
 }
 

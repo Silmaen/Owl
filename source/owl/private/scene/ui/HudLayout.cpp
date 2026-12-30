@@ -81,7 +81,8 @@ void HudLayout::compute(Scene& iScene, const math::vec2ui& iViewport, const bool
 	// The entity breaks the ties so the order does not depend on the storage order.
 	std::ranges::sort(m_canvases);
 	const Pools pools{scene::RegistryAccess::get(iScene)};
-	mp_world = iEditorMode ? nullptr : (iWorld != nullptr ? iWorld : &iScene);
+	const Scene* const world = iWorld != nullptr ? iWorld : &iScene;
+	mp_world = iEditorMode ? nullptr : world;
 	for (const auto& canvas: m_canvases | std::views::values) layoutCanvas(iScene, pools, canvas, iEditorMode);
 	mp_world = nullptr;
 }
@@ -224,6 +225,31 @@ auto HudLayout::getUserScale(const Scene& iScene) -> float {
 	return value.has_value() ? std::clamp(*value, 0.5f, 3.f) : 1.f;
 }
 
+void HudLayout::inheritFromParent(HudNode& ioNode) const {
+	if (ioNode.parent == HudNode::noParent)
+		return;
+	const auto& above = m_nodes[ioNode.parent];
+	ioNode.clipped = above.clipsChildren || above.clipped;
+	if (above.clipsChildren)
+		ioNode.clip = above.clipped ? above.content.intersect(above.clip) : above.content;
+	else
+		ioNode.clip = above.clip;
+	ioNode.window = above.window;
+	ioNode.scrollAncestor = above.scroll != HudNode::noParent ? ioNode.parent : above.scrollAncestor;
+}
+
+void HudLayout::turnNode(HudNode& ioNode, const component::UiRect& iRect) const {
+	const bool root = ioNode.parent == HudNode::noParent;
+	const float parentAngle = root ? 0.f : m_nodes[ioNode.parent].angle;
+	ioNode.angle = parentAngle + iRect.rotation;
+	ioNode.turnOffset = root ? math::vec2{0.f, 0.f} : m_nodes[ioNode.parent].turnOffset;
+	if (iRect.rotation == 0.f)
+		return;
+	const auto& [position, size] = ioNode.bounds;
+	const math::vec2 pivot{position.x() + iRect.pivot.x() * size.x(), position.y() + iRect.pivot.y() * size.y()};
+	ioNode.turnOffset += HudNode::turnPoint(pivot - HudNode::turnPoint(pivot, iRect.rotation), parentAngle);
+}
+
 void HudLayout::layoutCanvas(Scene& iScene, const Pools& iPools, const entt::entity iCanvas, const bool iEditorMode) {
 	const math::vec2 screen{static_cast<float>(m_viewport.x()), static_cast<float>(m_viewport.y())};
 	const float scale = iPools.canvas.get(iCanvas).getScale(screen) * (iEditorMode ? 1.f : getUserScale(iScene));
@@ -287,29 +313,10 @@ void HudLayout::layoutCanvas(Scene& iScene, const Pools& iPools, const entt::ent
 			node.clipsChildren = true;
 		}
 		attachScroll(iScene, iPools, node, iEditorMode);
-		if (parent != HudNode::noParent) {
-			const auto& above = m_nodes[parent];
-			node.clipped = above.clipsChildren || above.clipped;
-			if (above.clipsChildren)
-				node.clip = above.clipped ? above.content.intersect(above.clip) : above.content;
-			else
-				node.clip = above.clip;
-			node.window = above.window;
-			node.scrollAncestor = above.scroll != HudNode::noParent ? parent : above.scrollAncestor;
-		}
+		inheritFromParent(node);
 		if (window != nullptr)
 			node.window = m_nodes.size();
-		// The turn of the parent, then the widget's own about its pivot: its children turn with it.
-		const float parentAngle = parent == HudNode::noParent ? 0.f : m_nodes[parent].angle;
-		const math::vec2 parentOffset = parent == HudNode::noParent ? math::vec2{0.f, 0.f} : m_nodes[parent].turnOffset;
-		node.angle = parentAngle + rect->rotation;
-		node.turnOffset = parentOffset;
-		if (rect->rotation != 0.f) {
-			const math::vec2 pivot{node.bounds.position.x() + rect->pivot.x() * node.bounds.size.x(),
-								   node.bounds.position.y() + rect->pivot.y() * node.bounds.size.y()};
-			node.turnOffset =
-					HudNode::turnPoint(pivot - HudNode::turnPoint(pivot, rect->rotation), parentAngle) + parentOffset;
-		}
+		turnNode(node, *rect);
 		m_nodes.push_back(node);
 		if (!folded)
 			pushChildren(iScene, iPools, entity, m_nodes.size() - 1, iEditorMode);

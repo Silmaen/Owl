@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <math/linAlgebra.h>
 #include <renderer/ClipSpace.h>
 #include <renderer/RenderGraph.h>
 #include <renderer/Renderer.h>

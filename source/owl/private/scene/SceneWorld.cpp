@@ -503,6 +503,47 @@ void Scene::onWorldLayoutChanged([[maybe_unused]] entt::registry& ioRegistry,
 	m_worldLayoutDirty = true;
 }
 
+void Scene::trackMeshChange(const renderer::ShadowMove& iMove) {
+	if (m_meshChangesOverflow)
+		return;
+	if (m_meshChanges.size() >= g_maxTrackedMeshChanges) {
+		m_meshChangesOverflow = true;
+		m_meshChanges.clear();
+		return;
+	}
+	m_meshChanges.push_back(iMove);
+}
+
+void Scene::trackFiledMesh(const SpatialJob& iJob, const math::box3f& iBox) {
+	if (iJob.index >= m_meshFiledPass.size()) {
+		m_meshFiledPass.resize(std::max<size_t>(iJob.index + 1, m_meshFiledPass.size() * 2), 0);
+		m_meshWorlds.resize(m_meshFiledPass.size(), math::identity<float, 4>());
+	}
+	const auto& world = m_worldNodes[iJob.index].world;
+	if (iJob.moved && iJob.previous.has_value() && m_meshFiledPass[iJob.index] != 0) {
+		trackMeshChange({.before = m_meshWorlds[iJob.index], .after = world, .local = iJob.localBox, .moved = true});
+	} else {
+		if (iJob.previous.has_value())
+			trackMeshChange({.local = *iJob.previous});
+		trackMeshChange({.local = iBox});
+	}
+	m_meshWorlds[iJob.index] = world;
+	m_meshFiledPass[iJob.index] = m_spatialPass;
+}
+
+void Scene::sweepSpatialEntries(std::vector<SpatialEntry>& ioEntries, data::geometry::LooseOctree& ioIndex) {
+	for (size_t index = 0; index < ioEntries.size(); ++index) {
+		auto& entry = ioEntries[index];
+		if (entry.handle == entt::null || entry.pass == m_spatialPass)
+			continue;
+		const auto id = static_cast<uint32_t>(index);
+		if (&ioIndex == &m_meshIndex && ioIndex.contains(id))
+			trackMeshChange({.local = ioIndex.getBox(id)});
+		ioIndex.remove(id);
+		entry = {};
+	}
+}
+
 void Scene::updateSpatialIndex() {
 	OWL_PROFILE_FUNCTION()
 
@@ -519,33 +560,6 @@ void Scene::updateSpatialIndex() {
 	m_meshChangesOverflow = !m_trackMeshChanges;
 	if (!m_trackMeshChanges)
 		m_meshFiledPass.clear();
-	// A mesh that changed: the shadow maps covering its old or its new place may be drawn again.
-	const auto trackChange = [this](const renderer::ShadowMove& iMove) -> void {
-		if (m_meshChangesOverflow)
-			return;
-		if (m_meshChanges.size() >= g_maxTrackedMeshChanges) {
-			m_meshChangesOverflow = true;
-			m_meshChanges.clear();
-			return;
-		}
-		m_meshChanges.push_back(iMove);
-	};
-	const auto trackFiled = [this, &trackChange](const SpatialJob& iJob, const math::box3f& iBox) -> void {
-		if (iJob.index >= m_meshFiledPass.size()) {
-			m_meshFiledPass.resize(std::max<size_t>(iJob.index + 1, m_meshFiledPass.size() * 2), 0);
-			m_meshWorlds.resize(m_meshFiledPass.size(), math::identity<float, 4>());
-		}
-		const auto& world = m_worldNodes[iJob.index].world;
-		if (iJob.moved && iJob.previous.has_value() && m_meshFiledPass[iJob.index] != 0) {
-			trackChange({.before = m_meshWorlds[iJob.index], .after = world, .local = iJob.localBox, .moved = true});
-		} else {
-			if (iJob.previous.has_value())
-				trackChange({.local = *iJob.previous});
-			trackChange({.local = iBox});
-		}
-		m_meshWorlds[iJob.index] = world;
-		m_meshFiledPass[iJob.index] = m_spatialPass;
-	};
 	const auto refile = [this](std::vector<SpatialEntry>& ioEntries, data::geometry::LooseOctree& ioIndex,
 							   const entt::entity iEntity, const void* iSource, const math::box3f& iLocalBox) -> void {
 		const auto index = static_cast<uint32_t>(entt::to_entity(iEntity));
@@ -600,21 +614,10 @@ void Scene::updateSpatialIndex() {
 		const auto& box = m_spatialBoxes[i];
 		job.tree->insert(job.index, box);
 		if (m_trackMeshChanges && job.tree == &m_meshIndex)
-			trackFiled(job, box);
+			trackFiledMesh(job, box);
 	}
-	const auto sweep = [this, &trackChange](std::vector<SpatialEntry>& ioEntries,
-											data::geometry::LooseOctree& ioIndex) -> void {
-		for (size_t index = 0; index < ioEntries.size(); ++index) {
-			if (auto& entry = ioEntries[index]; entry.handle != entt::null && entry.pass != m_spatialPass) {
-				if (&ioIndex == &m_meshIndex && ioIndex.contains(static_cast<uint32_t>(index)))
-					trackChange({.local = ioIndex.getBox(static_cast<uint32_t>(index))});
-				ioIndex.remove(static_cast<uint32_t>(index));
-				entry = {};
-			}
-		}
-	};
-	sweep(m_meshEntries, m_meshIndex);
-	sweep(m_spriteEntries, m_spriteIndex);
+	sweepSpatialEntries(m_meshEntries, m_meshIndex);
+	sweepSpatialEntries(m_spriteEntries, m_spriteIndex);
 	m_cullingStats.meshesIndexed = static_cast<uint32_t>(m_meshIndex.size());
 	m_cullingStats.spritesIndexed = static_cast<uint32_t>(m_spriteIndex.size());
 }

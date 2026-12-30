@@ -41,9 +41,11 @@ auto getLinePath(const component::UiLine& iLine, const HudNode& iNode, const Sce
 				 const HudLayout& iLayout) -> std::optional<std::vector<math::vec2>> {
 	std::optional<math::vec2> start;
 	std::optional<math::vec2> end;
-	if (iLine.start.isAttached() && !(start = lineEndPoint(iLine.start, iSurface, iWorld, iLayout)))
-		return std::nullopt;
-	if (iLine.end.isAttached() && !(end = lineEndPoint(iLine.end, iSurface, iWorld, iLayout)))
+	if (iLine.start.isAttached())
+		start = lineEndPoint(iLine.start, iSurface, iWorld, iLayout);
+	if (iLine.end.isAttached())
+		end = lineEndPoint(iLine.end, iSurface, iWorld, iLayout);
+	if (start.has_value() != iLine.start.isAttached() || end.has_value() != iLine.end.isAttached())
 		return std::nullopt;
 	auto path = iLine.getPoints(iNode.bounds, iNode.scale);
 	for (auto& point: path) point = iNode.toScreen(point);

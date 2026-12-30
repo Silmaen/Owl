@@ -171,7 +171,9 @@ auto QualitySettings::getLiquidLightCount() const -> uint32_t {
 }
 
 auto QualitySettings::getLiquidReflectionSteps() const -> uint32_t {
-	return liquidDetail < 2 ? 0 : liquidDetail == 2 ? 24 : 48;
+	if (liquidDetail < 2)
+		return 0;
+	return liquidDetail == 2 ? 24 : 48;
 }
 
 auto QualitySettings::textureSkipLevels() const -> uint32_t {

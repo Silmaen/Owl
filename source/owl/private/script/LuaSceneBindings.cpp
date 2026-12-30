@@ -696,7 +696,9 @@ auto pushViewportPoint(lua_State* iState, const std::optional<renderer::Viewport
 // Append a projected point to the flat result list at the top of the stack: x, y, depth (behind: depth <= 0).
 void appendViewportPoint(lua_State* iState, const std::optional<renderer::ViewportPoint>& iPoint, int& ioIndex) {
 	const math::vec2 position = iPoint ? iPoint->position : math::vec2{0.f, 0.f};
-	const float depth = iPoint ? (iPoint->ahead ? std::max(iPoint->depth, 1e-6f) : std::min(iPoint->depth, 0.f)) : 0.f;
+	float depth = 0.f;
+	if (iPoint)
+		depth = iPoint->ahead ? std::max(iPoint->depth, 1e-6f) : std::min(iPoint->depth, 0.f);
 	for (const float value: {position.x(), position.y(), depth}) {
 		lua_pushnumber(iState, static_cast<lua_Number>(value));
 		lua_rawseti(iState, -2, ++ioIndex);

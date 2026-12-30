@@ -49,7 +49,7 @@ TEST(PlanetScatter, TheCellsSurroundTheEyeAtTheLevelOfTheRule) {
 	ASSERT_FALSE(cells.empty());
 	// Within the distance of the eye, the size of a cell and the highest relief.
 	const double cellSize = getChunkSize({.face = 0, .level = level, .x = 0, .y = 0}, settings.radius);
-	const double relief = static_cast<double>(settings.heightScale * (1.f + settings.detailAmplitude));
+	const auto relief = static_cast<double>(settings.heightScale * (1.f + settings.detailAmplitude));
 	for (const auto& cell: cells) {
 		EXPECT_EQ(cell.level, level);
 		EXPECT_LT((getChunkDirection(cell) * settings.radius - math::vec3d{0.0, 2010.0, 0.0}).norm(),

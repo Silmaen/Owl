@@ -170,7 +170,7 @@ struct ShadowAnchor {
  */
 struct ShadowChange {
 	/// World box holding the old and the new places, relative to `ShadowChanges::boxOrigin`.
-	math::box3f box{};
+	math::box3f box;
 	/// Drift from the anchor this frame (`measureShadowMove`), or -1 when it appeared, went away or changed in place.
 	float shift = -1.f;
 };
@@ -185,7 +185,7 @@ struct ShadowMove {
 	/// Its world matrix this frame.
 	math::mat4 after = math::identity<float, 4>();
 	/// Its box in its own space.
-	math::box3f local{};
+	math::box3f local;
 	/// Whether only its matrix changed; false when it appeared, went away or changed in place.
 	bool moved = false;
 };
@@ -324,7 +324,7 @@ private:
 		/// Drift of its casters since it was drawn, added up, in metres.
 		float drift = 0.f;
 		/// The rigid bodies when it was drawn.
-		std::vector<ShadowBody> bodies{};
+		std::vector<ShadowBody> bodies;
 		/// The frame it rides, when it was drawn.
 		ShadowPose anchor{};
 		/// Whether a map was drawn.
@@ -416,7 +416,7 @@ private:
 	/// The view the kept map was drawn from.
 	LocalShadowView m_view{};
 	/// The rigid bodies when it was drawn.
-	std::vector<ShadowBody> m_bodies{};
+	std::vector<ShadowBody> m_bodies;
 	/// Frames since it was drawn.
 	uint32_t m_age = 0;
 	/// Drift of its casters since it was drawn, added up, in metres.

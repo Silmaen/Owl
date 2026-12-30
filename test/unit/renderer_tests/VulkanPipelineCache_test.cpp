@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -26,7 +27,7 @@ namespace {
 
 auto device() -> PipelineCacheIdentity {
 	PipelineCacheIdentity identity{.vendorId = 0x10de, .deviceId = 0x2684, .uuid = {}};
-	for (uint8_t index = 0; index < identity.uuid.size(); ++index) identity.uuid[index] = index;
+	for (size_t index = 0; index < identity.uuid.size(); ++index) identity.uuid[index] = static_cast<uint8_t>(index);
 	return identity;
 }
 

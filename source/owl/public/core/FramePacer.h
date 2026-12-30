@@ -96,7 +96,8 @@ inline constexpr uint32_t g_minimizedFrameRate = 15;
 											const bool iMinimized) -> uint32_t {
 	if (iFocused && !iMinimized)
 		return iLimit;
-	const uint32_t cap = iBackgroundLimit > 0 ? iBackgroundLimit : (iMinimized ? g_minimizedFrameRate : 0);
+	const uint32_t fallback = iMinimized ? g_minimizedFrameRate : 0;
+	const uint32_t cap = iBackgroundLimit > 0 ? iBackgroundLimit : fallback;
 	if (cap == 0)
 		return iLimit;
 	return iLimit == 0 ? cap : std::min(iLimit, cap);
