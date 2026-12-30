@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `budget/frame/*` benchmarks: Play frames of reference large-world views (a cockpit, the eye by a small free-shaped body, a planet ground), rendering included, compared once calibrated on the bench runner (`test/bench/README.md`).
 - Sharper large bodies from afar: the relief map side follows the size of the body up to 2048 texels a face, and `heightResolution` goes up to 4096, a map wider than 2048 cells held in 16 bits a cell (`PlanetHeightMap::packed`, 32 MB at 4096) ([Terrain](planets.md#planets-terrain)).
 - Planet chunks out of the view of a pass are not drawn: each chunk carries its bounding sphere (`PlanetChunkMesh::extent`), tested against the frustum of the camera and of each shadow cascade (`isPlanetChunkInView`, `RendererPlanet::Stats::culledChunks`); a ground view draws 451 of 1048 chunks (bench `planet/cull/ground_view`) ([Terrain](planets.md#planets-terrain)).
 - Planet surface objects are placed on the task workers, at most 16 cells a frame, and a rule out of reach of the highest ground selects no cell; a free shape takes each cell at its own base radius, so a small body costs no more than a sphere (`selectScatterCells` of a `PlanetSurface`, bench `planet/scatter/select_free_shape`) ([Surface objects](planets.md#planets-scatter)).
@@ -77,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lua `input.get_typed_text()`: the characters typed since the previous tick or frame, in UTF-8, with the keyboard layout, the dead keys and the input method applied; recorded in replays, typed by `text:` in scenarios (`InputState::text`, `Input::addText`, `core::utils::appendUtf8`, `KeyTypedEvent::getCodePoint`).
 - Engine Demo: the queue of the HUD widgets scene takes a job typed on the keyboard, Enter adds it (scenario `hud_widgets_type`).
 - `PhysicCommand::setOrbit` and Lua `physics.set_orbit`: an `Orbit` set from elements at an epoch of the rails clock, its entity placed at once.
-- Engine Demo: O swings the satellite of the far orbit to the far side of its orbit from Lua (scenario `far_orbit_swing`).
+- Engine Demo: O swings the satellite of the far orbit to the far side of its orbit from Lua (scenario `far_orbit_controls`).
 - `Star` component: a directional `Light` standing at a place, each mesh and each planet (terrain in scaled space included) lit from where the star is for it, its illuminance falling with the square of the distance, its colour from a temperature; edited in Owl Nest ([Star](scene.md#star-component)).
 - A planet without `sun` takes the two brightest stars at its centre for its atmosphere, clouds and rings: a binary star of two colours gives two-coloured skies (`RendererPlanet::setSecondSun`).
 - A render target camera more than 10 km from the floating origin draws relative to its own eye in double: the bodies near a far map camera keep their precision ([World positions](scene.md#world-positions)).
@@ -170,7 +171,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Atmosphere` component and `PhysicBody` `dragArea`: an exponential air around a gravity source slows the bodies with a drag area; `PhysicCommand::getAtmosphereAt`, Lua `physics.get_atmosphere` and `physics.set_drag_area` ([Atmosphere and drag](physics.md#atmosphere-drag)).
 - `Spin` component: an entity turns on itself about a pole at a steady period, in double; a `Planet` with one turns its terrain, its drawing, its collision and its air with it ([Spin](scene.md#spin-component)).
 - `getCarriedVelocity` and Lua `scene.get_carried_velocity`: the velocity of a point carried by an entity, its `Orbit` velocity plus the turn of its `Spin`.
-- Engine Demo far orbit: a satellite circles Cinder on an `Orbit`, and M opens a map high over Cinder with the markers and the satellite's orbit (scenario `far_orbit_map`).
+- Engine Demo far orbit: a satellite circles Cinder on an `Orbit`, and M opens a map high over Cinder with the markers and the satellite's orbit (scenario `far_orbit_controls`).
 - Acceptance scenarios of a vehicle of two hundred parts built in game, at the scale of a planet of 600 km: take-off from the turning ground into orbit, landing on the relief of an orbiting moon, save and reload in orbit, written as a prefab and flown again (`vehicle_*.owltest`).
 - Benchmarks of a vehicle of two hundred parts: the step of its compound body and a stage of fifty parts leaving it.
 - Engine Demo far orbit: Cinder turns every five minutes on a tilted axis and holds air; the dropped probes rest on its turning ground, under the time warp too (scenario `far_orbit_landing`).

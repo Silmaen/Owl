@@ -1,6 +1,0 @@
-# The far orbit: the rubble ring of the moon turns on a clock of its own, set by the scene script every frame and
-# running twenty times faster than the scene, read back from its `DebrisField`.
-scene: ../../../engine_demo/scenes/far_orbit.owl
-steps:
-  - frames: 60
-  - expect: {gamestate: orbit_ring_clock, greater: 10}

@@ -34,6 +34,7 @@
     "planet/select/near_ground": 0.25,
     "renderer2d/polylines_8/10000": 0.25,
     "renderer2d/polylines_8/100000": 0.25,
-    "voxel/mesh_by_kind/terrain_underground/ao": 0.35
+    "voxel/mesh_by_kind/terrain_underground/ao": 0.35,
+    "budget/frame/*": 0.5
   }
 }

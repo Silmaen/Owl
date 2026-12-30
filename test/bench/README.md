@@ -3,8 +3,8 @@
 `owl_bench` is a single executable of CPU micro-benchmarks for the engine, run headless on the Null render
 backend. It uses a small in-house harness
 (`test/bench/harness/Bench.h`): `steady_clock`, warm-up samples, auto-calibrated batch size, median, quartiles,
-CSV / JSON output. It is off by default (`OWL_BENCHMARK=OFF`); the CI compiles it on every merge request
-(`linux-clang-debug`) and runs it every night on `main` against a baseline (see [In CI](#in-ci)).
+CSV / JSON output. It is off by default (`OWL_BENCHMARK=OFF`); the CI runs it against a baseline in every ready merge
+request, on every push to `main` and in the nightly (see [In CI](#in-ci)).
 
 ## Build
 
@@ -39,7 +39,9 @@ cd output/build/linux-clang-release-bench/bin
 | `--verbose`         | off     | Keep engine warnings and errors in the output.        |
 
 Groups (name prefixes): `scene`, `serialize`, `prefab`, `renderer2d`, `hud`, `tilemap`, `frame`, `voxel`,
-`script`, `physics`, `sample` (the Engine Demo scenes), `slang`, `iso`, `path`, `mcp`, `culling`, `ai`, `replay`. The first Slang compilation is only "cold" when `slang` is the first group to
+`script`, `physics`, `sample` (the Engine Demo scenes), `budget` (Play frames of reference views of the large-world
+scenes, rendering included: the cockpit of the far orbit, the eye 400 m from the free-shaped Pebble, the ground of the
+planet walk; `_eye_offset` checks that the eye stayed where it was placed), `slang`, `iso`, `path`, `mcp`, `culling`, `ai`, `replay`. The first Slang compilation is only "cold" when `slang` is the first group to
 compile a shader in the process, which is the case for a full run. `voxel/streaming` streams a procedural world
 through a real `RendererVoxel` layer with frames paced at 60 Hz (about 12 s) and reports the main-thread CPU time per
 frame (p50, p99, peak), the meshing work and the chunk appearance latency.
@@ -54,8 +56,9 @@ delayed ACK add 40 ms to every call. The libraries of the server are built with 
 
 ## In CI
 
-The nightly *Benchmarks* configuration builds the `linux-bench` preset (release, no tests, no editor) and runs
-`ci_action.py Bench linux-bench`:
+The `bench` job (a ready merge request, a push to `main`, the nightly) builds the `linux-bench` preset (release, no
+tests, no editor) on the bench runner and runs `ci_action.py Bench linux-bench`. A benchmark without a baseline entry is
+ignored by the comparison: a new one gets its entry from a calibration on that runner, not from an estimate.
 
 ```mermaid
 flowchart LR

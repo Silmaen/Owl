@@ -233,6 +233,9 @@ A game of large worlds is playable on modest hardware and a handheld only when e
 - **Steady far children**: a child of a turning root is drawn and placed from the root's pose in double, so a site
   600 km from the centre of its planet holds to the millimetre ([Large worlds](large-worlds.md)).
 
+- **Frame budget guards**: the `budget/frame/*` benchmarks play reference views of large worlds (a cockpit by a
+  station, the eye by a small free-shaped body, a planet ground), rendering included, in the `bench` job.
+
 Planned for 1.0:
 
 - **Depth read once**: the depth attachment of a frame sampled by the effects, the post process, the occlusion, the
@@ -243,7 +246,6 @@ Planned for 1.0:
   from every view unloaded and reloaded on the workers.
 - **Large assemblies**: the parts of an assembly merged into one draw per material, impostors for far assemblies, and
   Lua calls reading and writing every part of an assembly at once.
-- **Guards**: reference scenes of `test/bench` with a frame budget each.
 
 ## Modest hardware and runtime safety {#game-capabilities-runtime}
 A game looks right and stays playable on a small GPU or a handheld, and a runaway frame does not end it.

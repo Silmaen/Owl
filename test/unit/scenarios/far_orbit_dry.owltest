@@ -1,9 +1,0 @@
-# The far orbit: P flies to Pebble, a body without a sea: its craters keep their relief below its sea level, where the
-# ground queries give negative heights instead of a flat sea.
-scene: ../../../engine_demo/scenes/far_orbit.owl
-steps:
-  - frames: 40
-  - input: {key: P, frames: 1}
-  - frames: 20
-  - expect: {gamestate: orbit_pebble_landing, equals: 1}
-  - expect: {gamestate: orbit_pebble_lowest, less: -0.5}

@@ -1,0 +1,80 @@
+# The far orbit, one load for the keys of the cockpit: the path of the moonlet is a closed `Polyline` of 360 points; O puts
+# the satellite half a turn on along its `Orbit`; V shows the relay camera on the HUD, 400 000 km away; N switches the
+# multisampling, kept in the settings, the debris halo on a layer of its own; M opens the map (orbit drawn, flare and
+# clouds dimmed, scan grid) and closes it; Period warps the time to 1000, the moonlets on rails, Comma brings it back;
+# J jumps to the relay, which demotes the moonlets, and back; W raises the pitch of the engine with the throttle.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - expect: {entity: MoonletPath, exists: true}
+  - expect: {gamestate: orbit_path_points, equals: 360}
+  - expect: {gamestate: orbit_engine_pitch, less: 1}
+  - input: {key: M, frames: 1}
+  - frames: 30
+  - expect: {gamestate: orbit_map, equals: 1}
+  - expect: {gamestate: orbit_map_distance, greater: 200000}
+  - expect: {gamestate: orbit_map_points, equals: 128}
+  - expect: {gamestate: orbit_flare, less: 0.1}
+  - expect: {gamestate: orbit_clouds, less: 0.4}
+  - expect: {gamestate: orbit_overlay, equals: 1}
+  - expect: {gamestate: orbit_satellite_distance, greater: 42700}
+  - expect: {gamestate: orbit_satellite_distance, less: 47300}
+  - input: {key: M, frames: 1}
+  - frames: 10
+  - expect: {gamestate: orbit_map, equals: 0}
+  - expect: {gamestate: orbit_cockpit_error, less: 0.01}
+  - expect: {gamestate: orbit_flare, greater: 0.3}
+  - expect: {gamestate: orbit_clouds, greater: 0.9}
+  - expect: {gamestate: orbit_overlay, equals: 0}
+  - expect: {gamestate: orbit_satellite_anomaly, less: 10}
+  - input: {key: O, frames: 1}
+  - frames: 2
+  - expect: {gamestate: orbit_satellite_anomaly, greater: 179}
+  - expect: {gamestate: orbit_satellite_anomaly, less: 190}
+  - input: {key: V, frames: 1}
+  - frames: 2
+  - expect: {gamestate: orbit_relay_view, equals: 1}
+  - expect: {gamestate: orbit_relay_view_reach, greater: 300000000}
+  - input: {key: V, frames: 1}
+  - frames: 2
+  - expect: {gamestate: orbit_relay_view, equals: 0}
+  - expect: {render_layer: mesh_fx, after: planet_world}
+  - expect: {entity: DockHalo, translation.x: {greater: 10.0}}
+  - expect: {gamestate: orbit_msaa, equals: 1}
+  - input: {key: N, frames: 1}
+  - frames: 10
+  - expect: {gamestate: orbit_msaa, equals: 4}
+  - expect: {setting: quality_msaa_samples, equals: 4}
+  - input: {key: N, frames: 1}
+  - frames: 10
+  - expect: {gamestate: orbit_msaa, equals: 1}
+  - expect: {gamestate: orbit_launched, equals: 1}
+  - expect: {gamestate: orbit_rails, equals: 0}
+  - input: {key: Period, frames: 1}
+  - frames: 2
+  - input: {key: Period, frames: 1}
+  - frames: 2
+  - input: {key: Period, frames: 1}
+  - frames: 60
+  - expect: {gamestate: orbit_warp, equals: 1000}
+  - expect: {gamestate: orbit_rails, equals: 1}
+  - expect: {gamestate: orbit_drift, less: 0.05}
+  - input: {key: Comma, frames: 1}
+  - frames: 2
+  - input: {key: Comma, frames: 1}
+  - frames: 2
+  - input: {key: Comma, frames: 1}
+  - frames: 20
+  - expect: {gamestate: orbit_warp, equals: 1}
+  - expect: {gamestate: orbit_rails, equals: 0}
+  - expect: {gamestate: orbit_demoted, equals: 0}
+  - input: {key: J, frames: 1}
+  - frames: 10
+  - expect: {gamestate: orbit_demoted, equals: 3}
+  - input: {key: J, frames: 1}
+  - frames: 10
+  - expect: {gamestate: orbit_demoted, equals: 0}
+  - expect: {gamestate: orbit_path_points, equals: 360}
+  - input: {key: W, frames: 150}
+  - expect: {gamestate: orbit_engine_pitch_peak, greater: 1}
+  - expect: {gamestate: orbit_beacon_glow, greater: 1000}

@@ -258,17 +258,19 @@ TEST(PlanetTerrain, ABodyWithoutASeaKeepsItsReliefAndLayersBelowTheSeaLevel) {
 }
 
 TEST(PlanetTerrain, AMapWiderThan2048CellsIsPackedIn16Bits) {
+	// One side past 2048 packs the map: two rows keep the test small.
+	constexpr uint32_t side = 2049;
+	constexpr uint32_t rows = 2;
 	std::vector<float> values;
-	constexpr uint32_t side = 4096;
-	values.reserve(size_t{side} * side);
-	for (uint32_t y = 0; y < side; ++y)
-		for (uint32_t x = 0; x < side; ++x) values.push_back(static_cast<float>(x + y) / (2.f * (side - 1)));
-	const auto wide = PlanetHeightMap::fromValues({side, side}, values);
+	values.reserve(size_t{side} * rows);
+	for (uint32_t y = 0; y < rows; ++y)
+		for (uint32_t x = 0; x < side; ++x) values.push_back(static_cast<float>(x) / static_cast<float>(side - 1));
+	const auto wide = PlanetHeightMap::fromValues({side, rows}, values);
 	EXPECT_TRUE(wide.values.empty());
-	ASSERT_EQ(wide.packed.size(), size_t{side} * side);
+	ASSERT_EQ(wide.packed.size(), size_t{side} * rows);
 	EXPECT_FALSE(wide.empty());
-	EXPECT_NEAR(wide.getCell(size_t{side} * 100 + 300), values[size_t{side} * 100 + 300], 1e-5f);
-	EXPECT_NEAR(wide.sampleGrid(0.25f, 0.5f), 0.375f, 1e-4f);
+	EXPECT_NEAR(wide.getCell(size_t{side} + 300), values[size_t{side} + 300], 1e-5f);
+	EXPECT_NEAR(wide.sampleGrid(0.25f, 0.5f), 0.25f, 1e-4f);
 	EXPECT_NEAR(wide.sampleGrid(1.f, 1.f), 1.f, 1e-5f);
 	// Up to 2048 cells the values stay in single precision, clamped to [0, 1].
 	const auto narrow = PlanetHeightMap::fromValues({2, 2}, {-1.f, 0.25f, 2.f, 0.5f});

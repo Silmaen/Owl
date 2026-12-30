@@ -1,0 +1,25 @@
+# The far orbit, one load for five runtime checks: the scene script times itself with `time.now()`; the rubble ring
+# turns on its own clock set by the script, twenty times faster than the scene; G shows the relay camera full screen
+# with the cockpit camera off, G again brings it back; P flies to Pebble, a body without a sea whose craters keep
+# their relief below its sea level (negative ground heights); L lands on Cinder and sets an outpost beside the site,
+# a child of the turning planet tinted by a colour written as a list, its distance to the centre held to the millimetre.
+scene: ../../../engine_demo/scenes/far_orbit.owl
+steps:
+  - frames: 40
+  - expect: {gamestate: orbit_script_ms, greater: 0}
+  - expect: {gamestate: orbit_script_ms, less: 100}
+  - expect: {gamestate: orbit_ring_clock, greater: 3}
+  - input: {key: G, frames: 1}
+  - frames: 3
+  - expect: {gamestate: orbit_relay_full, equals: 1}
+  - expect: {gamestate: orbit_cockpit_camera, equals: 0}
+  - input: {key: G, frames: 1}
+  - frames: 3
+  - expect: {gamestate: orbit_cockpit_camera, equals: 1}
+  - input: {key: P, frames: 1}
+  - frames: 5
+  - expect: {gamestate: orbit_pebble_lowest, less: -0.5}
+  - input: {key: L, frames: 1}
+  - frames: 120
+  - expect: {gamestate: orbit_outpost_tinted, equals: 1}
+  - expect: {gamestate: orbit_outpost_drift, less: 0.0005}

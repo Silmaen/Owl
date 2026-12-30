@@ -345,6 +345,11 @@ if (TARGET ${CMAKE_PROJECT_NAME}Runner)
                 "OWL_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/scenario_users/.cache")
         set_tests_properties(${PROJECT_PREFIX_LOWER}_scenario_${scenarioName} PROPERTIES LABELS "${scenarioLabels}"
                 TIMEOUT ${${PROJECT_PREFIX}_TEST_TIMEOUT} ENVIRONMENT "${scenarioEnvironment}")
+        # Threads share the coverage counters: a scenario on one core of its own is twice as fast as on all of them.
+        if (${PROJECT_PREFIX}_ENABLE_COVERAGE)
+            set_tests_properties(${PROJECT_PREFIX_LOWER}_scenario_${scenarioName} PROPERTIES PROCESSORS 1
+                    PROCESSOR_AFFINITY ON)
+        endif ()
         # A scenario with a `# network` line opens a session on a fixed port: two of them never run together, or the
         # second one joins the first one's host.
         file(STRINGS ${scenario} scenarioNetwork REGEX "^# network$" LIMIT_COUNT 1)

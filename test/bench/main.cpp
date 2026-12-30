@@ -114,6 +114,7 @@ auto main(const int iArgc, char** iArgv) -> int {
 		owl::bench::runScriptBenches(runner);
 		owl::bench::runPhysicsBenches(runner);
 		owl::bench::runSampleBenches(runner);
+		owl::bench::runFrameBudgetBenches(runner);
 		owl::bench::runSlangBenches(runner);
 		owl::bench::runMcpBenches(runner);
 		owl::bench::runCullingBenches(runner);

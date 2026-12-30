@@ -1,9 +1,0 @@
-# The far orbit: a rover in a physics region of its own (`PhysicsRegion` 5) rests on its wheels on the pad of Pebble,
-# whose terrain patches that region streams around it.
-scene: ../../../engine_demo/scenes/far_orbit.owl
-steps:
-  - frames: 240
-  - expect: {entity: PadRover, translation.y: {equals: 447.8, tolerance: 0.4}}
-  - frames: 120
-  - expect: {entity: PadRover, translation.y: {equals: 447.8, tolerance: 0.4}}
-  - expect: {entity: PadRover, translation.x: {equals: 2600, tolerance: 0.5}}

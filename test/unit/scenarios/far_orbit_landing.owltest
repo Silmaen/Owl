@@ -1,7 +1,8 @@
 # The far orbit: L flies the ship over a landing site of Cinder and drops three probes there. Cinder's gravity pulls them
 # down and its terrain collision stops them: they rest on the relief, and a physics ray cast down by the site meets the
-# planet's ground. Cinder turns on itself: the probes rest on the moving ground, still after a time warp to 1000 that
-# turns the planet under them several times, and the site has air.
+# planet's ground. The site has air, and the resting probes feel its surface wind and gusts, not the turn of the planet.
+# A lava river passes 60 m beside the site, its bed below both banks: flattening it through the editor command fills it,
+# the undo carves it again. The probes rest still after a time warp to 1000 that turns the planet under them.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 40
@@ -16,6 +17,15 @@ steps:
   - expect: {gamestate: orbit_site_temperature, less: 251}
   - expect: {gamestate: orbit_site_sound, greater: 220}
   - expect: {gamestate: orbit_site_sound, less: 260}
+  - expect: {entity: Probe0, wind.speed: {greater: 1.5}}
+  - expect: {entity: Probe0, wind.speed: {less: 10}}
+  - expect: {gamestate: orbit_river_dip, greater: 6}
+  - {command: component.set, args: {entity: LavaRiver, component: PlanetRiver, values: {depth: 0}}}
+  - frames: 5
+  - expect: {gamestate: orbit_river_dip, less: 2}
+  - undo: 1
+  - frames: 5
+  - expect: {gamestate: orbit_river_dip, greater: 6}
   - input: {key: Period, frames: 1}
   - frames: 2
   - input: {key: Period, frames: 1}

@@ -140,6 +140,13 @@ void runSampleBenches(Runner& ioRunner);
 
 /**
  * @brief
+ *  Play frames of reference views of the large-world scenes of `engine_demo/` (Null backend), rendering included.
+ * @param[in,out] ioRunner The runner.
+ */
+void runFrameBudgetBenches(Runner& ioRunner);
+
+/**
+ * @brief
  *  Slang shader compilation and SPIR-V cache benchmarks.
  * @param[in,out] ioRunner The runner.
  */
