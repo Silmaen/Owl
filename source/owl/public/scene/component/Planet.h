@@ -9,9 +9,12 @@
 
 #include "Atmosphere.h"
 #include "ComponentTraits.h"
+#include "PlanetRiver.h"
 #include "core/Core.h"
 #include "core/Serializer.h"
 #include "core/UUID.h"
+#include "math/SplineCurve.h"
+#include "math/matrixCreation.h"
 #include "renderer/PlanetTerrain.h"
 #include "renderer/SunOcclusion.h"
 
@@ -148,6 +151,38 @@ struct OWL_API PlanetGround {
 
 /**
  * @brief
+ *  What the path of a river of a planet is sampled from.
+ */
+struct OWL_API PlanetRiverSource {
+	/// The river.
+	PlanetRiver river;
+	/// Its curve.
+	math::SplineCurve curve;
+	/// Transform of its entity, in the frame of the planet.
+	math::mat4 local = math::identity<float, 4>();
+};
+
+/**
+ * @brief
+ *  The fields of a `Planet` its surface is made from, as authored.
+ */
+struct OWL_API PlanetSurfaceInputs {
+	/// `Planet::graph`.
+	std::string graph;
+	/// `Planet::seed`.
+	uint64_t seed = 0;
+	/// `Planet::heightResolution`; 0 before a first check.
+	uint32_t heightResolution = 0;
+	/// `Planet::distinctSides`.
+	bool distinctSides = false;
+	/// `Planet::settings`.
+	renderer::PlanetSettings settings;
+	/// `PlanetRuntime::riverRevision`.
+	uint32_t riverRevision = 0;
+};
+
+/**
+ * @brief
  *  Runtime state of a planet: its surface and its terrain, never copied (a copied planet builds its own).
  */
 struct OWL_API PlanetRuntime {
@@ -165,6 +200,12 @@ struct OWL_API PlanetRuntime {
 	std::string atlasKey;
 	/// The rivers of the planet, read from its `PlanetRiver` children (`syncPlanetRivers`).
 	std::vector<renderer::PlanetRiverPath> rivers;
+	/// What each river was sampled from: `syncPlanetRivers` samples again the ones that changed only.
+	std::vector<PlanetRiverSource> riverSources;
+	/// Raised each time `rivers` changes.
+	uint32_t riverRevision = 0;
+	/// The authored fields `surface` was last found current for.
+	PlanetSurfaceInputs checked;
 	/// The surface building on the workers (`Planet::requestSurface`), taken by `Planet::getSurface` once built.
 	shared<PlanetSurfaceBuild> build;
 
@@ -199,6 +240,9 @@ struct OWL_API PlanetRuntime {
 			normalAtlas.reset();
 			atlasKey.clear();
 			rivers.clear();
+			riverSources.clear();
+			riverRevision = 0;
+			checked = {};
 			build.reset();
 		}
 		return *this;
@@ -226,6 +270,8 @@ struct OWL_API Planet {
 	PlanetCollision collision;
 	/// Side of the square region the graph is evaluated on, in cells.
 	uint32_t heightResolution = 256;
+	/// Each of the six sides has a relief of its own, for six times the memory, instead of one repeated as in a mirror.
+	bool distinctSides = false;
 	/// The planet hides the sun: the directional lights dim by the share of the sun disc it covers from the camera.
 	bool eclipses = false;
 	/// Directional light lighting the atmosphere, the clouds and the sea glint (0: the brightest directional light).
@@ -460,12 +506,13 @@ OWL_API auto addPlanetStamp(const Entity& iPlanet, renderer::PlanetStamp iStamp,
  * @param[in] iResolution Side of the region the graph is evaluated on, in cells.
  * @param[in] iSettings Settings of the planet (`Planet::settings`), clamped here.
  * @param[in] iRivers The rivers carved into the relief.
+ * @param[in] iDistinctSides Whether each side has a relief of its own (`Planet::distinctSides`).
  * @return The surface.
  */
 [[nodiscard]] OWL_API auto buildPlanetSurface(const std::string& iGraph, uint64_t iSeed, uint32_t iResolution,
 											  const renderer::PlanetSettings& iSettings,
-											  const std::vector<renderer::PlanetRiverPath>& iRivers = {})
-		-> shared<const renderer::PlanetSurface>;
+											  const std::vector<renderer::PlanetRiverPath>& iRivers = {},
+											  bool iDistinctSides = false) -> shared<const renderer::PlanetSurface>;
 
 /**
  * @brief
@@ -482,25 +529,28 @@ OWL_API auto addPlanetStamp(const Entity& iPlanet, renderer::PlanetStamp iStamp,
  * @param[in] iSourceName Name of the graph in the messages.
  * @param[in] iResolution Side of the region, in cells.
  * @param[in] iSeed Seed of the evaluation.
+ * @param[in] iDistinctSides Whether each side has a relief of its own (`Planet::distinctSides`).
  * @return The map, empty when the graph cannot be read, has no `output.height` node or fails.
  */
 [[nodiscard]] OWL_API auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSourceName,
-												 uint32_t iResolution, uint64_t iSeed) -> renderer::PlanetHeightMap;
+												 uint32_t iResolution, uint64_t iSeed, bool iDistinctSides = false)
+		-> renderer::PlanetHeightMap;
 
 /// Folder of a game pack holding the height maps of its planets, baked at export.
 inline constexpr std::string_view g_bakedPlanetHeightsFolder = "baked/planet_heights";
 
 /**
  * @brief
- *  Key of the height map a graph gives: a hash of its text, the resolution (clamped as a planet clamps it), the seed
- *  and the version of the baked map.
+ *  Key of the height map a graph gives: a hash of its text, the resolution (clamped as a planet clamps it), the seed,
+ *  whether the sides are distinct and the version of the baked map.
  * @param[in] iGraphText The text of the `.owlpcg` file.
  * @param[in] iResolution Side of the region, in cells.
  * @param[in] iSeed Seed of the evaluation.
+ * @param[in] iDistinctSides Whether each side has a relief of its own (`Planet::distinctSides`).
  * @return 32 hexadecimal digits.
  */
-[[nodiscard]] OWL_API auto getPlanetHeightsKey(std::string_view iGraphText, uint32_t iResolution, uint64_t iSeed)
-		-> std::string;
+[[nodiscard]] OWL_API auto getPlanetHeightsKey(std::string_view iGraphText, uint32_t iResolution, uint64_t iSeed,
+											   bool iDistinctSides = false) -> std::string;
 
 /**
  * @brief
@@ -538,9 +588,11 @@ inline constexpr std::string_view g_bakedPlanetHeightsFolder = "baked/planet_hei
  * @param[in] iSourceName Name of the graph in the messages.
  * @param[in] iResolution Side of the region, in cells.
  * @param[in] iSeed Seed of the evaluation.
+ * @param[in] iDistinctSides Whether each side has a relief of its own (`Planet::distinctSides`).
  * @return The map, empty when the graph cannot be read, has no `output.height` node or fails.
  */
 [[nodiscard]] OWL_API auto loadPlanetHeights(const std::string& iGraphText, const std::string& iSourceName,
-											 uint32_t iResolution, uint64_t iSeed) -> renderer::PlanetHeightMap;
+											 uint32_t iResolution, uint64_t iSeed, bool iDistinctSides = false)
+		-> renderer::PlanetHeightMap;
 
 }// namespace owl::scene::component

@@ -659,7 +659,8 @@ namespace {
 
 // Bicubic value of a grid of cells, in the units of the cells.
 template<typename Cell>
-auto sampleCells(const math::vec2ui& size, const std::vector<Cell>& iCells, const float iU, const float iV) -> float {
+auto sampleCells(const math::vec2ui& size, const std::span<const Cell> iCells, const float iU, const float iV)
+		-> float {
 	const float fx = std::clamp(iU, 0.f, 1.f) * static_cast<float>(size.x() - 1);
 	const float fy = std::clamp(iV, 0.f, 1.f) * static_cast<float>(size.y() - 1);
 	const auto x1 = static_cast<int32_t>(fx);
@@ -685,10 +686,12 @@ auto sampleCells(const math::vec2ui& size, const std::vector<Cell>& iCells, cons
 
 }// namespace
 
-auto PlanetHeightMap::fromValues(const math::vec2ui& iSize, std::vector<float> iValues) -> PlanetHeightMap {
-	PlanetHeightMap map{.size = iSize, .values = {}, .packed = {}};
+auto PlanetHeightMap::fromValues(const math::vec2ui& iSize, std::vector<float> iValues, const uint32_t iWindows)
+		-> PlanetHeightMap {
+	PlanetHeightMap map{.size = iSize, .values = {}, .packed = {}, .windows = std::max(iWindows, 1u)};
 	for (auto& value: iValues) value = std::isfinite(value) ? std::clamp(value, 0.f, 1.f) : 0.f;
-	if (std::max(iSize.x(), iSize.y()) <= g_floatSide) {
+	if (std::max(iSize.x(), iSize.y() / map.windows) <= g_floatSide &&
+		iValues.size() <= static_cast<size_t>(g_floatSide) * g_floatSide) {
 		map.values = std::move(iValues);
 		return map;
 	}
@@ -703,13 +706,15 @@ auto PlanetHeightMap::getCell(const size_t iIndex) const -> float {
 	return values[iIndex];
 }
 
-auto PlanetHeightMap::sampleGrid(const float iU, const float iV) const -> float {
-	const auto cells = static_cast<size_t>(size.x()) * size.y();
-	if (cells == 0 || (values.size() < cells && packed.size() < cells))
+auto PlanetHeightMap::sampleGrid(const float iU, const float iV, const uint32_t iWindow) const -> float {
+	const math::vec2ui window{size.x(), size.y() / std::max(windows, 1u)};
+	const auto cells = static_cast<size_t>(window.x()) * window.y();
+	const size_t first = cells * iWindow;
+	if (cells == 0 || (values.size() < first + cells && packed.size() < first + cells))
 		return 0.5f;
 	if (!packed.empty())
-		return sampleCells(size, packed, iU, iV) * (1.f / 65535.f);
-	return sampleCells(size, values, iU, iV);
+		return sampleCells(window, std::span{packed}.subspan(first, cells), iU, iV) * (1.f / 65535.f);
+	return sampleCells(window, std::span{values}.subspan(first, cells), iU, iV);
 }
 
 
@@ -730,12 +735,14 @@ auto PlanetHeightMap::sample(const math::vec3d& iDirection) const -> float {
 	if (total <= 0.f)
 		return 0.5f;
 	// Each projection is weighted out on its own plane: its two sides may take different windows of the map.
-	const auto project = [this](const float iA, const float iB, const bool iBack) -> float {
+	const auto project = [this](const float iA, const float iB, const bool iBack, const uint32_t iAxis) -> float {
 		const float u = (iA + 1.f) * 0.5f;
 		const float v = (iB + 1.f) * 0.5f;
+		if (windows == g_sides)
+			return sampleGrid(u, v, 2 * iAxis + (iBack ? 1u : 0u));
 		return iBack ? sampleGrid(1.f - v, u) : sampleGrid(u, v);
 	};
-	return (project(z, y, x < 0.f) * wx + project(x, z, y < 0.f) * wy + project(x, y, z < 0.f) * wz) / total;
+	return (project(z, y, x < 0.f, 0) * wx + project(x, z, y < 0.f, 1) * wy + project(x, y, z < 0.f, 2) * wz) / total;
 }
 
 namespace {

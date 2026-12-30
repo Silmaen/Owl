@@ -8,14 +8,18 @@
 
 #include "cases/Cases.h"
 
+#include <math/SplineCurve.h>
 #include <math/matrixCreation.h>
 #include <physics/PlanetCollision.h>
 #include <renderer/PlanetScatter.h>
 #include <renderer/PlanetTerrain.h>
 #include <renderer/Renderer.h>
+#include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/WorldStreamer.h>
 #include <scene/component/Planet.h>
+#include <scene/component/PlanetRiver.h>
+#include <scene/component/Spline.h>
 
 #include <array>
 #include <cstddef>
@@ -109,6 +113,24 @@ void runFreeShapeBenches(Runner& ioRunner) {
 									   .width = 8.f,
 									   .height = -0.93f});
 	std::ignore = lump.getSurface();
+	// The rivers of a planet at rest, checked at each frame and each physics step.
+	scene::Scene rivers;
+	auto world = rivers.createEntity("World");
+	world.addComponent<scene::component::Planet>();
+	for (int index = 0; index < 24; ++index) {
+		auto river = rivers.createEntity("River");
+		std::vector<math::SplinePoint> points;
+		for (int point = 0; point < 16; ++point)
+			points.push_back({.position = {static_cast<float>(point) * 200.f, static_cast<float>(index) * 50.f, 1000.f},
+							  .tangentIn = {},
+							  .tangentOut = {}});
+		river.addComponent<scene::component::Spline>().curve.setPoints(std::move(points));
+		river.addComponent<scene::component::PlanetRiver>();
+		rivers.setParent(river, world);
+	}
+	scene::component::syncPlanetRivers(rivers, world);
+	ioRunner.measure("planet/rivers/sync_24_at_rest", 1,
+					 [&]() -> void { scene::component::syncPlanetRivers(rivers, world); });
 	ioRunner.measure("planet/landform/ground_free_shape", 1, [&]() -> void {
 		const auto ground = lump.getGround({0.0, 13000.0, 0.0});
 		doNotOptimize(ground.height);

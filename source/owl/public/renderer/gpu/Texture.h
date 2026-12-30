@@ -303,6 +303,14 @@ public:
 	 */
 	[[nodiscard]] auto getLoadState() const -> LoadState { return m_loadState; }
 
+	/**
+	 * @brief
+	 *  Whether the texture holds its own pixels, not the white placeholder of a load still running or failed: what adds
+	 *  light to the frame waits for it.
+	 * @return True when the texture can be drawn as authored.
+	 */
+	[[nodiscard]] auto isReady() const -> bool { return isLoaded() && m_loadState == LoadState::Ready; }
+
 protected:
 	/// Eventually the specifications.
 	Specification m_specification;

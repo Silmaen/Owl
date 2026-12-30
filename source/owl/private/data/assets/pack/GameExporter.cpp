@@ -530,6 +530,7 @@ struct PlanetHeightInputs {
 	std::string graph;
 	uint64_t seed{0};
 	uint32_t resolution{0};
+	bool distinctSides{false};
 	auto operator==(const PlanetHeightInputs& iOther) const -> bool = default;
 };
 
@@ -549,7 +550,8 @@ void collectPlanets(const core::YamlNode& iNode,// NOLINT(misc-no-recursion)
 		const PlanetHeightInputs planet{
 				.graph = graph,
 				.seed = child["seed"].as<uint64_t>(0),
-				.resolution = child["heightResolution"].as<uint32_t>(scene::component::Planet{}.heightResolution)};
+				.resolution = child["heightResolution"].as<uint32_t>(scene::component::Planet{}.heightResolution),
+				.distinctSides = child["distinctSides"].as<bool>(false)};
 		if (!std::ranges::contains(ioPlanets, planet))
 			ioPlanets.push_back(planet);
 	}
@@ -581,7 +583,8 @@ auto bakePlanetHeights(const std::vector<PlanetHeightInputs>& iPlanets,
 			text = data::assets::readAssetText(planet.graph);
 		if (!text)
 			continue;
-		const auto key = scene::component::getPlanetHeightsKey(*text, planet.resolution, planet.seed);
+		const auto key =
+				scene::component::getPlanetHeightsKey(*text, planet.resolution, planet.seed, planet.distinctSides);
 		if (!keys.insert(key).second)
 			continue;
 		const auto cached = iCache / (key + ".owlheights");
@@ -591,8 +594,8 @@ auto bakePlanetHeights(const std::vector<PlanetHeightInputs>& iPlanets,
 							  std::span{reinterpret_cast<const uint8_t*>(stored->data()), stored->size()}, key)) {
 			bytes.assign(stored->begin(), stored->end());
 		} else {
-			const auto map =
-					scene::component::evaluatePlanetHeights(*text, planet.graph, planet.resolution, planet.seed);
+			const auto map = scene::component::evaluatePlanetHeights(*text, planet.graph, planet.resolution,
+																	 planet.seed, planet.distinctSides);
 			if (map.empty())
 				continue;
 			bytes = scene::component::encodePlanetHeights(map, key);

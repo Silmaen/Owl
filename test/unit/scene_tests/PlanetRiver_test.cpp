@@ -113,6 +113,39 @@ TEST_F(PlanetRiverTest, ASyncedRiverCarvesTheGroundOfThePlanet) {
 	EXPECT_NEAR(planet.getGround(onBed).height, before, 1e-9);
 }
 
+TEST_F(PlanetRiverTest, OnlyTheRiverThatChangedIsSampledAgain) {
+	Scene scene;
+	auto [planetEntity, river] = addRiverPlanet(scene);
+	auto other = scene.createEntityWithUUID(33, "Other");
+	other.addComponent<component::Spline>().curve = river.getComponent<component::Spline>().curve;
+	other.addComponent<component::PlanetRiver>();
+	scene.setParent(other, planetEntity);
+	component::syncPlanetRivers(scene, planetEntity);
+	const auto& runtime = planetEntity.getComponent<component::Planet>().m_runtime;
+	ASSERT_EQ(runtime.rivers.size(), 2u);
+	const auto revision = runtime.riverRevision;
+	const auto* const kept = runtime.rivers.front().points.data();
+	component::syncPlanetRivers(scene, planetEntity);
+	EXPECT_EQ(runtime.riverRevision, revision);
+	EXPECT_EQ(runtime.rivers.front().points.data(), kept);
+	// The bed, the curve and the transform are each followed; the other river keeps its points.
+	const auto follow = [&](const uint32_t iChanges) -> void {
+		component::syncPlanetRivers(scene, planetEntity);
+		EXPECT_EQ(runtime.riverRevision, revision + iChanges);
+		EXPECT_EQ(runtime.rivers.front().points.data(), kept);
+		EXPECT_EQ(runtime.rivers, component::collectPlanetRivers(scene, planetEntity));
+	};
+	other.getComponent<component::PlanetRiver>().depth = 9.f;
+	follow(1);
+	other.getComponent<component::Spline>().curve.setClosed(true);
+	follow(2);
+	other.getComponent<component::Transform>().transform.translation() = {0.f, 20.f, 0.f};
+	follow(3);
+	scene.destroyEntity(other);
+	follow(4);
+	EXPECT_EQ(runtime.rivers.size(), 1u);
+}
+
 TEST_F(PlanetRiverTest, AnOldPlanetFileReadsItsSeaIntoAWaterLiquid) {
 	constexpr auto g_text = R"(Scene: Old
 FormatVersion: 7

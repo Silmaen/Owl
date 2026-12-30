@@ -117,6 +117,7 @@ void ScenePreload::build(const shared<State>& iState) {
 		std::string graph;
 		uint64_t seed;
 		uint32_t resolution;
+		bool distinctSides;
 		renderer::PlanetSettings settings;
 	};
 	std::vector<Job> jobs;
@@ -126,19 +127,23 @@ void ScenePreload::build(const shared<State>& iState) {
 						.graph = planet.graph,
 						.seed = planet.seed,
 						.resolution = planet.heightResolution,
+						.distinctSides = planet.distinctSides,
 						.settings = planet.settings});
 	}
 	state.planetCount = jobs.size();
 	for (auto& job: jobs) {
 		if (state.scheduler == nullptr) {
 			finishPlanet(state, job.uuid,
-						 component::buildPlanetSurface(job.graph, job.seed, job.resolution, job.settings), job.key);
+						 component::buildPlanetSurface(job.graph, job.seed, job.resolution, job.settings, {},
+													   job.distinctSides),
+						 job.key);
 			continue;
 		}
 		auto surface = mkShared<shared<const renderer::PlanetSurface>>();
 		state.scheduler->pushTask(core::task::Task(
 				[surface, job]() -> void {
-					*surface = component::buildPlanetSurface(job.graph, job.seed, job.resolution, job.settings);
+					*surface = component::buildPlanetSurface(job.graph, job.seed, job.resolution, job.settings, {},
+															 job.distinctSides);
 				},
 				[iState, surface, uuid = job.uuid, key = job.key]() -> void {
 					if (!iState->cancelled)

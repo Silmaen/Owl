@@ -951,24 +951,32 @@ constexpr double g_planetMieScale = 0.015;
  *  Square grid of height values (0 to 1) wrapped on the sphere by a triplanar projection, seamless everywhere.
  */
 struct OWL_API PlanetHeightMap {
-	/// Size of the grid in cells (zero when the planet has no height map).
+	/// Size of the grid in cells (zero when the planet has no height map), its windows one above the other.
 	math::vec2ui size{0, 0};
 	/// Values, row-major from the top-left, `size.x() * size.y()` of them; empty when the map is `packed`.
 	std::vector<float> values;
 	/// Values of a map wider than `g_floatSide`, in steps of 1/65535 of [0, 1] (half the memory of `values`).
 	std::vector<uint16_t> packed;
 
-	/// Widest map kept in single precision.
+	/// Windows of the map: 1 when every side of the planet reads the same one, `g_sides` when each has its own.
+	uint32_t windows = 1;
+
+	/// Sides of a planet, in the order of the windows: +X, -X, +Y, -Y, +Z, -Z.
+	static constexpr uint32_t g_sides = 6;
+	/// Widest map kept in single precision (as many cells as its square, all windows together).
 	static constexpr uint32_t g_floatSide = 2048;
 
 	/**
 	 * @brief
-	 *  A map of values in [0, 1]: kept as they are up to `g_floatSide` cells a side, packed in 16 bits beyond.
+	 *  A map of values in [0, 1]: kept as they are up to `g_floatSide` cells a side (and its square in all), packed in
+	 *  16 bits beyond.
 	 * @param[in] iSize Size of the grid in cells.
 	 * @param[in] iValues The values, row-major, clamped to [0, 1].
+	 * @param[in] iWindows Windows of the map, 1 or `g_sides`.
 	 * @return The map.
 	 */
-	[[nodiscard]] static auto fromValues(const math::vec2ui& iSize, std::vector<float> iValues) -> PlanetHeightMap;
+	[[nodiscard]] static auto fromValues(const math::vec2ui& iSize, std::vector<float> iValues, uint32_t iWindows = 1)
+			-> PlanetHeightMap;
 
 	/**
 	 * @brief
@@ -995,13 +1003,14 @@ struct OWL_API PlanetHeightMap {
 
 	/**
 	 * @brief
-	 *  Bicubic (Catmull-Rom) value at a point of the grid, clamped to [0, 1]: it passes through the values of the cells
+	 *  Bicubic (Catmull-Rom) value at a point of a window of the grid, clamped to [0, 1]: it passes through the values of the cells
 	 *  and its slope is continuous across them.
 	 * @param[in] iU Column coordinate in [0, 1].
 	 * @param[in] iV Row coordinate in [0, 1].
+	 * @param[in] iWindow The window, below `windows`.
 	 * @return The value.
 	 */
-	[[nodiscard]] auto sampleGrid(float iU, float iV) const -> float;
+	[[nodiscard]] auto sampleGrid(float iU, float iV, uint32_t iWindow = 0) const -> float;
 
 	/**
 	 * @brief

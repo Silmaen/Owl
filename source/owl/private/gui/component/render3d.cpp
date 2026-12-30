@@ -1454,6 +1454,10 @@ void renderProps(Planet& ioComponent) {
 	resetUint("Height Resolution", ioComponent.heightResolution, defaults.heightResolution, 1.f,
 			  Planet::minHeightResolution, Planet::maxHeightResolution);
 	fieldTooltip("Side of the square the graph is evaluated on, in cells.");
+	resetCheckbox("Distinct Sides", ioComponent.distinctSides, defaults.distinctSides);
+	fieldTooltip(
+			"Give each of the six sides of the planet a relief of its own: continents that differ all round, for six "
+			"times the memory of the height map. Off, the same relief repeats round the planet as in a mirror.");
 	resetCheckbox("Eclipses", ioComponent.eclipses, defaults.eclipses);
 	fieldTooltip("The planet hides the sun from the camera: the directional lights and the sunlight of the atmospheres "
 				 "dim by the share of the sun disc it covers (its night side, the shadow it casts on a moon).");

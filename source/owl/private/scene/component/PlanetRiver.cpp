@@ -13,6 +13,7 @@
 #include "core/SerializerImpl.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
+#include "scene/component/Hierarchy.h"
 #include "scene/component/Planet.h"
 #include "scene/component/Spline.h"
 #include "scene/component/Transform.h"
@@ -27,6 +28,48 @@ namespace {
 
 auto clampedFinite(const float iValue, const float iMin, const float iMax, const float iFallback) -> float {
 	return std::isfinite(iValue) ? std::clamp(iValue, iMin, iMax) : iFallback;
+}
+
+// Calls a function with the river, the spline and the transform of each river of a planet, in hierarchy order.
+template<typename Function>
+void forEachRiver(const Scene& iScene, const Entity& iPlanet, const Function& iFunction) {
+	if (!iPlanet || !iPlanet.hasComponent<Hierarchy>())
+		return;
+	for (const auto id: iPlanet.getComponent<Hierarchy>().childrenIds) {
+		const Entity child = iScene.findEntityByUUID(id);
+		if (!child || !child.hasComponent<PlanetRiver>() || !child.hasComponent<Spline>())
+			continue;
+		iFunction(child.getComponent<PlanetRiver>(), child.getComponent<Spline>(),
+				  child.hasComponent<Transform>() ? child.getComponent<Transform>().transform()
+												  : math::identity<float, 4>());
+	}
+}
+
+// The path of a river: its curve sampled every half width, in the frame of the planet.
+auto sampleRiver(const PlanetRiver& iRiver, const math::SplineCurve& iCurve, const math::mat4& iLocal)
+		-> renderer::PlanetRiverPath {
+	renderer::PlanetRiverPath path{.points = {},
+								   .width = iRiver.width,
+								   .depth = iRiver.depth,
+								   .falloff = iRiver.falloff,
+								   .fill = iRiver.fill,
+								   .liquid = iRiver.liquid,
+								   .lake = iRiver.lake,
+								   .shoreNoise = iRiver.shoreNoise};
+	if (iCurve.getPoints().empty())
+		return path;
+	const float length = iCurve.getLength();
+	const size_t count = std::clamp<size_t>(static_cast<size_t>(length / std::max(iRiver.width * 0.5f, 0.5f)) + 2, 2,
+											renderer::g_planetMaxRiverPoints);
+	path.points.reserve(count);
+	for (size_t index = 0; index < count; ++index) {
+		const float distance = length * static_cast<float>(index) / static_cast<float>(count - 1);
+		const math::vec3 point = iCurve.sampleAtDistance(distance).position;
+		const math::vec4 placed = iLocal * math::vec4{point.x(), point.y(), point.z(), 1.f};
+		path.points.emplace_back(static_cast<double>(placed.x()), static_cast<double>(placed.y()),
+								 static_cast<double>(placed.z()));
+	}
+	return path;
 }
 
 }// namespace
@@ -68,49 +111,40 @@ void PlanetRiver::deserialize(const core::Serializer& iNode) {
 
 auto collectPlanetRivers(const Scene& iScene, const Entity& iPlanet) -> std::vector<renderer::PlanetRiverPath> {
 	std::vector<renderer::PlanetRiverPath> rivers;
-	if (!iPlanet)
-		return rivers;
-	for (const auto& child: iScene.getChildren(iPlanet)) {
-		if (!child.hasComponent<PlanetRiver>() || !child.hasComponent<Spline>())
-			continue;
-		const auto& river = child.getComponent<PlanetRiver>();
-		const auto& spline = child.getComponent<Spline>();
-		const math::mat4 local = child.hasComponent<Transform>() ? child.getComponent<Transform>().transform()
-																 : math::identity<float, 4>();
-		renderer::PlanetRiverPath path{.points = {},
-									   .width = river.width,
-									   .depth = river.depth,
-									   .falloff = river.falloff,
-									   .fill = river.fill,
-									   .liquid = river.liquid,
-									   .lake = river.lake,
-									   .shoreNoise = river.shoreNoise};
-		const float length = spline.curve.getLength();
-		const size_t count =
-				spline.curve.getPoints().empty()
-						? 0
-						: std::clamp<size_t>(static_cast<size_t>(length / std::max(river.width * 0.5f, 0.5f)) + 2, 2,
-											 renderer::g_planetMaxRiverPoints);
-		path.points.reserve(count);
-		for (size_t index = 0; index < count; ++index) {
-			const float distance = length * static_cast<float>(index) / static_cast<float>(count - 1);
-			const math::vec3 point = spline.curve.sampleAtDistance(distance).position;
-			const math::vec4 placed = local * math::vec4{point.x(), point.y(), point.z(), 1.f};
-			path.points.emplace_back(static_cast<double>(placed.x()), static_cast<double>(placed.y()),
-									 static_cast<double>(placed.z()));
-		}
-		rivers.push_back(std::move(path));
-	}
+	forEachRiver(iScene, iPlanet,
+				 [&rivers](const PlanetRiver& iRiver, const Spline& iSpline, const math::mat4& iLocal) {
+					 rivers.push_back(sampleRiver(iRiver, iSpline.curve, iLocal));
+				 });
 	return rivers;
 }
 
 void syncPlanetRivers(const Scene& iScene, const Entity& iPlanet) {
+	OWL_PROFILE_FUNCTION()
+
 	if (!iPlanet || !iPlanet.hasComponent<Planet>())
 		return;
-	auto rivers = collectPlanetRivers(iScene, iPlanet);
 	auto& runtime = iPlanet.getComponent<Planet>().m_runtime;
-	if (!(rivers == runtime.rivers))
-		runtime.rivers = std::move(rivers);
+	auto& sources = runtime.riverSources;
+	size_t count = 0;
+	bool changed = false;
+	forEachRiver(iScene, iPlanet, [&](const PlanetRiver& iRiver, const Spline& iSpline, const math::mat4& iLocal) {
+		const size_t index = count++;
+		if (index < sources.size() && sources[index].river == iRiver && sources[index].curve == iSpline.curve &&
+			sources[index].local == iLocal)
+			return;
+		changed = true;
+		sources.resize(std::max(sources.size(), count));
+		runtime.rivers.resize(sources.size());
+		sources[index] = {.river = iRiver, .curve = iSpline.curve, .local = iLocal};
+		runtime.rivers[index] = sampleRiver(iRiver, iSpline.curve, iLocal);
+	});
+	if (count != sources.size()) {
+		changed = true;
+		sources.resize(count);
+		runtime.rivers.resize(count);
+	}
+	if (changed)
+		++runtime.riverRevision;
 }
 
 }// namespace owl::scene::component

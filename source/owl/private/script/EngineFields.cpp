@@ -230,6 +230,7 @@ constexpr auto g_planetFields = std::to_array<Field<Planet>>({
 		planet<&Planet::graph>("graph"),
 		planet<&Planet::seed>("seed"),
 		planet<&Planet::heightResolution>("heightResolution"),
+		planet<&Planet::distinctSides>("distinctSides"),
 		planet<&Planet::eclipses>("eclipses"),
 		planet<&Planet::sun>("sun"),
 		planet<&Planet::collision, &PlanetCollision::enabled>("collision"),

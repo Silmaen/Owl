@@ -154,14 +154,14 @@ auto selectWorldPass(const WorldPassInputs& iInputs) -> WorldPass {
 	return WorldPass::Plain;
 }
 
-// Loads the shell and night textures of a planet into its draw parameters, the ones loaded only.
+// Loads the textures of a planet laid over its ground, once they hold their pixels (a white placeholder would glow).
 void loadPlanetTextures(renderer::Renderer& ioRenderer, const renderer::PlanetSettings& iSettings,
 						renderer::PlanetDrawParams& ioParams) {
 	const auto loaded = [&ioRenderer](const std::string& iPath) -> shared<renderer::gpu::Texture2D> {
 		if (iPath.empty())
 			return nullptr;
 		auto texture = ioRenderer.getTexture(iPath);
-		return texture && texture->isLoaded() ? texture : nullptr;
+		return texture && texture->isReady() ? texture : nullptr;
 	};
 	for (size_t shell = 0; shell < iSettings.shells.size(); ++shell)
 		if (auto texture = loaded(iSettings.shells[shell].texture); texture)

@@ -104,7 +104,8 @@ struct OWL_API PlanetRiver {
 /**
  * @brief
  *  Give a planet the rivers of its children (`collectPlanetRivers`): its surface is made again on the next
- *  `Planet::getSurface` when they changed.
+ *  `Planet::getSurface` when they changed. Only the rivers whose component, curve or transform changed are sampled
+ *  again: called every frame, it costs a comparison of their control points.
  * @param[in] iScene The scene.
  * @param[in] iPlanet The planet entity; ignored without a `Planet`.
  */

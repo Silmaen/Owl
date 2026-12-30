@@ -328,6 +328,10 @@ static void setMaterial(InternalData& ioData, const Material* iMaterial, const b
 	auto& ubo = ioData.material;
 	ubo.baseColor = p.baseColor;
 	ubo.emissive = math::vec4{p.emissive.x(), p.emissive.y(), p.emissive.z(), p.alphaCutoff};
+	// The placeholder of a map still loading is white: the whole surface would glow until it is there.
+	if (const auto& glow = material.getTexture(MaterialMap::Emissive);
+		glow && glow->getLoadState() == gpu::LoadState::Pending)
+		ubo.emissive = math::vec4{0.f, 0.f, 0.f, p.alphaCutoff};
 	ubo.factors = math::vec4{p.metallic, p.roughness, p.normalScale, p.occlusionStrength};
 	ubo.layers = math::vec4{p.clearcoat, p.clearcoatRoughness, p.anisotropy, p.anisotropyRotation};
 	ubo.sheen = math::vec4{p.sheenColor.x(), p.sheenColor.y(), p.sheenColor.z(), p.sheenRoughness};

@@ -98,6 +98,36 @@ TEST_F(PlanetTest, AGraphWritesTheHeightsOfThePlanet) {
 	EXPECT_TRUE(result->warnings.empty());
 }
 
+TEST_F(PlanetTest, DistinctSidesEvaluateTheGraphOncePerSide) {
+	constexpr auto g_noiseGraph = R"(FormatVersion: 1
+PcgGraph:
+  nodes:
+    - {id: 1, type: source.noise, position: [0, 0], values: {}}
+    - {id: 2, type: output.height, position: [200, 0], values: {}}
+  links:
+    - {from: 1, fromPin: Field, to: 2, toPin: Height}
+)";
+	const auto one = component::evaluatePlanetHeights(g_noiseGraph, "noise", 16, 5);
+	const auto six = component::evaluatePlanetHeights(g_noiseGraph, "noise", 16, 5, true);
+	ASSERT_EQ(one.values.size(), 256u);
+	ASSERT_EQ(six.size, (math::vec2ui{16, 96}));
+	ASSERT_EQ(six.windows, renderer::PlanetHeightMap::g_sides);
+	// The +Y side is the relief of the planet without the option, the others are not.
+	for (size_t side = 0; side < six.windows; ++side)
+		EXPECT_EQ(std::ranges::equal(one.values, std::span{six.values}.subspan(side * 256, 256)), side == 2);
+	// Baked, it reads back whole, under a key of its own.
+	const auto key = component::getPlanetHeightsKey(g_noiseGraph, 16, 5, true);
+	EXPECT_NE(key, component::getPlanetHeightsKey(g_noiseGraph, 16, 5));
+	const auto read = component::decodePlanetHeights(component::encodePlanetHeights(six, key), key);
+	ASSERT_TRUE(read.has_value());
+	EXPECT_EQ(*read, six);
+	component::Planet planet;
+	const auto before = planet.getSurface();
+	EXPECT_EQ(planet.getSurface(), before);
+	planet.distinctSides = true;
+	EXPECT_NE(planet.getSurface(), before);
+}
+
 TEST_F(PlanetTest, TheKeyOfAHeightMapFollowsItsGraphSeedAndResolution) {
 	const auto key = component::getPlanetHeightsKey(g_heightGraph, 16, 5);
 	EXPECT_EQ(key.size(), 32u);
@@ -237,6 +267,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.overlayBlend = renderer::PlanetOverlayBlend::Emit;
 	planet.settings.overlayOpacity = 0.5f;
 	planet.settings.overlayEmission = 300.f;
+	planet.distinctSides = true;
 	planet.collision.enabled = false;
 	planet.collision.patchSize = 12.5f;
 	planet.collision.patchResolution = 6;
@@ -249,6 +280,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_EQ(read.graph, "pcg/planet.owlpcg");
 	EXPECT_EQ(read.seed, 99u);
 	EXPECT_EQ(read.heightResolution, 64u);
+	EXPECT_TRUE(read.distinctSides);
 	EXPECT_TRUE(read.eclipses);
 	EXPECT_EQ(read.settings, planet.settings.clamped());
 	EXPECT_TRUE(read.settings.layered);

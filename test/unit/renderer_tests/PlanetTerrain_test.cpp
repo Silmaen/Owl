@@ -12,6 +12,7 @@
 
 #include <core/task/Scheduler.h>
 #include <math/matrixCreation.h>
+#include <math/trigonometry.h>
 #include <renderer/Camera.h>
 #include <renderer/PlanetScatter.h>
 #include <renderer/PlanetTerrain.h>
@@ -289,6 +290,30 @@ TEST(PlanetTerrain, TheMapIsSampledWithoutSeams) {
 							  std::pair{math::vec3d{0.6, 0.8, 1e-4}, math::vec3d{0.6, 0.8, -1e-4}}}) {
 		EXPECT_NEAR(map.sample(a.normalized()), map.sample(b.normalized()), 1e-3);
 	}
+}
+
+TEST(PlanetTerrain, SixWindowsGiveEachSideItsReliefWithoutSeams) {
+	std::vector<float> values;
+	for (uint32_t window = 0; window < PlanetHeightMap::g_sides; ++window)
+		for (uint32_t cell = 0; cell < 64; ++cell)
+			values.push_back((static_cast<float>(window) + static_cast<float>(cell % 8) / 8.f) / 6.f);
+	const auto map = PlanetHeightMap::fromValues({8, 48}, values, PlanetHeightMap::g_sides);
+	const PlanetHeightMap shared{.size = {8, 8}, .values = {values.begin(), values.begin() + 64}, .packed = {}};
+	// Each axis reads its own window, at its centre.
+	const std::vector<math::vec3d> axes{{1.0, 0.0, 0.0},  {-1.0, 0.0, 0.0}, {0.0, 1.0, 0.0},
+										{0.0, -1.0, 0.0}, {0.0, 0.0, 1.0},  {0.0, 0.0, -1.0}};
+	for (uint32_t side = 0; side < PlanetHeightMap::g_sides; ++side)
+		EXPECT_FLOAT_EQ(map.sample(axes[side]), map.sampleGrid(0.5f, 0.5f, side));
+	EXPECT_GT(map.sample(axes[1]) - map.sample(axes[0]), 0.1f);
+	// The shared map reads the same with x and z swapped, the six windows do not.
+	const math::vec3d a = math::vec3d{0.9, 0.2, 0.3}.normalized();
+	const math::vec3d b{a.z(), a.y(), a.x()};
+	EXPECT_NEAR(shared.sample(a), shared.sample(b), 1e-3f);
+	EXPECT_GT(std::abs(map.sample(a) - map.sample(b)), 0.1f);
+	for (const auto& [left, right]: {std::pair{math::vec3d{1e-4, 0.6, 0.8}, math::vec3d{-1e-4, 0.6, 0.8}},
+									 std::pair{math::vec3d{0.6, 1e-4, 0.8}, math::vec3d{0.6, -1e-4, 0.8}},
+									 std::pair{math::vec3d{0.6, 0.8, 1e-4}, math::vec3d{0.6, 0.8, -1e-4}}})
+		EXPECT_NEAR(map.sample(left.normalized()), map.sample(right.normalized()), 1e-3);
 }
 
 TEST(PlanetTerrain, TheMapIsSampledThroughItsCellsWithAContinuousSlope) {

@@ -131,6 +131,8 @@ from the debris, and the menu buttons click.
   dark side; off by default, enabled per planet.
 - **Below the surface**: the sea floor keeps its relief, the camera under a liquid sees the fog and the colour of its
   profile and the surface from below; off by default, enabled per planet.
+- **Continents that differ all round**: a height map per side of a planet instead of one repeated on its six sides; off
+  by default, enabled per planet.
 - **Rivers and channels**: splines on a planet carving a bed into the relief, filled with a liquid profile (a river,
   a lava flow) or left dry (a canyon), flowing along their bends, or a level lake with its own liquid; edited in Owl
   Nest like the other splines.

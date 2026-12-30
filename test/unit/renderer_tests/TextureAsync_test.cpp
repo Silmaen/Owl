@@ -63,8 +63,10 @@ TEST_F(TextureAsyncFixture, SuccessfulLoadFlipsToReady) {
 			Texture2D::createFromSerializedAsync(rend().getDevice(), "pat:" + getFixturePathStr(), m_scheduler);
 	ASSERT_NE(tex, nullptr);
 	EXPECT_EQ(tex->getLoadState(), LoadState::Pending);
+	EXPECT_FALSE(tex->isReady());
 	m_scheduler.waitEmptyQueue();
 	EXPECT_EQ(tex->getLoadState(), LoadState::Ready);
+	EXPECT_TRUE(tex->isReady());
 }
 
 TEST_F(TextureAsyncFixture, ATextureReleasedBeforeItsDecodeEndsIsLeftAlone) {

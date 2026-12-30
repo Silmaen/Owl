@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Planet `distinctSides`: each of the six sides has a relief of its own instead of one repeated as in a mirror, edited in Owl Nest; Cinder of the far orbit uses it ([Heights](planets.md#planets-heights-from-a-pcg-graph)).
+- `Texture2D::isReady`: whether a texture holds its own pixels, not the placeholder of a load still running.
 - Planet surface objects by the tens of thousands: cells kept with the surface and shared by the drawing, the collision and the scripts, one instanced draw a level of detail, cells out of a pass skipped, objects shrinking at the edge of their distance, `castShadows` and `shadowDistance` a rule, up to 16 rules and 8192 objects a cell, edited in Owl Nest ([Surface objects](planets.md#planets-scatter)).
 - Lua `scene.get_planet_objects` takes a filter (`solid`, `rules`) and keeps its cells between calls, cheap enough for every frame ([Surface objects](planets.md#planets-scatter)).
 - `RendererMesh::drawSubmeshCopies`: many copies of a submesh queued in one instanced draw.
@@ -313,6 +315,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The rivers of a planet are sampled again only when their component, curve or transform changes, and a ground query no longer compares their points.
 - Consecutive 3D layers at a render scale below 1 share one reduced target and one composite, in place of a scene copy and a composite each: surfaces of different layers meet and blend as at full scale, for less GPU time ([Graphics quality](renderer.md#renderer-quality)).
 - A long river is sampled by runs of its path, so the ground, the surface objects and the collision near one are built much faster.
 - The depth attachment of a frame is sampled (`RenderGraph::getDepth`, Vulkan in its depth read-only layout, OpenGL, WebGPU through an `R32Float` copy): the depth of field, the motion blur, the lens flares, the outline and the composite of a layer at a render scale read it, and the effects read copies of it, instead of passes drawing the scene again ([Frame graph](renderer.md#renderer-frame-graph)).
@@ -423,6 +426,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A planet no longer glows white, nor a mesh with an emissive map, while its night lights, overlay or emissive texture is still loading.
 - Lua `transform.get_world_position` of a child follows its parents in double precision instead of giving the `WorldPosition` it was saved with.
 - The flare of a light fades as something crosses its disc (the sun, a disc, sphere or rectangle light) and eases over about a tenth of a second, instead of going out in a frame.
 - Ground at the very level of the sea is drawn as sea: a body all sea and without relief no longer shows a grain from orbit.

@@ -51,7 +51,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 
 | Group      | Fields                                                                                                                                                                                                                                                                                                      |
 |------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 4096 cells), `eclipses` (the planet hides the sun, off by default), `sun` (the directional light of the planet, 0: the brightest) |
+| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 4096 cells), `distinctSides` (a relief of its own for each side, off by default), `eclipses` (the planet hides the sun, off by default), `sun` (the directional light of the planet, 0: the brightest) |
 | Shape      | `radius` of the sea surface in metres, `shape` (the base shape below), `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`, `detailOctaves`, `detailLacunarity`, `detailGain`, `detailMask`, `microAmplitude`, `microWavelength`                                                                                                                                                             |
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                                                                          |
 | Colours    | `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height above the sea                                                                                                                                                                                                                         |
@@ -264,13 +264,20 @@ it builds). A graph without that node, or one
 that fails, gives no height map (the detail noise alone). The graph is read through the asset search paths and the surface
 is made again when the graph, the seed, the resolution or a shape setting changes.
 
+The map is projected on the planet along its three axes, so by default its six sides read the same one: the relief
+repeats round the planet, as in a mirror. With `distinctSides` the graph is evaluated once per side, each with a seed of
+its own (the +Y side keeps the one of the planet), and the continents differ all round, without seams, for six times the
+memory and the evaluation time. Turned on for an existing planet it moves the ground of the five other sides, and what
+stands on them.
+
 The `Craters` node (`points.craters`) cuts a crater at each of its points into a height field: a bowl, a raised rim and
 ejecta thinning out around it, the radii drawn between `min_radius` and `max_radius` from a power law of exponent
 `slope` (more small craters for a higher one), the depth in proportion to the radius. Each crater costs only the cells
 it covers, never the whole map. The graph `pcg/moon_craters.owlpcg` of the Engine Demo craters the small body Pebble of the far orbit.
 
 The export packs the graph with the scene and bakes the height map of every planet of the packed scenes and prefabs
-into `baked/planet_heights/<key>.owlheights`, the key a hash of the graph text, the resolution and the seed. A planet
+into `baked/planet_heights/<key>.owlheights`, the key a hash of the graph text, the resolution, the seed and
+`distinctSides`. A planet
 reads the baked map of its key when the pack holds one, and evaluates its graph otherwise: an edited graph, another
 seed or resolution, a planet made at run time or a map baked by another version of the engine
 ([Game export](design/game-export.md#game-export-baked-planet-heights)).
@@ -477,7 +484,8 @@ up (glowing for lava, with the waves of the planet); a bed below the sea level i
 per pixel at the shore: the vertices of the dry ring around it sit at the level of the liquid with a negative depth
 (the ground above it), and the liquid ends where the depth interpolated between them crosses zero, so the shore of a
 mare or a lake follows the ground, not the quads of a coarse chunk seen from orbit. The planet reads its
-rivers each frame (`component::syncPlanetRivers`) and builds its chunks again when one moves.
+rivers each frame (`component::syncPlanetRivers`): only the ones whose component, curve or transform changed are sampled
+again, and its chunks are then built again.
 
 The liquid of a river flows along its spline, from the first point to the last, at the `flowSpeed` of its profile (a
 negative one goes upstream), faster in the middle than along the banks: the waves and the pattern follow the bends.
