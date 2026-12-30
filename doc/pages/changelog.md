@@ -427,6 +427,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A scenario run ends on Windows without detaching its DLLs, which could hang after the verdict until the CTest timeout.
 - A planet no longer glows white, nor a mesh with an emissive map, while its night lights, overlay or emissive texture is still loading.
 - Lua `transform.get_world_position` of a child follows its parents in double precision instead of giving the `WorldPosition` it was saved with.
 - The flare of a light fades as something crosses its disc (the sun, a disc, sphere or rectangle light) and eases over about a tenth of a second, instead of going out in a frame.

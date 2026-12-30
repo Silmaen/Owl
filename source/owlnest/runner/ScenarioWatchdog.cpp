@@ -19,6 +19,16 @@
 #include <system_error>
 #include <thread>
 
+#ifdef OWL_PLATFORM_WINDOWS
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace owl::nest::runner {
 
 namespace {
@@ -40,6 +50,14 @@ auto phaseName(const ScenarioWatchdog::Phase iPhase) -> std::string_view {
 }
 
 std::atomic<ScenarioWatchdog*> g_instance{nullptr};
+
+// On Windows `_Exit` detaches the DLLs once the other threads are killed, and can wait on a lock one of them held.
+[[noreturn]] void exitNow(const int iCode) {
+#ifdef OWL_PLATFORM_WINDOWS
+	TerminateProcess(GetCurrentProcess(), static_cast<UINT>(iCode));
+#endif
+	std::_Exit(iCode);
+}
 
 }// namespace
 
@@ -129,9 +147,9 @@ void ScenarioWatchdog::start(const size_t iStepCount) {
 			return;
 		instance->onExit();
 #ifdef OWL_PLATFORM_WINDOWS
-		// Verdict out, engine down: ExitProcess kills the watchdog before the DLL detach, which can hang.
+		// Verdict out, engine down: nothing is left to destroy.
 		std::fflush(nullptr);
-		std::_Exit(instance->getStallExitCode());
+		exitNow(instance->getStallExitCode());
 #endif
 	});
 	std::thread([watchdog]() -> void {
@@ -148,7 +166,7 @@ void ScenarioWatchdog::start(const size_t iStepCount) {
 				// Not std::println: on MinGW its console path lives in libstdc++exp, which nothing links.
 				std::fputs(std::format("{}\n", *stall).c_str(), stderr);
 				std::fflush(stderr);
-				std::_Exit(watchdog->getStallExitCode());
+				exitNow(watchdog->getStallExitCode());
 			}
 		}
 	}).detach();
