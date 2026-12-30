@@ -433,6 +433,15 @@ TEST(LensFlare, BrightnessFollowsTheIlluminanceAndClamps) {
 	EXPECT_FLOAT_EQ(renderer.getLensFlare().brightnessOf(1.e5f, 0.f, 2.5e-5f, 2.f), 5.f);
 }
 
+TEST(LensFlare, AFlareEasesInAboutATenthOfASecond) {
+	EXPECT_FLOAT_EQ(LensFlare::getEaseShare(0.f), 1.f);
+	EXPECT_NEAR(LensFlare::getEaseShare(0.1f), 0.86f, 0.01f);
+	EXPECT_LT(LensFlare::getEaseShare(1.f / 60.f), 0.35f);
+	// The share of the way is the same whatever the frame rate.
+	const float half = 1.f - LensFlare::getEaseShare(0.01f);
+	EXPECT_NEAR(1.f - half * half, LensFlare::getEaseShare(0.02f), 1e-5f);
+}
+
 TEST(LensFlare, NothingIsRecordedWithoutFlaresOrSources) {
 	Renderer renderer{gpu::RenderAPI::Type::Null};
 	RenderGraph graph(renderer.getDevice());

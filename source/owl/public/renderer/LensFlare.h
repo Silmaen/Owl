@@ -30,6 +30,10 @@ struct OWL_API LensFlareSource {
 	bool directional = false;
 	/// Colour of its flare, linear and pre-exposed.
 	math::vec3 color{0.f, 0.f, 0.f};
+	/// Apparent radius of the light seen from the camera, in radians: its flare fades as something crosses that disc.
+	float angularRadius = 0.f;
+	/// What tells the light from the others from frame to frame (its entity), 0 for a flare that never eases.
+	uint64_t id = 0;
 };
 
 /**
@@ -38,8 +42,9 @@ struct OWL_API LensFlareSource {
  *
  * The flare pass copies the scene colour into a target of its own (the entity ids of the scene colour stay untouched),
  * then adds for each source a glow with streaks, a halo around the centre of the frame and ghosts along the line from
- * the source through the centre. Each source is occlusion tested on the GPU against the depth of the frame (16 taps
- * around it), so a light hidden behind a wall does not flare and one half hidden flares half.
+ * the source through the centre. A pass of one texel per source first measures on the GPU the share of its disc the
+ * depth of the frame lets through, eased over about a tenth of a second: a light hidden behind a wall does not flare,
+ * one half hidden flares half, and a craft crossing the sun dims its glare without a blink.
  */
 class OWL_API LensFlare final {
 public:
@@ -84,6 +89,8 @@ public:
 	static constexpr uint32_t g_maxGhosts = 8;
 	/// Largest brightness of a flare, so a sun at full exposure stays a flare and not a white frame.
 	static constexpr float g_maxBrightness = 16.f;
+	/// Time constant of the easing of a flare, in seconds (86 % of the way in twice that).
+	static constexpr float g_easeSeconds = 0.05f;
 
 	/**
 	 * @brief
@@ -107,12 +114,21 @@ public:
 	 * @param[in] iViewProjection The view-projection of the camera.
 	 * @param[in] iSources The flaring lights, at most `g_maxSources` are kept.
 	 * @param[in] iFrameSize Size of the frame in pixels.
+	 * @param[in] iSeconds Seconds since the flares of this view were last drawn; 0 shows them without easing.
 	 * @return The colour with the flares, invalid when nothing flares (keep `iColor`).
 	 */
 	[[nodiscard]] auto recordLensFlares(RenderGraph& ioGraph, RenderGraph::Resource iColor,
 										RenderGraph::Resource iDepth, const PostProcessSettings& iSettings,
 										const math::mat4& iViewProjection, std::span<const LensFlareSource> iSources,
-										const math::vec2ui& iFrameSize) -> RenderGraph::Resource;
+										const math::vec2ui& iFrameSize, float iSeconds = 0.f) -> RenderGraph::Resource;
+
+	/**
+	 * @brief
+	 *  Share of the way a flare goes in a frame toward what the depth lets through.
+	 * @param[in] iSeconds Seconds since the frame before.
+	 * @return From 0 to 1, 1 without a duration.
+	 */
+	[[nodiscard]] static auto getEaseShare(float iSeconds) -> float;
 
 	/**
 	 * @brief

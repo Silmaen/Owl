@@ -423,6 +423,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Lua `transform.get_world_position` of a child follows its parents in double precision instead of giving the `WorldPosition` it was saved with.
+- The flare of a light fades as something crosses its disc (the sun, a disc, sphere or rectangle light) and eases over about a tenth of a second, instead of going out in a frame.
+- Ground at the very level of the sea is drawn as sea: a body all sea and without relief no longer shows a grain from orbit.
 - The bloom of a bright edge of the screen no longer shows on the opposite edge.
 - At a render scale below 1 the 2D behind a mesh or voxel layer stays sharp on OpenGL, and a material reading the scene behind sees the layers before its own.
 - A machine with a Vulkan driver and no usable device starts with OpenGL instead of crashing in the fallback.

@@ -122,14 +122,13 @@ auto luaTransformGetWorldPosition(lua_State* iState) -> int {
 	if (!entity || !entity->hasComponent<scene::component::Transform>())
 		return pushVector(iState, {0.0, 0.0, 0.0});
 	auto& activeScene = *entity->getScene();
-	if (entity->hasComponent<scene::component::WorldPosition>()) {
-		activeScene.syncWorldPositions();
+	activeScene.syncWorldPositions();
+	const bool child = entity->hasComponent<scene::component::Hierarchy>() &&
+					   entity->getComponent<scene::component::Hierarchy>().parentId != core::UUID{0};
+	// The `WorldPosition` of a child is not kept up to date: its root carries it.
+	if (!child && entity->hasComponent<scene::component::WorldPosition>())
 		return pushVector(iState, entity->getComponent<scene::component::WorldPosition>().position);
-	}
-	const auto local = activeScene.getWorldTransform(*entity).translation();
-	return pushVector(iState, activeScene.getWorldOrigin() + math::vec3d{static_cast<double>(local.x()),
-																		 static_cast<double>(local.y()),
-																		 static_cast<double>(local.z())});
+	return pushVector(iState, activeScene.getEntityWorldPosition(*entity));
 }
 
 auto luaTransformGetFrame(lua_State* iState) -> int {
@@ -1631,8 +1630,8 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 					{"to_frame_id", Entity, true}},
 		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
 		{.table = "transform", .name = "get_world_position", .function = guarded<luaTransformGetWorldPosition>,
-		 .description = "Position of the entity in the world, in double precision: its `WorldPosition`, else the world "
-						"origin plus its world transform.",
+		 .description = "Position of the entity in the world, in double precision: its `WorldPosition` for a root "
+						"that has one, else its place in the world, carried by its parents for a child.",
 		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
 		{.table = "transform", .name = "set_world_position", .function = guarded<luaTransformSetWorldPosition>,
 		 .description = "Place a root entity in the world, in double precision (adds a `WorldPosition` when it has "

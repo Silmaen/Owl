@@ -1387,6 +1387,8 @@ private:
 	std::vector<renderer::RenderGraph::Resource> m_sceneBehind;
 	/// Lights flaring in the frame being recorded, the brightest first.
 	std::array<renderer::LensFlareSource, renderer::LensFlare::g_maxSources> m_flareSources{};
+	/// Scene clock at the last flares of the main view, what their easing counts from.
+	std::optional<double> m_flareSeconds;
 	/// Projection and view of the render camera in the previous frame of Play, for the motion blur.
 	struct PreviousView {
 		/// Projection of the camera.

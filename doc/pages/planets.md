@@ -406,7 +406,8 @@ liquid showing in the cracks (lava, ice floes), `Veins` thin threads, `Swirl` wi
 | `oil`     | Black and iridescent                                          | 870             |
 | `plasma`  | Glowing violet and cyan swirls                                | 1200            |
 
-The deep colour of the liquid of the sea is the colour of the sea, an ocean or not.
+The deep colour of the liquid of the sea is the colour of the sea, an ocean or not. Ground at the very level of the sea
+is drawn as sea: a flat planet at its sea level (a gas giant under its cloud shells) is all sea, smooth from orbit.
 
 With `ocean` on, the sea is drawn as its liquid by the surface block of the terrain: its colour goes from the shallow
 colour at the shore to the deep colour (darkened with the depth, or the sea of the colour ramp) where it is `depth`

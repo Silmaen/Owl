@@ -664,14 +664,19 @@ auto SceneRenderer::recordDepthEffects(renderer::RenderGraph& ioGraph,
 		if (const auto flared = rendering().getLensFlare().recordLensFlares(
 					ioGraph, color, m_postDepth, post,
 					renderer::toDeviceClipSpace(rendering().getDevice(), camera, camera.getViewProjection()),
-					std::span{m_flareSources.data(), flares}, iFrameSize);
+					std::span{m_flareSources.data(), flares}, iFrameSize,
+					tracked && m_flareSeconds ? static_cast<float>(m_scene.m_materialSeconds - *m_flareSeconds) : 0.f);
 			flared.isValid())
 			color = flared;
 	}
+	if (tracked)
+		m_flareSeconds = m_scene.m_materialSeconds;
 	return color;
 }
 
 auto SceneRenderer::collectFlareSources() -> size_t {
+	// Apparent radius of the sun seen from the Earth, for a sun whose light has none.
+	constexpr float sunRadius = 0.00465f;
 	const bool editorMode = m_scene.status == Scene::Status::Editing;
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3 eye{eye4.x(), eye4.y(), eye4.z()};
@@ -684,7 +689,10 @@ auto SceneRenderer::collectFlareSources() -> size_t {
 			continue;
 		const math::Transform world = drawnWorld(entity);
 		const bool directional = light.type == component::Light::Type::Directional;
-		renderer::LensFlareSource source{.position = world.translation(), .directional = directional, .color = {}};
+		renderer::LensFlareSource source{.position = world.translation(),
+										 .directional = directional,
+										 .color = {},
+										 .id = static_cast<uint64_t>(entity.getUUID())};
 		float candela = light.intensity / (4.f * std::numbers::pi_v<float>);
 		float distance = (world.translation() - eye).norm();
 		if (directional) {
@@ -694,10 +702,16 @@ auto SceneRenderer::collectFlareSources() -> size_t {
 			// Dimmed by the planets that hide the disc from the eye, as its light is.
 			candela =
 					light.intensity * starFalloff(entity, seen) * getSunVisibility(source.position, seen.angularRadius);
+			source.angularRadius = std::max(seen.angularRadius, sunRadius);
 			distance = 0.f;
 		} else if (light.type == component::Light::Type::Spot) {
 			candela = light.intensity / std::numbers::pi_v<float>;
 		}
+		if (light.type == component::Light::Type::Disc || light.type == component::Light::Type::Sphere)
+			source.angularRadius = std::atan2(light.radius, std::max(distance, 1e-3f));
+		else if (light.type == component::Light::Type::Rectangle)
+			source.angularRadius =
+					std::atan2(0.5f * std::min(light.size.x(), light.size.y()), std::max(distance, 1e-3f));
 		const float value = rendering().getLensFlare().brightnessOf(candela, distance, exposure, light.flare);
 		if (value <= 1e-4f)
 			continue;
@@ -1540,7 +1554,7 @@ auto SceneRenderer::collectShadowChanges(ShadowSeen& ioSeen, const renderer::Sha
 			m_shadowChangeBoxes.push_back(renderer::measureShadowMove(
 					move, m_scene.m_spatialOriginBefore, m_scene.m_spatialOrigin, iAnchorBefore, iAnchor.pose));
 	if (!changes.everything) {
-		for (size_t index = m_scatterArrivals.size() - arrived; index < m_scatterArrivals.size(); ++index) {
+		for (size_t index = m_scatterArrivals.size() - static_cast<size_t>(arrived); index < m_scatterArrivals.size(); ++index) {
 			const auto& cell = m_scatterArrivals[index];
 			const auto body = std::ranges::find(m_shadowBodies, shadowKeyOf(cell.planet), &renderer::ShadowBody::id);
 			if (body == m_shadowBodies.end())

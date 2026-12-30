@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <variant>
@@ -1414,6 +1415,37 @@ TEST(LuaBindings, transformWorldPositionKeepsDoublePrecision) {
 	EXPECT_NEAR(inst.getPropertyFloat("origin").value_or(0), 1.5e11f, 1e5f);
 	ASSERT_TRUE(entity.hasComponent<scene::component::WorldPosition>());
 	EXPECT_NEAR(entity.getComponent<scene::component::Transform>().transform.translation().x(), 0.25f, 1e-4f);
+	core::Log::invalidate();
+}
+
+TEST(LuaBindings, transformWorldPositionOfAChildFollowsItsParent) {
+	core::Log::init(core::Log::Level::Off);
+	const auto scn = mkShared<scene::Scene>();
+	scn->shiftWorldOrigin({1.5e11, 0.0, 0.0});
+	auto planet = scn->createEntity("Planet");
+	planet.addComponent<scene::component::WorldPosition>().position = {1.5e11, 10.0, 0.0};
+	auto outpost = scn->createEntity("Outpost");
+	outpost.addComponent<scene::component::WorldPosition>().position = {1.5e11, 0.0, 0.0};
+	outpost.getComponent<scene::component::Hierarchy>().parentId = planet.getUUID();
+	outpost.getComponent<scene::component::Transform>().transform.translation() = {2.f, 0.f, 0.f};
+	const std::string script = "function on_create()\n"
+							   "  local x, y = transform.get_world_position(entity_id)\n"
+							   "  along = x - 150000000000.0\n"
+							   "  height = y\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const auto read = [&](const float iAlong, const float iHeight) -> void {
+		const ScriptInstance inst;
+		inst.setScene(scn.get());
+		ASSERT_TRUE(inst.createFromBuffer(data, "child_position_test", static_cast<uint64_t>(outpost.getUUID())));
+		inst.onCreate();
+		EXPECT_NEAR(inst.getPropertyFloat("along").value_or(-1.f), iAlong, 1e-4f);
+		EXPECT_NEAR(inst.getPropertyFloat("height").value_or(-1.f), iHeight, 1e-4f);
+	};
+	read(2.f, 10.f);
+	planet.getComponent<scene::component::Transform>().transform.rotation() = {0.f, 0.f,
+																			   std::numbers::pi_v<float> / 2.f};
+	read(0.f, 12.f);
 	core::Log::invalidate();
 }
 

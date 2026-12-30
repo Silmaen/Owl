@@ -142,6 +142,8 @@ protected:
 		auto& planet = body.addComponent<scene::component::Planet>();
 		planet.settings.radius = 1000.0;
 		planet.settings.heightScale = 0.f;
+		// No planet layer asks for the ground in these scenes.
+		EXPECT_TRUE(planet.hasSurface());
 		body.addComponent<scene::component::Spin>() = {.enabled = iSpinning, .axis = {0.f, 0.f, 1.f}, .period = 300.0};
 		placeOf(body) = {0.f, -1002.f, 0.f};
 	}

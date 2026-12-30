@@ -1,20 +1,21 @@
-// Lens flares of the bright lights and the sun. Mode 1 copies the scene colour into the flare target (one full-screen
-// quad); mode 0 adds the flare elements of every source over it, one instance per element: a glow with four streaks at
-// the source, a halo ring around the centre of the frame and `ghosts` discs along the line from the source through the
-// centre. The vertex stage measures how much of the source the depth of the frame lets through (16 taps around it,
-// reversed-Z: a nearer occluder holds a larger depth, an empty pixel 0) and scales its elements by it.
+// Lens flares of the bright lights and the sun. Mode 2 measures, one texel per source, how much of its disc the depth of
+// the frame lets through (32 taps, reversed-Z: a nearer occluder holds a larger depth, an empty pixel 0), eased from the
+// share of the frame before; mode 1 copies the scene colour into the flare target; mode 0 adds the flare elements of
+// every source over it, scaled by its share, one instance per element: a glow with four streaks at the source, a halo
+// ring around the centre of the frame and `ghosts` discs along the line from the source through the centre.
 //
 // Layout contract (must match `renderer::LensFlare`):
 //   binding 0 : UBO  - FlareParams
-//   binding 1 : Sampler2D[2] - 0 scene colour, 1 scene depth
+//   binding 1 : Sampler2D[3] - 0 scene colour, 1 scene depth, 2 shares of the sources (mode 2: of the frame before)
 
 struct FlareParams {
 	column_major float4x4 viewProjection;
 	float4 sources[8];// xyz world position (w 1) or direction towards the light (w 0).
-	float4 colors[8]; // rgb pre-exposed colour of the flare of each source.
+	float4 colors[8]; // rgb pre-exposed colour of the flare of each source, black for an empty slot.
+	float4 discs[8];  // x radius of the source on screen (half frame heights), y share of the way eased this frame.
 	float4 params;    // x ghost count, y ghost spacing, z halo radius, w glow size (fractions of the frame height).
-	float4 frame;     // xy frame size in pixels, z aspect ratio, w mode (0 elements, 1 copy).
-	uint4 counts;     // x number of sources.
+	float4 frame;     // xy frame size in pixels, z aspect ratio, w mode (0 elements, 1 copy, 2 shares).
+	uint4 counts;     // x number of slots.
 };
 
 [[vk::binding(0)]]
@@ -29,7 +30,7 @@ OWL_WEBGPU_TEXTURE_TABLE(gTextures)
 #else
 [[vk::binding(0)]]
 #endif
-Sampler2D gTextures[2];
+Sampler2D gTextures[3];
 #endif
 
 struct VertexInput {
@@ -66,19 +67,36 @@ static const float3 kGhostTints[3] = {
 
 static const float4 OUTSIDE = float4(2.0f, 2.0f, 2.0f, 1.0f);
 
-// Share of the source the depth lets through.
-float visibility(float2 ndc, float sourceDepth) {
+static const int kTaps = 32;
+
+// Where a source stands on the frame: xy, its depth in z, w 0 when it is behind the eye or far out of the frame.
+float4 placeOf(uint source) {
+	float4 position = gParams.sources[source];
+	float4 clip = mul(gParams.viewProjection, position);
+	if (clip.w <= 1e-5f || !any(gParams.colors[source].rgb > 0.0f))
+		return float4(0.0f, 0.0f, 0.0f, 0.0f);
+	float2 ndc = clip.xy / clip.w;
+	return float4(ndc, position.w > 0.5f ? clip.z / clip.w : 0.0f, any(abs(ndc) > 1.2f) ? 0.0f : 1.0f);
+}
+
+// Share of the disc of a source the depth lets through, over three pixels at least.
+float visibility(float2 ndc, float sourceDepth, float radius) {
 	float2 uv = ndc * 0.5f + 0.5f;
-	float2 texel = 2.0f / gParams.frame.xy;
+	float reach = max(radius * 0.5f, 3.0f / gParams.frame.y);
 	float seen = 0.0f;
-	for (int y = 0; y < 4; ++y) {
-		for (int x = 0; x < 4; ++x) {
-			float2 tap = saturate(uv + (float2(x, y) - 1.5f) * texel);
-			float depth = gTextures[1].SampleLevel(tap, 0.0f).r;
-			seen += depth <= sourceDepth + 1e-6f ? 1.0f : 0.0f;
-		}
+	for (int i = 0; i < kTaps; ++i) {
+		// A golden-angle spiral covers the disc evenly.
+		float angle = 2.3999632f * float(i);
+		float2 offset = float2(cos(angle) / gParams.frame.z, sin(angle)) * (reach * sqrt((float(i) + 0.5f) / float(kTaps)));
+		float depth = gTextures[1].SampleLevel(saturate(uv + offset), 0.0f).r;
+		seen += depth <= sourceDepth + 1e-6f ? 1.0f : 0.0f;
 	}
-	return seen / 16.0f;
+	return seen / float(kTaps);
+}
+
+// Share kept of a source by an earlier pass, negative when it was not on the frame.
+float shareOf(uint source) {
+	return gTextures[2].SampleLevel(float2((float(source) + 0.5f) / 8.0f, 0.5f), 0.0f).r;
 }
 
 [shader("vertex")]
@@ -98,16 +116,10 @@ VertexOutput vertexMain(VertexInput input, uint instanceId : SV_InstanceID) {
 	uint element = instanceId % perSource;
 	if (source >= gParams.counts.x)
 		return output;
-	float4 position = gParams.sources[source];
-	float4 clip = mul(gParams.viewProjection, position);
-	if (clip.w <= 1e-5f)
-		return output;
-	float2 ndc = clip.xy / clip.w;
-	if (any(abs(ndc) > 1.2f))
-		return output;
-	float sourceDepth = position.w > 0.5f ? clip.z / clip.w : 0.0f;
-	float seen = visibility(ndc, sourceDepth);
-	if (seen <= 0.0f)
+	float4 place = placeOf(source);
+	float2 ndc = place.xy;
+	float seen = shareOf(source);
+	if (place.w < 0.5f || seen <= 0.0f)
 		return output;
 	float3 color = gParams.colors[source].rgb * seen;
 	float2 centre = ndc;
@@ -135,6 +147,19 @@ VertexOutput vertexMain(VertexInput input, uint instanceId : SV_InstanceID) {
 FragmentOutput fragmentMain(FragmentInput input, float4 svPosition : SV_Position) {
 	FragmentOutput output;
 	output.entityID = -1;
+	if (gParams.frame.w > 1.5f) {
+		uint source = min(uint(svPosition.x), 7u);
+		float4 place = placeOf(source);
+		float share = -1.0f;
+		if (place.w > 0.5f) {
+			share = visibility(place.xy, place.z, gParams.discs[source].x);
+			float before = gParams.discs[source].y < 1.0f ? shareOf(source) : -1.0f;
+			if (before >= 0.0f && abs(share - before) > 0.004f)
+				share = lerp(before, share, gParams.discs[source].y);
+		}
+		output.color = float4(share, 0.0f, 0.0f, 1.0f);
+		return output;
+	}
 	if (gParams.frame.w > 0.5f) {
 		output.color = gTextures[0].SampleLevel(svPosition.xy / gParams.frame.xy, 0.0f);
 		return output;

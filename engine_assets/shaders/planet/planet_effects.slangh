@@ -547,10 +547,11 @@ void planetLiquidShade(inout MaterialSurface ioSurface, float3 position, float d
 // block (darker with the depth).
 void planetOcean(inout MaterialSurface ioSurface, float value, float3 position) {
 	float seaLevel = gMaterial.graph[3].w;
-	if ((planetLiquidModes() & 1) == 0 || value >= seaLevel)
+	// Ground at the very level of the sea is sea: the rounding of the height value must not choose pixel by pixel.
+	if ((planetLiquidModes() & 1) == 0 || value > seaLevel + 1e-5f)
 		return;
 	float4 sea = planetTable(PLANET_LIQUID_TEXEL + 1);
-	planetLiquidShade(ioSurface, position, (seaLevel - value) * sea.y, int(sea.x + 0.5f), ioSurface.base.rgb,
+	planetLiquidShade(ioSurface, position, max(seaLevel - value, 0.0f) * sea.y, int(sea.x + 0.5f), ioSurface.base.rgb,
 					  float3(0.0f, 0.0f, 0.0f), float2(0.0f, 0.0f));
 }
 
