@@ -249,21 +249,24 @@ public:
 	auto capture(SyncedBody& ioTracked) const -> bool {
 		if (ioTracked.space) {
 			const SpacePose pose = jolt->getSpacePose(ioTracked.body);
-			ioTracked.invalid = !isFinite(pose.position) || !isFinite(pose.rotation);
+			const auto& place = pose.position;
+			const auto& turn = pose.rotation;
+			ioTracked.invalid = !areFinite(place.x(), place.y(), place.z(), turn.x(), turn.y(), turn.z(), turn.w());
 			if (!ioTracked.invalid)
 				ioTracked.currentSpace = pose;
 		} else {
 			const BodyPose pose = jolt->getPose(ioTracked.body);
-			ioTracked.invalid = !isFinite(pose.position) || !std::isfinite(pose.angle);
+			ioTracked.invalid = !areFinite(pose.position.x(), pose.position.y(), pose.angle);
 			if (!ioTracked.invalid)
 				ioTracked.current = pose;
 		}
 		return !ioTracked.invalid;
 	}
 
-	template<typename Vector>
-	static auto isFinite(const Vector& iVector) -> bool {
-		return std::ranges::all_of(iVector, [](const float iValue) -> bool { return std::isfinite(iValue); });
+	// One test for all the values: x * 0 is 0 for a finite number, NaN for the others.
+	template<typename... Floats>
+	static auto areFinite(const Floats... iValues) -> bool {
+		return !std::isnan(((iValues * 0.f) + ...));
 	}
 
 	// A body flagged by `capture` goes back to its last finite pose, still, and is reported once.

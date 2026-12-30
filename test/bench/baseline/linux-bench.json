@@ -1113,11 +1113,11 @@
       "items": 60,
       "batch": 1,
       "samples": 15,
-      "median_ns": 3632192.0,
-      "p25_ns": 3614730.0,
-      "p75_ns": 3729797.0,
-      "min_ns": 3583301.0,
-      "max_ns": 3865048.0
+      "median_ns": 4266571.0,
+      "p25_ns": 4241567.5,
+      "p75_ns": 4299677.0,
+      "min_ns": 4176194.0,
+      "max_ns": 4356390.0
     },
     {
       "name": "physics/step_settled_mt2/100_bodies",
@@ -1146,11 +1146,11 @@
       "items": 60,
       "batch": 1,
       "samples": 15,
-      "median_ns": 3687926.0,
-      "p25_ns": 3620667.0,
-      "p75_ns": 3852861.0,
-      "min_ns": 3561580.0,
-      "max_ns": 3991813.0
+      "median_ns": 4281658.0,
+      "p25_ns": 4260459.5,
+      "p75_ns": 4296813.5,
+      "min_ns": 4188278.0,
+      "max_ns": 4360510.0
     },
     {
       "name": "physics/step_settled_mt4/100_bodies",
@@ -1179,11 +1179,11 @@
       "items": 60,
       "batch": 1,
       "samples": 15,
-      "median_ns": 3635823.0,
-      "p25_ns": 3628035.5,
-      "p75_ns": 3855025.5,
-      "min_ns": 3597340.0,
-      "max_ns": 4023592.0
+      "median_ns": 4312738.0,
+      "p25_ns": 4255850.0,
+      "p75_ns": 4349301.0,
+      "min_ns": 4225644.0,
+      "max_ns": 4494120.0
     },
     {
       "name": "physics/step_settled_mt8/100_bodies",
@@ -1749,35 +1749,35 @@
     {
       "name": "sample/editor_update/platformer_house",
       "items": 1,
-      "batch": 337,
+      "batch": 290,
       "samples": 15,
-      "median_ns": 35307.0,
-      "p25_ns": 35286.6,
-      "p75_ns": 35322.5,
-      "min_ns": 35268.3,
-      "max_ns": 35340.8
+      "median_ns": 41144.5,
+      "p25_ns": 41129.7,
+      "p75_ns": 41174.8,
+      "min_ns": 41101.7,
+      "max_ns": 41383.7
     },
     {
       "name": "sample/editor_update/raycast_demo",
       "items": 1,
-      "batch": 218,
+      "batch": 169,
       "samples": 15,
-      "median_ns": 54598.1,
-      "p25_ns": 54571.3,
-      "p75_ns": 54679.5,
-      "min_ns": 54552.3,
-      "max_ns": 54921.0
+      "median_ns": 70367.9,
+      "p25_ns": 70337.5,
+      "p75_ns": 70425.7,
+      "min_ns": 70324.5,
+      "max_ns": 70479.5
     },
     {
       "name": "sample/editor_update/settings_menu",
       "items": 1,
-      "batch": 300,
+      "batch": 256,
       "samples": 15,
-      "median_ns": 39250.2,
-      "p25_ns": 39202.5,
-      "p75_ns": 39278.0,
-      "min_ns": 39119.6,
-      "max_ns": 39308.9
+      "median_ns": 46320.1,
+      "p25_ns": 46285.1,
+      "p75_ns": 46337.6,
+      "min_ns": 46164.6,
+      "max_ns": 46555.8
     },
     {
       "name": "sample/editor_update/tavern",
@@ -1839,11 +1839,11 @@
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 965441.0,
-      "p25_ns": 964812.0,
-      "p75_ns": 966558.5,
-      "min_ns": 961600.0,
-      "max_ns": 981784.0
+      "median_ns": 1119933.0,
+      "p25_ns": 1118955.0,
+      "p75_ns": 1120876.0,
+      "min_ns": 1115463.0,
+      "max_ns": 1153667.0
     },
     {
       "name": "sample/load/game_over",
@@ -1894,11 +1894,11 @@
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 3054728.0,
-      "p25_ns": 3049733.5,
-      "p75_ns": 3058184.0,
-      "min_ns": 3047184.0,
-      "max_ns": 3067229.0
+      "median_ns": 3554033.0,
+      "p25_ns": 3547991.5,
+      "p75_ns": 3556792.0,
+      "min_ns": 3538877.0,
+      "max_ns": 3562694.0
     },
     {
       "name": "sample/load/raycast_demo",
@@ -1916,11 +1916,11 @@
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 605191.0,
-      "p25_ns": 599079.0,
-      "p75_ns": 608193.5,
-      "min_ns": 596111.0,
-      "max_ns": 610568.0
+      "median_ns": 705833.0,
+      "p25_ns": 700944.5,
+      "p75_ns": 706357.5,
+      "min_ns": 694868.0,
+      "max_ns": 709395.0
     },
     {
       "name": "sample/load/tavern",
@@ -3027,22 +3027,22 @@
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 220774.0,
-      "p25_ns": 220495.0,
-      "p75_ns": 221438.0,
-      "min_ns": 219726.0,
-      "max_ns": 229574.0
+      "median_ns": 385045.0,
+      "p25_ns": 384416.5,
+      "p75_ns": 392972.5,
+      "min_ns": 383717.0,
+      "max_ns": 394473.0
     },
     {
       "name": "sample/editor_update/hud_widgets",
       "items": 1,
-      "batch": 226,
+      "batch": 124,
       "samples": 15,
-      "median_ns": 52763.1,
-      "p25_ns": 52733.7,
-      "p75_ns": 52776.0,
-      "min_ns": 52722.3,
-      "max_ns": 52837.2
+      "median_ns": 96418.3,
+      "p25_ns": 96397.2,
+      "p75_ns": 96453.8,
+      "min_ns": 96345.7,
+      "max_ns": 96509.6
     },
     {
       "name": "sample/load/persistent_world",
@@ -3080,13 +3080,13 @@
     {
       "name": "sample/editor_update/planet_walk",
       "items": 1,
-      "batch": 1333,
+      "batch": 1000,
       "samples": 15,
-      "median_ns": 8622.2,
-      "p25_ns": 8604.6,
-      "p75_ns": 8647.1,
-      "min_ns": 8584.0,
-      "max_ns": 8708.6
+      "median_ns": 10499.4,
+      "p25_ns": 10461.1,
+      "p75_ns": 10584.7,
+      "min_ns": 10444.7,
+      "max_ns": 10670.5
     },
     {
       "name": "sample/load/subspaces",
@@ -3109,6 +3109,237 @@
       "p75_ns": 8212.1,
       "min_ns": 8156.3,
       "max_ns": 8255.2
+    },
+    {
+      "name": "script/assembly/aero_per_part/500_parts",
+      "items": 500,
+      "batch": 12,
+      "samples": 15,
+      "median_ns": 926978.8,
+      "p25_ns": 924892.2,
+      "p75_ns": 929929.7,
+      "min_ns": 922619.4,
+      "max_ns": 933480.1
+    },
+    {
+      "name": "script/assembly/aero_batch/500_parts",
+      "items": 500,
+      "batch": 24,
+      "samples": 15,
+      "median_ns": 488810.5,
+      "p25_ns": 488611.2,
+      "p75_ns": 488846.9,
+      "min_ns": 488353.6,
+      "max_ns": 489223.8
+    },
+    {
+      "name": "script/assembly/pose_per_part/500_parts",
+      "items": 500,
+      "batch": 26,
+      "samples": 15,
+      "median_ns": 455333.2,
+      "p25_ns": 455075.3,
+      "p75_ns": 455421.8,
+      "min_ns": 454771.7,
+      "max_ns": 456560.8
+    },
+    {
+      "name": "script/assembly/pose_batch/500_parts",
+      "items": 500,
+      "batch": 55,
+      "samples": 15,
+      "median_ns": 211516.2,
+      "p25_ns": 211379.7,
+      "p75_ns": 211589.9,
+      "min_ns": 211309.2,
+      "max_ns": 211753.7
+    },
+    {
+      "name": "sample/load/large_assembly",
+      "items": 1,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 7462449.0,
+      "p25_ns": 7454836.0,
+      "p75_ns": 7476313.0,
+      "min_ns": 7419496.0,
+      "max_ns": 7499047.0
+    },
+    {
+      "name": "sample/editor_update/large_assembly",
+      "items": 1,
+      "batch": 123,
+      "samples": 15,
+      "median_ns": 97394.7,
+      "p25_ns": 97354.9,
+      "p75_ns": 97424.8,
+      "min_ns": 97309.0,
+      "max_ns": 97709.3
+    },
+    {
+      "name": "sample/load/liquid_lakes",
+      "items": 1,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 319602.0,
+      "p25_ns": 319183.0,
+      "p75_ns": 328367.0,
+      "min_ns": 318135.0,
+      "max_ns": 330218.0
+    },
+    {
+      "name": "sample/editor_update/liquid_lakes",
+      "items": 1,
+      "batch": 812,
+      "samples": 15,
+      "median_ns": 14735.9,
+      "p25_ns": 14721.9,
+      "p75_ns": 14745.2,
+      "min_ns": 14702.9,
+      "max_ns": 14755.4
+    },
+    {
+      "name": "budget/frame/far_orbit/cockpit",
+      "items": 1,
+      "batch": 20,
+      "samples": 15,
+      "median_ns": 572084.2,
+      "p25_ns": 571174.6,
+      "p75_ns": 575946.6,
+      "min_ns": 569975.1,
+      "max_ns": 582494.4
+    },
+    {
+      "name": "budget/frame/far_orbit/small_body_close",
+      "items": 1,
+      "batch": 20,
+      "samples": 15,
+      "median_ns": 580311.8,
+      "p25_ns": 576164.9,
+      "p75_ns": 582085.8,
+      "min_ns": 573722.1,
+      "max_ns": 601865.4
+    },
+    {
+      "name": "budget/frame/planet_walk/ground",
+      "items": 1,
+      "batch": 100,
+      "samples": 15,
+      "median_ns": 104543.8,
+      "p25_ns": 104465.3,
+      "p75_ns": 104609.2,
+      "min_ns": 104270.1,
+      "max_ns": 104842.1
+    },
+    {
+      "name": "planet/scatter/select_free_shape",
+      "items": 1,
+      "batch": 126,
+      "samples": 15,
+      "median_ns": 92141.8,
+      "p25_ns": 92092.2,
+      "p75_ns": 92169.5,
+      "min_ns": 91998.8,
+      "max_ns": 92274.8
+    },
+    {
+      "name": "planet/scatter/select_ground",
+      "items": 1,
+      "batch": 31,
+      "samples": 15,
+      "median_ns": 381185.3,
+      "p25_ns": 381083.9,
+      "p75_ns": 381233.7,
+      "min_ns": 380838.3,
+      "max_ns": 381433.1
+    },
+    {
+      "name": "planet/scatter/objects_again",
+      "items": 1,
+      "batch": 233,
+      "samples": 15,
+      "median_ns": 51224.3,
+      "p25_ns": 51219.5,
+      "p75_ns": 51230.0,
+      "min_ns": 51192.5,
+      "max_ns": 51252.8
+    },
+    {
+      "name": "planet/rivers/sync_24_at_rest",
+      "items": 1,
+      "batch": 2350,
+      "samples": 15,
+      "median_ns": 5086.8,
+      "p25_ns": 5085.4,
+      "p75_ns": 5089.6,
+      "min_ns": 5081.2,
+      "max_ns": 5090.9
+    },
+    {
+      "name": "planet/landform/ground_free_shape",
+      "items": 1,
+      "batch": 1261,
+      "samples": 15,
+      "median_ns": 9504.9,
+      "p25_ns": 9504.6,
+      "p75_ns": 9507.0,
+      "min_ns": 9503.7,
+      "max_ns": 9531.9
+    },
+    {
+      "name": "planet/cull/ground_view",
+      "items": 451,
+      "batch": 307,
+      "samples": 15,
+      "median_ns": 39170.1,
+      "p25_ns": 39157.9,
+      "p75_ns": 39203.0,
+      "min_ns": 39144.6,
+      "max_ns": 39301.2
+    },
+    {
+      "name": "assembly/frame/500_parts_separate",
+      "items": 500,
+      "batch": 30,
+      "samples": 15,
+      "median_ns": 385708.2,
+      "p25_ns": 385544.0,
+      "p75_ns": 386009.7,
+      "min_ns": 385345.0,
+      "max_ns": 386280.9
+    },
+    {
+      "name": "assembly/frame/500_parts_merged",
+      "items": 500,
+      "batch": 99,
+      "samples": 15,
+      "median_ns": 120348.7,
+      "p25_ns": 120287.7,
+      "p75_ns": 120374.8,
+      "min_ns": 120146.9,
+      "max_ns": 120818.6
+    },
+    {
+      "name": "assembly/frame/200_far_assemblies_merged",
+      "items": 200,
+      "batch": 20,
+      "samples": 15,
+      "median_ns": 583423.3,
+      "p25_ns": 583121.2,
+      "p75_ns": 583660.8,
+      "min_ns": 582763.3,
+      "max_ns": 584237.0
+    },
+    {
+      "name": "assembly/frame/200_far_assemblies_impostors",
+      "items": 200,
+      "batch": 23,
+      "samples": 15,
+      "median_ns": 500959.8,
+      "p25_ns": 500744.2,
+      "p75_ns": 501046.3,
+      "min_ns": 500483.0,
+      "max_ns": 502669.4
     }
   ],
   "metrics": [

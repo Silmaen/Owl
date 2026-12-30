@@ -34,11 +34,14 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -217,9 +220,54 @@ auto openSlot(const std::filesystem::path& iSlotPath, const std::filesystem::pat
 	return {};
 }
 
+// Size and date of a file as it was written.
+struct FileStamp {
+	uintmax_t size = 0;
+	std::filesystem::file_time_type date;
+
+	auto operator==(const FileStamp&) const -> bool = default;
+};
+
+auto stampOf(const std::filesystem::path& iPath) -> std::optional<FileStamp> {
+	std::error_code error;
+	FileStamp stamp{.size = file_size(iPath, error), .date = {}};
+	if (!error)
+		stamp.date = last_write_time(iPath, error);
+	return error ? std::nullopt : std::optional{stamp};
+}
+
+// The slot files this process wrote: one left untouched since is known to read, without parsing it again.
+class WrittenSaves {
+public:
+	void note(const std::filesystem::path& iPath) {
+		const auto stamp = stampOf(iPath);
+		const std::scoped_lock<std::mutex> lock{m_mutex};
+		if (stamp)
+			m_stamps.insert_or_assign(iPath.string(), *stamp);
+		else
+			m_stamps.erase(iPath.string());
+	}
+
+	[[nodiscard]] auto isUntouched(const std::filesystem::path& iPath) -> bool {
+		const auto stamp = stampOf(iPath);
+		const std::scoped_lock<std::mutex> lock{m_mutex};
+		const auto found = m_stamps.find(iPath.string());
+		return stamp && found != m_stamps.end() && found->second == *stamp;
+	}
+
+private:
+	std::mutex m_mutex;
+	std::unordered_map<std::string, FileStamp> m_stamps;
+};
+
+auto writtenSaves() -> WrittenSaves& {
+	static WrittenSaves saves;
+	return saves;
+}
+
 // Keep the slot file as the backup before it is written again, unless it does not read (the backup stays).
 void keepBackup(const std::filesystem::path& iSlotPath, const std::filesystem::path& iBackupPath) {
-	if (readSaveFile(iSlotPath) == nullptr)
+	if (!writtenSaves().isUntouched(iSlotPath) && readSaveFile(iSlotPath) == nullptr)
 		return;
 	std::error_code error;
 	if (std::filesystem::copy_file(iSlotPath, iBackupPath, std::filesystem::copy_options::overwrite_existing, error);
@@ -307,6 +355,7 @@ auto SaveManager::save(const uint32_t iSlot, const shared<Scene>& iScene, const 
 			OWL_CORE_ERROR("SaveManager: Cannot write to slot {}: {}.", iSlot, describe(written.error()))
 			return false;
 		}
+		writtenSaves().note(getSlotPath(iSlot));
 		OWL_CORE_INFO("SaveManager: Saved to slot {} at {}.", iSlot, timestamp)
 		return true;
 	} catch (const std::exception& e) {
