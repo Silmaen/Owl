@@ -1,25 +1,32 @@
 ---
 name: check
-description: Pre-handoff gate for Owl changes — build, tests, CodeStyle and clang-tidy inside Docker; `--quick` for the fast loop, `--fix` to apply the formatters first
+description: Pre-handoff gate for Owl changes — CodeStyle, build, tests and clang-tidy inside Docker, bounded to 8 cores. Use before calling a change done; `--quick` for the loop while working, `--fix` to apply the formatters first
 ---
 
 # Check the current change before handing it back
 
-Arguments: `--quick` runs the fast loop only (what a draft merge request gets from the CI), `--fix` applies the
-formatters before the checks. Without `--quick`, run the full gate: it is what a ready merge request gets.
+Arguments: `--quick` checks the touched code only; `--fix` applies the formatters first. Without `--quick`, the full gate
+runs: **once**, when the work is finished, never between two iterations nor for a small fix after a red CI job.
 
-Run what the diff requires, in this order, stopping at the first failure:
+`RUN` below is `./docker_run.sh taskset -c 0-7 nice -n 19`. One heavy command at a time. Stop at the first failure.
 
-1. `git diff --stat main...HEAD` plus `git status` to know what changed (C++, Python, docs, shaders, CI).
-2. `--fix` only, on the changed files: `./docker_run.sh clang-format -i <C++ files>` and
-   `./docker_run.sh poetry run ruff check --fix ci ci_action.py` then `./docker_run.sh poetry run ruff format ci ci_action.py`.
-3. C++ or CMake changed: `build` skill on `linux-clang-release`, then `test` skill:
-   - `--quick`: only the test categories the diff touches (`owl_<cat>_tests_unit_test`, or `ctest -R <cat>`);
-   - otherwise the whole suite without the `slow` label, as the CI does.
-4. Always: `./docker_run.sh poetry run python ci_action.py CodeStyle linux-clang-release`.
-5. `--quick` stops here. Otherwise, C++ changed: `./docker_run.sh cmake --preset linux-clang-tidy -S .` if not
-   configured, commit, then `./docker_run.sh poetry run python ci_action.py ClangTidy linux-clang-tidy -- --diff_base=main`.
-6. Docs or public API changed: `./docker_run.sh poetry run python ci_action.py Documentation linux-clang-release`.
-7. Check that `doc/pages/changelog.md` `[Unreleased]` and `doc/pages/roadmap.md` reflect the change.
+1. `git diff --stat main...HEAD` and `git status` to know what changed (C++, Python, docs, shaders, CI).
+2. `--fix`, on the changed files: `./docker_run.sh clang-format -i <C++ files>`,
+   `./docker_run.sh poetry run ruff check --fix ci ci_action.py`, `./docker_run.sh poetry run ruff format ci ci_action.py`.
+3. `RUN poetry run python ci_action.py CodeStyle linux-clang-release`.
+4. C++, shaders or CMake changed:
+   - `--quick`: build the touched targets, run the touched test categories and scenarios.
+   - full: `./docker_run.sh cmake --preset linux-clang-release -S . -DOWL_WARNINGS_AS_ERRORS=ON` (the CI has it on), then
+     `RUN cmake --build output/build/linux-clang-release -- -k 0` to see every error at once, then
+     `RUN ctest --test-dir output/build/linux-clang-release --output-on-failure -j8 -LE slow`.
+5. `--quick` stops here.
+6. C++ changed: **commit first** (the scope ignores the working tree), `./docker_run.sh cmake --preset linux-clang-tidy
+   -S .` when not configured or when a `.cpp` was added (a missing file is skipped in silence), then
+   `RUN poetry run python ci_action.py ClangTidy linux-clang-tidy -- --diff_base=main`.
+7. Public API changed: grep the old calls in `source/owl/private/**/{windows,android,webgpu}` and in `test/bench/`, which
+   the Linux release preset does not compile.
+8. Docs or public API changed: `RUN poetry run python ci_action.py Documentation linux-clang-release`. An Owl Nest help
+   page is also looked at in the help panel (`tools/doc/capture_nest.py`).
+9. `doc/pages/changelog.md` `[Unreleased]` and `doc/pages/roadmap.md` reflect the change.
 
 Report each step as passed / failed / skipped (with the reason), quoting the first error of a failure.

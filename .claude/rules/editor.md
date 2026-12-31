@@ -75,6 +75,10 @@ New panels follow the `SceneSettings` wiring pattern. `EditorLayer` only routes:
 packaging `GamePackager`, project and asset opening `EditorLayerProject.cpp` (extension table `classifyAsset`). Put
 new logic in a panel, document or command, not in `EditorLayer`.
 
+A view showing properties uses the inspector widgets (`gui::widgets`: `sectionHeader` / `endSection`, `beginProperties` /
+`endProperties`, `propertyFloat`, `propertyVec3`, `propertyBool`, `propertyText`, `propertyLabel`, `propertyReset`,
+`emptyState`), never raw `ImGui::DragFloat` or `Checkbox`. Reference: `AnimationDocument::renderProperties`.
+
 ## Script debugging and Lua console
 
 - `panel::ScriptDebugPanel` (**Script Debug**, docked with the Console): the `BreakpointHit` with Continue / Open and the
@@ -91,4 +95,5 @@ new logic in a panel, document or command, not in `EditorLayer`.
   robots outside its home page: this user agent is the known client it lets through and counts as a person, not a
   robot; any other user agent naming OwlNest (`OwlNest/0.7`, `owlnest/0.7.0`, `OwlNest/0.7.0 libcurl/8.5`) gets
   a 403 on every request (`KNOWN_CLIENTS` in
-  `delivery/stats_utils.py`, `$is_script` / `$is_robot` in `server/config/http.d/Django_server.conf`).
+  `server/scripts/delivery/stats_utils.py`, `$is_script` / `$is_robot` in `server/config/http.d/Django_server.conf` of the
+  OwlDelivery repository).

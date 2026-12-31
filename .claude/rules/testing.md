@@ -117,7 +117,13 @@ Inside Docker (see root `CLAUDE.md`), Clang presets only:
 ./docker_run.sh bash -c 'cd output/build/linux-clang-release && bin/owl_scene_tests_unit_test --gtest_filter="SceneHierarchy.*"'
 ./docker_run.sh poetry run python ci_action.py Test linux-clang-release
 ```
-The whole suite runs in a few seconds once built (Release; debug + coverage is slower).
+Bound the full suite as in the root `CLAUDE.md`; while working, run only the touched categories and scenarios
+(`ctest -E scenario` for the essential set), the whole suite once before handing over.
+
+## Cost of a test
+
+A test is short: minimal data (a 2049×2 map rather than 4096²), one shader target when the code does not depend on the
+backend, one scenario per scene chaining its checks, benchmarks in `test/bench/` only. Measure what a branch adds.
 
 ## Order independence and sanitizers
 
@@ -150,8 +156,8 @@ ctest starts it first). The `GameExporterFixture` cases keep a cache of their ow
 ## Conventions
 
 - Test names: `TEST(Module, Behavior)` — e.g., `TEST(Scene, CopyCreatesIndependentScene)`
-- Existing categories (one folder each): core, debug, event, export, font, gui, input, io, layer, math, mesh, physics,
-  render, renderer, runner, scene, script, sound, voxel, owlnest (editor: links the `OwlNestCore` static library,
+- Existing categories (one folder each): core, debug, event, export, font, gui, input, io, layer, math, mesh, network,
+  physics, plugin, render, renderer, runner, scene, script, sound, voxel, owlnest (editor: links the `OwlNestCore` static library,
   skipped when `OWL_BUILD_NEST` is off)
 - Optional modules: `physics_tests`, `script_tests`, `gui_tests` are skipped with their module (`OWL_MODULE_*`); a test
   elsewhere that needs a module starts with `OWL_REQUIRE_MODULE(PHYSICS)` (at the end of a fixture's `SetUp` for

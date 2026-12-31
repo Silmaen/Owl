@@ -46,6 +46,7 @@
     "ask": [
       "Bash(git push:*)",
       "Bash(gh pr create:*)",
+      "Bash(glab mr create:*)",
       "Bash(git reset --hard:*)",
       "Bash(git clean:*)",
       "Bash(git checkout -- :*)"

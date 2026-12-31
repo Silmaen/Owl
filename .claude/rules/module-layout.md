@@ -12,18 +12,23 @@ module.
 
 ## Rule per module
 
-| Module                                                                    | What lives here                                                                                                                                                                                                                                                                                                                                                                                    |
-|---------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `app`                                                                     | Application lifecycle: `Application`, `AppParams`, `EntryPoint`, the `layer/` stack (`Layer`, `LayerStack`).                                                                                                                                                                                                                                                                                       |
-| `core`                                                                    | Foundation primitives every module may depend on: `Log`, `Assert`, `UUID`, `Serializer`, `Timestep`, `expected`, `Environment`, `Macros`, `task/`, `utils/` (`StringUtils`).                                                                                                                                                                                                                       |
-| `data`                                                                    | Owned data structures **and their loaders/libraries**: `geometry` (mesh + `MeshLoader`), `fonts` (Font + `FontLibrary`), `assets` (Asset + `AssetLibrary` + `pack` = `.owlpack` bundling/scanning), `extradata`, `voxel`, `meshrange` (mesh-iteration accessors).                                                                                                                                  |
-| `io`                                                                      | **External device / peripheral channels only**: `serial`, `video`. Not files, not asset bundling.                                                                                                                                                                                                                                                                                                  |
-| `platform`                                                                | OS / native-platform services: `FileDialog` (native picker), `fileToString` (`FileUtils`), `writeFileAtomic` (`AtomicFile`), `openExternalUrl`, `DesktopEntry`, `FileWatcher` (hot reload poller).                                                                                                                                                                                                 |
-| `scene`                                                                   | ECS world, **all** ECS components (`scene::component`), tilemap, prefab, save / settings.                                                                                                                                                                                                                                                                                                          |
-| `renderer`                                                                | Draw path + `gpu/` backends + camera types and camera controllers.                                                                                                                                                                                                                                                                                                                                 |
-| `gui`                                                                     | ImGui widgets (`widgets`) and per-component render helpers (`component`).                                                                                                                                                                                                                                                                                                                          |
-| `network`                                                                 | Transports (`Transport`, `LoopbackTransport`, `ConditionedTransport`, `MixedTransport`, the ENet backend in `private/network/enet/`), sessions (`NetServer`, `NetClient`), the game session (`GameSession`: lobby, remote calls, lockstep, replication, interest management, lag compensation, with `Match`, `LockstepBuffer`, `InterestManager`, `LagCompensation`), `ByteWriter` / `ByteReader`. |
-| `event`, `input`, `window`, `sound`, `script`, `debug`, `physics`, `math` | Their namesake domain.                                                                                                                                                                                                                                                                                                                                                                             |
+- `app`: Application lifecycle: `Application`, `AppParams`, `EntryPoint`, the `layer/` stack (`Layer`, `LayerStack`).
+- `core`: Foundation primitives every module may depend on: `Log`, `Assert`, `UUID`, `Serializer`, `Timestep`,
+  `expected`, `Environment`, `Macros`, `task/`, `utils/` (`StringUtils`).
+- `data`: Owned data structures **and their loaders/libraries**: `geometry` (mesh + `MeshLoader`), `fonts` (Font +
+  `FontLibrary`), `assets` (Asset + `AssetLibrary` + `pack` = `.owlpack` bundling/scanning), `extradata`, `voxel`,
+  `meshrange` (mesh-iteration accessors).
+- `io`: **External device / peripheral channels only**: `serial`, `video`. Not files, not asset bundling.
+- `platform`: OS / native-platform services: `FileDialog` (native picker), `fileToString` (`FileUtils`),
+  `writeFileAtomic` (`AtomicFile`), `openExternalUrl`, `DesktopEntry`, `FileWatcher` (hot reload poller).
+- `scene`: ECS world, **all** ECS components (`scene::component`), tilemap, prefab, save / settings.
+- `renderer`: Draw path + `gpu/` backends + camera types and camera controllers.
+- `gui`: ImGui widgets (`widgets`) and per-component render helpers (`component`).
+- `network`: Transports (`Transport`, `LoopbackTransport`, `ConditionedTransport`, `MixedTransport`, the ENet backend
+  in `private/network/enet/`), sessions (`NetServer`, `NetClient`), the game session (`GameSession`: lobby, remote
+  calls, lockstep, replication, interest management, lag compensation, with `Match`, `LockstepBuffer`,
+  `InterestManager`, `LagCompensation`), `ByteWriter` / `ByteReader`.
+- `event`, `input`, `window`, `sound`, `script`, `debug`, `physics`, `math`: Their namesake domain.
 
 ## Optional modules (`OWL_MODULE_*`)
 
@@ -39,26 +44,14 @@ do not include each other. `CodeStyle` enforces it (`module-deps`, stack in `ci/
 implementation files may reach up (e.g. `data/assets/AssetSearchPaths.cpp` reads the application's asset folders).
 A public header includes no third-party header but EnTT (imgui in `gui/`): `public-deps`, same check.
 
-| Layer | Modules                               |
-|-------|---------------------------------------|
-| 11    | `gui`                                 |
-| 10    | `app`                                 |
-| 9     | `physics`, `network`                  |
-| 8     | `scene`                               |
-| 7     | `sound`                               |
-| 6     | `io`, `window`                        |
-| 5     | `renderer`                            |
-| 4     | `data`                                |
-| 3     | `event`                               |
-| 2     | `input`                               |
-| 1     | `math`, `debug`, `platform`, `script` |
-| 0     | `core`                                |
+From the top: `gui` > `app` > `physics`, `network` > `scene` > `sound` > `io`, `window` > `renderer` > `data` > `event` >
+`input` > `math`, `debug`, `platform`, `script` > `core`.
 
 To use a higher module from a public header, forward-declare its type (`Application.h` does it for `gui::UiLayer`,
 `Renderer2D.h` for `scene::component::SpriteRenderer`) or move the shared type down (`scene::PhysicsSettings`,
 `scene::PhysicsSnapshot`, aliased in `physics`). A new module gets a layer in `LAYERS`.
 
-## Key distinctions (learned the hard way)
+## Key distinctions
 
 - **`io` is devices, not files.** `io/` is for external device / peripheral channels (`serial`, `video`)
   — **not** filesystem helpers, file dialogs, or asset bundling. Those are `platform/` and `data/`.

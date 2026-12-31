@@ -71,7 +71,7 @@ float4 texColor = u_Textures[NonUniformResourceIndex(texIndex)].Sample(u_Sampler
 
 - Source: `engine_assets/shaders/<renderer>/<name>.slang`
 - Compiled at build time by `OwlShaderBake` (`source/tools/`) into `bin/assets/shaders/<renderer>/spirv/<api>/`;
-  at runtime `loadOrCompileSpirv()` reads the `.spv` cache, then that output, and calls `compileSlangToSpirv()` only
+  at runtime `loadOrCompileSpirv()` reads the `.spv` cache, then that output, and compiles only
   when neither matches the cache key (hash-based invalidation): never put Slang back on the startup path
 - Stored SPIR-V goes through `checkSpirv()` before any driver: invalid SPIR-V is undefined behaviour (Mesa ANV crashed
   with SIGFPE on the next compute pipeline). A refusal by the driver goes through `recompileSpirv()` once (Vulkan

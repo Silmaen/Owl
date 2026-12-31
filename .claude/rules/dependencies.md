@@ -20,7 +20,7 @@ external sources into the repo. Check ConanCenter and `conan/recipes/` before as
 - ConanCenter first. A recipe missing there goes in `conan/recipes/<name>/` (CCI layout: `config.yml` +
   `all/conanfile.py` + `all/conandata.yml`), served as the `owl-local` local-recipes-index remote. Keep it
   minimal and list it in `doc/pages/design/dependencies.md`.
-- Pin exact versions in `conanfile.py`. Profiles are versioned in `conan/profiles/` (`<os>-<compiler>`, picked from
+- Pin exact versions in `conanfile.py`, the latest that works; never fix a problem by downgrading a dependency. Profiles are versioned in `conan/profiles/` (`<os>-<compiler>`, picked from
   the compiler). No profile per build type or sanitizer: third parties are Release and never instrumented.
 - `conan.lock` pins every recipe revision and is always used. After touching `conanfile.py` or a local recipe,
   regenerate it with the `conan lock create` commands of the design page and commit it with the change.
