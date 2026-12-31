@@ -239,8 +239,9 @@ TEST_F(ShadowCascadesTest, aTurningPlanetKeepsItsGroundOnTheGrid) {
 		ASSERT_EQ(cascades.count, 1u);
 		const auto& cascade = cascades.cascades[0];
 		const double fraction = fractionOf(texelsBetween(ground.z(), cascade.center.z(), cascade.texelWorldSize));
-		if (frame > 0)
+		if (frame > 0) {
 			EXPECT_LT(wrappedDistance(fraction, previous), 0.02);
+		}
 		previous = fraction;
 		// The same frame without the snap origin: the ground drifts across the texels of the fixed grid.
 		const auto fixed = computeShadowCascades(camera, settings);
