@@ -461,8 +461,8 @@ auto describeOrbit(const scene::Entity& iEntity, const std::span<const FieldSour
 									.state = relative};
 }
 
-auto sampleOrbit(const PhysicCommand::OrbitInfo& iOrbit, const math::vec3d& iCentre, const uint32_t iPoints)
-		-> std::vector<math::vec3d> {
+auto sampleOrbit(const scene::Entity& iEntity, const PhysicCommand::OrbitInfo& iOrbit, const math::vec3d& iCentre,
+				 const uint32_t iPoints) -> std::vector<math::vec3d> {
 	std::vector<math::vec3d> points;
 	if (iPoints == 0 || iOrbit.gravitationalParameter <= 0.0)
 		return points;
@@ -472,7 +472,10 @@ auto sampleOrbit(const PhysicCommand::OrbitInfo& iOrbit, const math::vec3d& iCen
 	const double start =
 			elements.isClosed() ? std::remainder(elements.meanAnomaly, 2.0 * std::numbers::pi) : elements.meanAnomaly;
 	double end = start + 2.0 * std::numbers::pi;
-	double limit = iOrbit.sphereOfInfluence;
+	const bool driven = iEntity.hasComponent<scene::component::Orbit>() &&
+						iEntity.getComponent<scene::component::Orbit>().enabled &&
+						iEntity.getComponent<scene::component::Orbit>().parent == iOrbit.source;
+	double limit = driven ? std::numeric_limits<double>::infinity() : iOrbit.sphereOfInfluence;
 	if (!elements.isClosed() && !std::isfinite(limit))
 		limit = 20.0 * elements.getPeriapsis();
 	if (std::isfinite(limit) && (!elements.isClosed() || elements.getApoapsis() > limit) && e > 0.0) {

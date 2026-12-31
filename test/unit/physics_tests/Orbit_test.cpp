@@ -214,6 +214,18 @@ TEST_F(OrbitTest, AnEscapePathStopsAtTheSphereOfInfluence) {
 	scene.onEndRuntime();
 }
 
+TEST_F(OrbitTest, TheParentReachDoesNotCutThePathOfAnOrbit) {
+	Scene scene;
+	const auto planet = addBody(scene, "planet", {0.0, 0.0, 0.0}, 10.f, 100.f);
+	planet.getComponent<component::GravitySource>().range = 1500.f;
+	auto moon = addBody(scene, "moon", {0.0, 0.0, 0.0}, 1.f, 10.f);
+	addOrbit(moon, planet, 2000.0).eccentricity = 0.05;
+	const auto path = physics::PhysicCommand::getOrbitPath(moon, 9);
+	ASSERT_EQ(path.size(), 9u);
+	EXPECT_NEAR((path[4] - path[0]).norm(), 4000.0, 1e-6);
+	EXPECT_LT((path.back() - path.front()).norm(), 1e-6);
+}
+
 TEST_F(OrbitTest, LuaReadsTheOrbit) {
 	const auto dir = std::filesystem::temp_directory_path() / "owl_orbit_lua";
 	std::filesystem::create_directories(dir);

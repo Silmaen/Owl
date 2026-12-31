@@ -69,7 +69,7 @@ auto popupRowAt(const UiPopup& iPopup, const math::vec2& iPoint) -> std::optiona
 
 void movePopupHover(UiPopup& ioPopup, const int32_t iStep) {
 	const auto count = static_cast<int32_t>(ioPopup.items.size());
-	const int32_t direction = iStep > 0 ? 1 : (iStep < 0 ? -1 : 0);
+	const int32_t direction = std::clamp(iStep, -1, 1);
 	if (count == 0 || direction == 0)
 		return;
 	int32_t current = ioPopup.hover;

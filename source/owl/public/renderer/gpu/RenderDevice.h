@@ -13,6 +13,7 @@
 #include "core/Core.h"
 #include "data/assets/AssetLibrary.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>

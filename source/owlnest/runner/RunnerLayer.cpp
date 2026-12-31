@@ -762,7 +762,8 @@ void RunnerLayer::updateSceneRuntime(const core::Timestep& iTimeStep) {
 void RunnerLayer::installRenderStack() {
 	if (!m_activeScene)
 		return;
-	const auto makeStack = [stack = m_config.rendererStack](const renderer::EnabledRenderersConfig& iScene) {
+	const auto makeStack =
+			[stack = m_config.rendererStack](const renderer::EnabledRenderersConfig& iScene) -> renderer::RenderStack {
 		return app::Application::get().getExtensions().buildRenderStack(stack, iScene);
 	};
 	appRenderer().setRenderStack(makeStack(m_activeScene->getEnabledRenderers()));

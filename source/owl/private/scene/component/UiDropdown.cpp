@@ -12,6 +12,8 @@
 #include "math/YamlSerializers.h"
 #include "scene/component/UiDropdown.h"
 
+#include <cstdint>
+
 namespace owl::scene::component {
 
 void UiDropdown::serialize(const core::Serializer& iOut) const {

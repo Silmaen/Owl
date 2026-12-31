@@ -1708,7 +1708,8 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {entityId}, .returns = {{"orbit", Table, true}}},
 		{.table = "physics", .name = "get_orbit_path", .function = guarded<luaPhysicsGetOrbitPath>,
 		 .description = "Positions `{x, y, z}` in world coordinates along the orbit of the entity from where it is: the whole ellipse, "
-						"or the arc until it leaves the sphere of influence of its source.",
+						"or the arc until it leaves the sphere of influence of its source (an entity moved by its "
+						"`Orbit` never leaves).",
 		 .params = {entityId, {"points", Integer}}, .returns = {{"points", Table}}},
 		{.table = "physics", .name = "set_rails_orbit", .function = guarded<luaPhysicsSetRailsOrbit>,
 		 .description = "Keep an orbit without a body under an id, around the reference entity (with a central "

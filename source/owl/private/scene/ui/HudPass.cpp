@@ -475,9 +475,8 @@ void drawCheckbox(renderer::Renderer& ioRenderer, const component::UiCheckbox& i
 	const component::UiRect::Bounds boxBounds{
 			.position = {bounds.position.x(), bounds.position.y() + (bounds.size.y() - side) * 0.5f},
 			.size = {side, side}};
-	const math::vec4 boxColor = iCheckbox.checked   ? iCheckbox.checkedColor
-								: iCheckbox.hovered ? iCheckbox.hoverColor
-													: iCheckbox.boxColor;
+	const math::vec4& idleColor = iCheckbox.hovered ? iCheckbox.hoverColor : iCheckbox.boxColor;
+	const math::vec4& boxColor = iCheckbox.checked ? iCheckbox.checkedColor : idleColor;
 	const math::Transform boxTransform = pixelTransform(boxBounds, iHeight);
 	if (iCheckbox.group.empty())
 		drawStyledBox(ioRenderer, boxTransform, paint(boxColor), iCheckbox.box, BoxPart::Whole, iNode.scale, iEntityId,
@@ -535,11 +534,11 @@ void drawDropdown(renderer::Renderer& ioRenderer, const component::UiDropdown& i
 	constexpr float quarterTurn = std::numbers::pi_v<float> / 4.f;
 	const math::vec2 leftCentre{centre.x() - arm, centre.y() - arm};
 	const math::vec2 rightCentre{centre.x() + arm, centre.y() - arm};
-	ioOrder.drawShape({.transform = turnedQuad(leftCentre, thickness, quarterTurn, iHeight),
+	ioOrder.drawShape({.transform = turnedQuad(leftCentre, thickness, -quarterTurn, iHeight),
 					   .color = markColor,
 					   .entityId = iEntityId},
 					  iRank);
-	ioOrder.drawShape({.transform = turnedQuad(rightCentre, thickness, -quarterTurn, iHeight),
+	ioOrder.drawShape({.transform = turnedQuad(rightCentre, thickness, quarterTurn, iHeight),
 					   .color = markColor,
 					   .entityId = iEntityId},
 					  iRank);

@@ -766,7 +766,7 @@ parent. `OrbitInfo` holds the source, the elements (`math::OrbitElements`: semi-
 ascending node, argument of periapsis, mean anomaly; periapsis, apoapsis, period and true anomaly from them), the
 gravitational parameter, the sphere of influence of the source and the state relative to it, in double.
 `PhysicCommand::getOrbitPath(entity, points)` samples it from where the entity is: the whole ellipse, or the arc up to
-where it leaves the sphere of influence. `math/Orbit.h` converts states and elements both ways (`toOrbitElements`,
+where it leaves the sphere of influence (an entity moved by its `Orbit` never leaves). `math/Orbit.h` converts states and elements both ways (`toOrbitElements`,
 `toOrbitState`, `advanceOrbit`).
 
 Lua `physics.get_orbit(id)` returns the elements as a table, angles in degrees, and `physics.get_orbit_path(id, points)`

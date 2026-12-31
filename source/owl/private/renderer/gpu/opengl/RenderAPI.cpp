@@ -141,8 +141,7 @@ auto RenderAPI::prepareDraw(const shared<DrawData>& iData) -> uint32_t {
 			glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
 		else if (state.blendMode == BlendMode::Premultiplied)
 			glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-		else if (state.blendMode == BlendMode::Alpha && (first || m_appliedState->blendMode == BlendMode::Additive ||
-														 m_appliedState->blendMode == BlendMode::Premultiplied))
+		else if (state.blendMode == BlendMode::Alpha)
 			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	}
 	if (first || m_appliedState->colorWrite != state.colorWrite) {

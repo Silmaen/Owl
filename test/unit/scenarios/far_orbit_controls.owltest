@@ -15,6 +15,7 @@ steps:
   - expect: {gamestate: orbit_map_distance, greater: 200000}
   - expect: {gamestate: orbit_map_points, equals: 128}
   - expect: {gamestate: orbit_map_picture, equals: 1}
+  - expect: {gamestate: orbit_map_shown, equals: 1}
   - expect: {gamestate: orbit_flare, less: 0.1}
   - expect: {gamestate: orbit_clouds, less: 0.4}
   - expect: {gamestate: orbit_overlay, equals: 1}

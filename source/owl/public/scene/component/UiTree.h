@@ -29,8 +29,8 @@ namespace owl::scene::component {
  * It sits on the same entity as a `UiList`, which draws the rows, scrolls, selects and takes the focus; adding a
  * `UiTree` adds the list. The nodes are flat, in display order: a node is the child of the closest previous node of
  * lower depth. `rebuild` writes the shown nodes into the list (one row each), skipping the descendants of folded nodes.
- * The selection stays on its node when rows appear or vanish; a selected node that gets folded away selects its
- * nearest shown ancestor.
+ * The selected node keeps its index in `nodes` when rows appear or vanish; once folded away, its nearest shown
+ * ancestor is selected.
  *
  * A click on the arrow of a row, or `ui_right` / `ui_left` on the focused list, folds or unfolds the node and runs
  * `onToggleCallback` (it reads `_tree_entity`, `_tree_node` and `_tree_expanded`, 1-based node). A click elsewhere on a

@@ -1236,8 +1236,7 @@ void selectFocusedRow(Scene& ioActive, const Candidate& iCurrent, const size_t i
 					   "_selected_index", static_cast<int64_t>(iRow) + 1);
 }
 
-// `ui_right` unfolds the selected node or moves to its first child, `ui_left` folds it or moves to its parent.
-// False when the focused widget is not a tree with a selection.
+// Fold, unfold or walk the focused tree sideways; false when the focused widget is not a tree with a selection.
 auto stepTreeSelection(Scene& ioActive, const Candidate& iCurrent, const Direction iDirection) -> bool {
 	const auto entity = iCurrent.node->entity;
 	auto& registry = scene::RegistryAccess::get(*iCurrent.surface);

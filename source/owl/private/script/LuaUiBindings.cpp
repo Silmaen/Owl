@@ -405,9 +405,9 @@ auto luaUiSetImage(lua_State* iState) -> int {
 		lua_pushboolean(iState, 1);
 		return 1;
 	}
-	// A bare asset path names the texture as the serialized form `nam:` does.
-	const std::string serialized =
-			texture.size() > 4 && texture[3] == ':' ? std::string{texture} : std::format("nam:{}", texture);
+	// A bare asset path names the texture as the serialized form `nam:` does; a runtime texture names itself.
+	const bool complete = (texture.size() > 4 && texture[3] == ':') || texture.starts_with("runtime://");
+	const std::string serialized = complete ? std::string{texture} : std::format("nam:{}", texture);
 	if (!image.texture || image.texture->getSerializeString() != serialized)
 		if (auto* renderer = rendererOf(iState); renderer != nullptr)
 			image.texture = renderer::gpu::Texture2D::createFromSerializedForDeserialize(*renderer, serialized);

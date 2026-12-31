@@ -3294,7 +3294,7 @@ auto PhysicCommand::getOrbitPath(const scene::Entity& iEntity, const uint32_t iP
 	const scene::Entity source = scene.findEntityByUUID(orbit->source);
 	if (!source)
 		return {};
-	return sampleOrbit(*orbit, scene.getEntityWorldPosition(source), std::min(iPoints, maxOrbitPathPoints));
+	return sampleOrbit(iEntity, *orbit, scene.getEntityWorldPosition(source), std::min(iPoints, maxOrbitPathPoints));
 }
 
 namespace {

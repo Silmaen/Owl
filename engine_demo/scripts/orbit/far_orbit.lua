@@ -433,6 +433,7 @@ local function set_map(on)
             sea = { 0.05, 0.13, 0.22 },
         })
         map_requested = picture ~= nil and ui.set_image(map_image_id, picture)
+        gamestate.set("orbit_map_shown", map_requested and 1 or 0)
     end
     cockpit_flare = cockpit_flare or entity.get_field(camera_id, "Camera", "lensFlareIntensity")
     if cockpit_flare ~= nil then

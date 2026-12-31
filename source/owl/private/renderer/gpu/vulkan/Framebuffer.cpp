@@ -301,8 +301,7 @@ void Framebuffer::resize(const math::vec2ui iSize) {
 
 namespace {
 // Destroys a render pass once the frames using it are done and no worker creates a pipeline with it.
-// NOLINTNEXTLINE(misc-no-recursion): put off to a later frame, never nested.
-void releaseRenderPass(VkRenderPass iRenderPass) {
+void releaseRenderPass(VkRenderPass iRenderPass) {// NOLINT(misc-no-recursion): put off to a later frame, never nested.
 	if (iRenderPass == nullptr)
 		return;
 	internal::VulkanHandler::get().deferRelease([iRenderPass]() -> void {

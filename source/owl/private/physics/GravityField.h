@@ -342,13 +342,15 @@ void gatherAirSources(const scene::Scene& iScene, std::vector<AirSource>& oAir);
 /**
  * @brief
  *  Points along an orbit from where the body is: the whole ellipse, or the arc up to where it leaves a sphere of
- *  influence (a hyperbola without one stops at twenty periapsis distances).
+ *  influence (a hyperbola without one stops at twenty periapsis distances). An entity moved by its `Orbit` goes round
+ *  its ellipse whatever the reach of its parent.
+ * @param[in] iEntity The entity on the orbit.
  * @param[in] iOrbit The orbit.
  * @param[in] iCentre World position of the source.
  * @param[in] iPoints Number of points.
  * @return World positions.
  */
-[[nodiscard]] auto sampleOrbit(const PhysicCommand::OrbitInfo& iOrbit, const math::vec3d& iCentre, uint32_t iPoints)
-		-> std::vector<math::vec3d>;
+[[nodiscard]] auto sampleOrbit(const scene::Entity& iEntity, const PhysicCommand::OrbitInfo& iOrbit,
+							   const math::vec3d& iCentre, uint32_t iPoints) -> std::vector<math::vec3d>;
 
 }// namespace owl::physics

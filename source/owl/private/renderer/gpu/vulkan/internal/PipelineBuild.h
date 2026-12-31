@@ -127,10 +127,16 @@ private:
 	 */
 	auto claim() -> bool;
 
-	/// Create the pipeline from the recipe.
+	/**
+	 * @brief
+	 *  Create the pipeline from the recipe.
+	 */
 	void create();
 
-	/// Destroy the shader modules and tell the waiting thread.
+	/**
+	 * @brief
+	 *  Destroy the shader modules and tell the waiting thread.
+	 */
 	void end();
 
 	/// What the pipeline is made from.
