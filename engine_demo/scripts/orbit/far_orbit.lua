@@ -37,7 +37,7 @@
 -- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
 -- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere (and its air profile),
 -- physics.get_orbit_path, physics.get_orbit, physics.set_orbit, entity.set_hud_marker_enabled,
--- entity.set_ship_enabled, polyline.set_points, entity.set_render_target_enabled, entity.set_material_param, a `Star`,
+-- entity.set_ship_enabled, polyline.set_points, planetmap.request (the map picture), entity.set_render_target_enabled, entity.set_material_param, a `Star`,
 -- settings.get_quality, settings.set_quality, on_joint_break in a scene script, sound.set_pitch (the engine follows the
 -- throttle), sound.set_filter (muffled on the map), sound.set_position (the beacon of the debris, with its Doppler),
 -- entity.get_field / set_field on the post process of a `Camera` (the flare dimmed on the map), entity.set_camera_enabled
@@ -83,6 +83,9 @@ local map_on = false
 local cockpit_flare = nil
 local relay_camera_id = 0
 local relay_view_id = 0
+local map_picture_id = 0
+local map_image_id = 0
+local map_requested = false
 local relay_view_on = false
 local relay_full_id = 0
 local relay_full_on = false
@@ -130,6 +133,8 @@ function on_create()
     satellite_path_id = scene.find_entity("SatellitePath")
     relay_camera_id = scene.find_entity("RelayCamera")
     relay_view_id = ui.find("RelayView")
+    map_picture_id = ui.find("MapPicture")
+    map_image_id = ui.find("MapPictureImage")
     relay_full_id = ui.find("RelayFull")
     ring_id = scene.find_entity("RubbleRing")
     outpost_id = scene.find_entity("Outpost")
@@ -417,6 +422,18 @@ local function set_map(on)
     entity.set_hud_marker_enabled(planet_id, on)
     entity.set_hud_marker_enabled(satellite_id, on)
     gamestate.set("orbit_map", on and 1 or 0)
+    ui.set_visible(map_picture_id, on)
+    -- The relief of Cinder in the colours of an atlas, baked once on the workers, the frames going on meanwhile.
+    if on and not map_requested then
+        local picture = planetmap.request(planet_id, "orbit_cinder_map", {
+            type = "heights",
+            width = 512,
+            stretch = true,
+            palette = { { 0.16, 0.2, 0.17 }, { 0.42, 0.4, 0.27 }, { 0.62, 0.44, 0.3 }, { 0.95, 0.93, 0.88 } },
+            sea = { 0.05, 0.13, 0.22 },
+        })
+        map_requested = picture ~= nil and ui.set_image(map_image_id, picture)
+    end
     cockpit_flare = cockpit_flare or entity.get_field(camera_id, "Camera", "lensFlareIntensity")
     if cockpit_flare ~= nil then
         entity.set_field(camera_id, "Camera", "lensFlareIntensity", on and cockpit_flare * 0.25 or cockpit_flare)
@@ -471,6 +488,7 @@ local function update_map()
         map_coords[index * 3] = point.z
     end
     polyline.set_points(satellite_path_id, map_coords)
+    gamestate.set("orbit_map_picture", planetmap.is_ready("orbit_cinder_map") and 1 or 0)
     local cx, cy, cz = transform.get_world_position(planet_id)
     local sx, sy, sz = transform.get_world_position(satellite_id)
     local x, y, z = transform.get_world_position(camera_id)

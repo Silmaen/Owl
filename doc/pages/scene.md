@@ -1638,8 +1638,8 @@ its widget values. Design: [HUD system](design/hud-system.md).
 
 #### HUD themes and widget boxes {#scene-hud-themes}
 
-The box of a `UiPanel`, `UiButton`, `UiSlider`, `UiProgressBar`, `UiList` (its rows) and `UiWindow` is a `UiBox`,
-written under a `Box:` map of the widget only when it is not a flat rectangle:
+The box of a `UiPanel`, `UiButton`, `UiSlider`, `UiCheckbox`, `UiDropdown`, `UiProgressBar`, `UiList` (its rows) and
+`UiWindow` is a `UiBox`, written under a `Box:` map of the widget only when it is not a flat rectangle:
 
 | Field          | Type      | Description                                                                           |
 |----------------|-----------|---------------------------------------------------------------------------------------|
@@ -1848,6 +1848,61 @@ or `ui.set_image_preview` from Lua; calling them again with the same source only
 | `step`       | `float`  | Change per `ui_left` / `ui_right` press when focused (0: a twentieth of the range)          |
 | `clickSound` | `string` | Sound or cue played at each step of the value (a drag: once per notch crossed; empty: none) |
 
+#### UiCheckbox {#uicheckbox-component}
+
+A box with a label, checked or unchecked by a click or by `ui_accept` while it is focused. With a `group` it is a radio
+button: checking it unchecks the other check boxes of the same group in the scene, and clicking a checked radio button
+leaves it checked. The callback runs when the player changes the state; `ui.set_checked` does not run it. A disabled box
+takes no click and no focus ([HUD system](design/hud-system.md#focus-navigation)). Lua: `ui.set_text` sets the label,
+`ui.set_checked(id, checked)` and `ui.is_checked(id)` read and write the state.
+
+| Field              | Type         | Description                                                                       |
+|--------------------|--------------|-----------------------------------------------------------------------------------|
+| `label`            | `string`     | Text shown right of the box                                                       |
+| `checked`          | `bool`       | Whether the box is checked                                                        |
+| `enabled`          | `bool`       | Whether the box takes clicks and the focus                                        |
+| `group`            | `string`     | Radio group name (empty: an independent check box)                                |
+| `boxSize`          | `float`      | Side of the box, in reference pixels                                              |
+| `spacing`          | `float`      | Gap between the box and the label, in reference pixels                            |
+| `fontSize`         | `float`      | Font size of the label, in reference pixels                                       |
+| `boxColor`         | `vec4`       | Colour of the box when unchecked                                                  |
+| `hoverColor`       | `vec4`       | Colour of the unchecked box under the mouse                                       |
+| `checkedColor`     | `vec4`       | Colour of the checked box                                                         |
+| `markColor`        | `vec4`       | Colour of the mark inside a checked box                                           |
+| `textColor`        | `vec4`       | Colour of the label                                                               |
+| `disabledTint`     | `vec4`       | Multiplier of the box and label colours while disabled                            |
+| `box`              | `UiBox`      | Look of the box (see [HUD themes and widget boxes](#scene-hud-themes))            |
+| `style`            | `UiStyleRef` | Style of the HUD theme the widget follows                                         |
+| `onChangeCallback` | `string`     | Lua function run when the state changes (`_checkbox_entity`, `_checkbox_checked`) |
+
+#### UiDropdown {#uidropdown-component}
+
+A box showing the selected option, or the placeholder, with a mark pointing down. A click or `ui_accept` on the focused
+box opens its list under it, or above it when there is no room, with the selected option highlighted. Choosing a row
+selects it and runs the callback; choosing the selected row runs nothing. A click outside the list or `ui_cancel` closes
+it without a choice. The list is the popup shared with `ui.open_menu`
+([HUD system](design/hud-system.md#focus-navigation)). The selection is 0-based in the component and 1-based in Lua.
+Lua: `ui.get_dropdown_index(id)` and `ui.set_dropdown_index(id, index)` (1-based, 0 for none; the callback does not
+run), `ui.set_dropdown_options(id, options)` replaces the options and drops a selection past the end.
+
+| Field              | Type         | Description                                                                                     |
+|--------------------|--------------|-------------------------------------------------------------------------------------------------|
+| `options`          | `list`       | Texts of the options, in order                                                                  |
+| `selectedIndex`    | `int`        | Selected option, 0-based (-1 for none)                                                          |
+| `placeholder`      | `string`     | Text shown when no option is selected                                                           |
+| `enabled`          | `bool`       | Whether the drop-down takes clicks and the focus                                                |
+| `maxVisible`       | `int`        | Options shown at once; the list scrolls past them                                               |
+| `fontSize`         | `float`      | Font size of the texts, in reference pixels                                                     |
+| `backgroundColor`  | `vec4`       | Colour of the box                                                                               |
+| `hoverColor`       | `vec4`       | Colour of the box under the mouse                                                               |
+| `textColor`        | `vec4`       | Colour of the selected text and of the mark                                                     |
+| `listColor`        | `vec4`       | Background of the list                                                                          |
+| `listHoverColor`   | `vec4`       | Colour of the row under the mouse or the keyboard                                               |
+| `disabledTint`     | `vec4`       | Multiplier of the box and text colours while disabled                                           |
+| `box`              | `UiBox`      | Look of the box (see [HUD themes and widget boxes](#scene-hud-themes))                          |
+| `style`            | `UiStyleRef` | Style of the HUD theme the widget follows                                                       |
+| `onChangeCallback` | `string`     | Lua function run when a row is chosen (`_dropdown_entity`, `_dropdown_index`, `_dropdown_text`) |
+
 #### UiProgressBar
 
 | Field             | Type    | Description         |
@@ -1949,10 +2004,11 @@ shown again when the play stops.
 
 #### UiFocus
 
-Optional: a `UiButton` (not disabled) or a `UiSlider` already takes part in the keyboard and gamepad navigation
-([HUD system](design/hud-system.md#focus-navigation)); this component tunes it. A neighbour is the UUID of
-another widget among the focusable widgets of the scene and its HUD (remapped to the copies when a subtree is duplicated
-or a prefab instantiated).
+Optional: a `UiButton` (not disabled), a `UiSlider`, an enabled `UiCheckbox`, an enabled `UiDropdown` or a `UiList` (so
+a `UiTable` or a `UiTree`) already takes part in the keyboard and gamepad navigation
+([HUD system](design/hud-system.md#focus-navigation)); this component tunes it. A neighbour is the UUID of another
+widget among the focusable widgets of the scene and its HUD (remapped to the copies when a subtree is duplicated or a
+prefab instantiated).
 
 | Field                | Type     | Description                                                             |
 |----------------------|----------|-------------------------------------------------------------------------|
@@ -2038,6 +2094,26 @@ column is `{title, weight, alignment, sortable}`; its `weight` is its share of t
 | `onSortCallback`   | `string` | Lua function run after a header click (`_sort_column`, `_sort_ascending`)   |
 | `onSelectCallback` | `string` | Lua function run when the selection changes (`_selected_row`)               |
 | `rows`             | `list`   | The cells, one list of texts per row, in the order of the data              |
+
+#### UiTree {#uitree-component}
+
+A tree drawn as a list. The entity holds a `UiList` next to the `UiTree` (added with it): the list draws the rows,
+scrolls, selects and takes the focus. The nodes are flat, in display order; the parent of a node is the closest previous
+node of lower depth. A node with children shows an arrow: a click on it folds or unfolds the node. Rows are the shown
+nodes only, the descendants of a folded node are skipped. On the focused tree, `ui_right` unfolds a folded node or, when
+it is unfolded, selects its first child; `ui_left` folds an unfolded node or, when it has no children to fold, selects
+its parent ([HUD system](design/hud-system.md#focus-navigation)). A selection hidden by a fold moves to its nearest
+shown ancestor. Lua: `ui.set_tree(id, nodes)` takes `{text, depth, expanded}` tables and keeps the selected node number
+(1-based index in the list given), or its closest shown ancestor when that node is folded away; `ui.set_tree_expanded`,
+`ui.is_tree_expanded`, `ui.get_tree_selected` and `ui.set_tree_selected` (1-based, 0 for none) complete it. The
+callbacks do not run on a script change.
+
+| Field              | Type     | Description                                                                                             |
+|--------------------|----------|---------------------------------------------------------------------------------------------------------|
+| `nodes`            | `list`   | The nodes in display order, each `{text, depth, expanded}` (depth 0 for a root)                         |
+| `indent`           | `float`  | Indentation of one level, in reference pixels                                                           |
+| `arrowColor`       | `vec4`   | Colour of the arrow of a node with children                                                             |
+| `onToggleCallback` | `string` | Lua function run when an arrow folds or unfolds a node (`_tree_entity`, `_tree_node`, `_tree_expanded`) |
 
 #### UiDragDrop
 
@@ -2358,10 +2434,15 @@ running, so the switch to it stalls no frame:
    path);
 3. the height map of each `Planet` is evaluated on a worker of its own (`component::buildPlanetSurface`, its PCG
    graph) and handed to the planet (`Planet::adoptSurface`, refused when the planet changed since), so its first
-   frame finds its surface built.
+   frame finds its surface built; the mesh files of the `MeshRenderer` components and of the planet scatter are read
+   on the workers too (`MeshCache::prepare`, `MeshCache::adopt`);
+4. in a host that calls `ScenePreload::stepWarmUp` in its frames (`setWarmUp`, the game runner), the level is drawn off
+   screen, HUD included (`Scene::warmUp`), until two draws in a row find everything made. With Vulkan its graphics
+   pipelines are created on the workers meanwhile ([Pipelines on the workers](renderer.md#renderer-pipelines-on-workers)),
+   and the images of the planet layers are decoded there. The stage is `Warming`.
 
 `getProgress()` (Lua `scene.get_load_progress()`) is 0 while the file is read, 0.5 once the entities exist, then
-grows with the planets and textures built, 1 when `isReady()`. `LevelLoader::start` takes the preload of the level it
+grows to 0.9 with the planets, meshes and textures built, 1 when `isReady()`. `LevelLoader::start` takes the preload of the level it
 is asked for as it is (ready or still running) and `poll` returns it once ready, with the game state and the
 `Persistent` entities of the running level; a load of another level replaces the preload. Only one level is preloaded
 at a time. While the loader waits, the screen transition stays in its `Loading` phase

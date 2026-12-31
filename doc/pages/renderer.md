@@ -1999,6 +1999,14 @@ is discarded otherwise, so a driver update or another GPU starts from an empty c
 back atomically. The SPIR-V cache of the shaders is apart from it: a
 changed shader is a new pipeline key, never a stale pipeline.
 
+### Pipelines on the workers {#renderer-pipelines-on-workers}
+
+`RenderDevice::setPipelineScheduler(scheduler)` hands the creation of the next graphics pipelines to the workers of a
+task scheduler: a draw whose pipeline is not ready is skipped, and `getPendingPipelineCount()` tells how many are left.
+A null scheduler goes back to the creation at the first draw; a draw that needs a pipeline still waiting then creates it
+itself, or waits for the worker that has started. It serves draws nobody sees, such as the warm-up of a preloaded scene.
+Only Vulkan does it: the other backends create their pipelines at once, compute pipelines too.
+
 ### Shader Library
 
 `Renderer::getShaderLibrary()` (the library of its `RenderDevice`) caches compiled shaders by name. Shader names follow

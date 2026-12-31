@@ -84,7 +84,9 @@
 #include "Transform.h"
 #include "Trigger.h"
 #include "UiButton.h"
+#include "UiCheckbox.h"
 #include "UiDragDrop.h"
+#include "UiDropdown.h"
 #include "UiFocus.h"
 #include "UiImage.h"
 #include "UiLayout.h"
@@ -100,6 +102,7 @@
 #include "UiText.h"
 #include "UiToolCursor.h"
 #include "UiTooltip.h"
+#include "UiTree.h"
 #include "UiWindow.h"
 #include "UnknownComponents.h"
 #include "Visibility.h"
@@ -132,11 +135,11 @@ using EngineComponents =
 				   Oscillator, Patrol, Spline, SplineFollower, WalkArea, WalkAgent, WalkBehind, NavMeshVolume, NavAgent,
 				   NavObstacle, NavLink, BehaviourTreeAgent, SteeringAgent, SequencePlayer, Drift, GravitySource, Orbit,
 				   Spin, Atmosphere, SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle,
-				   ReflectionProbe, FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiImage,
-				   UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor, UiTooltip, HudMarker,
-				   UiWindow, UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle, CharacterController, Fluid,
-				   PhysicsRegion, Frame, Decal, Volume, UiTable, Subspace, UiDragDrop, UiPlot, Star, AssemblyDrawing,
-				   UiLine, UnknownComponents>;
+				   ReflectionProbe, FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiCheckbox,
+				   UiDropdown, UiImage, UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor,
+				   UiTooltip, HudMarker, UiWindow, UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle,
+				   CharacterController, Fluid, PhysicsRegion, Frame, Decal, Volume, UiTable, UiTree, Subspace,
+				   UiDragDrop, UiPlot, Star, AssemblyDrawing, UiLine, UnknownComponents>;
 
 namespace detail {
 /**

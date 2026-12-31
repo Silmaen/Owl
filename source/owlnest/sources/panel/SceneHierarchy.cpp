@@ -186,16 +186,19 @@ const std::array<KindRule, 6> g_kindsBeforeLight2D{{
 		{&hasAny<StreamingSource>, gui::icon::route, 0x8ce99a},
 }};
 
-const std::array<KindRule, 31> g_kindsAfterLight2D{{
+const std::array<KindRule, 34> g_kindsAfterLight2D{{
 		{&hasAny<Environment>, gui::icon::globe, 0x5ec8e8},
 		{&hasAny<Text, UiText>, gui::icon::type, 0xc7a6ff},
 		{&hasAny<UiButton>, gui::icon::mousePointerClick, 0x6fd6c0},
+		{&hasAny<UiCheckbox>, gui::icon::check, 0x6fd6c0},
+		{&hasAny<UiDropdown>, gui::icon::chevronDown, 0x6fd6c0},
 		{&hasAny<UiImage>, gui::icon::image, 0x6fd6c0},
 		{&hasAny<UiWindow>, gui::icon::appWindow, 0x6fd6c0},
 		{&hasAny<UiLayout>, gui::icon::layoutGrid, 0x6fd6c0},
 		{&hasAny<UiPlot>, gui::icon::trendingUp, 0x6fd6c0},
 		{&hasAny<UiLine>, gui::icon::spline, 0x6fd6c0},
 		{&hasAny<UiTable>, gui::icon::table, 0x6fd6c0},
+		{&hasAny<UiTree>, gui::icon::listTree, 0x6fd6c0},
 		{&hasAny<UiList>, gui::icon::list, 0x6fd6c0},
 		{&hasAny<UiScrollView>, gui::icon::scrollText, 0x6fd6c0},
 		{&hasAny<UiToolCursor>, gui::icon::mousePointer2, 0x6fd6c0},
@@ -1083,6 +1086,10 @@ constexpr bool isUiOnlyComponent = false;
 template<>
 constexpr bool isUiOnlyComponent<scene::component::UiButton> = true;
 template<>
+constexpr bool isUiOnlyComponent<scene::component::UiCheckbox> = true;
+template<>
+constexpr bool isUiOnlyComponent<scene::component::UiDropdown> = true;
+template<>
 constexpr bool isUiOnlyComponent<scene::component::UiImage> = true;
 template<>
 constexpr bool isUiOnlyComponent<scene::component::UiPanel> = true;
@@ -1110,6 +1117,8 @@ template<>
 constexpr bool isUiOnlyComponent<scene::component::UiList> = true;
 template<>
 constexpr bool isUiOnlyComponent<scene::component::UiTable> = true;
+template<>
+constexpr bool isUiOnlyComponent<scene::component::UiTree> = true;
 template<>
 constexpr bool isUiOnlyComponent<scene::component::UiDragDrop> = true;
 template<>

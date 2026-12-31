@@ -726,8 +726,7 @@ auto RendererPlanet::requestMap(const std::string& iName, const shared<const Pla
 	auto& request = maps->byName[iName];
 	if (!request.texture || request.texture->getSize() != size) {
 		request.texture = gpu::Texture2D::create(
-				m_renderer.getDevice(),
-				gpu::Texture2D::Specification{.size = size, .format = gpu::ImageFormat::Rgba8});
+				m_renderer.getDevice(), gpu::Texture2D::Specification{.size = size, .format = gpu::ImageFormat::Rgba8});
 		if (!request.texture) {
 			maps->byName.erase(iName);
 			return {};
@@ -744,20 +743,19 @@ auto RendererPlanet::requestMap(const std::string& iName, const shared<const Pla
 		return Renderer::getRuntimeTextureReference(iName);
 	}
 	auto image = mkShared<PlanetMapImage>();
-	ioScheduler->pushTask(core::task::Task(
-			[image, iSurface, iOptions, ioScheduler]() -> void {
-				*image = bakePlanetMap(*iSurface, iOptions, ioScheduler);
-			},
-			[image, name = iName, serial = request.serial, owner = weak<MapRequests>{maps}]() -> void {
-				const auto alive = owner.lock();
-				if (!alive)
-					return;
-				const auto found = alive->byName.find(name);
-				if (found == alive->byName.end() || found->second.serial != serial)
-					return;
-				uploadMap(*found->second.texture, *image);
-				found->second.ready = true;
-			}));
+	ioScheduler->pushTask(
+			core::task::Task([image, iSurface, iOptions,
+							  ioScheduler]() -> void { *image = bakePlanetMap(*iSurface, iOptions, ioScheduler); },
+							 [image, name = iName, serial = request.serial, owner = weak<MapRequests>{maps}]() -> void {
+								 const auto alive = owner.lock();
+								 if (!alive)
+									 return;
+								 const auto found = alive->byName.find(name);
+								 if (found == alive->byName.end() || found->second.serial != serial)
+									 return;
+								 uploadMap(*found->second.texture, *image);
+								 found->second.ready = true;
+							 }));
 	return Renderer::getRuntimeTextureReference(iName);
 }
 

@@ -376,6 +376,14 @@ OWL_API void Scene::onComponentAdded<component::UiSlider>([[maybe_unused]] const
 														  [[maybe_unused]] component::UiSlider& ioComponent) {}
 
 template<>
+OWL_API void Scene::onComponentAdded<component::UiCheckbox>([[maybe_unused]] const Entity& iEntity,
+															[[maybe_unused]] component::UiCheckbox& ioComponent) {}
+
+template<>
+OWL_API void Scene::onComponentAdded<component::UiDropdown>([[maybe_unused]] const Entity& iEntity,
+															[[maybe_unused]] component::UiDropdown& ioComponent) {}
+
+template<>
 OWL_API void Scene::onComponentAdded<component::UiProgressBar>([[maybe_unused]] const Entity& iEntity,
 															   [[maybe_unused]] component::UiProgressBar& ioComponent) {
 }
@@ -415,6 +423,13 @@ OWL_API void Scene::onComponentAdded<component::UiList>([[maybe_unused]] const E
 template<>
 OWL_API void Scene::onComponentAdded<component::UiTable>(const Entity& iEntity,
 														 [[maybe_unused]] component::UiTable& ioComponent) {
+	if (!iEntity.hasComponent<component::UiList>())
+		const_cast<Entity&>(iEntity).addComponent<component::UiList>();
+}
+
+template<>
+OWL_API void Scene::onComponentAdded<component::UiTree>(const Entity& iEntity,
+														[[maybe_unused]] component::UiTree& ioComponent) {
 	if (!iEntity.hasComponent<component::UiList>())
 		const_cast<Entity&>(iEntity).addComponent<component::UiList>();
 }

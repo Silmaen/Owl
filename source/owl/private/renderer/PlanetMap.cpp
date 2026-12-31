@@ -119,8 +119,8 @@ void bakeHeights(const PlanetSurface& iSurface, const PlanetMapOptions& iOptions
 void writeLayer(uint8_t* oPixel, const PlanetMapOptions& iOptions, const PlanetLayerWeights& iWeights) {
 	const auto dominant = iWeights.dominant();
 	if (!iOptions.palette.empty()) {
-		writeColor(oPixel, dominant.has_value() ? iOptions.palette[*dominant % iOptions.palette.size()]
-												: iOptions.seaColor);
+		writeColor(oPixel,
+				   dominant.has_value() ? iOptions.palette[*dominant % iOptions.palette.size()] : iOptions.seaColor);
 		return;
 	}
 	oPixel[0] = dominant.has_value() ? static_cast<uint8_t>(*dominant * g_planetMapLayerStep) : 0;
@@ -137,12 +137,13 @@ auto bakePlanetMap(const PlanetSurface& iSurface, const PlanetMapType iType, con
 	return bakePlanetMap(iSurface, options);
 }
 
-auto bakePlanetMap(const PlanetSurface& iSurface, const PlanetMapOptions& iOptions,
-				   core::task::Scheduler* ioScheduler) -> PlanetMapImage {
+auto bakePlanetMap(const PlanetSurface& iSurface, const PlanetMapOptions& iOptions, core::task::Scheduler* ioScheduler)
+		-> PlanetMapImage {
 	PlanetMapImage image;
 	const uint32_t width = std::clamp(iOptions.width, 2u, g_planetMapMaxWidth) & ~1u;
-	const MapFrame frame{
-			.width = width, .height = width / 2, .center = iOptions.centerLongitude * std::numbers::pi / 180.0};
+	const MapFrame frame{.width = width,
+						 .height = width / 2,
+						 .center = iOptions.centerLongitude * std::numbers::pi / 180.0};
 	image.size = {frame.width, frame.height};
 	image.pixels.assign(size_t{frame.width} * frame.height * 4, 255);
 	if (iOptions.type == PlanetMapType::Heights) {

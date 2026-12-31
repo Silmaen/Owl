@@ -190,9 +190,9 @@ Keyboard and gamepad focus on buttons and sliders, driven by the built-in `ui_up
   direction, which wins over the layout (a missing entity falls back to it); duplicating a subtree or instantiating a
   prefab points the neighbours inside the copy at the copies, like `EntityLink`. The inspector picks a neighbour by
   name among the UI entities of the scene (with a filter), undoable through `component.set`.
-- **Who can take it.** A `UiButton` not disabled or a `UiSlider`, unless its `UiFocus` has `focusable` off. While a
-  `UiWindow` is open the focus stays in the window drawn last (the HUD's over the scene's), and goes to the widgets
-  behind when it closes.
+- **Who can take it.** A `UiButton` not disabled, a `UiSlider`, an enabled `UiCheckbox`, an enabled `UiDropdown` or a
+  `UiList` (so a `UiTable` and a `UiTree`), unless its `UiFocus` has `focusable` off. While a `UiWindow` is open the
+  focus stays in the window drawn last (the HUD's over the scene's), and goes to the widgets behind when it closes.
 - **The world waits.** While a `UiWindow` of the scene or of its HUD is shown (a pause menu, an inventory), and on the
   frame whose click closes it, the engine fires no world interaction: no `RaycastDoor` / `RaycastPushWall` built-in
   activation, no `Interaction` trigger callback (`UiInputSystem::isWorldInteractionBlocked`). Scripts reading
@@ -200,12 +200,21 @@ Keyboard and gamepad focus on buttons and sliders, driven by the built-in `ui_up
 - **Starting.** Nothing is focused until a `ui_*` direction or `ui_accept` is pressed: the first press only shows the
   focus, on the widget flagged `UiFocus::initial`, else the first one in hierarchy order. A widget flagged `initial`
   takes the focus, shown, as soon as the scene plays: a menu a gamepad can drive from the first frame.
-- **Acting.** `ui_accept` runs the `onClickCallback` of the focused button; `ui_left` / `ui_right` change the focused
-  slider by `UiSlider::step` (a twentieth of the range by default) and run its callback, unless the `UiFocus` names a
-  neighbour on that side; `ui_cancel` closes the top window when it is closable. A cancel never starts the
-  navigation, so the `pause` key of a game that shares Escape keeps working.
+- **Acting.** `ui_accept` runs the `onClickCallback` of the focused button, toggles a check box and opens the list of a
+  drop-down. `ui_left` / `ui_right` change the focused slider by `UiSlider::step` (a twentieth of the range by default)
+  and run its callback, unless the `UiFocus` names a neighbour on that side. On a focused tree, `ui_right` unfolds a
+  folded node or moves to its first child, `ui_left` folds an unfolded node or moves to its parent. `ui_cancel` closes
+  the top window when it is closable. A cancel never starts the navigation, so the `pause` key of a game that shares
+  Escape keeps working.
 - **Mouse.** The mouse takes the focus where it moves or clicks and hides the highlight (`focusVisible`); the next
   key press shows it again, from the widget under the mouse. A motionless mouse never takes it back.
+- **The popup.** A drop-down's list and a menu opened by `ui.open_menu` share one popup per scene (`ui::UiPopup`,
+  `Scene::UiInputState::popup`); opening one replaces the open one. While it is open it takes the mouse and the
+  navigation before the windows and the widgets: `ui_up` / `ui_down` move the hover over the enabled rows, `ui_accept`
+  or a click on an enabled row chooses it, `ui_cancel` or a click outside closes it, and the wheel scrolls it.
+  Choosing closes it first; then a drop-down sets its selection and runs its callback, and a menu calls its Lua function
+  with `_menu_index` and `_menu_text`. The list of a drop-down closes when its drop-down is removed, hidden or disabled;
+  a menu has no owner and stays open until it is chosen, closed by `ui.close_menu`, or replaced.
 - **Look.** A focused button draws as hovered and a frame in the `UiFocus` colour and thickness (default gold, 2
   reference pixels) is drawn just outside it, over the windows, in the HUD pass overlay.
 - **Lua.** `ui.set_focus(id)`, `ui.get_focus()`, and `UiFocus::onFocusCallback`, called with `_focused_entity` when the
@@ -378,9 +387,10 @@ A theme gives every HUD and menu of a project one skin, authored in one file.
 
 ### Box of a widget
 
-- `component::UiBox` (`scene/component/UiStyle.h`) on `UiPanel`, `UiButton`, `UiSlider`, `UiProgressBar`, `UiList`
-  (rows) and `UiWindow`: corner radius, bottom tint (vertical gradient multiplied with the fill), inner border, soft
-  shadow (colour, offset, blur), nine-slice texture and insets. Written under `Box:` only when not plain.
+- `component::UiBox` (`scene/component/UiStyle.h`) on `UiPanel`, `UiButton`, `UiSlider`, `UiCheckbox`, `UiDropdown`,
+  `UiProgressBar`, `UiList` (rows) and `UiWindow`: corner radius, bottom tint (vertical gradient multiplied with the
+  fill), inner border, soft shadow (colour, offset, blur), nine-slice texture and insets. Written under `Box:` only when
+  not plain.
 - A plain box keeps the flat quad of the quad batch: a HUD without box fields keeps its pixels, and the 500-widget bench
   keeps its path. The top-level `borderColor` / `borderWidth` keys of a `UiPanel` file are ignored (they draw
   nothing); the border is the box's.

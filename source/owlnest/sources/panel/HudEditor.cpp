@@ -55,13 +55,15 @@ struct PaletteEntry {
 	const char* description;
 };
 
-constexpr std::array<PaletteEntry, 14> palette{
+constexpr std::array<PaletteEntry, 17> palette{
 		{{"canvas", "Canvas", gui::icon::panelsTopLeft, "A root of widgets, with its own reference resolution."},
 		 {"panel", "Panel", gui::icon::square, "A coloured rectangle holding other widgets."},
 		 {"label", "Label", gui::icon::type, "A text."},
 		 {"image", "Image", gui::icon::image, "A texture, tinted."},
 		 {"button", "Button", gui::icon::mousePointerClick, "A clickable rectangle with a label."},
 		 {"slider", "Slider", gui::icon::slidersHorizontal, "A value dragged along a track."},
+		 {"checkbox", "Check Box", gui::icon::check, "A box checked or unchecked; with a group, a radio button."},
+		 {"dropdown", "Drop-down", gui::icon::chevronDown, "A list of options opened under a box."},
 		 {"progress_bar", "Progress Bar", gui::icon::gauge, "A bar filled to a fraction."},
 		 {"window", "Window", gui::icon::appWindow, "A draggable window with a title bar."},
 		 {"layout", "Layout", gui::icon::layoutGrid, "A panel placing its children in a row, a column or a grid."},
@@ -70,6 +72,7 @@ constexpr std::array<PaletteEntry, 14> palette{
 		 {"list", "List", gui::icon::list, "A virtualised list: only the rows in view are drawn, filled from Lua."},
 		 {"table", "Table", gui::icon::table,
 		  "Columns and rows of cells: a click on a header sorts, a click on a row selects it."},
+		 {"tree", "Tree", gui::icon::listTree, "Nodes folding and unfolding in a list: an arrow shows the children."},
 		 {"plot", "Plot", gui::icon::trendingUp, "Lines over axes with a grid and a legend, filled from Lua."},
 		 {"line", "Line", gui::icon::spline,
 		  "A polyline with arrows, dashes and ends attached to widgets or world entities."}}};

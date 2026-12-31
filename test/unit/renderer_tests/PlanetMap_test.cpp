@@ -16,9 +16,9 @@
 #include <renderer/RendererPlanet.h>
 #include <renderer/gpu/RenderDevice.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <algorithm>
 #include <vector>
 
 using namespace owl;
@@ -126,7 +126,8 @@ TEST(PlanetMap, APaletteColoursTheHeightsAndTheSea) {
 
 TEST(PlanetMap, TheMiddleLongitudeTurnsTheMapAndTheWorkersChangeNothing) {
 	PlanetHeightMap map{.size = {8, 8}, .values = {}, .packed = {}};
-	for (uint32_t index = 0; index < 64; ++index) map.values.push_back(0.4f + 0.5f * static_cast<float>(index % 8) / 7.f);
+	for (uint32_t index = 0; index < 64; ++index)
+		map.values.push_back(0.4f + 0.5f * static_cast<float>(index % 8) / 7.f);
 	const PlanetSurface surface{settings(), map, 1};
 	PlanetMapOptions options;
 	options.type = PlanetMapType::Heights;

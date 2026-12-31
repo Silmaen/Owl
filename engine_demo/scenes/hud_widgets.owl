@@ -463,6 +463,10 @@ Entities:
       onMoveCallback: on_tanks_changed
       onResizeCallback: on_tanks_changed
       onCollapseCallback: on_tanks_changed
+      closeColor: [0.65, 0.18, 0.18, 1]
+      closeHoverColor: [0.82, 0.25, 0.25, 1]
+      foldColor: [0.25, 0.3, 0.4, 1]
+      foldHoverColor: [0.4, 0.5, 0.6, 1]
   - Entity: 4500000000000000071
     Tag: {tag: TankFuel}
     Transform:
@@ -553,3 +557,174 @@ Entities:
       innerRadius: 0
       fillColor: [1, 0.9, 0.4, 1]
       backgroundColor: [0.2, 0.22, 0.28, 1]
+  - Entity: 4500000000000000080
+    Tag: {tag: Controls}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000003}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [260, 376]
+      sizeUnit: [Pixels, Pixels]
+      offset: [20, 684]
+      offsetUnit: [Pixels, Pixels]
+    UiWindow:
+      title: Controls
+      titleBarHeight: 24
+      titleFontSize: 14
+      closable: false
+      collapsible: true
+      collapsed: true
+      onCollapseCallback: on_controls_folded
+  - Entity: 4500000000000000081
+    Tag: {tag: ShowGrid}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000080}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [240, 24]
+      sizeUnit: [Pixels, Pixels]
+      offset: [10, 8]
+      offsetUnit: [Pixels, Pixels]
+    UiCheckbox:
+      label: Show grid
+      checked: false
+      onChangeCallback: on_grid_changed
+  - Entity: 4500000000000000082
+    Tag: {tag: ModeBuild}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000080}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [240, 24]
+      sizeUnit: [Pixels, Pixels]
+      offset: [10, 38]
+      offsetUnit: [Pixels, Pixels]
+    UiCheckbox:
+      label: Build mode
+      checked: true
+      group: mode
+      onChangeCallback: on_build_changed
+  - Entity: 4500000000000000083
+    Tag: {tag: ModeFly}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000080}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [240, 24]
+      sizeUnit: [Pixels, Pixels]
+      offset: [10, 66]
+      offsetUnit: [Pixels, Pixels]
+    UiCheckbox:
+      label: Fly mode
+      checked: false
+      group: mode
+      onChangeCallback: on_fly_changed
+  - Entity: 4500000000000000084
+    Tag: {tag: Planet}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000080}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [240, 26]
+      sizeUnit: [Pixels, Pixels]
+      offset: [10, 98]
+      offsetUnit: [Pixels, Pixels]
+    UiDropdown:
+      options: [Mars, Venus, Titan, Europa, Ceres]
+      selectedIndex: -1
+      placeholder: Pick a planet
+      maxVisible: 5
+      onChangeCallback: on_planet_changed
+  - Entity: 4500000000000000085
+    Tag: {tag: Parts}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000080}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [240, 180]
+      sizeUnit: [Pixels, Pixels]
+      offset: [10, 132]
+      offsetUnit: [Pixels, Pixels]
+    UiList:
+      itemCount: 6
+      rowHeight: 20
+      rowSpacing: 2
+      selectedIndex: -1
+      onSelectCallback: on_part_picked
+    UiTree:
+      nodes:
+        - {text: Hull, depth: 0, expanded: true}
+        - {text: Frame, depth: 1, expanded: true}
+        - {text: Ribs, depth: 2, expanded: true}
+        - {text: Plates, depth: 2, expanded: true}
+        - {text: Thrusters, depth: 1, expanded: false}
+        - {text: Main, depth: 2, expanded: true}
+        - {text: Vernier, depth: 2, expanded: true}
+        - {text: Fuel tank, depth: 0, expanded: true}
+      onToggleCallback: on_part_toggled
+  - Entity: 4500000000000000086
+    Tag: {tag: PartMenu}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000080}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [240, 28]
+      sizeUnit: [Pixels, Pixels]
+      offset: [10, 320]
+      offsetUnit: [Pixels, Pixels]
+    UiButton:
+      normalColor: [0.2, 0.3, 0.45, 1]
+      hoverColor: [0.28, 0.4, 0.58, 1]
+      pressedColor: [0.15, 0.22, 0.35, 1]
+      disabledColor: [0.15, 0.15, 0.15, 0.5]
+      onClickCallback: on_part_menu_open
+    UiText:
+      text: Part menu
+      color: [1, 1, 1, 1]
+      fontSize: 16
+      horizontalAlignment: Center
+      verticalAlignment: Middle
+      kerning: 0
+      lineSpacing: 0

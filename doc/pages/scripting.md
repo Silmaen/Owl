@@ -445,8 +445,8 @@ end
 `ui.*` functions take its id wherever the widget lives. A button callback of a HUD widget runs on the script above it in
 the HUD, else on the first script of the active scene that defines it.
 
-The keyboard and the gamepad drive a focus over the buttons and sliders (`ui_*` actions, see
-[HUD system](design/hud-system.md#focus-navigation)): `ui.set_focus(id)` gives it to a widget and shows it,
+The keyboard and the gamepad drive a focus over the buttons, sliders, check boxes, drop-downs and lists (`ui_*` actions,
+see [HUD system](design/hud-system.md#focus-navigation)): `ui.set_focus(id)` gives it to a widget and shows it,
 `ui.get_focus()` returns the widget holding it (0 when none), and a `UiFocus` with an `onFocusCallback` calls that
 function when its widget takes the focus, with the widget id in `_focused_entity`. A script can also read
 `input.is_action_just_pressed("ui_cancel")` to go back from a menu.
@@ -481,6 +481,30 @@ end
 
 function on_pick_item()                               -- the table's onSelectCallback
     log.info("row " .. _selected_row)                 -- the row of the data, whatever the sort
+end
+```
+
+A check box or a drop-down runs its `onChangeCallback` when the player changes it; `ui.set_checked` and
+`ui.set_dropdown_index` change it without running it:
+
+```lua
+function on_sound_toggled()                         -- the check box's onChangeCallback
+    log.info("sound " .. tostring(_checkbox_checked))
+end
+```
+
+`ui.open_menu` opens a menu at a point of the viewport, in pixels from the top left, moved to stay inside it. Its items
+are strings or `{text = ..., enabled = ...}` tables; choosing one closes the menu and calls the Lua function named in
+`callback`, in the script that opened the menu when it defines it, which reads `_menu_index` (1-based) and `_menu_text`.
+The optional `options` table holds `width`, `font_size` and `max_visible` (rows shown before the menu scrolls):
+
+```lua
+function on_open_menu()
+    ui.open_menu({"Save", "Load", {text = "Quit", enabled = false}}, 40, 60, "on_menu_choice")
+end
+
+function on_menu_choice()
+    log.info("menu row " .. _menu_index .. ": " .. _menu_text)
 end
 ```
 
@@ -559,7 +583,8 @@ for its cover, its loading screen and the reveal of the next scene (the sample g
 argument may be an options table instead: `kind`, `duration`, `hold` (the least time the loading screen stays up),
 `color` (`{r, g, b, a}`) and `loading`, a scene or a HUD drawn and updated while the next scene loads (without it, the
 `LoadingScreen` of the scene, see [Scene](scene.md)). `scene.preload(path)` loads a scene on the workers ahead of
-its `scene.load_scene` or `scene.transition_to`, which then switch to it without a stop; `scene.get_load_progress()`
+its `scene.load_scene` or `scene.transition_to` and draws it off screen until its resources are on the graphics card;
+they then switch to it without a stop; `scene.get_load_progress()`
 gives its progress, from 0 to 1.
 
 ```lua

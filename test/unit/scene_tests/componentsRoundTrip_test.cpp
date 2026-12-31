@@ -214,6 +214,102 @@ TEST(ComponentRoundTrip, UiSlider) {
 			});
 }
 
+TEST(ComponentRoundTrip, UiCheckbox) {
+	roundTrip(
+			"UiCheckbox",
+			[](scene::Entity& iEnt) -> void {
+				auto& c = iEnt.addComponent<scene::component::UiCheckbox>();
+				c.label = "Music";
+				c.checked = true;
+				c.enabled = false;
+				c.group = "quality";
+				c.boxSize = 22.f;
+				c.spacing = 4.f;
+				c.fontSize = 12.f;
+				c.boxColor = {0.1f, 0.1f, 0.1f, 1.f};
+				c.checkedColor = {0.3f, 0.4f, 0.5f, 1.f};
+				c.markColor = {0.9f, 0.9f, 0.9f, 1.f};
+				c.disabledTint = {0.4f, 0.4f, 0.4f, 1.f};
+				c.onChangeCallback = "music_cb";
+				c.hovered = true;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				const auto& c = iEnt.getComponent<scene::component::UiCheckbox>();
+				EXPECT_EQ(c.label, "Music");
+				EXPECT_TRUE(c.checked);
+				EXPECT_FALSE(c.enabled);
+				EXPECT_EQ(c.group, "quality");
+				EXPECT_NEAR(c.boxSize, 22.f, 0.001f);
+				EXPECT_NEAR(c.spacing, 4.f, 0.001f);
+				EXPECT_NEAR(c.fontSize, 12.f, 0.001f);
+				EXPECT_NEAR(c.boxColor.x(), 0.1f, 0.01f);
+				EXPECT_NEAR(c.checkedColor.z(), 0.5f, 0.01f);
+				EXPECT_NEAR(c.markColor.x(), 0.9f, 0.01f);
+				EXPECT_NEAR(c.disabledTint.x(), 0.4f, 0.01f);
+				EXPECT_EQ(c.onChangeCallback, "music_cb");
+				EXPECT_FALSE(c.hovered);
+			});
+}
+
+TEST(ComponentRoundTrip, UiTree) {
+	roundTrip(
+			"UiTree",
+			[](scene::Entity& iEnt) -> void {
+				auto& c = iEnt.addComponent<scene::component::UiTree>();
+				c.nodes = {{.text = "Root", .depth = 0, .expanded = false},
+						   {.text = "Leaf", .depth = 1, .expanded = true}};
+				c.indent = 20.f;
+				c.arrowColor = {0.1f, 0.2f, 0.3f, 1.f};
+				c.onToggleCallback = "tree_cb";
+			},
+			[](const scene::Entity& iEnt) -> void {
+				const auto& c = iEnt.getComponent<scene::component::UiTree>();
+				ASSERT_EQ(c.nodes.size(), 2u);
+				EXPECT_EQ(c.nodes[0].text, "Root");
+				EXPECT_EQ(c.nodes[0].depth, 0);
+				EXPECT_FALSE(c.nodes[0].expanded);
+				EXPECT_EQ(c.nodes[1].text, "Leaf");
+				EXPECT_EQ(c.nodes[1].depth, 1);
+				EXPECT_TRUE(c.nodes[1].expanded);
+				EXPECT_NEAR(c.indent, 20.f, 0.001f);
+				EXPECT_NEAR(c.arrowColor.z(), 0.3f, 0.01f);
+				EXPECT_EQ(c.onToggleCallback, "tree_cb");
+			});
+}
+
+TEST(ComponentRoundTrip, UiDropdown) {
+	roundTrip(
+			"UiDropdown",
+			[](scene::Entity& iEnt) -> void {
+				auto& c = iEnt.addComponent<scene::component::UiDropdown>();
+				c.options = {"Low", "High"};
+				c.selectedIndex = 1;
+				c.placeholder = "Pick";
+				c.enabled = false;
+				c.maxVisible = 4;
+				c.fontSize = 12.f;
+				c.listColor = {0.1f, 0.1f, 0.1f, 1.f};
+				c.listHoverColor = {0.4f, 0.5f, 0.6f, 1.f};
+				c.disabledTint = {0.4f, 0.4f, 0.4f, 1.f};
+				c.onChangeCallback = "quality_cb";
+				c.hovered = true;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				const auto& c = iEnt.getComponent<scene::component::UiDropdown>();
+				EXPECT_EQ(c.options, (std::vector<std::string>{"Low", "High"}));
+				EXPECT_EQ(c.selectedIndex, 1);
+				EXPECT_EQ(c.placeholder, "Pick");
+				EXPECT_FALSE(c.enabled);
+				EXPECT_EQ(c.maxVisible, 4);
+				EXPECT_NEAR(c.fontSize, 12.f, 0.001f);
+				EXPECT_NEAR(c.listColor.x(), 0.1f, 0.01f);
+				EXPECT_NEAR(c.listHoverColor.z(), 0.6f, 0.01f);
+				EXPECT_NEAR(c.disabledTint.x(), 0.4f, 0.01f);
+				EXPECT_EQ(c.onChangeCallback, "quality_cb");
+				EXPECT_FALSE(c.hovered);
+			});
+}
+
 TEST(ComponentRoundTrip, UiProgressBar) {
 	roundTrip(
 			"UiProgressBar",

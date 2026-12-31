@@ -28,9 +28,10 @@ nothing the game changed stays.
 - **Toolbar**: the preview resolution (presets or custom), fit / 1:1 (the wheel zooms, a middle drag pans, `F`
   fits), outlines and the reference frame, the backdrop (a colour or a dropped image), snapping (pixel grid, edges),
   draw order and delete.
-- **Palette**: Canvas, Panel, Label, Image, Button, Slider, Progress Bar, Window, Layout, Scroll View, List, Table,
-  Plot, Line. A click adds the widget at the centre; a drag drops it into the panel, window or scroll view under the
-  mouse, else into the canvas (created when missing). A texture dragged from the Content Browser makes an Image.
+- **Palette**: Canvas, Panel, Label, Image, Button, Slider, Check Box, Drop-down, Progress Bar, Window, Layout, Scroll
+  View, List, Table, Tree, Plot, Line. A click adds the widget at the centre; a drag drops it into the panel, window or
+  scroll view under the mouse, else into the canvas (created when missing). A texture dragged from the Content Browser
+  makes an Image.
 - **Preview**: a click selects, `Ctrl`-click toggles, a drag on empty space selects with a box. The selection is the
   Scene Hierarchy's.
 

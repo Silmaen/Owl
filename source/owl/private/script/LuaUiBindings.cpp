@@ -54,6 +54,7 @@
 #include "scene/ai/BehaviourTreeInstance.h"
 #include "scene/component/UiPlot.h"
 #include "scene/component/UiTable.h"
+#include "scene/component/UiTree.h"
 #include "scene/component/components.h"
 #include "scene/nav/NavBake.h"
 #include "scene/nav/NavWorld.h"
@@ -62,6 +63,7 @@
 #include "scene/pcg/PcgTilemap.h"
 #include "scene/ui/HudLayout.h"
 #include "scene/ui/HudLine.h"
+#include "scene/ui/HudPopup.h"
 #include "script/LuaEngine.h"
 #include "script/LuaValues.h"
 #include "script/ScriptEngine.h"
@@ -117,6 +119,8 @@ auto luaUiSetText(lua_State* iState) -> int {
 	if (const auto entity = findEntity(iState); entity) {
 		if (entity->hasComponent<scene::component::UiText>())
 			entity->getComponent<scene::component::UiText>().text = text;
+		else if (entity->hasComponent<scene::component::UiCheckbox>())
+			entity->getComponent<scene::component::UiCheckbox>().label = text;
 		else if (entity->hasComponent<scene::component::Text>())
 			entity->getComponent<scene::component::Text>().text = text;
 	}
@@ -490,6 +494,8 @@ auto luaUiSetStyle(lua_State* iState) -> int {
 		setStyle(registry.try_get<scene::component::UiButton>(handle), name);
 		setStyle(registry.try_get<scene::component::UiText>(handle), name);
 		setStyle(registry.try_get<scene::component::UiSlider>(handle), name);
+		setStyle(registry.try_get<scene::component::UiCheckbox>(handle), name);
+		setStyle(registry.try_get<scene::component::UiDropdown>(handle), name);
 		setStyle(registry.try_get<scene::component::UiProgressBar>(handle), name);
 		setStyle(registry.try_get<scene::component::UiList>(handle), name);
 		setStyle(registry.try_get<scene::component::UiWindow>(handle), name);
@@ -555,6 +561,137 @@ auto luaUiSetSliderValue(lua_State* iState) -> int {
 	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiSlider>())
 		entity->getComponent<scene::component::UiSlider>().value = static_cast<float>(luaL_checknumber(iState, 2));
 	return 0;
+}
+
+auto luaUiSetChecked(lua_State* iState) -> int {
+	const bool checked = lua_toboolean(iState, 2) != 0;
+	const auto entity = findEntity(iState);
+	const bool applied = entity && scene::UiInputSystem::setChecked(*entity, checked);
+	lua_pushboolean(iState, applied ? 1 : 0);
+	return 1;
+}
+
+auto luaUiIsChecked(lua_State* iState) -> int {
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiCheckbox>()) {
+		lua_pushboolean(iState, entity->getComponent<scene::component::UiCheckbox>().checked ? 1 : 0);
+		return 1;
+	}
+	return 0;
+}
+
+auto luaUiGetDropdownIndex(lua_State* iState) -> int {
+	int64_t index = 0;
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiDropdown>())
+		index = static_cast<int64_t>(entity->getComponent<scene::component::UiDropdown>().selectedIndex) + 1;
+	pushInteger(iState, index);
+	return 1;
+}
+
+auto luaUiSetDropdownIndex(lua_State* iState) -> int {
+	const auto index = static_cast<int64_t>(luaL_checkinteger(iState, 2));
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiDropdown>()) {
+		auto& dropdown = entity->getComponent<scene::component::UiDropdown>();
+		const auto count = static_cast<int64_t>(dropdown.options.size());
+		dropdown.selectedIndex = index >= 1 && index <= count ? static_cast<int32_t>(index - 1) : -1;
+	}
+	return 0;
+}
+
+auto luaUiSetDropdownOptions(lua_State* iState) -> int {
+	luaL_checktype(iState, 2, LUA_TTABLE);
+	if (const auto entity = findEntity(iState); entity && entity->hasComponent<scene::component::UiDropdown>()) {
+		auto& dropdown = entity->getComponent<scene::component::UiDropdown>();
+		dropdown.options.clear();
+		const auto count = static_cast<int>(lua_objlen(iState, 2));
+		for (int i = 1; i <= count; ++i) {
+			lua_rawgeti(iState, 2, i);
+			if (lua_isstring(iState, -1) != 0)
+				dropdown.options.emplace_back(lua_tostring(iState, -1));
+			lua_pop(iState, 1);
+		}
+		if (dropdown.selectedIndex >= static_cast<int32_t>(dropdown.options.size()))
+			dropdown.selectedIndex = -1;
+	}
+	return 0;
+}
+
+// A number of the options table of a menu, or its default.
+auto menuOption(lua_State* iState, const int iTable, const char* iName, const float iDefault) -> float {
+	if (!lua_istable(iState, iTable))
+		return iDefault;
+	lua_getfield(iState, iTable, iName);
+	const float value = lua_isnumber(iState, -1) != 0 ? static_cast<float>(lua_tonumber(iState, -1)) : iDefault;
+	lua_pop(iState, 1);
+	return value > 0.f ? value : iDefault;
+}
+
+auto luaUiOpenMenu(lua_State* iState) -> int {
+	luaL_checktype(iState, 1, LUA_TTABLE);
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr || lua_objlen(iState, 1) == 0) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	scene::ui::UiPopup popup;
+	std::vector<bool> enabled;
+	const auto count = static_cast<int>(lua_objlen(iState, 1));
+	for (int i = 1; i <= count; ++i) {
+		lua_rawgeti(iState, 1, i);
+		bool isEnabled = true;
+		if (lua_istable(iState, -1)) {
+			lua_getfield(iState, -1, "text");
+			popup.items.emplace_back(lua_isstring(iState, -1) != 0 ? lua_tostring(iState, -1) : "");
+			lua_pop(iState, 1);
+			lua_getfield(iState, -1, "enabled");
+			if (!lua_isnil(iState, -1))
+				isEnabled = lua_toboolean(iState, -1) != 0;
+			lua_pop(iState, 1);
+		} else {
+			popup.items.emplace_back(lua_isstring(iState, -1) != 0 ? lua_tostring(iState, -1) : "");
+		}
+		lua_pop(iState, 1);
+		enabled.push_back(isEnabled);
+	}
+	popup.enabledItems = std::move(enabled);
+	popup.open = true;
+	popup.hover = -1;
+	popup.fontSize = menuOption(iState, 5, "font_size", 14.f);
+	popup.rowHeight = popup.fontSize * 1.7f;
+	popup.maxVisible = std::max(1, static_cast<int32_t>(menuOption(iState, 5, "max_visible", 8.f)));
+	const auto shown = std::min(static_cast<int32_t>(popup.items.size()), popup.maxVisible);
+	popup.size = {menuOption(iState, 5, "width", popup.fontSize * 14.f), static_cast<float>(shown) * popup.rowHeight};
+	const math::vec2 point{static_cast<float>(luaL_checknumber(iState, 2)),
+						   static_cast<float>(luaL_checknumber(iState, 3))};
+	const auto& viewport = activeScene->getViewportSize();
+	popup.position =
+			viewport.x() == 0 || viewport.y() == 0
+					? point
+					: scene::ui::placePopup(point, {0.f, 0.f}, popup.size,
+											{static_cast<float>(viewport.x()), static_cast<float>(viewport.y())});
+	popup.callback = lua_isstring(iState, 4) != 0 ? lua_tostring(iState, 4) : "";
+	lua_getglobal(iState, "entity_id");
+	popup.caller = getEntityHandleUuid(*activeScene, static_cast<uint64_t>(lua_tointeger(iState, -1)));
+	lua_pop(iState, 1);
+	activeScene->getUiInputState().popup = std::move(popup);
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
+auto luaUiCloseMenu(lua_State* iState) -> int {
+	if (auto* activeScene = getBoundScene(iState); activeScene != nullptr) {
+		auto& popup = activeScene->getUiInputState().popup;
+		if (popup.owner == entt::null)
+			popup = scene::ui::UiPopup{};
+	}
+	return 0;
+}
+
+auto luaUiIsMenuOpen(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	const bool open = activeScene != nullptr && activeScene->getUiInputState().popup.open &&
+					  activeScene->getUiInputState().popup.owner == entt::null;
+	lua_pushboolean(iState, open ? 1 : 0);
+	return 1;
 }
 
 auto luaUiSetFocus(lua_State* iState) -> int {
@@ -814,6 +951,112 @@ auto luaUiTableGetSelected(lua_State* iState) -> int {
 	return 1;
 }
 
+// The tree, its list and its scene of an entity holding a `UiTree`.
+struct TreeTarget {
+	scene::component::UiTree* tree{nullptr};
+	scene::component::UiList* list{nullptr};
+	scene::Scene* scene{nullptr};
+};
+
+auto treeOf(lua_State* iState) -> TreeTarget {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::UiTree>() ||
+		!entity->hasComponent<scene::component::UiList>())
+		return {};
+	return {&entity->getComponent<scene::component::UiTree>(), &entity->getComponent<scene::component::UiList>(),
+			entity->getScene()};
+}
+
+// Rebuild the rows of a tree changed from Lua, and lay the HUD out again.
+void refreshTree(const TreeTarget& iTarget) {
+	iTarget.tree->rebuild(*iTarget.list);
+	if (iTarget.scene != nullptr)
+		iTarget.scene->getHudLayout().invalidate();
+}
+
+auto luaUiSetTree(lua_State* iState) -> int {
+	luaL_checktype(iState, 2, LUA_TTABLE);
+	const auto target = treeOf(iState);
+	if (target.tree == nullptr)
+		return 0;
+	std::vector<scene::component::UiTree::Node> nodes;
+	const auto count = static_cast<int>(lua_objlen(iState, 2));
+	nodes.reserve(static_cast<size_t>(count));
+	for (int i = 1; i <= count; ++i) {
+		lua_rawgeti(iState, 2, i);
+		scene::component::UiTree::Node node;
+		if (lua_istable(iState, -1)) {
+			lua_getfield(iState, -1, "text");
+			if (lua_isstring(iState, -1) != 0)
+				node.text = cellText(iState, -1);
+			lua_pop(iState, 1);
+			lua_getfield(iState, -1, "depth");
+			if (lua_isnumber(iState, -1) != 0)
+				node.depth = static_cast<int32_t>(
+						std::clamp<int64_t>(static_cast<int64_t>(lua_tointeger(iState, -1)), 0, 1024));
+			lua_pop(iState, 1);
+			lua_getfield(iState, -1, "expanded");
+			if (lua_isboolean(iState, -1) != 0)
+				node.expanded = lua_toboolean(iState, -1) != 0;
+			lua_pop(iState, 1);
+		}
+		lua_pop(iState, 1);
+		nodes.push_back(std::move(node));
+	}
+	target.tree->nodes = std::move(nodes);
+	refreshTree(target);
+	return 0;
+}
+
+auto luaUiTreeSetExpanded(lua_State* iState) -> int {
+	const auto node = checkInteger(iState, 2);
+	const bool expanded = lua_toboolean(iState, 3) != 0;
+	if (const auto target = treeOf(iState); target.tree != nullptr && node >= 1) {
+		target.tree->setExpanded(static_cast<size_t>(node) - 1, expanded);
+		refreshTree(target);
+	}
+	return 0;
+}
+
+auto luaUiTreeIsExpanded(lua_State* iState) -> int {
+	const auto node = checkInteger(iState, 2);
+	const auto target = treeOf(iState);
+	const bool known = target.tree != nullptr && node >= 1 && static_cast<size_t>(node) <= target.tree->nodes.size();
+	const bool expanded = known && target.tree->nodes[static_cast<size_t>(node) - 1].expanded;
+	lua_pushboolean(iState, expanded ? 1 : 0);
+	return 1;
+}
+
+auto luaUiTreeGetSelected(lua_State* iState) -> int {
+	const auto target = treeOf(iState);
+	int64_t selected = 0;
+	if (target.tree != nullptr && target.list->selectedIndex >= 0) {
+		if (const auto node = target.tree->nodeOfRow(static_cast<size_t>(target.list->selectedIndex)); node)
+			selected = static_cast<int64_t>(*node) + 1;
+	}
+	pushInteger(iState, selected);
+	return 1;
+}
+
+auto luaUiTreeSetSelected(lua_State* iState) -> int {
+	const auto node = checkInteger(iState, 2);
+	const auto target = treeOf(iState);
+	if (target.tree == nullptr)
+		return 0;
+	if (node < 1 || static_cast<size_t>(node) > target.tree->nodes.size()) {
+		target.list->select(-1);
+		return 0;
+	}
+	const auto index = static_cast<size_t>(node) - 1;
+	target.tree->reveal(index);
+	refreshTree(target);
+	if (const auto row = target.tree->rowOfNode(index); row)
+		target.list->select(static_cast<int64_t>(*row));
+	else
+		target.list->select(-1);
+	return 0;
+}
+
 auto plotOf(lua_State* iState) -> scene::component::UiPlot* {
 	const auto entity = findEntity(iState);
 	return entity && entity->hasComponent<scene::component::UiPlot>()
@@ -1047,7 +1290,8 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 						"cache the result.",
 		 .params = {{"name", String}}, .returns = {{"entity_id", Entity}}},
 		{.table = "ui", .name = "set_text", .function = guarded<luaUiSetText>,
-		 .description = "Set the text of a `UiText`, or of a `TextRenderer` of the world (a label, a price).",
+		 .description = "Set the text of a `UiText`, the label of a `UiCheckbox`, or of a `TextRenderer` of the world "
+						"(a label, a price).",
 		 .params = {entityId, {"text", String}}},
 		{.table = "ui", .name = "get_text", .function = guarded<luaUiGetText>,
 		 .description = "Text of a `UiText` or of a `TextRenderer`.", .params = {entityId},
@@ -1161,9 +1405,40 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Value of a `UiSlider`.", .params = {entityId}, .returns = {{"value", Number}}},
 		{.table = "ui", .name = "set_slider_value", .function = guarded<luaUiSetSliderValue>,
 		 .description = "Set the value of a `UiSlider`.", .params = {entityId, {"value", Number}}},
+		{.table = "ui", .name = "set_checked", .function = guarded<luaUiSetChecked>,
+		 .description = "Check or uncheck a `UiCheckbox`; checking a radio button unchecks the others of its group. "
+						"The callback does not run.",
+		 .params = {entityId, {"checked", Boolean}}, .returns = {{"applied", Boolean}}},
+		{.table = "ui", .name = "is_checked", .function = guarded<luaUiIsChecked>,
+		 .description = "Whether a `UiCheckbox` is checked (nothing when the entity has no `UiCheckbox`).",
+		 .params = {entityId}, .returns = {{"checked", Boolean}}},
+		{.table = "ui", .name = "get_dropdown_index", .function = guarded<luaUiGetDropdownIndex>,
+		 .description = "Selected option of a `UiDropdown`, 1-based (0 for none).", .params = {entityId},
+		 .returns = {{"index", Integer}}},
+		{.table = "ui", .name = "set_dropdown_index", .function = guarded<luaUiSetDropdownIndex>,
+		 .description = "Select an option of a `UiDropdown`, 1-based (0 or out of range for none). Its callback does "
+						"not run.",
+		 .params = {entityId, {"index", Integer}}},
+		{.table = "ui", .name = "set_dropdown_options", .function = guarded<luaUiSetDropdownOptions>,
+		 .description = "Replace the options of a `UiDropdown` with a list of strings; a selection past the end is "
+						"dropped.",
+		 .params = {entityId, {"options", Table}}},
+		{.table = "ui", .name = "open_menu", .function = guarded<luaUiOpenMenu>,
+		 .description = "Open a menu at a point of the viewport, in pixels from the top left. Its items are strings or "
+						"`{text = ..., enabled = ...}` tables. Choosing one closes it and calls the Lua function named "
+						"`callback`, which reads `_menu_index` (1 based) and `_menu_text`. The menu stays inside the viewport; "
+						"opening one replaces the open popup. `options` may hold `width`, `font_size` (pixels) and "
+						"`max_visible` (rows shown before it scrolls).",
+		 .params = {{"items", Table}, {"x", Number}, {"y", Number}, {"callback", String, true}, {"options", Table, true}},
+		 .returns = {{"opened", Boolean}}},
+		{.table = "ui", .name = "close_menu", .function = guarded<luaUiCloseMenu>,
+		 .description = "Close the menu opened by `ui.open_menu`, without choosing anything. A drop-down list is left "
+						"open."},
+		{.table = "ui", .name = "is_menu_open", .function = guarded<luaUiIsMenuOpen>,
+		 .description = "Whether a menu opened by `ui.open_menu` is open.", .returns = {{"open", Boolean}}},
 		{.table = "ui", .name = "set_focus", .function = guarded<luaUiSetFocus>,
-		 .description = "Give the keyboard and gamepad focus to a `UiButton` or a `UiSlider` and show it (false when "
-						"the widget cannot take it); its `UiFocus` callback runs.",
+		 .description = "Give the keyboard and gamepad focus to a `UiButton`, a `UiSlider`, a `UiCheckbox` or a "
+						"`UiDropdown` and show it (false when the widget cannot take it); its `UiFocus` callback runs.",
 		 .params = {entityId}, .returns = {{"focused", Boolean}}},
 		{.table = "ui", .name = "get_focus", .function = guarded<luaUiGetFocus>,
 		 .description = "Widget holding the keyboard and gamepad focus (0 when none).",
@@ -1228,6 +1503,24 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "ui", .name = "table_get_selected", .function = guarded<luaUiTableGetSelected>,
 		 .description = "Selected row of the data of a `UiTable`, 1-based (0 for none), whatever the sort.",
 		 .params = {entityId}, .returns = {{"row", Integer}}},
+		{.table = "ui", .name = "set_tree", .function = guarded<luaUiSetTree>,
+		 .description = "Replace the nodes of a `UiTree`: a list of `{text, depth, expanded}` in display order "
+						"(depth 0 for a root, expanded by default). The selected node keeps its number; "
+						"`onToggleCallback` does not run.",
+		 .params = {entityId, {"nodes", Table}}},
+		{.table = "ui", .name = "set_tree_expanded", .function = guarded<luaUiTreeSetExpanded>,
+		 .description = "Fold or unfold a node of a `UiTree` (1-based); `onToggleCallback` does not run.",
+		 .params = {entityId, {"node", Integer}, {"expanded", Boolean}}},
+		{.table = "ui", .name = "is_tree_expanded", .function = guarded<luaUiTreeIsExpanded>,
+		 .description = "Whether a node of a `UiTree` (1-based) is unfolded.", .params = {entityId, {"node", Integer}},
+		 .returns = {{"expanded", Boolean}}},
+		{.table = "ui", .name = "get_tree_selected", .function = guarded<luaUiTreeGetSelected>,
+		 .description = "Selected node of a `UiTree`, 1-based (0 for none).", .params = {entityId},
+		 .returns = {{"node", Integer}}},
+		{.table = "ui", .name = "set_tree_selected", .function = guarded<luaUiTreeSetSelected>,
+		 .description = "Select a node of a `UiTree` (1-based; 0 or out of range for none), unfolding its "
+						"ancestors so it shows; `onSelectCallback` does not run.",
+		 .params = {entityId, {"node", Integer}}},
 		{.table = "ui", .name = "plot_add_series", .function = guarded<luaUiPlotAddSeries>,
 		 .description = "Add a line to a `UiPlot`: its legend name and colour (white-blue by default); its index, 1-based.",
 		 .params = {entityId, {"name", String, true}, {"r", Number, true}, {"g", Number, true}, {"b", Number, true},

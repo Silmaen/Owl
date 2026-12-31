@@ -411,18 +411,21 @@ struct KindDefaults {
 	math::vec2 size;
 };
 
-constexpr std::array<KindDefaults, 14> kindDefaults{{{"canvas", {0.f, 0.f}},
+constexpr std::array<KindDefaults, 17> kindDefaults{{{"canvas", {0.f, 0.f}},
 													 {"panel", {240.f, 160.f}},
 													 {"label", {160.f, 32.f}},
 													 {"image", {96.f, 96.f}},
 													 {"button", {140.f, 40.f}},
 													 {"slider", {200.f, 20.f}},
+													 {"checkbox", {180.f, 24.f}},
+													 {"dropdown", {180.f, 24.f}},
 													 {"progress_bar", {200.f, 16.f}},
 													 {"window", {320.f, 220.f}},
 													 {"layout", {240.f, 160.f}},
 													 {"scroll_view", {240.f, 160.f}},
 													 {"list", {240.f, 200.f}},
 													 {"table", {320.f, 220.f}},
+													 {"tree", {200.f, 120.f}},
 													 {"plot", {360.f, 220.f}},
 													 {"line", {200.f, 80.f}}}};
 
@@ -460,6 +463,10 @@ void addKindComponents(scene::Entity& ioEntity, const std::string& iKind, const 
 		text.horizontalAlignment = data::fonts::HorizontalAlignment::Center;
 	} else if (iKind == "slider") {
 		ioEntity.addComponent<comp::UiSlider>();
+	} else if (iKind == "checkbox") {
+		ioEntity.addComponent<comp::UiCheckbox>().label = "Checkbox";
+	} else if (iKind == "dropdown") {
+		ioEntity.addComponent<comp::UiDropdown>().options = {"Option 1", "Option 2"};
 	} else if (iKind == "progress_bar") {
 		ioEntity.addComponent<comp::UiProgressBar>();
 	} else if (iKind == "window") {
@@ -489,6 +496,13 @@ void addKindComponents(scene::Entity& ioEntity, const std::string& iKind, const 
 		auto& list = ioEntity.addComponent<comp::UiList>();
 		auto& table = ioEntity.addComponent<comp::UiTable>();
 		table.setRows({{"Iron", "12"}, {"Copper", "7"}, {"Gold", "3"}}, list);
+	} else if (iKind == "tree") {
+		auto& list = ioEntity.addComponent<comp::UiList>();
+		auto& tree = ioEntity.addComponent<comp::UiTree>();
+		tree.nodes = {{.text = "Items", .depth = 0, .expanded = true},
+					  {.text = "Sword", .depth = 1, .expanded = true},
+					  {.text = "Shield", .depth = 1, .expanded = true}};
+		tree.rebuild(list);
 	}
 }
 

@@ -586,6 +586,79 @@ void renderProps(UiSlider& ioComponent) {
 	boxProps(widget, ioComponent.box);
 }
 
+void renderProps(UiCheckbox& ioComponent) {
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	prop::InputText("Label", &ioComponent.label);
+	fieldTooltip("Text shown right of the box.");
+	prop::Checkbox("Checked", &ioComponent.checked);
+	fieldTooltip("Whether the box is checked.");
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("A disabled box takes no click and no focus.");
+	prop::InputText("Group", &ioComponent.group);
+	fieldTooltip("Radio group name: checking a box unchecks the others of its group. Empty for a check box.");
+	prop::DragFloat("Box Size", &ioComponent.boxSize, 0.5f, 1.0f, 200.0f);
+	fieldTooltip("Side of the box, in reference pixels.");
+	prop::DragFloat("Spacing", &ioComponent.spacing, 0.5f, 0.0f, 200.0f);
+	fieldTooltip("Gap between the box and the label, in reference pixels.");
+	styled(widget, FontSize,
+		   [&]() -> void { prop::DragFloat("Font Size", &ioComponent.fontSize, 0.5f, 1.0f, 200.0f); });
+	styled(widget, Background, [&]() -> void { prop::ColorEdit4("Box Color", colorData(ioComponent.boxColor)); });
+	styled(widget, Hover, [&]() -> void { prop::ColorEdit4("Hover Color", colorData(ioComponent.hoverColor)); });
+	styled(widget, Accent, [&]() -> void { prop::ColorEdit4("Checked Color", colorData(ioComponent.checkedColor)); });
+	prop::ColorEdit4("Mark Color", colorData(ioComponent.markColor));
+	fieldTooltip("Mark drawn inside a checked box.");
+	styled(widget, TextColor, [&]() -> void { prop::ColorEdit4("Text Color", colorData(ioComponent.textColor)); });
+	prop::ColorEdit4("Disabled Tint", colorData(ioComponent.disabledTint));
+	fieldTooltip("Multiplier of the box and label colours while the box is disabled.");
+	handlerRow("On Change", ioComponent.onChangeCallback, nullptr,
+			   "Lua function called when the state changes. Receives the entity in _checkbox_entity and the new state "
+			   "in _checkbox_checked.");
+	boxProps(widget, ioComponent.box);
+}
+
+void renderProps(UiDropdown& ioComponent) {
+	auto widget = styledWidget(ioComponent.style);
+	stylePicker(widget);
+	prop::InputText("Placeholder", &ioComponent.placeholder);
+	fieldTooltip("Text shown when no option is selected.");
+	prop::Checkbox("Enabled", &ioComponent.enabled);
+	fieldTooltip("A disabled drop-down takes no click and no focus.");
+	prop::DragInt("Max Visible", &ioComponent.maxVisible, 0.2f, 1, 50);
+	fieldTooltip("Number of options shown at once in the list; it scrolls past them.");
+	styled(widget, FontSize,
+		   [&]() -> void { prop::DragFloat("Font Size", &ioComponent.fontSize, 0.5f, 1.0f, 200.0f); });
+	styled(widget, Background,
+		   [&]() -> void { prop::ColorEdit4("Box Color", colorData(ioComponent.backgroundColor)); });
+	styled(widget, Hover, [&]() -> void { prop::ColorEdit4("Hover Color", colorData(ioComponent.hoverColor)); });
+	styled(widget, TextColor, [&]() -> void { prop::ColorEdit4("Text Color", colorData(ioComponent.textColor)); });
+	prop::ColorEdit4("List Color", colorData(ioComponent.listColor));
+	prop::ColorEdit4("List Hover Color", colorData(ioComponent.listHoverColor));
+	prop::ColorEdit4("Disabled Tint", colorData(ioComponent.disabledTint));
+	fieldTooltip("Multiplier of the box and text colours while the drop-down is disabled.");
+	std::optional<size_t> removed;
+	for (size_t index = 0; index < ioComponent.options.size(); ++index) {
+		ImGui::PushID(static_cast<int>(index));
+		if (removeButton("Delete the option"))
+			removed = index;
+		ImGui::SameLine();
+		prop::InputText(std::format("Option {}", index + 1).c_str(), &ioComponent.options[index]);
+		ImGui::PopID();
+	}
+	if (removed) {
+		detail::eraseAt(ioComponent.options, removed);
+		if (ioComponent.selectedIndex >= static_cast<int32_t>(ioComponent.options.size()))
+			ioComponent.selectedIndex = -1;
+	}
+	if (ImGui::Button("Add Option"))
+		ioComponent.options.push_back(std::format("Option {}", ioComponent.options.size() + 1));
+	fieldTooltip("Texts of the options, in order.");
+	handlerRow("On Change", ioComponent.onChangeCallback, nullptr,
+			   "Lua function called when the selected option changes. Receives the entity in _dropdown_entity, the "
+			   "option chosen (1 based) in _dropdown_index and its text in _dropdown_text.");
+	boxProps(widget, ioComponent.box);
+}
+
 void renderProps(UiProgressBar& ioComponent) {
 	auto widget = styledWidget(ioComponent.style);
 	stylePicker(widget);
@@ -701,6 +774,41 @@ void renderProps(UiScrollView& ioComponent) {
 	prop::DragFloat("Scroll Bar Width", &ioComponent.scrollBarWidth, 0.5f, 1.0f, 64.0f);
 	prop::ColorEdit4("Track Color", reinterpret_cast<float*>(&ioComponent.trackColor));
 	prop::ColorEdit4("Thumb Color", reinterpret_cast<float*>(&ioComponent.thumbColor));
+}
+
+void renderProps(UiTree& ioComponent) {
+	ImGui::TextDisabled("Shown rows: %zu (rebuilt from the nodes).", ioComponent.rows.size());
+	prop::DragFloat("Indent", &ioComponent.indent, 0.5f, 0.0f, 200.0f);
+	fieldTooltip("Indentation of one level, in reference pixels.");
+	prop::ColorEdit4("Arrow Color", colorData(ioComponent.arrowColor));
+	std::optional<size_t> removed;
+	for (size_t index = 0; index < ioComponent.nodes.size(); ++index) {
+		auto& node = ioComponent.nodes[index];
+		ImGui::PushID(static_cast<int>(index));
+		if (ImGui::TreeNodeEx("Node", ImGuiTreeNodeFlags_DefaultOpen, "Node %zu: %s", index + 1, node.text.c_str())) {
+			prop::InputText("Text", &node.text);
+			auto depth = node.depth;
+			if (prop::DragInt("Depth", &depth, 0.1f, 0, 64))
+				node.depth = depth;
+			fieldTooltip("Depth of the node, 0 for a root.");
+			prop::Checkbox("Expanded", &node.expanded);
+			fieldTooltip("Whether the children of the node are shown.");
+			if (ImGui::SmallButton("Remove Node"))
+				removed = index;
+			ImGui::TreePop();
+		}
+		ImGui::PopID();
+	}
+	if (removed)
+		ioComponent.nodes.erase(ioComponent.nodes.begin() + static_cast<std::ptrdiff_t>(*removed));
+	if (ImGui::SmallButton("Add Node")) {
+		const int32_t depth = ioComponent.nodes.empty() ? 0 : ioComponent.nodes.back().depth;
+		ioComponent.nodes.push_back(
+				{.text = std::format("Node {}", ioComponent.nodes.size() + 1), .depth = depth, .expanded = true});
+	}
+	handlerRow("On Toggle", ioComponent.onToggleCallback, nullptr,
+			   "Lua function called when an arrow folds or unfolds a node. Reads _tree_entity, _tree_node (1-based) "
+			   "and _tree_expanded.");
 }
 
 void renderProps(UiList& ioComponent) {

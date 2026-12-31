@@ -11,6 +11,8 @@
 -- a dashed leader line from the bin to the beacon (UiLine ends attached, ui.get_line_path), gamestate.
 -- UiWindow resizable, collapsible, onMoveCallback, onResizeCallback and onCollapseCallback, UiProgressBar filling
 -- upwards and as a radial gauge.
+-- The Controls window, folded at start: UiCheckbox and its radio group, UiDropdown, UiTree on a UiList
+-- (onToggleCallback, ui.get_tree_selected), ui.open_menu with a disabled row.
 
 local leaving = false
 local frames = 0
@@ -74,6 +76,13 @@ function on_create()
     gamestate.set("bin_drops", 0)
     gamestate.set("queue_last", queue[#queue])
     gamestate.set("text_links", 0)
+    gamestate.set("grid_shown", 0)
+    gamestate.set("mode", "build")
+    gamestate.set("planet", "")
+    gamestate.set("part", 0)
+    gamestate.set("part_folded", 1)
+    gamestate.set("part_action", 0)
+    gamestate.set("controls_folded", 1)
     show_draft()
 end
 
@@ -156,6 +165,54 @@ function on_tanks_changed()
     gamestate.set("tanks_x", _window_x)
     gamestate.set("tanks_width", _window_width)
     gamestate.set("tanks_folded", _window_collapsed and 1 or 0)
+end
+
+-- The fold button of the Controls window: `_window_collapsed` is its new state.
+function on_controls_folded()
+    gamestate.set("controls_folded", _window_collapsed and 1 or 0)
+end
+
+-- The check box, then the two radio buttons of the mode: only the one being checked sets it.
+function on_grid_changed()
+    gamestate.set("grid_shown", _checkbox_checked and 1 or 0)
+end
+
+function on_build_changed()
+    if _checkbox_checked then
+        gamestate.set("mode", "build")
+    end
+end
+
+function on_fly_changed()
+    if _checkbox_checked then
+        gamestate.set("mode", "fly")
+    end
+end
+
+-- `_dropdown_text` is the chosen option.
+function on_planet_changed()
+    gamestate.set("planet", _dropdown_text)
+end
+
+-- The tree's list selection: the selected node is 1-based.
+function on_part_picked()
+    gamestate.set("part", ui.get_tree_selected(ui.find("Parts")))
+end
+
+-- An arrow of the tree: `_tree_expanded` is the new state of the node, 1 when it is folded.
+function on_part_toggled()
+    gamestate.set("part_folded", _tree_expanded and 0 or 1)
+end
+
+-- The button opens a menu on its right; the disabled row cannot be chosen.
+function on_part_menu_open()
+    local x, y, width = ui.get_rect(ui.find("PartMenu"))
+    ui.open_menu({"Rename", {text = "Duplicate", enabled = false}, "Delete"}, x + width, y, "on_part_menu")
+end
+
+-- The menu's callback: `_menu_index` is the chosen row, 1-based.
+function on_part_menu()
+    gamestate.set("part_action", _menu_index)
 end
 
 function on_update(dt)

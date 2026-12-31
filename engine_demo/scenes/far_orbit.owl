@@ -1170,6 +1170,8 @@ Entities:
       closed: true
       color: [1, 0.9, 0.4, 0.8]
       width: 2
+      dashLength: 8
+      gapLength: 5
       screenWidth: true
       emissive: 0
       points: []

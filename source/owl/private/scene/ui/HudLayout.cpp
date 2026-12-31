@@ -20,6 +20,7 @@
 #include "scene/component/UiPanel.h"
 #include "scene/component/UiScrollView.h"
 #include "scene/component/UiTable.h"
+#include "scene/component/UiTree.h"
 #include "scene/component/UiWindow.h"
 #include "scene/ui/HudFollow.h"
 
@@ -49,7 +50,7 @@ struct HudLayout::Pools {
 		  hierarchy{iRegistry.storage<component::Hierarchy>()}, layout{iRegistry.storage<component::UiLayout>()},
 		  window{iRegistry.storage<component::UiWindow>()}, panel{iRegistry.storage<component::UiPanel>()},
 		  scrollView{iRegistry.storage<component::UiScrollView>()}, list{iRegistry.storage<component::UiList>()},
-		  table{iRegistry.storage<component::UiTable>()} {}
+		  table{iRegistry.storage<component::UiTable>()}, tree{iRegistry.storage<component::UiTree>()} {}
 
 	entt::storage_for_t<component::Canvas>& canvas;
 	entt::storage_for_t<component::UiRect>& rect;
@@ -60,6 +61,7 @@ struct HudLayout::Pools {
 	entt::storage_for_t<component::UiScrollView>& scrollView;
 	entt::storage_for_t<component::UiList>& list;
 	entt::storage_for_t<component::UiTable>& table;
+	entt::storage_for_t<component::UiTree>& tree;
 };
 
 void HudLayout::compute(Scene& iScene, const math::vec2ui& iViewport, const bool iEditorMode, const Scene* iWorld) {
@@ -398,6 +400,10 @@ void HudLayout::attachScroll(Scene& iScene, const Pools& iPools, HudNode& ioNode
 			if (table->order.size() != table->rows.size() || list->itemCount != table->rows.size())
 				table->rebuild(*list);
 			scroll.headerHeight = std::max(table->headerHeight, 0.f) * scale;
+			scroll.rowCount = list->itemCount;
+		}
+		if (auto* const tree = findIn(iPools.tree, ioNode.entity); tree != nullptr) {
+			tree->rebuild(*list);
 			scroll.rowCount = list->itemCount;
 		}
 		wanted = {0.f, list->scrollOffset * scale};

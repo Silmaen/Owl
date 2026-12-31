@@ -22,14 +22,17 @@ namespace owl::scene {
  * lives in each scene (`Scene::getUiInputState()`).
  *
  * The keyboard and the gamepad drive a focus through the built-in `ui_*` actions of the scene (`Scene::getActions()`):
- * `ui_up` / `ui_down` / `ui_left` / `ui_right` move it to the nearest focusable widget (a `UiButton` not disabled or a
- * `UiSlider`, unless its `UiFocus` says otherwise) in that direction, from the layout shared with the HUD pass, or to
- * the neighbour a `UiFocus` names; held, they repeat. `ui_accept` clicks the focused button, `ui_left` / `ui_right`
- * adjust the focused slider, `ui_cancel` closes the top window when it is closable. The first press only shows the
- * focus. While a `UiWindow` is open the focus stays in the top one. The mouse takes the focus where it moves or
- * clicks and hides its highlight. A `UiList` is focusable too: `ui_up` / `ui_down` step its selection before the focus
- * leaves it; a widget scrolled out of a `UiScrollView` stays reachable and the view scrolls to show the focused one; the
- * `ui_scroll` action scrolls the view or list holding the focus.
+ * `ui_up` / `ui_down` / `ui_left` / `ui_right` move it to the nearest focusable widget (a `UiButton` not disabled, a
+ * `UiSlider`, an enabled `UiCheckbox` or an enabled `UiDropdown`, unless its `UiFocus` says otherwise) in that
+ * direction, from the layout shared with the HUD pass, or to the neighbour a `UiFocus` names; held, they repeat.
+ * `ui_accept` clicks the focused button, toggles the focused check box or opens the focused drop-down, `ui_left` /
+ * `ui_right` adjust the focused slider, `ui_cancel` closes the top window when it is closable. The first press only
+ * shows the focus. While a `UiWindow` is open the focus stays in the top one. An open drop-down list or script menu
+ * (`ui.open_menu`) takes the mouse and the navigation first: `ui_up` / `ui_down` move its hover, `ui_accept` chooses,
+ * `ui_cancel` or a click elsewhere closes it.
+ * The mouse takes the focus where it moves or clicks and hides its highlight. A `UiList` is focusable too: `ui_up` /
+ * `ui_down` step its selection before the focus leaves it; a widget scrolled out of a `UiScrollView` stays reachable
+ * and the view scrolls to show the focused one; the `ui_scroll` action scrolls the view or list holding the focus.
  */
 class OWL_API UiInputSystem final {
 public:
@@ -71,8 +74,8 @@ public:
 	 *  Give a widget the focus and show it, as a script does.
 	 * @param[in,out] ioScene The active scene (the widget belongs to it or to its HUD asset).
 	 * @param[in] iWidget The widget.
-	 * @return False when the widget cannot take the focus: not a `UiButton` out of the disabled state or a `UiSlider`,
-	 *  or a `UiFocus` that is not focusable.
+	 * @return False when the widget cannot take the focus: not a `UiButton` out of the disabled state, a `UiSlider`, an
+	 *  enabled `UiCheckbox` or `UiDropdown`, or a `UiFocus` that is not focusable.
 	 */
 	static auto setFocus(Scene& ioScene, const Entity& iWidget) -> bool;
 
@@ -90,6 +93,16 @@ public:
 	 * @param[in,out] ioScene The active scene.
 	 */
 	static void clearFocus(Scene& ioScene);
+
+	/**
+	 * @brief
+	 *  Check or uncheck a `UiCheckbox`, as a script does: checking a radio button unchecks the other check boxes of its
+	 *  group in the same scene. The callback does not run.
+	 * @param[in] iCheckbox The check box.
+	 * @param[in] iChecked The new state.
+	 * @return False when the entity has no `UiCheckbox`.
+	 */
+	static auto setChecked(const Entity& iCheckbox, bool iChecked) -> bool;
 
 	/**
 	 * @brief

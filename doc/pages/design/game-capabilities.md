@@ -88,8 +88,8 @@ windows, autopilot, life support.
   sends to the delivery server written down.
 - **Physics queries from Lua**: the frame of every call written in the reference, the velocity of the assembly for a
   merged part, `on_joint_break` in scene and mod scripts, `entity.set_visible`.
-- **Loading without a stop**: `scene.preload(path)` on a worker with a progress value, the planet height map built on
-  the workers.
+- **Loading without a stop**: `scene.preload(path)` on a worker with a progress value, the planet height map and the
+  graphics pipelines built on the workers, the first frames of the scene drawn off screen before the switch.
 - **Scene transition look**: a loading scene or a `.owlhud` named by `transition_to`, drawn while the next scene
   loads.
 

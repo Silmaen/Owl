@@ -21,6 +21,8 @@
 #include "scene/RegistryAccess.h"
 #include "scene/Scene.h"
 #include "scene/component/UiButton.h"
+#include "scene/component/UiCheckbox.h"
+#include "scene/component/UiDropdown.h"
 #include "scene/component/UiLayout.h"
 #include "scene/component/UiLine.h"
 #include "scene/component/UiList.h"
@@ -204,6 +206,23 @@ void apply(const HudStyle& iStyle, component::UiText& ioText) {
 	take(ref, iStyle, UiStyleProperty::FontSize, ioText.fontSize, iStyle.fontSize);
 	take(ref, iStyle, UiStyleProperty::Outline, ioText.outlineColor, iStyle.outlineColor);
 	take(ref, iStyle, UiStyleProperty::Outline, ioText.outlineWidth, iStyle.outlineWidth);
+}
+
+void apply(const HudStyle& iStyle, component::UiCheckbox& ioCheckbox) {
+	const auto& ref = ioCheckbox.style;
+	take(ref, iStyle, UiStyleProperty::Accent, ioCheckbox.checkedColor, iStyle.accent);
+	take(ref, iStyle, UiStyleProperty::TextColor, ioCheckbox.textColor, iStyle.textColor);
+	take(ref, iStyle, UiStyleProperty::FontSize, ioCheckbox.fontSize, iStyle.fontSize);
+	applyBox(ref, iStyle, ioCheckbox.box);
+}
+
+void apply(const HudStyle& iStyle, component::UiDropdown& ioDropdown) {
+	const auto& ref = ioDropdown.style;
+	take(ref, iStyle, UiStyleProperty::Background, ioDropdown.backgroundColor, iStyle.background);
+	take(ref, iStyle, UiStyleProperty::Hover, ioDropdown.hoverColor, iStyle.hover);
+	take(ref, iStyle, UiStyleProperty::TextColor, ioDropdown.textColor, iStyle.textColor);
+	take(ref, iStyle, UiStyleProperty::FontSize, ioDropdown.fontSize, iStyle.fontSize);
+	applyBox(ref, iStyle, ioDropdown.box);
 }
 
 void apply(const HudStyle& iStyle, component::UiSlider& ioSlider) {
@@ -454,6 +473,8 @@ void applyHudTheme(Scene& ioScene, const HudTheme& iTheme) {
 	applyAll<component::UiButton>(ioScene, iTheme);
 	applyAll<component::UiText>(ioScene, iTheme);
 	applyAll<component::UiSlider>(ioScene, iTheme);
+	applyAll<component::UiCheckbox>(ioScene, iTheme);
+	applyAll<component::UiDropdown>(ioScene, iTheme);
 	applyAll<component::UiProgressBar>(ioScene, iTheme);
 	applyAll<component::UiList>(ioScene, iTheme);
 	applyAll<component::UiTable>(ioScene, iTheme);

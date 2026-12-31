@@ -19,7 +19,9 @@
 #include "scene/component/LuaScript.h"
 #include "scene/component/Tag.h"
 #include "scene/component/UiButton.h"
+#include "scene/component/UiCheckbox.h"
 #include "scene/component/UiDragDrop.h"
+#include "scene/component/UiDropdown.h"
 #include "scene/component/UiFocus.h"
 #include "scene/component/UiList.h"
 #include "scene/component/UiScrollView.h"
@@ -27,9 +29,11 @@
 #include "scene/component/UiTable.h"
 #include "scene/component/UiText.h"
 #include "scene/component/UiTooltip.h"
+#include "scene/component/UiTree.h"
 #include "scene/component/UiWindow.h"
 #include "scene/component/Visibility.h"
 #include "scene/ui/HudLayout.h"
+#include "scene/ui/HudPopup.h"
 #include "scene/ui/ScrollMath.h"
 #include "script/EntityHandle.h"
 #include "script/ScriptInstance.h"
@@ -141,6 +145,114 @@ void invokeSliderCallback(const Scene* iSurface, const Scene* iActive, const Ent
 				   });
 }
 
+void invokeCheckboxCallback(const Scene* iSurface, const Scene* iActive, const Entity& iEntity,
+							const std::string& iCallbackName, const bool iChecked) {
+	const auto uuid = iEntity.getUUID();
+	invokeCallback(iSurface, iActive, iEntity, iCallbackName,
+				   [uuid, iChecked](const script::ScriptInstance& iInstance) -> void {
+					   iInstance.setProperty("_checkbox_entity", handleFor(iInstance, uuid));
+					   iInstance.setProperty("_checkbox_checked", iChecked);
+				   });
+}
+
+// Set the state of a check box; checking a radio button unchecks the others of its group in the same scene.
+void storeChecked(const Entity& iCheckbox, const bool iChecked) {
+	auto& checkbox = iCheckbox.getComponent<component::UiCheckbox>();
+	checkbox.checked = iChecked;
+	if (!iChecked || checkbox.group.empty())
+		return;
+	const auto self = static_cast<entt::entity>(iCheckbox);
+	Scene* const owner = iCheckbox.getScene();
+	for (const auto view = owner->view<component::UiCheckbox>(); const auto entity: view) {
+		auto& other = view.get<component::UiCheckbox>(entity);
+		if (entity != self && other.checked && other.group == checkbox.group)
+			other.checked = false;
+	}
+}
+
+// The surface holding the owner of the open popup: the HUD asset or the scene.
+auto popupSurface(Scene& ioActive, const ui::UiPopup& iPopup) -> Scene* {
+	const auto hudHandle = ioActive.getHud();
+	return iPopup.ownerInHud && hudHandle ? hudHandle.get() : &ioActive;
+}
+
+void closePopup(Scene& ioActive) { ioActive.getUiInputState().popup = ui::UiPopup{}; }
+
+// A drop-down owning the popup still exists, is enabled and shows; a script menu has no owner to check.
+auto popupOwnerLive(Scene& ioActive) -> bool {
+	const auto& popup = ioActive.getUiInputState().popup;
+	if (popup.owner == entt::null)
+		return true;
+	Scene* const surface = popupSurface(ioActive, popup);
+	if (!surface->isValid(popup.owner))
+		return false;
+	const Entity dropdown{popup.owner, surface};
+	return dropdown.hasComponent<component::UiDropdown>() && dropdown.getComponent<component::UiDropdown>().enabled &&
+		   surface->isEffectivelyVisible(dropdown, false);
+}
+
+// Open the list of a drop-down under its box, its selected option hovered and shown.
+void openDropdown(Scene& ioActive, const Entity& iDropdown, const ui::HudNode& iNode, const bool iInHud,
+				  const math::vec2ui& iViewport) {
+	const auto& dropdown = iDropdown.getComponent<component::UiDropdown>();
+	if (!dropdown.enabled || dropdown.options.empty())
+		return;
+	const int32_t visible = std::max(1, dropdown.maxVisible);
+	const auto total = static_cast<int32_t>(dropdown.options.size());
+	const float rowHeight = iNode.bounds.size.y();
+	auto& popup = ioActive.getUiInputState().popup;
+	popup = ui::UiPopup{};
+	popup.open = true;
+	popup.items = dropdown.options;
+	popup.hover = dropdown.selectedIndex < total ? dropdown.selectedIndex : -1;
+	popup.scroll = popup.hover >= visible ? popup.hover - visible + 1 : 0;
+	popup.maxVisible = visible;
+	popup.rowHeight = rowHeight;
+	popup.fontSize = dropdown.fontSize * iNode.scale;
+	popup.backgroundColor = dropdown.listColor;
+	popup.hoverColor = dropdown.listHoverColor;
+	popup.textColor = dropdown.textColor;
+	popup.size = {iNode.bounds.size.x(), static_cast<float>(std::min(total, visible)) * rowHeight};
+	popup.position = ui::placePopup(iNode.bounds.position, iNode.bounds.size, popup.size,
+									{static_cast<float>(iViewport.x()), static_cast<float>(iViewport.y())});
+	popup.owner = static_cast<entt::entity>(iDropdown);
+	popup.ownerInHud = iInHud;
+}
+
+// The choice of a row: the popup closes first, then a drop-down takes the row and runs its callback, a menu runs its.
+void chooseRow(Scene& ioActive, const size_t iRow) {
+	const ui::UiPopup popup = ioActive.getUiInputState().popup;
+	closePopup(ioActive);
+	const auto row = static_cast<int32_t>(iRow);
+	const std::string text = popup.items[iRow];
+	if (popup.owner == entt::null) {
+		invokeCallback(&ioActive, &ioActive, ioActive.findEntityByUUID(popup.caller), popup.callback,
+					   [row, text](const script::ScriptInstance& iInstance) -> void {
+						   iInstance.setProperty("_menu_index", static_cast<int64_t>(row) + 1);
+						   iInstance.setProperty("_menu_text", text);
+					   });
+		return;
+	}
+	Scene* const surface = popupSurface(ioActive, popup);
+	if (!surface->isValid(popup.owner))
+		return;
+	const Entity dropdown{popup.owner, surface};
+	if (!dropdown.hasComponent<component::UiDropdown>())
+		return;
+	auto& target = dropdown.getComponent<component::UiDropdown>();
+	if (target.selectedIndex == row)
+		return;
+	target.selectedIndex = row;
+	const std::string callback = target.onChangeCallback;
+	const auto uuid = dropdown.getUUID();
+	invokeCallback(surface, &ioActive, dropdown, callback,
+				   [uuid, row, text](const script::ScriptInstance& iInstance) -> void {
+					   iInstance.setProperty("_dropdown_entity", handleFor(iInstance, uuid));
+					   iInstance.setProperty("_dropdown_index", static_cast<int64_t>(row) + 1);
+					   iInstance.setProperty("_dropdown_text", text);
+				   });
+}
+
 void invokeListCallback(const Scene* iSurface, const Scene* iActive, const Entity& iEntity,
 						const std::string& iCallbackName, const std::string_view iIndexProperty, const int64_t iIndex) {
 	const auto uuid = iEntity.getUUID();
@@ -204,6 +316,12 @@ auto clickTableHeader(Scene& ioSurface, Scene& ioActive, const ui::HudScroll& iS
 
 auto isInteractive(const Scene& iScene, const entt::entity iEntity) -> bool {
 	if (scene::RegistryAccess::get(iScene).any_of<component::UiSlider, component::UiList>(iEntity))
+		return true;
+	const auto* checkbox = scene::RegistryAccess::get(iScene).try_get<component::UiCheckbox>(iEntity);
+	if (checkbox != nullptr && checkbox->enabled)
+		return true;
+	const auto* dropdown = scene::RegistryAccess::get(iScene).try_get<component::UiDropdown>(iEntity);
+	if (dropdown != nullptr && dropdown->enabled)
 		return true;
 	const auto* button = scene::RegistryAccess::get(iScene).try_get<component::UiButton>(iEntity);
 	return button != nullptr && button->state != component::UiButton::State::Disabled;
@@ -369,6 +487,19 @@ void updateSlider(const Scene* iActive, const Entity& iWidget, const ui::HudNode
 	}
 }
 
+// A click or `ui_accept` toggles an enabled check box; a radio button only checks itself.
+void clickCheckbox(const Scene* iActive, const Entity& iWidget) {
+	const auto& checkbox = iWidget.getComponent<component::UiCheckbox>();
+	if (!checkbox.enabled)
+		return;
+	const bool wanted = checkbox.group.empty() ? !checkbox.checked : true;
+	if (wanted == checkbox.checked)
+		return;
+	const std::string callback = checkbox.onChangeCallback;
+	storeChecked(iWidget, wanted);
+	invokeCheckboxCallback(iWidget.getScene(), iActive, iWidget, callback, wanted);
+}
+
 // The layout of a surface (the scene or its HUD), reused from the frame drawn or computed again.
 auto layoutOf(Scene& ioSurface, const math::vec2ui& iViewportSize, const Scene& iWorld) -> const ui::HudLayout& {
 	auto& layout = ioSurface.getHudLayout();
@@ -378,9 +509,9 @@ auto layoutOf(Scene& ioSurface, const math::vec2ui& iViewportSize, const Scene& 
 }
 
 // Update the widgets of a surface; only the one the mouse reaches (`iTopmost`) is hovered.
-void updateWidgets(Scene& ioSurface, const Scene* iActive, const ui::HudLayout& iLayout, const ui::HudNode* iTopmost,
+void updateWidgets(Scene& ioSurface, Scene* iActive, const ui::HudLayout& iLayout, const ui::HudNode* iTopmost,
 				   const entt::entity iFocused, const math::vec2& iMousePos, const bool iMousePressed,
-				   const bool iClicked) {
+				   const bool iClicked, const math::vec2ui& iViewport) {
 	for (const auto& node: iLayout.getNodes()) {
 		// A callback may destroy entities: the layout can name one that is gone.
 		if (!ioSurface.isValid(node.entity))
@@ -394,6 +525,18 @@ void updateWidgets(Scene& ioSurface, const Scene* iActive, const ui::HudLayout& 
 		if (const auto* scroll = scrollOf(iLayout, node); scroll != nullptr && scroll->isList) {
 			const auto row = hovered ? rowUnder(*scroll, iMousePos) : std::nullopt;
 			widget.getComponent<component::UiList>().hoverIndex = row ? static_cast<int32_t>(*row) : -1;
+		}
+		if (widget.hasComponent<component::UiCheckbox>()) {
+			auto& checkbox = widget.getComponent<component::UiCheckbox>();
+			checkbox.hovered = hovered && checkbox.enabled;
+			if (checkbox.hovered && iClicked)
+				clickCheckbox(iActive, widget);
+		}
+		if (widget.hasComponent<component::UiDropdown>()) {
+			auto& dropdown = widget.getComponent<component::UiDropdown>();
+			dropdown.hovered = hovered && dropdown.enabled;
+			if (dropdown.hovered && iClicked)
+				openDropdown(*iActive, widget, node, &ioSurface != iActive, iViewport);
 		}
 	}
 }
@@ -560,6 +703,48 @@ void dragThumb(Scene& ioSurface, const ui::HudScroll& iScroll, const bool iVerti
 	setScrollPixels(ioSurface, iScroll, target);
 }
 
+// A callback of a tree: it reads `_tree_entity`, the 1-based node and the new state of its arrow.
+void invokeTreeCallback(const Scene* iSurface, const Scene* iActive, const Entity& iEntity,
+						const std::string& iCallbackName, const size_t iNode, const bool iExpanded) {
+	const auto uuid = iEntity.getUUID();
+	invokeCallback(iSurface, iActive, iEntity, iCallbackName,
+				   [uuid, iNode, iExpanded](const script::ScriptInstance& iInstance) -> void {
+					   iInstance.setProperty("_tree_entity", handleFor(iInstance, uuid));
+					   iInstance.setProperty("_tree_node", static_cast<int64_t>(iNode) + 1);
+					   iInstance.setProperty("_tree_expanded", iExpanded);
+				   });
+}
+
+// Fold or unfold a node of a tree: the rows follow, the selection stays on its node, the script is told.
+void toggleTreeNode(Scene& ioSurface, const Scene* iActive, const entt::entity iEntity, const size_t iNode,
+					const bool iExpanded) {
+	auto& registry = scene::RegistryAccess::get(ioSurface);
+	auto& tree = registry.get<component::UiTree>(iEntity);
+	tree.setExpanded(iNode, iExpanded);
+	tree.rebuild(registry.get<component::UiList>(iEntity));
+	ioSurface.getHudLayout().invalidate();
+	const std::string callback = tree.onToggleCallback;
+	invokeTreeCallback(&ioSurface, iActive, Entity{iEntity, &ioSurface}, callback, iNode, iExpanded);
+}
+
+// A click on the arrow of a row folds or unfolds its node; false when the click is elsewhere on the row.
+auto clickTreeArrow(Scene& ioSurface, Scene& ioActive, const ui::HudScroll& iScroll, const math::vec2& iMousePos)
+		-> bool {
+	const auto* tree = scene::RegistryAccess::get(ioSurface).try_get<component::UiTree>(iScroll.entity);
+	const auto row = rowUnder(iScroll, iMousePos);
+	if (tree == nullptr || !row)
+		return false;
+	const auto node = tree->nodeOfRow(*row);
+	if (!node || !tree->hasChildren(*node))
+		return false;
+	const float left = iScroll.geometry.viewport.position.x() +
+					   static_cast<float>(std::max(0, tree->nodes[*node].depth)) * tree->indent * iScroll.scale;
+	if (iMousePos.x() < left || iMousePos.x() >= left + component::UiTree::arrowWidth * iScroll.scale)
+		return false;
+	toggleTreeNode(ioSurface, &ioActive, iScroll.entity, *node, !tree->nodes[*node].expanded);
+	return true;
+}
+
 // A click on a scroll bar grabs its thumb (the track jumps to the click first); a click on a list row selects it.
 void clickScroll(Scene& ioSurface, Scene& ioActive, const bool iInHud, const ui::HudScroll& iScroll,
 				 const math::vec2& iMousePos) {
@@ -578,6 +763,8 @@ void clickScroll(Scene& ioSurface, Scene& ioActive, const bool iInHud, const ui:
 		return;
 	}
 	if (clickTableHeader(ioSurface, ioActive, iScroll, iMousePos))
+		return;
+	if (clickTreeArrow(ioSurface, ioActive, iScroll, iMousePos))
 		return;
 	const auto row = rowUnder(iScroll, iMousePos);
 	if (!row)
@@ -986,7 +1173,17 @@ void focusCandidate(Scene& ioActive, const Candidate& iCandidate, const bool iVi
 	setFocusState(ioActive, *iCandidate.surface, iCandidate.inHud, iCandidate.node->entity, iVisible);
 }
 
-void activateFocus(Scene& ioActive, const Candidate& iCurrent) {
+void activateFocus(Scene& ioActive, const Candidate& iCurrent, const math::vec2ui& iViewport) {
+	if (const Entity checkbox{iCurrent.node->entity, iCurrent.surface};
+		checkbox.hasComponent<component::UiCheckbox>()) {
+		clickCheckbox(&ioActive, checkbox);
+		return;
+	}
+	if (const Entity dropdown{iCurrent.node->entity, iCurrent.surface};
+		dropdown.hasComponent<component::UiDropdown>()) {
+		openDropdown(ioActive, dropdown, *iCurrent.node, iCurrent.inHud, iViewport);
+		return;
+	}
 	const auto* button =
 			scene::RegistryAccess::get(*iCurrent.surface).try_get<component::UiButton>(iCurrent.node->entity);
 	if (button == nullptr)
@@ -1029,6 +1226,52 @@ auto stepListSelection(Scene& ioActive, const Candidate& iCurrent, const int64_t
 	return true;
 }
 
+// Select a row of the focused list from the keyboard, its selection callback runs.
+void selectFocusedRow(Scene& ioActive, const Candidate& iCurrent, const size_t iRow) {
+	auto& list = scene::RegistryAccess::get(*iCurrent.surface).get<component::UiList>(iCurrent.node->entity);
+	if (!list.select(static_cast<int64_t>(iRow)))
+		return;
+	const std::string callback = list.onSelectCallback;
+	invokeListCallback(iCurrent.surface, &ioActive, Entity{iCurrent.node->entity, iCurrent.surface}, callback,
+					   "_selected_index", static_cast<int64_t>(iRow) + 1);
+}
+
+// `ui_right` unfolds the selected node or moves to its first child, `ui_left` folds it or moves to its parent.
+// False when the focused widget is not a tree with a selection.
+auto stepTreeSelection(Scene& ioActive, const Candidate& iCurrent, const Direction iDirection) -> bool {
+	const auto entity = iCurrent.node->entity;
+	auto& registry = scene::RegistryAccess::get(*iCurrent.surface);
+	const auto* tree = registry.try_get<component::UiTree>(entity);
+	const auto* list = registry.try_get<component::UiList>(entity);
+	if (tree == nullptr || list == nullptr || list->selectedIndex < 0)
+		return false;
+	const auto node = tree->nodeOfRow(static_cast<size_t>(list->selectedIndex));
+	if (!node)
+		return false;
+	const bool expanded = tree->nodes[*node].expanded;
+	const bool hasChildren = tree->hasChildren(*node);
+	if (iDirection == Direction::Right) {
+		if (!hasChildren)
+			return true;
+		if (!expanded) {
+			toggleTreeNode(*iCurrent.surface, &ioActive, entity, *node, true);
+			return true;
+		}
+		if (const auto child = tree->rowOfNode(*node + 1); child)
+			selectFocusedRow(ioActive, iCurrent, *child);
+		return true;
+	}
+	if (hasChildren && expanded) {
+		toggleTreeNode(*iCurrent.surface, &ioActive, entity, *node, false);
+		return true;
+	}
+	if (const auto parent = tree->parentOf(*node); parent) {
+		if (const auto row = tree->rowOfNode(*parent); row)
+			selectFocusedRow(ioActive, iCurrent, *row);
+	}
+	return true;
+}
+
 void closeTopWindow(Scene& ioActive, const TopWindow& iTop) {
 	if (iTop.surface == nullptr)
 		return;
@@ -1061,6 +1304,8 @@ void moveFocus(Scene& ioActive, const FocusSurfaces& iSurfaces, const TopWindow&
 		adjustFocusedSlider(ioActive, iCurrent, iDirection == Direction::Right ? 1.f : -1.f);
 		return;
 	}
+	if (sideways && !hasNeighbour && stepTreeSelection(ioActive, iCurrent, iDirection))
+		return;
 	if (!hasNeighbour && (iDirection == Direction::Up || iDirection == Direction::Down) &&
 		stepListSelection(ioActive, iCurrent, iDirection == Direction::Down ? 1 : -1))
 		return;
@@ -1099,7 +1344,8 @@ void revealFocus(Scene& ioActive, const Candidate& iCurrent) {
 	}
 }
 
-void navigateSurfaces(Scene& ioActive, const FocusSurfaces& iSurfaces, const NavInput& iInput) {
+void navigateSurfaces(Scene& ioActive, const FocusSurfaces& iSurfaces, const NavInput& iInput,
+					  const math::vec2ui& iViewport) {
 	auto& state = ioActive.getUiInputState();
 	const TopWindow top = findTopWindow(iSurfaces);
 	const auto current = locateFocus(iSurfaces, state, top);
@@ -1116,7 +1362,7 @@ void navigateSurfaces(Scene& ioActive, const FocusSurfaces& iSurfaces, const Nav
 		return;
 	}
 	if (iInput.accept)
-		activateFocus(ioActive, *current);
+		activateFocus(ioActive, *current, iViewport);
 	else if (iInput.direction != Direction::None)
 		moveFocus(ioActive, iSurfaces, top, *current, iInput.direction);
 	else if (iInput.cancel)
@@ -1159,8 +1405,62 @@ void scrollWithAction(Scene& ioScene, const math::vec2ui& iViewportSize, const i
 	}
 }
 
+// The mouse while a popup is open: a click on an enabled row chooses it, one outside closes it, the wheel scrolls.
+void updatePopupPointer(Scene& ioActive, const ReplayPointer& iPointer, const bool iClicked, const bool iMouseMoved) {
+	if (!popupOwnerLive(ioActive)) {
+		closePopup(ioActive);
+		return;
+	}
+	auto& popup = ioActive.getUiInputState().popup;
+	if (iPointer.wheel.y() != 0.f) {
+		const int32_t notch = iPointer.wheel.y() > 0.f ? -1 : 1;
+		const auto lastScroll = std::max(0, static_cast<int32_t>(popup.items.size()) - popup.maxVisible);
+		popup.scroll = std::clamp(popup.scroll + notch, 0, lastScroll);
+	}
+	const auto row = ui::popupRowAt(popup, iPointer.position);
+	if (iClicked) {
+		if (!row)
+			closePopup(ioActive);
+		else if (ui::isPopupRowEnabled(popup, *row))
+			chooseRow(ioActive, *row);
+		return;
+	}
+	if (row && iMouseMoved && ui::isPopupRowEnabled(popup, *row))
+		popup.hover = static_cast<int32_t>(*row);
+}
+
+// The keyboard and gamepad while a popup is open: up and down move the hover, ui_accept chooses, ui_cancel closes.
+void navigatePopup(Scene& ioActive, const input::ActionFrame& iActions, const float iDeltaTime) {
+	if (!ioActive.getUiInputState().popup.open)
+		return;
+	if (!popupOwnerLive(ioActive)) {
+		closePopup(ioActive);
+		return;
+	}
+	auto& state = ioActive.getUiInputState();
+	const NavInput input = readNavInput(state, iActions, iDeltaTime);
+	if (input.cancel) {
+		closePopup(ioActive);
+		return;
+	}
+	if (input.accept) {
+		const auto& popup = state.popup;
+		if (popup.hover >= 0 && ui::isPopupRowEnabled(popup, static_cast<size_t>(popup.hover)))
+			chooseRow(ioActive, static_cast<size_t>(popup.hover));
+		return;
+	}
+	if (input.direction == Direction::Up)
+		ui::movePopupHover(state.popup, -1);
+	else if (input.direction == Direction::Down)
+		ui::movePopupHover(state.popup, 1);
+}
+
 void navigateFrame(Scene& ioScene, const math::vec2ui& iViewportSize, const input::ActionFrame& iActions,
 				   const float iDeltaTime) {
+	if (ioScene.getUiInputState().popup.open) {
+		navigatePopup(ioScene, iActions, iDeltaTime);
+		return;
+	}
 	scrollWithAction(ioScene, iViewportSize, iActions, iDeltaTime);
 	auto& state = ioScene.getUiInputState();
 	const NavInput input = readNavInput(state, iActions, iDeltaTime);
@@ -1176,7 +1476,7 @@ void navigateFrame(Scene& ioScene, const math::vec2ui& iViewportSize, const inpu
 				focusCandidate(ioScene, *initial, true);
 		}
 	}
-	navigateSurfaces(ioScene, surfaces, input);
+	navigateSurfaces(ioScene, surfaces, input, iViewportSize);
 }
 
 // Ask for the rows of the lists that are in view and were never filled.
@@ -1344,10 +1644,10 @@ void updateSurfaceWidgets(const PointerFrame& iFrame, const Scene::UiInputState&
 	if (iFrame.hud != nullptr)
 		hoverTitleButtons(*iFrame.hud, iFrame.hudProbe, pointer.position, iFrame.dragging);
 	updateWidgets(*iFrame.scene, iFrame.scene, *iFrame.layout, iFrame.sceneProbe.interactive, shownFocus(false),
-				  pointer.position, pointer.pressed, iFrame.clicked);
+				  pointer.position, pointer.pressed, iFrame.clicked, pointer.viewport);
 	if (iFrame.hud != nullptr)
 		updateWidgets(*iFrame.hud, iFrame.scene, *iFrame.hudLayout, iFrame.hudProbe.interactive, shownFocus(true),
-					  pointer.position, pointer.pressed, iFrame.clicked);
+					  pointer.position, pointer.pressed, iFrame.clicked, pointer.viewport);
 }
 
 void updateTooltip(const PointerFrame& iFrame, Scene::UiInputState& ioState) {
@@ -1575,6 +1875,19 @@ void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer)
 	state.hasMouse = true;
 	state.mousePosition = iPointer.position;
 
+	// An open popup takes all the input: the widgets and the windows below it get nothing this frame.
+	if (state.popup.open) {
+		updatePopupPointer(*scene, iPointer, clicked, mouseMoved);
+		navigatePopup(*scene, scene->getActions(), iPointer.deltaTime);
+		state.tooltipWidget = entt::null;
+		state.hoverTime = 0.f;
+		state.consuming = true;
+		scene->getHudLayout().invalidate();
+		if (const auto hudHandle = scene->getHud(); hudHandle && hudHandle.get() != scene)
+			hudHandle->getHudLayout().invalidate();
+		return;
+	}
+
 	// The HUD asset is drawn over the scene: a widget of it takes the mouse before the scene's own.
 	const auto hudHandle = scene->getHud();
 	Scene* const hud = hudHandle && hudHandle.get() != scene ? hudHandle.get() : nullptr;
@@ -1661,6 +1974,13 @@ void UiInputSystem::clearFocus(Scene& ioScene) {
 	auto& state = ioScene.getUiInputState();
 	state.focus = entt::null;
 	state.focusVisible = false;
+}
+
+auto UiInputSystem::setChecked(const Entity& iCheckbox, const bool iChecked) -> bool {
+	if (!iCheckbox.hasComponent<component::UiCheckbox>())
+		return false;
+	storeChecked(iCheckbox, iChecked);
+	return true;
 }
 
 auto UiInputSystem::isUIConsuming(const Scene& iScene) -> bool { return iScene.getUiInputState().consuming; }

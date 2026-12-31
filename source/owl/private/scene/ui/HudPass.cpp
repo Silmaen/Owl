@@ -241,13 +241,13 @@ void drawWindow(renderer::Renderer& ioRenderer, const component::UiWindow& iWind
 			return;
 		}
 		// The icon leaves a margin of a fifth of the button on each side.
-		ioOrder.drawShape({.transform = pixelTransform({.position = iButton.position + iButton.size * 0.2f,
-														.size = iButton.size * 0.6f},
-													   iHeight),
-						   .color = iWindow.titleTextColor,
-						   .texture = iIcon,
-						   .entityId = iEntityId},
-						  iRank);
+		ioOrder.drawShape(
+				{.transform = pixelTransform(
+						 {.position = iButton.position + iButton.size * 0.2f, .size = iButton.size * 0.6f}, iHeight),
+				 .color = iWindow.titleTextColor,
+				 .texture = iIcon,
+				 .entityId = iEntityId},
+				iRank);
 	};
 	using enum component::UiWindow::TitleButton;
 	if (iWindow.collapsible)
@@ -449,6 +449,107 @@ void drawSlider(renderer::Renderer& ioRenderer, const component::UiSlider& iSlid
 				  ioOrder);
 }
 
+// A quad of `iSize` pixels centred on a point of the Y-down layout, turned by `iAngle` (radians, Y down).
+auto turnedQuad(const math::vec2& iCentre, const math::vec2& iSize, const float iAngle, const float iHeight)
+		-> math::Transform {
+	math::Transform transform;
+	transform.translation() = {iCentre.x(), iHeight - iCentre.y(), 0.f};
+	transform.rotation() = {0.f, 0.f, -iAngle};
+	transform.scale() = {iSize.x(), iSize.y(), 1.f};
+	return transform;
+}
+
+// A colour multiplied channel by channel by a tint.
+auto tinted(const math::vec4& iColor, const math::vec4& iTint) -> math::vec4 {
+	return math::vec4{iColor.x() * iTint.x(), iColor.y() * iTint.y(), iColor.z() * iTint.z(), iColor.w() * iTint.w()};
+}
+
+// A check box: its box at the left, vertically centred, then its label. A group member is a radio button in a circle.
+void drawCheckbox(renderer::Renderer& ioRenderer, const component::UiCheckbox& iCheckbox, const HudNode& iNode,
+				  const float iHeight, const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
+	const auto& bounds = iNode.bounds;
+	const auto paint = [&iCheckbox](const math::vec4& iColor) -> math::vec4 {
+		return iCheckbox.enabled ? iColor : tinted(iColor, iCheckbox.disabledTint);
+	};
+	const float side = std::min(iCheckbox.boxSize * iNode.scale, bounds.size.y());
+	const component::UiRect::Bounds boxBounds{
+			.position = {bounds.position.x(), bounds.position.y() + (bounds.size.y() - side) * 0.5f},
+			.size = {side, side}};
+	const math::vec4 boxColor = iCheckbox.checked   ? iCheckbox.checkedColor
+								: iCheckbox.hovered ? iCheckbox.hoverColor
+													: iCheckbox.boxColor;
+	const math::Transform boxTransform = pixelTransform(boxBounds, iHeight);
+	if (iCheckbox.group.empty())
+		drawStyledBox(ioRenderer, boxTransform, paint(boxColor), iCheckbox.box, BoxPart::Whole, iNode.scale, iEntityId,
+					  iRank, ioOrder);
+	else
+		ioRenderer.get2D().drawCircle({.transform = boxTransform,
+									   .color = paint(boxColor),
+									   .entityId = iEntityId,
+									   .depth = hudDepth(iRank, HudLayer::Circle)});
+	if (iCheckbox.checked) {
+		const float markSide = side * 0.5f;
+		const math::Transform markTransform = pixelTransform(
+				{.position = {boxBounds.getCenter().x() - markSide * 0.5f, boxBounds.getCenter().y() - markSide * 0.5f},
+				 .size = {markSide, markSide}},
+				iHeight);
+		if (iCheckbox.group.empty())
+			ioOrder.drawShape({.transform = markTransform, .color = paint(iCheckbox.markColor), .entityId = iEntityId},
+							  iRank);
+		else
+			// The mark lies on the circle of the box: the text layer draws over the circle layer.
+			ioRenderer.get2D().drawCircle({.transform = markTransform,
+										   .color = paint(iCheckbox.markColor),
+										   .entityId = iEntityId,
+										   .depth = hudDepth(iRank, HudLayer::Text)});
+	}
+	const float gap = side + iCheckbox.spacing * iNode.scale;
+	const component::UiRect::Bounds labelBounds{.position = {bounds.position.x() + gap, bounds.position.y()},
+												.size = {std::max(0.f, bounds.size.x() - gap), bounds.size.y()}};
+	drawBoxedText(ioRenderer, labelBounds, iNode.scale, iHeight, iCheckbox.label, paint(iCheckbox.textColor),
+				  iCheckbox.fontSize, data::fonts::HorizontalAlignment::Left, iEntityId, iRank);
+}
+
+// A drop-down: its box, the selected text or the placeholder, and a mark pointing down at the right.
+void drawDropdown(renderer::Renderer& ioRenderer, const component::UiDropdown& iDropdown, const HudNode& iNode,
+				  const float iHeight, const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
+	constexpr float padding = 8.f;
+	const auto& bounds = iNode.bounds;
+	const auto paint = [&iDropdown](const math::vec4& iColor) -> math::vec4 {
+		return iDropdown.enabled ? iColor : tinted(iColor, iDropdown.disabledTint);
+	};
+	const math::vec4& boxColor = iDropdown.hovered ? iDropdown.hoverColor : iDropdown.backgroundColor;
+	drawStyledBox(ioRenderer, pixelTransform(bounds, iHeight), paint(boxColor), iDropdown.box, BoxPart::Whole,
+				  iNode.scale, iEntityId, iRank, ioOrder);
+	const auto selected = static_cast<size_t>(std::max(0, iDropdown.selectedIndex));
+	const bool hasSelection = iDropdown.selectedIndex >= 0 && selected < iDropdown.options.size();
+	const std::string& text = hasSelection ? iDropdown.options[selected] : iDropdown.placeholder;
+	const float side = bounds.size.y() * 0.3f;
+	const float edge = padding * iNode.scale;
+	const math::vec2 centre{bounds.position.x() + bounds.size.x() - edge - side * 0.5f,
+							bounds.position.y() + bounds.size.y() * 0.5f};
+	// The two arms of the mark meet at the bottom: a left arm turned down-right and a right arm turned down-left.
+	const float arm = side * 0.25f;
+	const math::vec2 thickness{2.f * iNode.scale, side * 0.7f};
+	const math::vec4 markColor = paint(iDropdown.textColor);
+	constexpr float quarterTurn = std::numbers::pi_v<float> / 4.f;
+	const math::vec2 leftCentre{centre.x() - arm, centre.y() - arm};
+	const math::vec2 rightCentre{centre.x() + arm, centre.y() - arm};
+	ioOrder.drawShape({.transform = turnedQuad(leftCentre, thickness, quarterTurn, iHeight),
+					   .color = markColor,
+					   .entityId = iEntityId},
+					  iRank);
+	ioOrder.drawShape({.transform = turnedQuad(rightCentre, thickness, -quarterTurn, iHeight),
+					   .color = markColor,
+					   .entityId = iEntityId},
+					  iRank);
+	const float textWidth = std::max(0.f, bounds.size.x() - 2.f * edge - side);
+	const component::UiRect::Bounds textBounds{.position = {bounds.position.x() + edge, bounds.position.y()},
+											   .size = {textWidth, bounds.size.y()}};
+	drawBoxedText(ioRenderer, textBounds, iNode.scale, iHeight, text, paint(iDropdown.textColor), iDropdown.fontSize,
+				  data::fonts::HorizontalAlignment::Left, iEntityId, iRank);
+}
+
 // One bar: its track and, when the content overflows, its thumb.
 void drawBar(const component::UiRect::Bounds& iTrack, const component::UiRect::Bounds& iThumb, const HudScroll& iScroll,
 			 const float iHeight, const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
@@ -469,10 +570,17 @@ void drawScrollBars(const HudScroll& iScroll, const float iHeight, const int iEn
 		drawBar(geometry.horizontalTrack, iScroll.horizontalThumb(), iScroll, iHeight, iEntityId, iRank, ioOrder);
 }
 
+// Room a row of a tree takes before its text: the indent of its depth and the arrow slot.
+auto treeLevelWidth(const component::UiTree& iTree, const size_t iRow, const float iScale) -> float {
+	const auto node = iTree.nodeOfRow(iRow);
+	const float depth = node ? static_cast<float>(std::max(0, iTree.nodes[*node].depth)) : 0.f;
+	return (depth * iTree.indent + component::UiTree::arrowWidth) * iScale;
+}
+
 // The background and the texts of the rows in view; the others are never touched.
 void drawListRow(renderer::Renderer& ioRenderer, const component::UiList& iList, const component::UiTable* ipTable,
-				 const size_t iRow, const component::UiRect::Bounds& iRowBox, const float iScale, const float iHeight,
-				 const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
+				 const component::UiTree* ipTree, const size_t iRow, const component::UiRect::Bounds& iRowBox,
+				 const float iScale, const float iHeight, const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
 	const auto index = static_cast<int32_t>(iRow);
 	math::vec4 background = iRow % 2 == 0 ? iList.rowColor : iList.rowAltColor;
 	if (index == iList.selectedIndex)
@@ -494,7 +602,7 @@ void drawListRow(renderer::Renderer& ioRenderer, const component::UiList& iList,
 		return;
 	}
 	const auto* row = iList.findRow(iRow);
-	float left = iRowBox.position.x() + margin;
+	float left = iRowBox.position.x() + margin + (ipTree != nullptr ? treeLevelWidth(*ipTree, iRow, iScale) : 0.f);
 	shared<renderer::gpu::Texture2D> icon;
 	if (row != nullptr)
 		icon = row->icon ? row->icon : ioOrder.getRenderer().getTexture(row->iconReference);
@@ -521,8 +629,8 @@ void drawListRow(renderer::Renderer& ioRenderer, const component::UiList& iList,
 }
 
 void drawList(renderer::Renderer& ioRenderer, const component::UiList& iList, const component::UiTable* ipTable,
-			  const HudNode& iNode, const HudScroll& iScroll, const float iHeight, const int iEntityId,
-			  const float iRank, ShapeOrder& ioOrder) {
+			  const component::UiTree* ipTree, const HudNode& iNode, const HudScroll& iScroll, const float iHeight,
+			  const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
 	const auto& viewport = iScroll.geometry.viewport;
 	const float pitch = iScroll.rowHeight + iScroll.rowSpacing;
 	const auto [first, end] =
@@ -532,7 +640,7 @@ void drawList(renderer::Renderer& ioRenderer, const component::UiList& iList, co
 				.position = {viewport.position.x(),
 							 viewport.position.y() + static_cast<float>(row) * pitch - iScroll.offset.y()},
 				.size = {viewport.size.x(), iScroll.rowHeight}};
-		drawListRow(ioRenderer, iList, ipTable, row, box, iNode.scale, iHeight, iEntityId, iRank, ioOrder);
+		drawListRow(ioRenderer, iList, ipTable, ipTree, row, box, iNode.scale, iHeight, iEntityId, iRank, ioOrder);
 	}
 }
 
@@ -583,6 +691,40 @@ void drawSegment(ShapeOrder& ioOrder, const math::vec2& iFrom, const math::vec2&
 	transform.rotation() = {0.f, 0.f, std::atan2(-delta.y(), delta.x())};
 	transform.scale() = {length + 2.f * iCap, iWidth, 1.f};
 	ioOrder.drawShape({.transform = transform, .color = iColor, .entityId = iEntityId}, iRank);
+}
+
+// The arrow of each row in view whose node has children: pointing right when folded, down when unfolded.
+void drawTreeArrows(ShapeOrder& ioOrder, const component::UiTree& iTree, const HudNode& iNode, const HudScroll& iScroll,
+					const float iHeight, const int iEntityId, const float iRank) {
+	const auto& viewport = iScroll.geometry.viewport;
+	const float pitch = iScroll.rowHeight + iScroll.rowSpacing;
+	const auto [first, end] =
+			visibleRows(iScroll.offset.y(), viewport.size.y(), iScroll.rowHeight, iScroll.rowSpacing, iScroll.rowCount);
+	const float slot = component::UiTree::arrowWidth * iNode.scale;
+	const float half = slot * 0.3f;
+	const float width = std::max(1.5f, 1.5f * iNode.scale);
+	for (size_t row = first; row < end; ++row) {
+		const auto node = iTree.nodeOfRow(row);
+		if (!node || !iTree.hasChildren(*node))
+			continue;
+		const float left = viewport.position.x() +
+						   static_cast<float>(std::max(0, iTree.nodes[*node].depth)) * iTree.indent * iNode.scale;
+		const float centreX = left + slot * 0.5f;
+		const float centreY =
+				viewport.position.y() + static_cast<float>(row) * pitch - iScroll.offset.y() + iScroll.rowHeight * 0.5f;
+		const math::vec4& color = iTree.arrowColor;
+		if (iTree.nodes[*node].expanded) {
+			drawSegment(ioOrder, {centreX - half, centreY - half * 0.5f}, {centreX, centreY + half * 0.5f}, width,
+						color, iHeight, iEntityId, iRank);
+			drawSegment(ioOrder, {centreX, centreY + half * 0.5f}, {centreX + half, centreY - half * 0.5f}, width,
+						color, iHeight, iEntityId, iRank);
+		} else {
+			drawSegment(ioOrder, {centreX - half * 0.5f, centreY - half}, {centreX + half * 0.5f, centreY}, width,
+						color, iHeight, iEntityId, iRank);
+			drawSegment(ioOrder, {centreX + half * 0.5f, centreY}, {centreX - half * 0.5f, centreY + half}, width,
+						color, iHeight, iEntityId, iRank);
+		}
+	}
 }
 
 // A plot: its background, grid, axes with their ticks, the clipped lines and the legend.
@@ -777,11 +919,21 @@ void drawWidget(renderer::Renderer& ioRenderer, const Scene& iWorld, const Entit
 	if (iEntity.hasComponent<component::UiSlider>())
 		drawSlider(ioRenderer, iEntity.getComponent<component::UiSlider>(), iTransform, iNode.scale, entityId, iRank,
 				   ioOrder);
+	if (iEntity.hasComponent<component::UiCheckbox>())
+		drawCheckbox(ioRenderer, iEntity.getComponent<component::UiCheckbox>(), iNode, iHeight, entityId, iRank,
+					 ioOrder);
+	if (iEntity.hasComponent<component::UiDropdown>())
+		drawDropdown(ioRenderer, iEntity.getComponent<component::UiDropdown>(), iNode, iHeight, entityId, iRank,
+					 ioOrder);
 	if (iScroll != nullptr && iScroll->isList) {
 		const auto& list = iEntity.getComponent<component::UiList>();
 		const auto* table =
 				iEntity.hasComponent<component::UiTable>() ? &iEntity.getComponent<component::UiTable>() : nullptr;
-		drawList(ioRenderer, list, table, iNode, *iScroll, iHeight, entityId, iRank, ioOrder);
+		const auto* tree =
+				iEntity.hasComponent<component::UiTree>() ? &iEntity.getComponent<component::UiTree>() : nullptr;
+		drawList(ioRenderer, list, table, tree, iNode, *iScroll, iHeight, entityId, iRank, ioOrder);
+		if (tree != nullptr)
+			drawTreeArrows(ioOrder, *tree, iNode, *iScroll, iHeight, entityId, iRank);
 		if (table != nullptr)
 			drawTableHeader(ioRenderer, list, *table, iNode, *iScroll, iHeight, entityId, iRank, ioOrder);
 		drawScrollBars(*iScroll, iHeight, entityId, iRank, ioOrder);
@@ -813,7 +965,8 @@ auto hasRoundedBox(const Scene& iScene) -> bool {
 		});
 	};
 	return any.template operator()<component::UiPanel>() || any.template operator()<component::UiButton>() ||
-		   any.template operator()<component::UiSlider>() || any.template operator()<component::UiProgressBar>() ||
+		   any.template operator()<component::UiSlider>() || any.template operator()<component::UiCheckbox>() ||
+		   any.template operator()<component::UiDropdown>() || any.template operator()<component::UiProgressBar>() ||
 		   any.template operator()<component::UiList>() || any.template operator()<component::UiWindow>();
 }
 
@@ -956,6 +1109,33 @@ void drawTooltip(renderer::Renderer& ioRenderer, Scene& ioSurface, const Scene::
 				  data::fonts::HorizontalAlignment::Left, -1, 0.f);
 }
 
+// The open popup: its background, then its rows shown, the hovered one highlighted.
+void drawPopup(renderer::Renderer& ioRenderer, const UiPopup& iPopup, const math::vec2ui& iViewport) {
+	constexpr float padding = 6.f;
+	const auto height = static_cast<float>(iViewport.y());
+	const component::UiRect::Bounds box{.position = iPopup.position, .size = iPopup.size};
+	ioRenderer.get2D().drawQuad(
+			{.transform = pixelTransform(box, height), .color = iPopup.backgroundColor, .entityId = -1});
+	const int32_t first = iPopup.scroll;
+	const int32_t last = std::min(static_cast<int32_t>(iPopup.items.size()), first + std::max(1, iPopup.maxVisible));
+	for (int32_t row = first; row < last; ++row) {
+		const component::UiRect::Bounds rowBounds{
+				.position = {iPopup.position.x(),
+							 iPopup.position.y() + static_cast<float>(row - first) * iPopup.rowHeight},
+				.size = {iPopup.size.x(), iPopup.rowHeight}};
+		if (row == iPopup.hover)
+			ioRenderer.get2D().drawQuad(
+					{.transform = pixelTransform(rowBounds, height), .color = iPopup.hoverColor, .entityId = -1});
+		const component::UiRect::Bounds textBounds{
+				.position = rowBounds.position + math::vec2{padding, 0.f},
+				.size = {std::max(0.f, rowBounds.size.x() - 2.f * padding), rowBounds.size.y()}};
+		const auto index = static_cast<size_t>(row);
+		drawBoxedText(ioRenderer, textBounds, 1.f, height, iPopup.items[index],
+					  isPopupRowEnabled(iPopup, index) ? iPopup.textColor : iPopup.disabledTextColor, iPopup.fontSize,
+					  data::fonts::HorizontalAlignment::Left, -1, 0.f);
+	}
+}
+
 // A frame just outside the focused widget, in the colour and thickness of its `UiFocus`.
 void drawFocusFrame(renderer::Renderer& ioRenderer, Scene& ioSurface, const Scene::UiInputState& iState,
 					const math::vec2ui& iViewport) {
@@ -1027,16 +1207,6 @@ void drawToolCursor(renderer::Renderer& ioRenderer, const Scene& iSurface, const
 								 .color = cursor.tint,
 								 .texture = cursor.texture,
 								 .entityId = -1});
-}
-
-// A quad of `iSize` pixels centred on a point of the Y-down layout, turned by `iAngle` (radians, Y down).
-auto turnedQuad(const math::vec2& iCentre, const math::vec2& iSize, const float iAngle, const float iHeight)
-		-> math::Transform {
-	math::Transform transform;
-	transform.translation() = {iCentre.x(), iHeight - iCentre.y(), 0.f};
-	transform.rotation() = {0.f, 0.f, -iAngle};
-	transform.scale() = {iSize.x(), iSize.y(), 1.f};
-	return transform;
 }
 
 // The arrow of an edge marker, between the icon and the border, pointing at the entity.
@@ -1180,7 +1350,7 @@ void drawSubtitles(renderer::Renderer& ioRenderer, const Scene& iScene, const ma
 void drawOverlays(renderer::Renderer& ioRenderer, Scene& ioScene, Scene* iHud, const math::vec2ui& iViewport,
 				  const bool iEditorMode) {
 	const auto& state = ioScene.getUiInputState();
-	if (ioScene.status != Scene::Status::Playing || !state.hasMouse)
+	if (ioScene.status != Scene::Status::Playing || (!state.hasMouse && !state.popup.open))
 		return;
 	const Scene* cursorSurface = nullptr;
 	entt::entity cursor = entt::null;
@@ -1192,7 +1362,8 @@ void drawOverlays(renderer::Renderer& ioRenderer, Scene& ioScene, Scene* iHud, c
 	}
 	const bool tooltip = state.tooltipWidget != entt::null;
 	const bool focusFrame = state.focusVisible && state.focus != entt::null;
-	if (!tooltip && !focusFrame && cursorSurface == nullptr)
+	const bool popup = state.popup.open;
+	if (!tooltip && !focusFrame && !popup && cursorSurface == nullptr)
 		return;
 	ioRenderer.get2D().beginScene(pixelCamera(iViewport));
 	if (focusFrame)
@@ -1201,6 +1372,8 @@ void drawOverlays(renderer::Renderer& ioRenderer, Scene& ioScene, Scene* iHud, c
 		drawTooltip(ioRenderer, state.tooltipInHud && iHud != nullptr ? *iHud : ioScene, state, iViewport);
 	if (cursorSurface != nullptr)
 		drawToolCursor(ioRenderer, *cursorSurface, cursor, state, iViewport);
+	if (popup)
+		drawPopup(ioRenderer, state.popup, iViewport);
 	ioRenderer.get2D().endScene();
 }
 

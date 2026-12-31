@@ -842,7 +842,8 @@ void scanLocalisationFonts(const std::filesystem::path& iProjectDir, std::vector
 // The nine-slice textures of the boxes of the widgets of an entity.
 void scanWidgetBoxes(const core::YamlNode& iEntity, const std::string& iSceneName,
 					 std::vector<AssetReference>& ioAssets, std::vector<std::string>* ioWarnings) {
-	for (const char* widget: {"UiPanel", "UiButton", "UiSlider", "UiProgressBar", "UiList", "UiWindow"})
+	for (const char* widget:
+		 {"UiPanel", "UiButton", "UiSlider", "UiCheckbox", "UiDropdown", "UiProgressBar", "UiList", "UiWindow"})
 		if (const auto node = iEntity[widget]; node && node["Box"] && node["Box"]["texture"])
 			followTexture(node["Box"]["texture"].as<std::string>(), iSceneName, ioAssets, ioWarnings);
 }
@@ -875,10 +876,10 @@ void scanEntityTextures(const core::YamlNode& iEntity, const std::string& iScene
 		addTextureField(anim);
 	if (auto bg = iEntity["BackgroundTexture"]; bg)
 		addTextureField(bg);
-	for (const auto& [component, field]: {std::pair{"UiImage", "texture"}, std::pair{"UiToolCursor", "texture"},
-										  std::pair{"HudMarker", "icon"}, std::pair{"HudMarker", "arrow"},
-										  std::pair{"UiWindow", "closeIcon"}, std::pair{"UiWindow", "foldIcon"},
-										  std::pair{"UiWindow", "unfoldIcon"}})
+	for (const auto& [component, field]:
+		 {std::pair{"UiImage", "texture"}, std::pair{"UiToolCursor", "texture"}, std::pair{"HudMarker", "icon"},
+		  std::pair{"HudMarker", "arrow"}, std::pair{"UiWindow", "closeIcon"}, std::pair{"UiWindow", "foldIcon"},
+		  std::pair{"UiWindow", "unfoldIcon"}})
 		if (auto node = iEntity[component]; node)
 			addTextureField(node, field);
 	if (const auto text = iEntity["UiText"]; text && text["markup"] && text["markup"].as<bool>() && text["text"])

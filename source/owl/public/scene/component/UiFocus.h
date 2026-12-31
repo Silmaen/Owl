@@ -21,7 +21,8 @@ namespace owl::scene::component {
  *  Focus settings of a HUD widget: whether the keyboard and the gamepad can reach it, where the focus goes next, how
  *  the focus is drawn.
  *
- * A `UiButton` (not disabled) or a `UiSlider` is focusable without this component; it only changes the defaults.
+ * A `UiButton` (not disabled), a `UiSlider`, an enabled `UiCheckbox` or an enabled `UiDropdown` is focusable without
+ * this component; it only changes the defaults.
  * Without a neighbour, the focus goes to the nearest focusable widget in the direction pressed. A neighbour is an
  * entity UUID: duplicating or instantiating the subtree points it at the copy.
  */

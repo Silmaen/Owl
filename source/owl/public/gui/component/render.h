@@ -404,6 +404,20 @@ OWL_API void renderProps(scene::component::UiSlider& ioComponent);
  *  Render a Gui for editing the component.
  * @param ioComponent The component to edit.
  */
+OWL_API void renderProps(scene::component::UiCheckbox& ioComponent);
+
+/**
+ * @brief
+ *  Render a Gui for editing the component.
+ * @param ioComponent The component to edit.
+ */
+OWL_API void renderProps(scene::component::UiDropdown& ioComponent);
+
+/**
+ * @brief
+ *  Render a Gui for editing the component.
+ * @param ioComponent The component to edit.
+ */
 OWL_API void renderProps(scene::component::UiProgressBar& ioComponent);
 
 /**
@@ -433,6 +447,13 @@ OWL_API void renderProps(scene::component::UiScrollView& ioComponent);
  * @param ioComponent The component to edit.
  */
 OWL_API void renderProps(scene::component::UiTable& ioComponent);
+
+/**
+ * @brief
+ *  Render a Gui for editing the tree: its indent, arrow colour, nodes and callback.
+ * @param ioComponent The component to edit.
+ */
+OWL_API void renderProps(scene::component::UiTree& ioComponent);
 
 /**
  * @brief
@@ -1061,9 +1082,10 @@ using DrawableComponents = std::tuple<
 		scene::component::ShipController, scene::component::Replicated, scene::component::Persistent,
 		scene::component::VoxelPlayer, scene::component::HudMarker, scene::component::Canvas, scene::component::UiRect,
 		scene::component::UiText, scene::component::UiImage, scene::component::UiPanel, scene::component::UiButton,
-		scene::component::UiSlider, scene::component::UiProgressBar, scene::component::UiWindow,
-		scene::component::UiLayout, scene::component::UiTooltip, scene::component::UiToolCursor,
-		scene::component::UiFocus, scene::component::UiScrollView, scene::component::UiList, scene::component::UiTable,
+		scene::component::UiSlider, scene::component::UiCheckbox, scene::component::UiDropdown,
+		scene::component::UiProgressBar, scene::component::UiWindow, scene::component::UiLayout,
+		scene::component::UiTooltip, scene::component::UiToolCursor, scene::component::UiFocus,
+		scene::component::UiScrollView, scene::component::UiList, scene::component::UiTable, scene::component::UiTree,
 		scene::component::UiDragDrop, scene::component::UiPlot, scene::component::UiLine>;
 
 

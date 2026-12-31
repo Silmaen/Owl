@@ -113,9 +113,13 @@ const std::map<std::string, std::set<std::string>> g_notDrawn{
 		{"AdaptiveMusic", {"runtimePlayer"}},// runtime: the music playing
 		{"Camera", {"camera"}},// a struct drawn field by field (`ioComponent.camera.*` in the camera section)
 		{"UiButton", {"state"}},// runtime: hover and press state
+		{"UiCheckbox", {"hovered"}},// runtime: under the mouse
+		{"UiDropdown", {"hovered"}},// runtime: under the mouse
+		{"UiWindow", {"hoveredButton"}},// runtime: button of the bar under the mouse
 		{"UiList",
 		 {"rows", "hoverIndex", "revealSelected", "iconCache"}},// runtime: the rows filled by Lua and the draw state
 		{"UiTable", {"order"}},// runtime: the rows in the order of the sort
+		{"UiTree", {"rows"}},// runtime: the node shown on each row
 		{"EntityLink", {"linkedEntity", "wasUnresolvedReported"}},// runtime: resolved from the linked name and id
 		{"WheeledVehicle", {"vehicleId"}},// runtime: the vehicle in the physics world
 		{"RaycastDoor", {"bodyId"}},// runtime: the physics body

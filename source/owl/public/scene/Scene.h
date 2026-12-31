@@ -37,6 +37,7 @@
 #include "scene/component/LuaScript.h"
 #include "scene/component/Visibility.h"
 #include "scene/ui/HudLayout.h"
+#include "scene/ui/HudPopup.h"
 #include "script/EventBus.h"
 #include "sound/Mixer.h"
 
@@ -210,7 +211,10 @@ struct UiPlot;
 struct UiLine;
 struct UiRect;
 struct UiTable;
+struct UiTree;
 struct UiScrollView;
+struct UiCheckbox;
+struct UiDropdown;
 struct UiSlider;
 struct UiText;
 struct UiToolCursor;
@@ -2110,6 +2114,8 @@ public:
 		float repeatTime = 0.f;
 		/// Whether a `UiWindow` was shown when the UI input of the frame started (a click closing it stays in the UI).
 		bool windowShown = false;
+		/// The open drop-down list or script menu, which takes the mouse and the navigation while it is open.
+		ui::UiPopup popup;
 	};
 
 	/**
@@ -3340,6 +3346,12 @@ template<>
 OWL_API void Scene::onComponentAdded<component::UiSlider>(const Entity& iEntity, component::UiSlider& ioComponent);
 
 template<>
+OWL_API void Scene::onComponentAdded<component::UiCheckbox>(const Entity& iEntity, component::UiCheckbox& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::UiDropdown>(const Entity& iEntity, component::UiDropdown& ioComponent);
+
+template<>
 OWL_API void Scene::onComponentAdded<component::UiProgressBar>(const Entity& iEntity,
 															   component::UiProgressBar& ioComponent);
 
@@ -3371,6 +3383,9 @@ OWL_API void Scene::onComponentAdded<component::UiList>(const Entity& iEntity, c
 
 template<>
 OWL_API void Scene::onComponentAdded<component::UiTable>(const Entity& iEntity, component::UiTable& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::UiTree>(const Entity& iEntity, component::UiTree& ioComponent);
 
 template<>
 OWL_API void Scene::onComponentAdded<component::UiDragDrop>(const Entity& iEntity, component::UiDragDrop& ioComponent);

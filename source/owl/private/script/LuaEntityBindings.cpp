@@ -143,6 +143,12 @@ auto luaEntityHasComponent(lua_State* iState) -> int {
 		has = entity->hasComponent<scene::component::UiButton>();
 	else if (compName == "UiSlider")
 		has = entity->hasComponent<scene::component::UiSlider>();
+	else if (compName == "UiCheckbox")
+		has = entity->hasComponent<scene::component::UiCheckbox>();
+	else if (compName == "UiTree")
+		has = entity->hasComponent<scene::component::UiTree>();
+	else if (compName == "UiDropdown")
+		has = entity->hasComponent<scene::component::UiDropdown>();
 	else if (compName == "UiProgressBar")
 		has = entity->hasComponent<scene::component::UiProgressBar>();
 	else if (compName == "UiWindow")
