@@ -14,7 +14,6 @@
 #include "renderer/gpu/Texture.h"
 #include "scene/component/UiStyle.h"
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -180,10 +179,10 @@ auto readStyleMask(const core::YamlNode& iNode) -> uint32_t {
 
 auto findStyleProperty(const std::string_view iComponent, const std::string_view iField)
 		-> std::optional<UiStyleProperty> {
-	const auto* const found = std::ranges::find_if(g_styledFields, [&](const StyledField& iStyled) -> bool {
-		return iStyled.component == iComponent && iStyled.field == iField;
-	});
-	return found != g_styledFields.end() ? std::optional{found->property} : std::nullopt;
+	for (const auto& styled: g_styledFields)
+		if (styled.component == iComponent && styled.field == iField)
+			return styled.property;
+	return std::nullopt;
 }
 
 void emitStyleRef(core::YamlEmitter& ioEmitter, const UiStyleRef& iStyle) {
