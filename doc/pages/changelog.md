@@ -430,6 +430,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- CI: the thread sanitizer build gives scripts twelve times their time quota, so the far orbit scenarios no longer lose their script.
 - A camera carried by a turning planet is composed in double as the meshes around it, so the buildings and roads it looks at no longer shake.
 - The Lua reference says that `scene.world_to_viewport`, `scene.points_to_viewport`, `scene.get_view_ray` and `ui.follow_point` take or give scene coordinates.
 - A scenario run ends on Windows without detaching its DLLs, which could hang after the verdict until the CTest timeout.

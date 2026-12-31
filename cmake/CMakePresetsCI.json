@@ -56,7 +56,7 @@
       "cacheVariables": {
         "OWL_BENCHMARK": "OFF",
         "OWL_ENABLE_THREAD_SANITIZER": "ON",
-        "OWL_SCRIPT_TIME_SCALE": "4",
+        "OWL_SCRIPT_TIME_SCALE": "12",
         "OWL_TEST_TIMEOUT": "1800",
         "OWL_ENABLE_COVERAGE": "OFF",
         "OWL_ENABLE_STACKTRACE": "ON",
