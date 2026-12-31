@@ -326,6 +326,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `docker_run.sh` bounds the build container to 8 cores at low priority; `OWL_DOCKER_CPUS` chooses others.
 - The rivers of a planet are sampled again only when their component, curve or transform changes, and a ground query no longer compares their points.
 - Consecutive 3D layers at a render scale below 1 share one reduced target and one composite, in place of a scene copy and a composite each: surfaces of different layers meet and blend as at full scale, for less GPU time ([Graphics quality](renderer.md#renderer-quality)).
 - A long river is sampled by runs of its path, so the ground, the surface objects and the collision near one are built much faster.

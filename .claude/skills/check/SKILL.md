@@ -8,7 +8,7 @@ description: Pre-handoff gate for Owl changes — CodeStyle, build, tests and cl
 Arguments: `--quick` checks the touched code only; `--fix` applies the formatters first. Without `--quick`, the full gate
 runs: **once**, when the work is finished, never between two iterations nor for a small fix after a red CI job.
 
-`RUN` below is `./docker_run.sh taskset -c 0-7 nice -n 19`. One heavy command at a time. Stop at the first failure.
+`RUN` below is `./docker_run.sh`, which bounds the cores itself. One heavy command at a time. Stop at the first failure.
 
 1. `git diff --stat main...HEAD` and `git status` to know what changed (C++, Python, docs, shaders, CI).
 2. `--fix`, on the changed files: `./docker_run.sh clang-format -i <C++ files>`,

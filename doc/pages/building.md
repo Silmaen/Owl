@@ -31,6 +31,9 @@ the checkout. Every command of this page works prefixed with it, which is how th
 ./docker_run.sh cmake --build output/build/linux-clang-release
 ```
 
+On a machine of more than 8 cores the container gets the first 8, at low priority, so that a build leaves the desktop
+responsive; `OWL_DOCKER_CPUS` takes another set (`0-15`) or `all`. `--gui` is not bounded.
+
 #### Development image {#building-dev-image}
 
 The image is `devel-ubuntu2604` of the `builder` repository of the project's registry, pinned by digest in

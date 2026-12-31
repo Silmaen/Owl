@@ -9,7 +9,7 @@ description: Run Owl unit tests (all, one category or one gtest filter) inside t
    if `output/build/<preset>/bin` is missing or sources changed).
 2. All tests (once, at the end; while working run the touched ones, with `-R <regex>` or step 3):
    ```bash
-   ./docker_run.sh taskset -c 0-7 nice -n 19 ctest --test-dir output/build/<preset> --output-on-failure -j8
+   ./docker_run.sh ctest --test-dir output/build/<preset> --output-on-failure -j8
    ```
 3. One category or filter (run from the build dir: `getRootPath()` loops when CWD is the repo root):
    ```bash

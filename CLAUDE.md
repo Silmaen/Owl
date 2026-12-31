@@ -32,13 +32,14 @@ through `./docker_run.sh`, which mirrors CLion's *Docker Owl* toolchain (image p
 mounted at its host path, `$HOME` = `../fake_home` → `/fhome` holding the Poetry venv, the Conan cache and ccache).
 Never build natively, never install a tool on the host; if a tool is missing from the image, say so.
 
-**Bound every heavy command** (build, ctest, clang-tidy, bench), one at a time: the workstation is shared with the IDE.
-The bound goes **inside** the container; `taskset` in front of `./docker_run.sh` does not reach it.
+The script bounds the container to 8 cores at low priority, since the workstation is shared with the IDE: never lift it
+(`OWL_DOCKER_CPUS=all`) without being asked, and run one heavy command (build, ctest, clang-tidy, bench) at a time.
+`--gui` is not bounded: no build nor test suite through it.
 
 ```bash
 ./docker_run.sh cmake --preset linux-clang-release -S .          # configure (fetches deps)
-./docker_run.sh taskset -c 0-7 nice -n 19 cmake --build output/build/linux-clang-release --target <touched>
-./docker_run.sh taskset -c 0-7 nice -n 19 ctest --test-dir output/build/linux-clang-release --output-on-failure -j8 -R <touched>
+./docker_run.sh cmake --build output/build/linux-clang-release --target <touched>
+./docker_run.sh ctest --test-dir output/build/linux-clang-release --output-on-failure -j8 -R <touched>
 ./docker_run.sh bash -c 'cd output/build/linux-clang-release && bin/owl_<cat>_tests_unit_test --gtest_filter="Suite.*"'
 ./docker_run.sh --gui output/build/linux-clang-release/bin/OwlNest   # GPU + display + audio + host network
 ./docker_run.sh --perf perf ...                                      # ptrace / perf events
@@ -72,6 +73,9 @@ Before calling C++ work done: the `check` skill.
 
 Poetry only (`pyproject.toml`): `poetry run …`, `poetry sync --no-root`. Never `pip`, never the system
 Python, never a bare `conan`.
+
+In a worktree Poetry creates a new, empty virtualenv of its own in the shared `/fhome`: reuse the one of the main checkout
+(`./docker_run.sh poetry env info -p` there) with `./docker_run.sh env VIRTUAL_ENV=<that path> poetry run …`.
 
 ## Repository map
 

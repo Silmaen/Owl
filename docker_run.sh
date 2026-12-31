@@ -25,6 +25,8 @@
 #   OWL_DOCKER_HOME   host directory mounted as $HOME (poetry venv, conan cache, ccache).
 #   OWL_DOCKER_MOUNTS extra host directories (space separated), mounted at the same path (e.g. a scratch dir), or
 #                     at another one as host:container (the documentation screenshots mount the repo at a neutral path).
+#   OWL_DOCKER_CPUS   cores the container may use, as a cpuset (e.g. 0-15), or "all" (default: the first 8 cores of a
+#                     larger machine, shared by every container of this script; all of them with --gui).
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -74,6 +76,13 @@ args=(run --rm --init --entrypoint=
 	-v "${repo_root}:${repo_root}"
 	-v "${docker_home}:/fhome"
 	-w "${workdir}")
+# The container is a child of the Docker daemon: a taskset or nice put before this script never reaches it.
+cpus="${OWL_DOCKER_CPUS:-}"
+if [[ -z "${cpus}" ]]; then
+	cpus="all"
+	[[ ${gui} -eq 0 && "$(nproc --all)" -gt 8 ]] && cpus="0-7"
+fi
+[[ "${cpus}" != "all" ]] && args+=(--cpuset-cpus "${cpus}" --cpu-shares 256)
 if [[ -t 0 && -t 1 ]]; then
 	args+=(-it)
 elif [[ ! -t 0 ]]; then

@@ -117,7 +117,7 @@ Inside Docker (see root `CLAUDE.md`), Clang presets only:
 ./docker_run.sh bash -c 'cd output/build/linux-clang-release && bin/owl_scene_tests_unit_test --gtest_filter="SceneHierarchy.*"'
 ./docker_run.sh poetry run python ci_action.py Test linux-clang-release
 ```
-Bound the full suite as in the root `CLAUDE.md`; while working, run only the touched categories and scenarios
+While working, run only the touched categories and scenarios
 (`ctest -E scenario` for the essential set), the whole suite once before handing over.
 
 ## Cost of a test
