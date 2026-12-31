@@ -446,8 +446,8 @@ void Viewport::updatePlay(const shared<scene::Scene>& iScene, const core::Timest
 			anyContains(m_overlayRects, m_overlayCount, ImGui::GetMousePos().x, ImGui::GetMousePos().y);
 	const bool mousePressed = m_playGate.filter(ImGui::IsMouseDown(ImGuiMouseButton_Left), captured || m_hovered,
 												!captured && overOverlay);
-	const math::vec2 wheel =
-			m_hovered ? math::vec2{ImGui::GetIO().MouseWheelH, ImGui::GetIO().MouseWheel} : math::vec2{0.f, 0.f};
+	// The wheel of the input frame, as the runner passes it: x horizontal, y vertical.
+	const math::vec2 wheel = (m_hovered || captured) ? appInput().readState().wheel : math::vec2{0.f, 0.f};
 	scene::UiInputSystem::update(iScene.get(), m_framebuffer->getSpecification().size, vpMouse, mousePressed,
 								 iTimeStep.getSeconds(), wheel);
 	iScene->onUpdateRuntime(iTimeStep);

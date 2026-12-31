@@ -116,11 +116,12 @@ void Viewport::handleIsometricInput() {
 	const auto& io = ImGui::GetIO();
 	const auto mouse = ImGui::GetMousePos();
 	const math::vec2 pixel{mouse.x - m_lower.x(), mouse.y - m_lower.y()};
-	if (io.MouseWheel > 0.f || io.MouseWheel < 0.f) {
+	const float wheel = appInput().readState().wheel.y();
+	if (wheel > 0.f || wheel < 0.f) {
 		// Zoom around the cursor: the ground point under it stays put.
 		const float height = m_isoCamera.getTarget().z();
 		const math::vec3 before = m_isoCamera.viewportToWorld(pixel, height);
-		m_isoCamera.setZoomLevel(m_isoCamera.getZoomLevel() + (io.MouseWheel > 0.f ? 1 : -1));
+		m_isoCamera.setZoomLevel(m_isoCamera.getZoomLevel() + (wheel > 0.f ? 1 : -1));
 		const math::vec3 after = m_isoCamera.viewportToWorld(pixel, height);
 		m_isoCamera.setTarget(m_isoCamera.getTarget() + (before - after));
 	}
