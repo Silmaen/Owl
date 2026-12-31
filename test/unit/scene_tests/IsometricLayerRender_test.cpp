@@ -11,6 +11,7 @@
 #include <app/Application.h>
 #include <core/Log.h>
 #include <core/Timestep.h>
+#include <math/linAlgebra.h>
 #include <renderer/IsometricObjects.h>
 #include <renderer/RenderStack.h>
 #include <renderer/Renderer.h>
@@ -21,7 +22,10 @@
 #include <scene/Scene.h>
 #include <scene/component/components.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstddef>
 #include <string>
 #include <utility>
 
@@ -134,6 +138,40 @@ TEST_F(IsometricLayerRenderTest, isometricObjectWithAnUnknownBuildingOrHiddenIsS
 	sc->status = scene::Scene::Status::Playing;
 	sc->onRenderRuntime();
 	EXPECT_EQ(app::Application::get().getRenderer().getIsometric().getStatistics().spriteCount, 1u);
+}
+
+TEST_F(IsometricLayerRenderTest, aCameraCarriedByATurningPlanetIsDrawnFromItsPreciseSpot) {
+	scene::Scene sc;
+	auto planet = sc.createEntity("Planet");
+	planet.addComponent<scene::component::WorldPosition>().position = {0.0, -600'000.0, 0.0};
+	auto& spin = planet.addComponent<scene::component::Spin>();
+	spin.axis = {0.3f, 0.2f, 1.f};
+	sc.syncWorldPositions();
+	auto camera = sc.createEntity("Camera");
+	camera.addComponent<scene::component::Camera>().primary = true;
+	sc.setParent(camera, planet);
+	// By the origin of the scene, wherever the tilted pole puts it on the planet.
+	const auto site = scene::component::getPlanetFrame(sc, planet).toLocal({0.0, 0.0, 0.0});
+	camera.getComponent<scene::component::Transform>().transform.translation() = {
+			static_cast<float>(site.x()), static_cast<float>(site.y()), static_cast<float>(site.z())};
+	sc.onViewportResize({640, 360});
+	sc.status = scene::Scene::Status::Playing;
+	double single = 0.0;
+	for (int frame = 0; frame < 20; ++frame) {
+		spin.angle = 1e-3 * frame;
+		planet.getComponent<scene::component::Transform>().transform.rotation() = spin.getEulerAngles();
+		sc.onRenderRuntime();
+		const auto view = camera.getComponent<scene::component::Camera>().camera.getView();
+		const auto eye = math::inverse(view) * math::vec4{0.f, 0.f, 0.f, 1.f};
+		const auto place = sc.getEntityWorldPosition(camera);
+		const auto world = sc.getWorldTransform(camera).translation();
+		for (size_t axis = 0; axis < 3; ++axis) {
+			EXPECT_NEAR(static_cast<double>(eye[axis]), place[axis], 2e-3) << frame;
+			single = std::max(single, std::abs(static_cast<double>(world[axis]) - place[axis]));
+		}
+	}
+	// The matrix of the scene, in single precision, strays by centimetres so far from the centre.
+	EXPECT_GT(single, 1e-2);
 }
 
 TEST_F(IsometricLayerRenderTest, selfDrawnLayerNeedsContent) {

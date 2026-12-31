@@ -1087,7 +1087,8 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 					{"options", Table, true}},
 		 .returns = {{"done", Boolean}}},
 		{.table = "ui", .name = "follow_point", .function = guarded<luaUiFollowPoint>,
-		 .description = "Pin a widget to a world point, as `ui.follow` with the same `options`.",
+		 .description = "Pin a widget to a point in scene coordinates (relative to `scene.get_world_origin`), as `ui.follow` with "
+						"the same `options`.",
 		 .params = {entityId, {"x", Number}, {"y", Number}, {"z", Number}, {"options", Table, true}},
 		 .returns = {{"done", Boolean}}},
 		{.table = "ui", .name = "unfollow", .function = guarded<luaUiUnfollow>,

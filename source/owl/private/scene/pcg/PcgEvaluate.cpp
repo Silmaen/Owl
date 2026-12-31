@@ -10,6 +10,7 @@
 #include "scene/pcg/PcgGraph.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -46,20 +47,41 @@ auto latticeValue(const uint64_t iSeed, const int64_t iX, const int64_t iY) -> f
 	return toUnit(mix(iSeed ^ mix(static_cast<uint64_t>(iX) ^ mix(static_cast<uint64_t>(iY)))));
 }
 
-auto valueNoise(const uint64_t iSeed, const float iX, const float iY) -> float {
-	const float floorX = std::floor(iX);
-	const float floorY = std::floor(iY);
-	const auto cellX = static_cast<int64_t>(floorX);
-	const auto cellY = static_cast<int64_t>(floorY);
-	const float fracX = iX - floorX;
-	const float fracY = iY - floorY;
-	const float smoothX = fracX * fracX * (3.f - 2.f * fracX);
-	const float smoothY = fracY * fracY * (3.f - 2.f * fracY);
-	const float top = std::lerp(latticeValue(iSeed, cellX, cellY), latticeValue(iSeed, cellX + 1, cellY), smoothX);
-	const float bottom =
-			std::lerp(latticeValue(iSeed, cellX, cellY + 1), latticeValue(iSeed, cellX + 1, cellY + 1), smoothX);
-	return std::lerp(top, bottom, smoothY);
-}
+// Value noise read along a row: the corners of a lattice cell are hashed once for all the points inside it.
+class NoiseRow {
+public:
+	explicit NoiseRow(const uint64_t iSeed) : m_seed{iSeed} {}
+
+	void start(const float iY) {
+		const float floorY = std::floor(iY);
+		const float frac = iY - floorY;
+		m_cellY = static_cast<int64_t>(floorY);
+		m_smoothY = frac * frac * (3.f - 2.f * frac);
+		m_started = false;
+	}
+
+	auto at(const float iX) -> float {
+		const float floorX = std::floor(iX);
+		if (const auto cell = static_cast<int64_t>(floorX); !m_started || cell != m_cellX) {
+			m_cellX = cell;
+			m_started = true;
+			m_corners = {latticeValue(m_seed, cell, m_cellY), latticeValue(m_seed, cell + 1, m_cellY),
+						 latticeValue(m_seed, cell, m_cellY + 1), latticeValue(m_seed, cell + 1, m_cellY + 1)};
+		}
+		const float frac = iX - floorX;
+		const float smooth = frac * frac * (3.f - 2.f * frac);
+		return std::lerp(std::lerp(m_corners[0], m_corners[1], smooth), std::lerp(m_corners[2], m_corners[3], smooth),
+						 m_smoothY);
+	}
+
+private:
+	uint64_t m_seed;
+	int64_t m_cellX = 0;
+	int64_t m_cellY = 0;
+	float m_smoothY = 0.f;
+	bool m_started = false;
+	std::array<float, 4> m_corners{};
+};
 
 auto toFloat(const std::string& iText, const float iFallback) -> float {
 	float value = iFallback;
@@ -84,16 +106,42 @@ auto isSolid(const Field& iField, const int64_t iX, const int64_t iY, const bool
 	return iField.get(static_cast<uint32_t>(iX), static_cast<uint32_t>(iY)) >= g_maskThreshold;
 }
 
+// Nodes that work cell by cell or draw cells at random: on a finer region they keep their result on the reference one.
+auto isCellNode(const std::string_view iType) -> bool {
+	static constexpr std::array<std::string_view, 8> g_types{"source.random",        "source.rooms",  "field.cellular",
+															 "field.largest_region", "field.edge",    "points.scatter",
+															 "points.filter",        "points.to_mask"};
+	return std::ranges::contains(g_types, iType);
+}
+
 class Evaluator {
 public:
-	Evaluator(const Graph& iGraph, const Region& iRegion, Result& ioResult)
-		: m_graph{iGraph}, m_region{iRegion}, m_result{ioResult} {}
+	// With the result on the reference region, the evaluation is the one of a finer region.
+	Evaluator(const Graph& iGraph, const Region& iRegion, Result& ioResult, const Result* iReference = nullptr)
+		: m_graph{iGraph}, m_region{iRegion}, m_result{ioResult}, mp_reference{iReference} {
+		if (mp_reference == nullptr)
+			return;
+		const auto ratio = [](const uint32_t iSize, const uint32_t iFrom) -> float {
+			return iFrom > 1 ? static_cast<float>(iSize - 1) / static_cast<float>(iFrom - 1) : 1.f;
+		};
+		m_scale = {ratio(iRegion.size.x(), iReference->size.x()), ratio(iRegion.size.y(), iReference->size.y())};
+	}
 
 	auto run() -> bool {
 		const auto order = sortNodes();
 		if (!order)
 			return false;
-		for (const auto* node: *order) m_result.values[node->id] = compute(*node);
+		std::map<core::UUID, size_t> readers;
+		for (const auto& link: m_graph.links) ++readers[link.fromNode];
+		for (const auto* node: *order) {
+			m_result.values[node->id] = compute(*node);
+			if (m_region.keepValues)
+				continue;
+			for (const auto& link: m_graph.links) {
+				if (link.toNode == node->id && --readers[link.fromNode] == 0)
+					m_result.values.erase(link.fromNode);
+			}
+		}
 		std::vector<const GraphNode*> outputs;
 		for (const auto& node: m_graph.nodes) {
 			if (node.type.starts_with("output."))
@@ -181,8 +229,49 @@ private:
 		return order;
 	}
 
+	// Column or row of a cell on the reference region: the first and the last cells of the two regions coincide.
+	[[nodiscard]] auto toReference(const uint32_t iCell, const size_t iAxis) const -> float {
+		return mp_reference == nullptr ? static_cast<float>(iCell) : static_cast<float>(iCell) / m_scale[iAxis];
+	}
+
+	// The result of a node on the reference region, its fields drawn out over this one, its points in their own cells.
+	[[nodiscard]] auto fromReference(const GraphNode& iNode) const -> std::map<std::string, PinValue> {
+		const auto found = mp_reference->values.find(iNode.id);
+		if (found == mp_reference->values.end())
+			return {};
+		auto pins = found->second;
+		for (auto& [name, value]: pins) {
+			if (const auto* coarse = std::get_if<Field>(&value); coarse != nullptr)
+				value = stretched(*coarse);
+		}
+		return pins;
+	}
+
+	[[nodiscard]] auto stretched(const Field& iCoarse) const -> Field {
+		auto result = emptyField();
+		const math::vec2ui last{iCoarse.size.x() - 1, iCoarse.size.y() - 1};
+		for (uint32_t y = 0; y < m_region.size.y(); ++y) {
+			const float row = toReference(y, 1);
+			const auto top = std::min(static_cast<uint32_t>(row), last.y());
+			const auto bottom = std::min(top + 1, last.y());
+			for (uint32_t x = 0; x < m_region.size.x(); ++x) {
+				const float column = toReference(x, 0);
+				const auto left = std::min(static_cast<uint32_t>(column), last.x());
+				const auto right = std::min(left + 1, last.x());
+				const float across = column - static_cast<float>(left);
+				result.values[static_cast<size_t>(y) * m_region.size.x() + x] =
+						std::lerp(std::lerp(iCoarse.get(left, top), iCoarse.get(right, top), across),
+								  std::lerp(iCoarse.get(left, bottom), iCoarse.get(right, bottom), across),
+								  row - static_cast<float>(top));
+			}
+		}
+		return result;
+	}
+
 	auto compute(const GraphNode& iNode) -> std::map<std::string, PinValue> {
 		const auto& type = iNode.type;
+		if (mp_reference != nullptr && isCellNode(type))
+			return fromReference(iNode);
 		if (type == "source.noise")
 			return {{"Field", noise(iNode)}};
 		if (type == "source.random") {
@@ -216,7 +305,9 @@ private:
 			return {{"Field", result}};
 		}
 		if (type == "field.blur")
-			return {{"Field", blur(fieldInput(iNode, "Field"), integer(iNode, "radius"))}};
+			return {{"Field", mp_reference == nullptr
+									  ? blur(fieldInput(iNode, "Field"), integer(iNode, "radius"))
+									  : wideBlur(fieldInput(iNode, "Field"), integer(iNode, "radius"))}};
 		if (type == "field.cellular")
 			return {{"Mask", cellular(iNode)}};
 		if (type == "source.rooms") {
@@ -261,23 +352,49 @@ private:
 		const auto octaves = std::clamp<int64_t>(integer(iNode, "octaves"), 1, 8);
 		const float persistence = std::clamp(number(iNode, "persistence"), 0.f, 1.f);
 		const auto seed = nodeSeed(iNode);
+		struct Octave {
+			NoiseRow row;
+			float amplitude;
+			float frequency;
+		};
+		std::vector<Octave> layers;
+		float weight = 0.f;
+		float amplitude = 1.f;
+		float frequency = 1.f / scale;
+		const auto total = octaves + finerOctaves(scale, octaves);
+		for (int64_t octave = 0; octave < total; ++octave) {
+			layers.push_back({.row = NoiseRow{mix(seed + static_cast<uint64_t>(octave))},
+							  .amplitude = amplitude,
+							  .frequency = frequency});
+			if (octave < octaves)
+				weight += amplitude;
+			amplitude *= persistence;
+			frequency *= 2.f;
+		}
 		for (uint32_t y = 0; y < m_region.size.y(); ++y) {
+			const float row = toReference(y, 1);
+			for (auto& layer: layers) layer.row.start(row * layer.frequency);
 			for (uint32_t x = 0; x < m_region.size.x(); ++x) {
+				const float column = toReference(x, 0);
 				float sum = 0.f;
-				float weight = 0.f;
-				float amplitude = 1.f;
-				float frequency = 1.f / scale;
-				for (int64_t octave = 0; octave < octaves; ++octave) {
-					sum += amplitude * valueNoise(mix(seed + static_cast<uint64_t>(octave)),
-												  static_cast<float>(x) * frequency, static_cast<float>(y) * frequency);
-					weight += amplitude;
-					amplitude *= persistence;
-					frequency *= 2.f;
+				for (size_t octave = 0; octave < layers.size(); ++octave) {
+					auto& layer = layers[octave];
+					const float value = layer.row.at(column * layer.frequency);
+					// An octave of a finer region adds its detail around the relief of the reference one.
+					sum += layer.amplitude * (std::cmp_less(octave, octaves) ? value : value - 0.5f);
 				}
 				result.values[static_cast<size_t>(y) * m_region.size.x() + x] = weight > 0.f ? sum / weight : 0.f;
 			}
 		}
 		return result;
+	}
+
+	// Octaves a finer region adds to a noise whose finest features already were the size of a reference cell or two.
+	[[nodiscard]] auto finerOctaves(const float iScale, const int64_t iOctaves) const -> int64_t {
+		const float finest = iScale / static_cast<float>(1u << static_cast<uint32_t>(iOctaves - 1));
+		if (mp_reference == nullptr || finest > 2.f)
+			return 0;
+		return std::lround(std::floor(std::log2(std::min(m_scale[0], m_scale[1])) + 0.01f));
 	}
 
 	[[nodiscard]] auto gradient(const GraphNode& iNode) const -> Field {
@@ -344,6 +461,32 @@ private:
 			}
 		}
 		return result;
+	}
+
+	// The blur of a finer region, its square as wide on the ground: rows then columns of running sums, whatever the radius.
+	[[nodiscard]] auto wideBlur(Field iField, const int64_t iRadius) const -> Field {
+		const auto radius = static_cast<float>(std::clamp<int64_t>(iRadius, 1, 16));
+		const auto width = static_cast<size_t>(m_region.size.x());
+		const auto height = static_cast<size_t>(m_region.size.y());
+		const auto pass = [&iField](const size_t iFirst, const size_t iStep, const size_t iCount, const size_t iHalf,
+									std::vector<double>& ioSums) -> void {
+			ioSums.assign(iCount + 1, 0.0);
+			for (size_t i = 0; i < iCount; ++i)
+				ioSums[i + 1] = ioSums[i] + static_cast<double>(iField.values[iFirst + i * iStep]);
+			for (size_t i = 0; i < iCount; ++i) {
+				const size_t from = i > iHalf ? i - iHalf : 0;
+				const size_t to = std::min(i + iHalf + 1, iCount);
+				iField.values[iFirst + i * iStep] =
+						static_cast<float>((ioSums[to] - ioSums[from]) / static_cast<double>(to - from));
+			}
+		};
+		const auto halfOf = [radius](const float iScale) -> size_t {
+			return static_cast<size_t>(std::lround((radius + 0.5f) * iScale - 0.5f));
+		};
+		std::vector<double> sums;
+		for (size_t y = 0; y < height; ++y) pass(y * width, 1, width, halfOf(m_scale[0]), sums);
+		for (size_t x = 0; x < width; ++x) pass(x, width, height, halfOf(m_scale[1]), sums);
+		return iField;
 	}
 
 	auto cellular(const GraphNode& iNode) -> Field {
@@ -582,13 +725,15 @@ private:
 		const auto seed = nodeSeed(iNode);
 		for (size_t index = 0; index < centres.cells.size(); ++index) {
 			const auto& cell = centres.cells[index];
-			const float radius =
+			// The radius in cells of the reference region, stretched with the region.
+			const float drawn =
 					craterRadius(toUnit(mix(seed ^ mix(static_cast<uint64_t>(index)))), minRadius, maxRadius, slope);
-			const float bowl = depth * radius / maxRadius;
+			const float radius = drawn * std::min(m_scale[0], m_scale[1]);
+			const float bowl = depth * drawn / maxRadius;
 			const float crest = rim * bowl;
 			const float reach = radius * (1.f + ejecta);
-			const float centreX = static_cast<float>(cell.x()) + 0.5f;
-			const float centreY = static_cast<float>(cell.y()) + 0.5f;
+			const float centreX = static_cast<float>(cell.x()) * m_scale[0] + 0.5f;
+			const float centreY = static_cast<float>(cell.y()) * m_scale[1] + 0.5f;
 			const auto fromX = std::max<int64_t>(0, static_cast<int64_t>(std::floor(centreX - reach)));
 			const auto toX = std::min<int64_t>(width - 1, static_cast<int64_t>(std::ceil(centreX + reach)));
 			const auto fromY = std::max<int64_t>(0, static_cast<int64_t>(std::floor(centreY - reach)));
@@ -636,8 +781,11 @@ private:
 						m_result.tiles[i] = tile;
 				}
 			} else if (const auto* cells = std::get_if<Points>(&value); cells != nullptr) {
-				for (const auto& cell: cells->cells)
-					m_result.tiles[static_cast<size_t>(cell.y()) * m_region.size.x() + cell.x()] = tile;
+				for (const auto& cell: cells->cells) {
+					const auto x = static_cast<size_t>(std::lround(static_cast<float>(cell.x()) * m_scale[0]));
+					const auto y = static_cast<size_t>(std::lround(static_cast<float>(cell.y()) * m_scale[1]));
+					m_result.tiles[y * m_region.size.x() + x] = tile;
+				}
 			}
 		}
 	}
@@ -645,7 +793,26 @@ private:
 	const Graph& m_graph;
 	Region m_region;
 	Result& m_result;
+	// The result on the reference region, null when the region is its own reference.
+	const Result* mp_reference = nullptr;
+	// Cells of the region for one of the reference, along each axis.
+	std::array<float, 2> m_scale{1.f, 1.f};
 };
+
+// Evaluate over a region, from the result on its reference region when it is a finer one.
+auto evaluateRegion(const Graph& iGraph, const Region& iRegion, const Result* iReference)
+		-> expected<Result, PcgError> {
+	Result result{.size = iRegion.size,
+				  .tiles = std::vector<int32_t>(iRegion.size.surface(), g_UntouchedTile),
+				  .values = {},
+				  .warnings = {},
+				  .height = {}};
+	if (Evaluator evaluator{iGraph, iRegion, result, iReference}; !evaluator.run()) {
+		OWL_CORE_WARN("PcgGraph: The graph has a cycle, nothing generated.")
+		return unexpected{PcgError::Cycle};
+	}
+	return result;
+}
 
 }// namespace
 
@@ -656,16 +823,14 @@ auto evaluate(const Graph& iGraph, const Region& iRegion) -> expected<Result, Pc
 		OWL_CORE_WARN("PcgGraph: The region to generate has no cell.")
 		return unexpected{PcgError::EmptyRegion};
 	}
-	Result result{.size = iRegion.size,
-				  .tiles = std::vector<int32_t>(iRegion.size.surface(), g_UntouchedTile),
-				  .values = {},
-				  .warnings = {},
-				  .height = {}};
-	if (Evaluator evaluator{iGraph, iRegion, result}; !evaluator.run()) {
-		OWL_CORE_WARN("PcgGraph: The graph has a cycle, nothing generated.")
-		return unexpected{PcgError::Cycle};
-	}
-	return result;
+	const math::vec2ui reference{std::min(iRegion.reference.x(), iRegion.size.x()),
+								 std::min(iRegion.reference.y(), iRegion.size.y())};
+	if (reference.surface() == 0 || reference == iRegion.size)
+		return evaluateRegion(iGraph, iRegion, nullptr);
+	const auto coarse = evaluateRegion(iGraph, {.size = reference, .seed = iRegion.seed}, nullptr);
+	if (!coarse)
+		return unexpected{coarse.error()};
+	return evaluateRegion(iGraph, iRegion, &*coarse);
 }
 
 }// namespace owl::scene::pcg

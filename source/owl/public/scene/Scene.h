@@ -898,6 +898,19 @@ public:
 
 	/**
 	 * @brief
+	 *  Where a world position lands in the viewport, as the frame draws it (see `worldToViewport`).
+	 *
+	 * The position is taken in double and made relative to the origin of the view, so a point far from the zero of the
+	 * world (`getEntityWorldPosition`) keeps its place on screen.
+	 * @param[in] iPosition The world position, the floating origin included.
+	 * @param[in] iCamera The camera entity, or empty.
+	 * @return Its place and depth, nothing without a camera.
+	 */
+	[[nodiscard]] auto worldPositionToViewport(const math::vec3d& iPosition, const Entity& iCamera) const
+			-> std::optional<renderer::ViewportPoint>;
+
+	/**
+	 * @brief
 	 *  Where a point of an entity lands in the viewport, as the frame draws it (see `worldToViewport`).
 	 *
 	 * The point is composed in double from the pose of the entity's root, so a part of a vessel far from the floating

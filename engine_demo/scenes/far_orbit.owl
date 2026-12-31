@@ -883,7 +883,8 @@ Entities:
     Planet:
       graph: gid:97fde425e54243ff:pcg/moon_craters.owlpcg
       seed: 5
-      heightResolution: 128
+      heightResolution: 512
+      referenceResolution: 128
       radius: 240
       shape:
         kind: Spheres

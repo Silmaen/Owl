@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Planet `referenceResolution`: the sizes of the height graph read against a side of its own, so a finer `heightResolution` only adds detail and keeps the relief, the sites and the rivers in place, edited in Owl Nest; Pebble of the far orbit uses it ([Heights](planets.md#planets-heights-from-a-pcg-graph)).
+- Lua `scene.world_position_to_viewport` and `scene.world_positions_to_viewport` (`Scene::worldPositionToViewport`): world positions projected in double precision, however far from the zero of the world.
 - Planet `distinctSides`: each of the six sides has a relief of its own instead of one repeated as in a mirror, edited in Owl Nest; Cinder of the far orbit uses it ([Heights](planets.md#planets-heights-from-a-pcg-graph)).
 - Changing, undoing or playing a planet no longer evaluates its height graph again: the evaluated maps are kept by graph, seed and resolution, within 64 MiB.
 - `Texture2D::isReady`: whether a texture holds its own pixels, not the placeholder of a load still running.
@@ -427,6 +429,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A camera carried by a turning planet is composed in double as the meshes around it, so the buildings and roads it looks at no longer shake.
+- The Lua reference says that `scene.world_to_viewport`, `scene.points_to_viewport`, `scene.get_view_ray` and `ui.follow_point` take or give scene coordinates.
 - A scenario run ends on Windows without detaching its DLLs, which could hang after the verdict until the CTest timeout.
 - A planet no longer glows white, nor a mesh with an emissive map, while its night lights, overlay or emissive texture is still loading.
 - Lua `transform.get_world_position` of a child follows its parents in double precision instead of giving the `WorldPosition` it was saved with.

@@ -671,6 +671,8 @@ void Planet::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "heightResolution" << core::yaml::Value << heightResolution;
 	if (distinctSides)
 		out << core::yaml::Key << "distinctSides" << core::yaml::Value << distinctSides;
+	if (referenceResolution != 0)
+		out << core::yaml::Key << "referenceResolution" << core::yaml::Value << referenceResolution;
 	if (eclipses)
 		out << core::yaml::Key << "eclipses" << core::yaml::Value << eclipses;
 	if (sun != core::UUID{0})
@@ -692,6 +694,10 @@ void Planet::deserialize(const core::Serializer& iNode) {
 	heightResolution = std::clamp(heightResolution, minHeightResolution, maxHeightResolution);
 	distinctSides = false;
 	readValue(node["distinctSides"], distinctSides);
+	referenceResolution = 0;
+	readValue(node["referenceResolution"], referenceResolution);
+	if (referenceResolution != 0)
+		referenceResolution = getReferenceSide(referenceResolution, heightResolution);
 	eclipses = false;
 	readValue(node["eclipses"], eclipses);
 	sun = core::UUID{0};
@@ -703,8 +709,37 @@ void Planet::deserialize(const core::Serializer& iNode) {
 	m_runtime = PlanetRuntime{};
 }
 
+namespace {
+
+// A square field brought down to a smaller side, each cell the mean of the ones it stands for.
+auto shrunk(const pcg::Field& iField, const uint32_t iSide) -> pcg::Field {
+	pcg::Field result{.size = {iSide, iSide}, .values = {}};
+	result.values.reserve(static_cast<size_t>(iSide) * iSide);
+	const uint32_t last = iField.size.x() - 1;
+	const float ratio = static_cast<float>(last) / static_cast<float>(iSide - 1);
+	const auto spanOf = [last, ratio](const uint32_t iCell) -> std::pair<uint32_t, uint32_t> {
+		const float centre = static_cast<float>(iCell) * ratio;
+		return {static_cast<uint32_t>(std::ceil(std::max(centre - ratio * 0.5f, 0.f))),
+				std::min(static_cast<uint32_t>(centre + ratio * 0.5f), last)};
+	};
+	for (uint32_t y = 0; y < iSide; ++y) {
+		const auto [top, bottom] = spanOf(y);
+		for (uint32_t x = 0; x < iSide; ++x) {
+			const auto [left, right] = spanOf(x);
+			float sum = 0.f;
+			for (uint32_t row = top; row <= bottom; ++row)
+				for (uint32_t column = left; column <= right; ++column) sum += iField.get(column, row);
+			result.values.push_back(sum / static_cast<float>((bottom - top + 1) * (right - left + 1)));
+		}
+	}
+	return result;
+}
+
+}// namespace
+
 auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSourceName, const uint32_t iResolution,
-						   const uint64_t iSeed, const bool iDistinctSides) -> renderer::PlanetHeightMap {
+						   const uint64_t iSeed, const bool iDistinctSides, const uint32_t iReferenceResolution)
+		-> renderer::PlanetHeightMap {
 	OWL_PROFILE_FUNCTION()
 
 	const auto graph = pcg::deserialize(iGraphText, iSourceName);
@@ -713,6 +748,9 @@ auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSo
 		return {};
 	}
 	const uint32_t side = std::clamp(iResolution, Planet::minHeightResolution, Planet::maxHeightResolution);
+	const uint32_t reference = Planet::getReferenceSide(iReferenceResolution, side);
+	// A map coarser than its reference is the one of the reference brought down.
+	const uint32_t evaluated = std::max(side, reference);
 	const uint32_t windows = iDistinctSides ? renderer::PlanetHeightMap::g_sides : 1;
 	const uint32_t keptSide = iDistinctSides ? 2 : 0;
 	math::vec2ui window{0, 0};
@@ -720,7 +758,10 @@ auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSo
 	for (uint32_t index = 0; index < windows; ++index) {
 		// The +Y side, where the editor lays rivers and lakes, keeps the seed of the planet.
 		const uint64_t spread = (index + windows - keptSide) % windows;
-		auto result = pcg::evaluate(*graph, {.size = {side, side}, .seed = iSeed + spread * 0x9E3779B97F4A7C15ull});
+		auto result = pcg::evaluate(*graph, {.size = {evaluated, evaluated},
+											 .seed = iSeed + spread * 0x9E3779B97F4A7C15ull,
+											 .reference = {reference, reference},
+											 .keepValues = false});
 		if (!result) {
 			OWL_CORE_WARN("Planet: The graph '{}' failed to evaluate, the planet keeps its detail noise only.",
 						  iSourceName)
@@ -731,6 +772,8 @@ auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSo
 						  iSourceName)
 			return {};
 		}
+		if (evaluated != side)
+			result->height = shrunk(result->height, side);
 		window = result->height.size;
 		if (windows == 1) {
 			values = std::move(result->height.values);
@@ -784,12 +827,12 @@ auto loadPlanetShapeMap(const std::string& iMesh) -> renderer::PlanetShapeMap {
 
 auto buildPlanetSurface(const std::string& iGraph, const uint64_t iSeed, const uint32_t iResolution,
 						const renderer::PlanetSettings& iSettings,
-						const std::vector<renderer::PlanetRiverPath>& iRivers, const bool iDistinctSides)
-		-> shared<const renderer::PlanetSurface> {
+						const std::vector<renderer::PlanetRiverPath>& iRivers, const bool iDistinctSides,
+						const uint32_t iReferenceResolution) -> shared<const renderer::PlanetSurface> {
 	renderer::PlanetHeightMap heights;
 	if (!iGraph.empty()) {
 		if (const auto text = data::assets::readAssetText(iGraph); text)
-			heights = loadPlanetHeights(*text, iGraph, iResolution, iSeed, iDistinctSides);
+			heights = loadPlanetHeights(*text, iGraph, iResolution, iSeed, iDistinctSides, iReferenceResolution);
 		else
 			OWL_CORE_WARN("Planet: The graph '{}' is not found, the planet keeps its detail noise only.", iGraph)
 	}
@@ -803,7 +846,7 @@ auto buildPlanetSurface(const std::string& iGraph, const uint64_t iSeed, const u
 auto Planet::getSurfaceKey() const -> std::string {
 	// The radius map of a mesh shape is made with the heights: a new mesh builds the surface again.
 	const bool mesh = settings.shape.kind == renderer::PlanetShapeKind::Mesh;
-	return std::format("{}|{}|{}|{}|{}", graph, seed, heightResolution, distinctSides,
+	return std::format("{}|{}|{}|{}|{}|{}", graph, seed, heightResolution, distinctSides, referenceResolution,
 					   mesh ? settings.shape.mesh : std::string{});
 }
 
@@ -821,7 +864,8 @@ auto Planet::getSurface() -> const shared<const renderer::PlanetSurface>& {
 	auto& checked = m_runtime.checked;
 	if (!m_runtime.build && m_runtime.surface && checked.riverRevision == m_runtime.riverRevision &&
 		checked.seed == seed && checked.heightResolution == heightResolution &&
-		checked.distinctSides == distinctSides && checked.graph == graph && checked.settings == settings)
+		checked.distinctSides == distinctSides && checked.referenceResolution == referenceResolution &&
+		checked.graph == graph && checked.settings == settings)
 		return m_runtime.surface;
 	const auto clamped = settings.clamped();
 	const auto key = getSurfaceKey();
@@ -839,6 +883,7 @@ auto Planet::getSurface() -> const shared<const renderer::PlanetSurface>& {
 			   .seed = seed,
 			   .heightResolution = heightResolution,
 			   .distinctSides = distinctSides,
+			   .referenceResolution = referenceResolution,
 			   .settings = settings,
 			   .riverRevision = m_runtime.riverRevision};
 	if (m_runtime.surface && m_runtime.surfaceKey == key && m_runtime.surface->getSettings() == clamped &&
@@ -848,8 +893,8 @@ auto Planet::getSurface() -> const shared<const renderer::PlanetSurface>& {
 		m_runtime.surface = mkShared<const renderer::PlanetSurface>(clamped, m_runtime.surface->getHeights(), seed,
 																	m_runtime.rivers, m_runtime.surface->getShapeMap());
 	else
-		m_runtime.surface =
-				buildPlanetSurface(graph, seed, heightResolution, settings, m_runtime.rivers, distinctSides);
+		m_runtime.surface = buildPlanetSurface(graph, seed, heightResolution, settings, m_runtime.rivers, distinctSides,
+											   referenceResolution);
 	m_runtime.surfaceKey = key;
 	return m_runtime.surface;
 }
@@ -862,8 +907,8 @@ void Planet::requestSurface(core::task::Scheduler* iScheduler) {
 	build->key = key;
 	m_runtime.build = build;
 	auto work = [build, graphPath = graph, buildSeed = seed, resolution = heightResolution, buildSettings = settings,
-				 rivers = m_runtime.rivers, sides = distinctSides]() -> void {
-		build->surface = buildPlanetSurface(graphPath, buildSeed, resolution, buildSettings, rivers, sides);
+				 rivers = m_runtime.rivers, sides = distinctSides, reference = referenceResolution]() -> void {
+		build->surface = buildPlanetSurface(graphPath, buildSeed, resolution, buildSettings, rivers, sides, reference);
 		build->done.store(true, std::memory_order_release);
 	};
 	if (iScheduler == nullptr) {

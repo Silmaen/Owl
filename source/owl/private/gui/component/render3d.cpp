@@ -1454,6 +1454,11 @@ void renderProps(Planet& ioComponent) {
 	resetUint("Height Resolution", ioComponent.heightResolution, defaults.heightResolution, 1.f,
 			  Planet::minHeightResolution, Planet::maxHeightResolution);
 	fieldTooltip("Side of the square the graph is evaluated on, in cells.");
+	resetUint("Reference Resolution", ioComponent.referenceResolution, defaults.referenceResolution, 1.f, 0,
+			  Planet::maxHeightResolution);
+	fieldTooltip(
+			"Side the sizes in cells of the graph are read against: another height resolution then keeps the relief "
+			"where it is, a finer one only adds detail. 0 reads them in cells of the map itself.");
 	resetCheckbox("Distinct Sides", ioComponent.distinctSides, defaults.distinctSides);
 	fieldTooltip(
 			"Give each of the six sides of the planet a relief of its own: continents that differ all round, for six "

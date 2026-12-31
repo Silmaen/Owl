@@ -637,7 +637,7 @@ auto SceneRenderer::projectionView(const Entity& iCamera) const -> std::optional
 		if ((eye - m_scene.m_worldOrigin).norm() > g_farViewDistance)
 			origin = eye;
 	}
-	sceneCamera.setTransform(origin == m_scene.m_worldOrigin ? m_scene.getWorldTransform(camera)()
+	sceneCamera.setTransform(origin == m_scene.m_worldOrigin ? getCameraTransform(camera)()
 															 : worldRelativeTo(camera, origin)());
 	return ProjectionView{.camera = static_cast<const renderer::Camera&>(sceneCamera),
 						  .origin = origin,
@@ -674,6 +674,20 @@ auto SceneRenderer::worldToViewport(const math::vec3& iWorld, const Entity& iCam
 									 ? iWorld
 									 : toFloat(toDoubleVector(iWorld) + (m_scene.m_worldOrigin - view->origin));
 	return projectInView(*view, iRouted, point);
+}
+
+auto SceneRenderer::worldPositionToViewport(const math::vec3d& iPosition, const Entity& iCamera) const
+		-> std::optional<renderer::ViewportPoint> {
+	const auto view = projectionView(iCamera);
+	if (!view)
+		return std::nullopt;
+	return projectInView(*view, Entity{}, toFloat(iPosition - view->origin));
+}
+
+auto SceneRenderer::getCameraTransform(const Entity& iCamera) const -> math::Transform {
+	if (iCamera.getComponent<component::Hierarchy>().parentId == core::UUID{0})
+		return m_scene.getWorldTransform(iCamera);
+	return worldRelativeTo(iCamera, m_scene.m_worldOrigin);
 }
 
 auto SceneRenderer::entityToViewport(const Entity& iEntity, const math::vec3& iOffset, const Entity& iCamera) const

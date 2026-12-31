@@ -20,6 +20,7 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <utility>
 
 using namespace owl;
 using scene::component::Canvas;
@@ -222,4 +223,52 @@ TEST_F(HudFollowTest, followRoundTripsAndIsLeftOutWhenUnused) {
 	entity.getComponent<UiRect>() = UiRect{};
 	const std::string plain = scene::SceneSerializer::serializeComponentToString(entity, UiRect::key());
 	EXPECT_EQ(plain.find("follow"), std::string::npos);
+}
+
+TEST_F(HudFollowTest, aWorldPositionFarFromTheZeroIsProjectedInDouble) {
+	scene::Scene scn;
+	auto camera = makeCamera(scn, {0.f, 0.f, 0.f});
+	constexpr double far = 3e10;
+	camera.addComponent<scene::component::WorldPosition>().position = {far, 0.0, 10.0};
+	scn.shiftWorldOrigin({far, 0.0, 0.0});
+	const auto seen = scn.worldPositionToViewport({far + 5.0, 0.0, 0.0}, {});
+	ASSERT_TRUE(seen.has_value());
+	EXPECT_NEAR(seen->depth, 10.f, 1e-3f);
+	EXPECT_NEAR(seen->position.x(), 550.f, 1e-1f);
+	EXPECT_NEAR(scn.worldToViewport({5.f, 0.f, 0.f})->position.x(), seen->position.x(), 1e-2f);
+}
+
+TEST_F(HudFollowTest, aCameraCarriedByATurningPlanetSeesItsGroundSteady) {
+	constexpr float radius = 600'000.f;
+	scene::Scene scn;
+	auto planet = scn.createEntity("Planet");
+	planet.addComponent<scene::component::WorldPosition>().position = {0.0, -static_cast<double>(radius), 0.0};
+	auto& spin = planet.addComponent<scene::component::Spin>();
+	spin.axis = {0.3f, 0.2f, 1.f};
+	scn.syncWorldPositions();
+	auto camera = makeCamera(scn, {0.f, 0.f, 0.f});
+	auto building = scn.createEntity("Building");
+	// The site stands by the origin of the scene, wherever the tilted pole puts it on the planet.
+	const auto site = scene::component::getPlanetFrame(scn, planet).toLocal({0.0, 0.0, 0.0});
+	for (const auto& [child, offset]:
+		 {std::pair{camera, math::vec3d{0.0, 0.0, 0.0}}, std::pair{building, math::vec3d{6.0, 0.0, -20.0}}}) {
+		auto carried = child;
+		scn.setParent(carried, planet);
+		auto& local = carried.getComponent<scene::component::Transform>().transform;
+		const auto place = site + offset;
+		local.translation() = {static_cast<float>(place.x()), static_cast<float>(place.y()),
+							   static_cast<float>(place.z())};
+		local.rotation() = {0.f, 0.f, 0.f};
+	}
+	std::optional<math::vec2> first;
+	for (int frame = 0; frame < 60; ++frame) {
+		spin.angle = 1e-3 * frame;
+		planet.getComponent<scene::component::Transform>().transform.rotation() = spin.getEulerAngles();
+		const auto seen = scn.entityToViewport(building);
+		ASSERT_TRUE(seen.has_value());
+		if (!first)
+			first = seen->position;
+		EXPECT_NEAR(seen->position.x(), first->x(), 0.02f) << frame;
+		EXPECT_NEAR(seen->position.y(), first->y(), 0.02f) << frame;
+	}
 }

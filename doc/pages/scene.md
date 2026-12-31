@@ -1745,7 +1745,10 @@ The `follow` map is written only when `target` is not `None`. The same projectio
 whether the point is ahead. Outside the frame they use the primary camera (or the one given) at its pose of now; a camera
 with a `RenderTarget` projects into its target, relative to its eye when it is far from the floating origin. Lua:
 `scene.world_to_viewport`, `scene.entity_to_viewport`, `scene.points_to_viewport` and `scene.entities_to_viewport`
-(batches), `ui.follow`, `ui.follow_point`, `ui.unfollow`.
+(batches) take points in scene coordinates, relative to the floating origin; `scene.world_position_to_viewport` and
+`scene.world_positions_to_viewport` (`Scene::worldPositionToViewport`) take world positions in double, as
+`transform.get_world_position` gives them. A camera carried by a parent, on the ground of a turning planet, is composed
+in double too: what it looks at does not shake. Also `ui.follow`, `ui.follow_point`, `ui.unfollow`.
 
 ```yaml
 UiRect:

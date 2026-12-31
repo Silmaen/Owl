@@ -94,6 +94,25 @@ TEST_F(LuaProjectionTest, ScriptsProjectPointsAndEntities) {
 	EXPECT_NEAR(getNumber("many_x"), getNumber("ex"), 1e-3);
 }
 
+TEST_F(LuaProjectionTest, ScriptsProjectWorldPositionsFarFromTheZero) {
+	m_scene->getPrimaryCamera().addComponent<scene::component::WorldPosition>().position = {3e10, 0.0, 10.0};
+	m_target.addComponent<scene::component::WorldPosition>().position = {3e10 + 10.0, 0.0, 0.0};
+	m_scene->shiftWorldOrigin({3e10, 0.0, 0.0});
+	run("function on_create()\n"
+		"  local target = scene.find_entity('Target')\n"
+		"  local x, y, z = transform.get_world_position(target)\n"
+		"  local px, _, depth = scene.world_position_to_viewport(x, y, z)\n"
+		"  gamestate.set('px', px)\n"
+		"  gamestate.set('depth', depth)\n"
+		"  gamestate.set('ex', (scene.entity_to_viewport(target)))\n"
+		"  gamestate.set('many', scene.world_positions_to_viewport({x, y, z})[1])\n"
+		"end\n");
+	EXPECT_NEAR(getNumber("px"), 700.0, 0.1);
+	EXPECT_NEAR(getNumber("depth"), 10.0, 1e-3);
+	EXPECT_NEAR(getNumber("ex"), getNumber("px"), 1e-2);
+	EXPECT_NEAR(getNumber("many"), getNumber("px"), 1e-3);
+}
+
 TEST_F(LuaProjectionTest, ScriptsPinAWidget) {
 	run("function on_create()\n"
 		"  local label = scene.find_entity('Label')\n"

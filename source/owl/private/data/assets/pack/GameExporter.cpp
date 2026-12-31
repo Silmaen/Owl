@@ -531,6 +531,7 @@ struct PlanetHeightInputs {
 	uint64_t seed{0};
 	uint32_t resolution{0};
 	bool distinctSides{false};
+	uint32_t referenceResolution{0};
 	auto operator==(const PlanetHeightInputs& iOther) const -> bool = default;
 };
 
@@ -551,7 +552,8 @@ void collectPlanets(const core::YamlNode& iNode,// NOLINT(misc-no-recursion)
 				.graph = graph,
 				.seed = child["seed"].as<uint64_t>(0),
 				.resolution = child["heightResolution"].as<uint32_t>(scene::component::Planet{}.heightResolution),
-				.distinctSides = child["distinctSides"].as<bool>(false)};
+				.distinctSides = child["distinctSides"].as<bool>(false),
+				.referenceResolution = child["referenceResolution"].as<uint32_t>(0)};
 		if (!std::ranges::contains(ioPlanets, planet))
 			ioPlanets.push_back(planet);
 	}
@@ -583,8 +585,8 @@ auto bakePlanetHeights(const std::vector<PlanetHeightInputs>& iPlanets,
 			text = data::assets::readAssetText(planet.graph);
 		if (!text)
 			continue;
-		const auto key =
-				scene::component::getPlanetHeightsKey(*text, planet.resolution, planet.seed, planet.distinctSides);
+		const auto key = scene::component::getPlanetHeightsKey(*text, planet.resolution, planet.seed,
+															   planet.distinctSides, planet.referenceResolution);
 		if (!keys.insert(key).second)
 			continue;
 		const auto cached = iCache / (key + ".owlheights");
@@ -594,8 +596,9 @@ auto bakePlanetHeights(const std::vector<PlanetHeightInputs>& iPlanets,
 							  std::span{reinterpret_cast<const uint8_t*>(stored->data()), stored->size()}, key)) {
 			bytes.assign(stored->begin(), stored->end());
 		} else {
-			const auto map = scene::component::evaluatePlanetHeights(*text, planet.graph, planet.resolution,
-																	 planet.seed, planet.distinctSides);
+			const auto map =
+					scene::component::evaluatePlanetHeights(*text, planet.graph, planet.resolution, planet.seed,
+															planet.distinctSides, planet.referenceResolution);
 			if (map.empty())
 				continue;
 			bytes = scene::component::encodePlanetHeights(map, key);

@@ -128,6 +128,44 @@ PcgGraph:
 	EXPECT_NE(planet.getSurface(), before);
 }
 
+TEST_F(PlanetTest, AReferenceResolutionKeepsTheReliefOnAnotherMap) {
+	constexpr auto g_noiseGraph = R"(FormatVersion: 1
+PcgGraph:
+  nodes:
+    - {id: 1, type: source.noise, position: [0, 0], values: {scale: 16, octaves: 1}}
+    - {id: 2, type: output.height, position: [200, 0], values: {}}
+  links:
+    - {from: 1, fromPin: Field, to: 2, toPin: Height}
+)";
+	const auto reference = component::evaluatePlanetHeights(g_noiseGraph, "noise", 32, 5);
+	const auto fine = component::evaluatePlanetHeights(g_noiseGraph, "noise", 125, 5, false, 32);
+	const auto small = component::evaluatePlanetHeights(g_noiseGraph, "noise", 16, 5, false, 32);
+	const auto moved = component::evaluatePlanetHeights(g_noiseGraph, "noise", 125, 5);
+	ASSERT_EQ(fine.size, (math::vec2ui{125, 125}));
+	ASSERT_EQ(small.size, (math::vec2ui{16, 16}));
+	const auto apart = [&reference](const renderer::PlanetHeightMap& iMap) -> float {
+		float most = 0.f;
+		for (int step = 0; step < 200; ++step) {
+			const double turn = 0.4 * step;
+			const math::vec3d direction{std::cos(turn), std::sin(1.7 * turn), std::sin(turn)};
+			const auto unit = direction / direction.norm();
+			most = std::max(most, std::abs(iMap.sample(unit) - reference.sample(unit)));
+		}
+		return most;
+	};
+	EXPECT_LT(apart(fine), 0.02f);
+	EXPECT_LT(apart(small), 0.05f);
+	EXPECT_GT(apart(moved), 0.1f);
+	// The key changes with the reference only when it changes the map.
+	const auto key = component::getPlanetHeightsKey(g_noiseGraph, 32, 5);
+	EXPECT_EQ(component::getPlanetHeightsKey(g_noiseGraph, 32, 5, false, 32), key);
+	EXPECT_NE(component::getPlanetHeightsKey(g_noiseGraph, 32, 5, false, 16), key);
+	component::Planet planet;
+	const auto before = planet.getSurface();
+	planet.referenceResolution = 64;
+	EXPECT_NE(planet.getSurface(), before);
+}
+
 TEST_F(PlanetTest, TheKeyOfAHeightMapFollowsItsGraphSeedAndResolution) {
 	const auto key = component::getPlanetHeightsKey(g_heightGraph, 16, 5);
 	EXPECT_EQ(key.size(), 32u);
@@ -281,6 +319,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.overlayOpacity = 0.5f;
 	planet.settings.overlayEmission = 300.f;
 	planet.distinctSides = true;
+	planet.referenceResolution = 32;
 	planet.collision.enabled = false;
 	planet.collision.patchSize = 12.5f;
 	planet.collision.patchResolution = 6;
@@ -294,6 +333,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_EQ(read.seed, 99u);
 	EXPECT_EQ(read.heightResolution, 64u);
 	EXPECT_TRUE(read.distinctSides);
+	EXPECT_EQ(read.referenceResolution, 32u);
 	EXPECT_TRUE(read.eclipses);
 	EXPECT_EQ(read.settings, planet.settings.clamped());
 	EXPECT_TRUE(read.settings.layered);

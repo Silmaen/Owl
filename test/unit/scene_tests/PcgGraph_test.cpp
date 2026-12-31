@@ -21,6 +21,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -483,4 +484,81 @@ TEST_F(PcgGraphTest, GraphAssetsLoadFromAPathOrFail) {
 	const auto path = test::getRootPath() / "engine_demo" / "pcg" / "caves.owlpcg";
 	EXPECT_TRUE(loadGraphAsset(path).has_value());
 	EXPECT_FALSE(loadGraphAsset(path.parent_path() / "nowhere.owlpcg").has_value());
+}
+
+TEST_F(PcgGraphTest, AFinerRegionKeepsTheShapesOfItsReference) {
+	Graph graph;
+	addNode(graph, 1, "source.noise", 0.f, {{"scale", "12"}, {"octaves", "2"}});
+	addNode(graph, 2, "source.constant", 0.f, {{"value", "1"}});
+	addNode(graph, 3, "points.scatter", 0.f, {{"density", "0.01"}, {"spacing", "8"}});
+	addNode(graph, 4, "points.craters", 0.f, {{"min_radius", "3"}, {"max_radius", "6"}, {"depth", "0.5"}});
+	addNode(graph, 5, "source.random");
+	addNode(graph, 6, "field.threshold", 0.f, {{"min", "0.5"}});
+	addNode(graph, 7, "field.cellular", 0.f);
+	addNode(graph, 8, "field.blur", 0.f, {{"radius", "2"}});
+	addNode(graph, 9, "field.combine", 0.f, {{"operation", "add"}});
+	addNode(graph, 10, "output.height");
+	addNode(graph, 11, "source.gradient", 0.f, {{"direction", "radial"}});
+	addNode(graph, 12, "output.points", 0.f, {{"tile", "4"}});
+	link(graph, 2, "Field", 3, "Mask");
+	link(graph, 3, "Points", 4, "Points");
+	link(graph, 1, "Field", 4, "Field");
+	link(graph, 5, "Field", 6, "Field");
+	link(graph, 6, "Mask", 7, "Mask");
+	link(graph, 7, "Mask", 8, "Field");
+	link(graph, 4, "Field", 9, "A");
+	link(graph, 8, "Field", 9, "B");
+	link(graph, 9, "Field", 10, "Height");
+	link(graph, 3, "Points", 12, "Points");
+	const auto coarse = evaluate(graph, {.size = {33, 33}, .seed = 3});
+	const auto fine = evaluate(graph, {.size = {129, 129}, .seed = 3, .reference = {33, 33}});
+	ASSERT_TRUE(coarse);
+	ASSERT_TRUE(fine);
+	const auto& points = std::get<Points>(coarse->values.at(core::UUID{3}).at("Points"));
+	ASSERT_FALSE(points.cells.empty());
+	EXPECT_EQ(std::get<Points>(fine->values.at(core::UUID{3}).at("Points")), points);
+	// Every fourth cell of the finer region is a cell of the reference one.
+	for (uint32_t y = 0; y < 33; ++y) {
+		for (uint32_t x = 0; x < 33; ++x) {
+			for (const auto& [node, pin, tolerance]: {std::tuple{1u, "Field", 1e-5f},
+													  {4u, "Field", 1e-4f},
+													  {7u, "Mask", 1e-5f},
+													  {11u, "Field", 1e-5f},
+													  {8u, "Field", 0.15f}})
+				ASSERT_NEAR(fieldOf(*fine, node, pin).get(x * 4, y * 4), fieldOf(*coarse, node, pin).get(x, y),
+							tolerance)
+						<< node << " at " << x << ", " << y;
+			ASSERT_EQ(fine->tiles[(y * 4) * 129 + x * 4], coarse->tiles[y * 33 + x]);
+		}
+	}
+	// The values of the pins left out, the heights are the same.
+	const auto light = evaluate(graph, {.size = {129, 129}, .seed = 3, .reference = {33, 33}, .keepValues = false});
+	ASSERT_TRUE(light);
+	EXPECT_EQ(light->height, fine->height);
+	EXPECT_LT(light->values.size(), fine->values.size());
+	// A region coarser than its reference reads the sizes in its own cells.
+	EXPECT_EQ(evaluate(graph, {.size = {33, 33}, .seed = 3, .reference = {64, 64}})->height, coarse->height);
+}
+
+TEST_F(PcgGraphTest, AFinerRegionGoesOnWithANoiseTheCellsStopped) {
+	Graph graph;
+	addNode(graph, 1, "source.noise", 0.f, {{"scale", "8"}, {"octaves", "3"}});
+	addNode(graph, 2, "source.noise", 0.f, {{"scale", "8"}, {"octaves", "1"}});
+	const auto coarse = evaluate(graph, {.size = {17, 17}, .seed = 9});
+	const auto fine = evaluate(graph, {.size = {65, 65}, .seed = 9, .reference = {17, 17}});
+	ASSERT_TRUE(coarse);
+	ASSERT_TRUE(fine);
+	float fractal = 0.f;
+	float smooth = 0.f;
+	for (uint32_t y = 0; y < 17; ++y) {
+		for (uint32_t x = 0; x < 17; ++x) {
+			fractal = std::max(fractal, std::abs(fieldOf(*fine, 1, "Field").get(x * 4, y * 4) -
+												 fieldOf(*coarse, 1, "Field").get(x, y)));
+			smooth = std::max(smooth, std::abs(fieldOf(*fine, 2, "Field").get(x * 4, y * 4) -
+											   fieldOf(*coarse, 2, "Field").get(x, y)));
+		}
+	}
+	EXPECT_LT(smooth, 1e-5f);
+	EXPECT_GT(fractal, 1e-3f);
+	EXPECT_LT(fractal, 0.06f);
 }

@@ -106,9 +106,11 @@ auto evaluatedHeights() -> EvaluatedHeights& {
 }// namespace
 
 auto getPlanetHeightsKey(const std::string_view iGraphText, const uint32_t iResolution, const uint64_t iSeed,
-						 const bool iDistinctSides) -> std::string {
+						 const bool iDistinctSides, const uint32_t iReferenceResolution) -> std::string {
 	const uint32_t side = std::clamp(iResolution, Planet::minHeightResolution, Planet::maxHeightResolution);
-	const auto settings = std::format("|{}|{}|{}{}", side, iSeed, g_bakeVersion, iDistinctSides ? "|sides" : "");
+	const uint32_t reference = Planet::getReferenceSide(iReferenceResolution, side);
+	const auto settings = std::format("|{}|{}|{}{}{}", side, iSeed, g_bakeVersion, iDistinctSides ? "|sides" : "",
+									  reference == side ? std::string{} : std::format("|reference {}", reference));
 	XXH3_state_t* state = XXH3_createState();
 	XXH3_128bits_reset(state);
 	XXH3_128bits_update(state, iGraphText.data(), iGraphText.size());
@@ -173,10 +175,11 @@ auto decodePlanetHeights(const std::span<const uint8_t> iBytes, const std::strin
 }
 
 auto loadPlanetHeights(const std::string& iGraphText, const std::string& iSourceName, const uint32_t iResolution,
-					   const uint64_t iSeed, const bool iDistinctSides) -> renderer::PlanetHeightMap {
+					   const uint64_t iSeed, const bool iDistinctSides, const uint32_t iReferenceResolution)
+		-> renderer::PlanetHeightMap {
 	OWL_PROFILE_FUNCTION()
 
-	const auto key = getPlanetHeightsKey(iGraphText, iResolution, iSeed, iDistinctSides);
+	const auto key = getPlanetHeightsKey(iGraphText, iResolution, iSeed, iDistinctSides, iReferenceResolution);
 	if (const auto bytes = data::assets::readAssetBytes(getBakedPlanetHeightsPath(key)); bytes) {
 		if (auto map = decodePlanetHeights(*bytes, key); map)
 			return std::move(*map);
@@ -184,7 +187,7 @@ auto loadPlanetHeights(const std::string& iGraphText, const std::string& iSource
 	}
 	if (const auto kept = evaluatedHeights().find(key); kept)
 		return *kept;
-	auto map = evaluatePlanetHeights(iGraphText, iSourceName, iResolution, iSeed, iDistinctSides);
+	auto map = evaluatePlanetHeights(iGraphText, iSourceName, iResolution, iSeed, iDistinctSides, iReferenceResolution);
 	evaluatedHeights().keep(key, map);
 	return map;
 }

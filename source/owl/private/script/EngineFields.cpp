@@ -231,6 +231,7 @@ constexpr auto g_planetFields = std::to_array<Field<Planet>>({
 		planet<&Planet::seed>("seed"),
 		planet<&Planet::heightResolution>("heightResolution"),
 		planet<&Planet::distinctSides>("distinctSides"),
+		planet<&Planet::referenceResolution>("referenceResolution"),
 		planet<&Planet::eclipses>("eclipses"),
 		planet<&Planet::sun>("sun"),
 		planet<&Planet::collision, &PlanetCollision::enabled>("collision"),
@@ -450,6 +451,9 @@ auto setEngineField(const scene::Entity& iEntity, const std::string_view iCompon
 		auto& changed = iEntity.getComponent<Planet>();
 		changed.heightResolution =
 				std::clamp(changed.heightResolution, Planet::minHeightResolution, Planet::maxHeightResolution);
+		if (changed.referenceResolution != 0)
+			changed.referenceResolution =
+					Planet::getReferenceSide(changed.referenceResolution, changed.heightResolution);
 		// A new graph, seed, resolution or shape builds its height map off the frame, as an editor edit would at once.
 		changed.requestSurface(iEntity.getScene() != nullptr ? iEntity.getScene()->getTaskScheduler() : nullptr);
 		return true;

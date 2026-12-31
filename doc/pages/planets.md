@@ -51,7 +51,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 
 | Group      | Fields                                                                                                                                                                                                                                                                                                      |
 |------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 4096 cells), `distinctSides` (a relief of its own for each side, off by default), `eclipses` (the planet hides the sun, off by default), `sun` (the directional light of the planet, 0: the brightest) |
+| Heights    | `graph` (a `.owlpcg` with an `output.height` node; empty: the detail noise alone), `seed`, `heightResolution` (8 to 4096 cells), `referenceResolution` (the side the sizes of the graph are read against, 0: `heightResolution`), `distinctSides` (a relief of its own for each side, off by default), `eclipses` (the planet hides the sun, off by default), `sun` (the directional light of the planet, 0: the brightest) |
 | Shape      | `radius` of the sea surface in metres, `shape` (the base shape below), `heightScale` in metres for a height of 1, `seaLevel` (0 to 1), `detailAmplitude`, `detailFrequency`, `detailOctaves`, `detailLacunarity`, `detailGain`, `detailMask`, `microAmplitude`, `microWavelength`                                                                                                                                                             |
 | Detail     | `maxLevel` (deepest quadtree level), `lodFactor` (a chunk splits while the eye is nearer than this many times its size), `chunkResolution` (quads per chunk side), `geomorphRange` (0 to 1, 0 off)                                                                                                          |
 | Colours    | `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height above the sea                                                                                                                                                                                                                         |
@@ -264,6 +264,15 @@ it builds). A graph without that node, or one
 that fails, gives no height map (the detail noise alone). The graph is read through the asset search paths and the surface
 is made again when the graph, the seed, the resolution or a shape setting changes.
 
+The sizes in a graph are in cells (the scale of a noise, the radius of a crater, the spacing of a scatter), so another
+`heightResolution` alone moves and shrinks the whole relief. `referenceResolution` fixes the side those sizes are read
+against: write the graph and place the sites, the rivers and the landings at that side, then change `heightResolution`
+freely. A finer map keeps every shape where it is and draws it with more cells: the noises, the gradients, the blurs
+and the craters are evaluated again on the finer map, a noise whose octaves had reached two cells goes on with one more
+octave each time the side doubles, and what works cell by cell (random cells, automaton, scatter, rooms) keeps its
+result at the reference, drawn out smoothly. A coarser map is the one of the reference brought down, for a lower
+quality or a body seen from afar. Pebble of the far orbit holds its craters at 128 cells on a map of 512.
+
 The map is projected on the planet along its three axes, so by default its six sides read the same one: the relief
 repeats round the planet, as in a mirror. With `distinctSides` the graph is evaluated once per side, each with a seed of
 its own (the +Y side keeps the one of the planet), and the continents differ all round, without seams, for six times the
@@ -276,8 +285,8 @@ ejecta thinning out around it, the radii drawn between `min_radius` and `max_rad
 it covers, never the whole map. The graph `pcg/moon_craters.owlpcg` of the Engine Demo craters the small body Pebble of the far orbit.
 
 The export packs the graph with the scene and bakes the height map of every planet of the packed scenes and prefabs
-into `baked/planet_heights/<key>.owlheights`, the key a hash of the graph text, the resolution, the seed and
-`distinctSides`. A planet
+into `baked/planet_heights/<key>.owlheights`, the key a hash of the graph text, the resolution, the seed,
+`distinctSides` and `referenceResolution`. A planet
 reads the baked map of its key when the pack holds one, and evaluates its graph otherwise: an edited graph, another
 seed or resolution, a planet made at run time or a map baked by another version of the engine
 ([Game export](design/game-export.md#game-export-baked-planet-heights)).

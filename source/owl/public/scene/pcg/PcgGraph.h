@@ -280,6 +280,10 @@ struct OWL_API Region {
 	math::vec2ui size{0, 0};
 	/// Seed of every random stream of the graph: the same seed gives the same result.
 	uint64_t seed{0};
+	/// Region the sizes in cells are read against, up to `size` (null: `size`): a finer region keeps the shapes in place.
+	math::vec2ui reference{0, 0};
+	/// Keep the value of every pin in the result; off frees a field once read, for a large region.
+	bool keepValues{true};
 };
 
 /**

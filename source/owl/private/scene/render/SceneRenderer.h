@@ -286,6 +286,25 @@ public:
 
 	/**
 	 * @brief
+	 *  Project a world position, in double, to the viewport (`Scene::worldPositionToViewport`).
+	 * @param[in] iPosition The world position, the floating origin included.
+	 * @param[in] iCamera The camera entity; empty for the camera of the frame being drawn, else the primary one.
+	 * @return The viewport point, nothing without a camera.
+	 */
+	[[nodiscard]] auto worldPositionToViewport(const math::vec3d& iPosition, const Entity& iCamera) const
+			-> std::optional<renderer::ViewportPoint>;
+
+	/**
+	 * @brief
+	 *  World transform of a camera in the space of the scene as the frame draws it: composed in double for a child, as
+	 *  the entities it looks at, so a camera carried by a turning planet does not shake against its ground.
+	 * @param[in] iCamera The camera entity.
+	 * @return The transform.
+	 */
+	[[nodiscard]] auto getCameraTransform(const Entity& iCamera) const -> math::Transform;
+
+	/**
+	 * @brief
 	 *  Project a point of an entity, given in its own frame, composed in double (`Scene::entityToViewport`).
 	 * @param[in] iEntity The entity, whose layer projects the point.
 	 * @param[in] iOffset The point in the frame of the entity.

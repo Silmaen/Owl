@@ -24,6 +24,9 @@ Evaluation starts from the output nodes and pulls the nodes they depend on:
   of its node, so two nodes of the same settings still differ.
 - Outputs write from the top one on the canvas down: **a lower output wins** on a cell both write.
 - A cell no output writes keeps its tile (`g_UntouchedTile` in the engine); **Erase Tiles** and tile `-1` empty a cell.
+- `Region::reference` evaluates a region finer than the one the graph was written for: the sizes in cells are read
+  against the reference, the shapes stay where they are and the noises and craters get more cells
+  ([Planet heights](planets.md#planets-heights-from-a-pcg-graph)).
 - A graph whose nodes depend on themselves fails with `Cycle`, a region without cell with `EmptyRegion`. An unlinked
   input or an unknown node type is a warning, the rest still evaluates.
 

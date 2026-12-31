@@ -20,6 +20,7 @@
 
 #include <entt/entity/entity.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -175,6 +176,8 @@ struct OWL_API PlanetSurfaceInputs {
 	uint32_t heightResolution = 0;
 	/// `Planet::distinctSides`.
 	bool distinctSides = false;
+	/// `Planet::referenceResolution`.
+	uint32_t referenceResolution = 0;
 	/// `Planet::settings`.
 	renderer::PlanetSettings settings;
 	/// `PlanetRuntime::riverRevision`.
@@ -272,6 +275,8 @@ struct OWL_API Planet {
 	uint32_t heightResolution = 256;
 	/// Each of the six sides has a relief of its own, for six times the memory, instead of one repeated as in a mirror.
 	bool distinctSides = false;
+	/// Side the sizes in cells of the graph are read against (0: `heightResolution`): a finer map only adds detail.
+	uint32_t referenceResolution = 0;
 	/// The planet hides the sun: the directional lights dim by the share of the sun disc it covers from the camera.
 	bool eclipses = false;
 	/// Directional light lighting the atmosphere, the clouds and the sea glint (0: the brightest directional light).
@@ -283,6 +288,17 @@ struct OWL_API Planet {
 	static constexpr uint32_t minHeightResolution = 8;
 	/// Largest height resolution (a map wider than 2048 cells is held in 16 bits a cell: 32 MB at 4096).
 	static constexpr uint32_t maxHeightResolution = 4096;
+
+	/**
+	 * @brief
+	 *  Side the sizes of a graph are read against.
+	 * @param[in] iReference The reference asked for (`referenceResolution`), 0 for none.
+	 * @param[in] iSide Side of the map.
+	 * @return The reference within the accepted resolutions, `iSide` without one.
+	 */
+	[[nodiscard]] static constexpr auto getReferenceSide(const uint32_t iReference, const uint32_t iSide) -> uint32_t {
+		return iReference == 0 ? iSide : std::clamp(iReference, minHeightResolution, maxHeightResolution);
+	}
 
 	/**
 	 * @brief
@@ -507,12 +523,14 @@ OWL_API auto addPlanetStamp(const Entity& iPlanet, renderer::PlanetStamp iStamp,
  * @param[in] iSettings Settings of the planet (`Planet::settings`), clamped here.
  * @param[in] iRivers The rivers carved into the relief.
  * @param[in] iDistinctSides Whether each side has a relief of its own (`Planet::distinctSides`).
+ * @param[in] iReferenceResolution Side the sizes of the graph are read against (`Planet::referenceResolution`).
  * @return The surface.
  */
 [[nodiscard]] OWL_API auto buildPlanetSurface(const std::string& iGraph, uint64_t iSeed, uint32_t iResolution,
 											  const renderer::PlanetSettings& iSettings,
 											  const std::vector<renderer::PlanetRiverPath>& iRivers = {},
-											  bool iDistinctSides = false) -> shared<const renderer::PlanetSurface>;
+											  bool iDistinctSides = false, uint32_t iReferenceResolution = 0)
+		-> shared<const renderer::PlanetSurface>;
 
 /**
  * @brief
@@ -530,11 +548,12 @@ OWL_API auto addPlanetStamp(const Entity& iPlanet, renderer::PlanetStamp iStamp,
  * @param[in] iResolution Side of the region, in cells.
  * @param[in] iSeed Seed of the evaluation.
  * @param[in] iDistinctSides Whether each side has a relief of its own (`Planet::distinctSides`).
+ * @param[in] iReferenceResolution Side the sizes of the graph are read against (`Planet::referenceResolution`).
  * @return The map, empty when the graph cannot be read, has no `output.height` node or fails.
  */
 [[nodiscard]] OWL_API auto evaluatePlanetHeights(const std::string& iGraphText, const std::string& iSourceName,
-												 uint32_t iResolution, uint64_t iSeed, bool iDistinctSides = false)
-		-> renderer::PlanetHeightMap;
+												 uint32_t iResolution, uint64_t iSeed, bool iDistinctSides = false,
+												 uint32_t iReferenceResolution = 0) -> renderer::PlanetHeightMap;
 
 /// Folder of a game pack holding the height maps of its planets, baked at export.
 inline constexpr std::string_view g_bakedPlanetHeightsFolder = "baked/planet_heights";
@@ -542,15 +561,17 @@ inline constexpr std::string_view g_bakedPlanetHeightsFolder = "baked/planet_hei
 /**
  * @brief
  *  Key of the height map a graph gives: a hash of its text, the resolution (clamped as a planet clamps it), the seed,
- *  whether the sides are distinct and the version of the baked map.
+ *  whether the sides are distinct, the reference resolution when it changes the map and the version of the baked map.
  * @param[in] iGraphText The text of the `.owlpcg` file.
  * @param[in] iResolution Side of the region, in cells.
  * @param[in] iSeed Seed of the evaluation.
  * @param[in] iDistinctSides Whether each side has a relief of its own (`Planet::distinctSides`).
+ * @param[in] iReferenceResolution Side the sizes of the graph are read against (`Planet::referenceResolution`).
  * @return 32 hexadecimal digits.
  */
 [[nodiscard]] OWL_API auto getPlanetHeightsKey(std::string_view iGraphText, uint32_t iResolution, uint64_t iSeed,
-											   bool iDistinctSides = false) -> std::string;
+											   bool iDistinctSides = false, uint32_t iReferenceResolution = 0)
+		-> std::string;
 
 /**
  * @brief
@@ -590,11 +611,12 @@ inline constexpr std::string_view g_bakedPlanetHeightsFolder = "baked/planet_hei
  * @param[in] iResolution Side of the region, in cells.
  * @param[in] iSeed Seed of the evaluation.
  * @param[in] iDistinctSides Whether each side has a relief of its own (`Planet::distinctSides`).
+ * @param[in] iReferenceResolution Side the sizes of the graph are read against (`Planet::referenceResolution`).
  * @return The map, empty when the graph cannot be read, has no `output.height` node or fails.
  */
 [[nodiscard]] OWL_API auto loadPlanetHeights(const std::string& iGraphText, const std::string& iSourceName,
-											 uint32_t iResolution, uint64_t iSeed, bool iDistinctSides = false)
-		-> renderer::PlanetHeightMap;
+											 uint32_t iResolution, uint64_t iSeed, bool iDistinctSides = false,
+											 uint32_t iReferenceResolution = 0) -> renderer::PlanetHeightMap;
 
 /**
  * @brief

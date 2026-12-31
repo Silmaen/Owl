@@ -820,7 +820,7 @@ void Scene::renderRuntimeFrame(const core::Timestep& iTimeStep) {
 		if (auto& camera = view.get<component::Camera>(entity); camera.primary) {
 			mainCamera = &camera.camera;
 			drawsWorld = camera.enabled;
-			camTransform = getWorldTransform(Entity{entity, this});
+			camTransform = mp_sceneRenderer->getCameraTransform(Entity{entity, this});
 			break;
 		}
 	}
@@ -858,7 +858,7 @@ void Scene::onRenderRuntime() {
 			mainCamera = &camera.camera;
 			drawsWorld = camera.enabled;
 			const Entity camEntity{entity, this};
-			camTransform = getWorldTransform(camEntity);
+			camTransform = mp_sceneRenderer->getCameraTransform(camEntity);
 			cameraTransform = camTransform();
 			break;
 		}
@@ -952,6 +952,11 @@ auto Scene::worldToViewport(const math::vec3& iWorld, const Entity& iCamera, con
 
 auto Scene::worldToViewport(const math::vec3& iWorld) const -> std::optional<renderer::ViewportPoint> {
 	return mp_sceneRenderer->worldToViewport(iWorld, Entity{}, Entity{});
+}
+
+auto Scene::worldPositionToViewport(const math::vec3d& iPosition, const Entity& iCamera) const
+		-> std::optional<renderer::ViewportPoint> {
+	return mp_sceneRenderer->worldPositionToViewport(iPosition, iCamera);
 }
 
 auto Scene::entityToViewport(const Entity& iEntity, const math::vec3& iOffset) const

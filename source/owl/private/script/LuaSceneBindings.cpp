@@ -717,6 +717,16 @@ auto luaSceneWorldToViewport(lua_State* iState) -> int {
 	return pushViewportPoint(iState, activeScene->worldToViewport(point, cameraAt(iState, 4), scene::Entity{}));
 }
 
+auto luaSceneWorldPositionToViewport(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	const math::vec3d position{luaL_checknumber(iState, 1), luaL_checknumber(iState, 2), luaL_checknumber(iState, 3)};
+	if (activeScene == nullptr) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	return pushViewportPoint(iState, activeScene->worldPositionToViewport(position, cameraAt(iState, 4)));
+}
+
 auto luaSceneEntityToViewport(lua_State* iState) -> int {
 	const auto* activeScene = getBoundScene(iState);
 	const auto entity = findEntity(iState);
@@ -730,8 +740,9 @@ auto luaSceneEntityToViewport(lua_State* iState) -> int {
 	return pushViewportPoint(iState, entity->getScene()->entityToViewport(*entity, offset, cameraAt(iState, 5)));
 }
 
-auto luaScenePointsToViewport(lua_State* iState) -> int {
-	const auto* activeScene = getBoundScene(iState);
+// Projects a flat list of points, each read as three doubles by the function given.
+template<typename Project>
+auto projectPoints(lua_State* iState, const Project& iProject) -> int {
 	luaL_checktype(iState, 1, LUA_TTABLE);
 	const scene::Entity camera = cameraAt(iState, 2);
 	const auto count = static_cast<int>(lua_objlen(iState, 1));
@@ -741,16 +752,36 @@ auto luaScenePointsToViewport(lua_State* iState) -> int {
 		lua_rawgeti(iState, 1, i);
 		lua_rawgeti(iState, 1, i + 1);
 		lua_rawgeti(iState, 1, i + 2);
-		const math::vec3 point{static_cast<float>(lua_tonumber(iState, -3)),
-							   static_cast<float>(lua_tonumber(iState, -2)),
-							   static_cast<float>(lua_tonumber(iState, -1))};
+		const math::vec3d point{lua_tonumber(iState, -3), lua_tonumber(iState, -2), lua_tonumber(iState, -1)};
 		lua_pop(iState, 3);
-		appendViewportPoint(iState,
-							activeScene != nullptr ? activeScene->worldToViewport(point, camera, scene::Entity{})
-												   : std::nullopt,
-							index);
+		appendViewportPoint(iState, iProject(point, camera), index);
 	}
 	return 1;
+}
+
+auto luaScenePointsToViewport(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	return projectPoints(iState,
+						 [activeScene](const math::vec3d& iPoint,
+									   const scene::Entity& iCamera) -> std::optional<renderer::ViewportPoint> {
+							 if (activeScene == nullptr)
+								 return std::nullopt;
+							 return activeScene->worldToViewport({static_cast<float>(iPoint.x()),
+																  static_cast<float>(iPoint.y()),
+																  static_cast<float>(iPoint.z())},
+																 iCamera, scene::Entity{});
+						 });
+}
+
+auto luaSceneWorldPositionsToViewport(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	return projectPoints(iState,
+						 [activeScene](const math::vec3d& iPoint,
+									   const scene::Entity& iCamera) -> std::optional<renderer::ViewportPoint> {
+							 if (activeScene == nullptr)
+								 return std::nullopt;
+							 return activeScene->worldPositionToViewport(iPoint, iCamera);
+						 });
 }
 
 auto luaSceneEntitiesToViewport(lua_State* iState) -> int {
@@ -1364,15 +1395,22 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 						"Owl Nest); zeros before the first frame.",
 		 .returns = {{"width", Integer}, {"height", Integer}}},
 		{.table = "scene", .name = "get_view_ray", .function = guarded<luaSceneGetViewRay>,
-		 .description = "Ray of the primary camera through a viewport pixel, in world space: its origin in the plane of "
+		 .description = "Ray of the primary camera through a viewport pixel, in scene coordinates: its origin in the plane of "
 						"the eye and its unit direction (a gun aimed at a point of the screen); nothing without a camera.",
 		 .params = {{"x", Number}, {"y", Number}},
 		 .returns = {{"ox", Number}, {"oy", Number}, {"oz", Number}, {"dx", Number}, {"dy", Number}, {"dz", Number}}},
 		{.table = "scene", .name = "world_to_viewport", .function = guarded<luaSceneWorldToViewport>,
-		 .description = "Where a world point lands in the viewport as the frame draws it: pixels from the top left and "
+		 .description = "Where a point in scene coordinates (relative to `scene.get_world_origin`, as "
+						"`transform.get_position` of a root) lands in the viewport as the frame draws it: pixels from the top left and "
 						"the depth along the view axis, through the primary camera (or `camera`) at its pose of now, the "
 						"drawn one from `on_late_update` on (interpolated physics, floating origin, a far render "
-						"target); nil behind the camera. A widget pinned to an entity needs no script: `ui.follow`.",
+						"target); nil behind the camera. A position far from the zero of the world: "
+						"`scene.world_position_to_viewport`. A widget pinned to an entity needs no script: `ui.follow`.",
+		 .params = {{"x", Number}, {"y", Number}, {"z", Number}, {"camera", Entity, true}},
+		 .returns = {{"px", Number}, {"py", Number}, {"depth", Number}}},
+		{.table = "scene", .name = "world_position_to_viewport", .function = guarded<luaSceneWorldPositionToViewport>,
+		 .description = "Where a world position, in double precision as `transform.get_world_position` gives it, lands in "
+						"the viewport: `scene.world_to_viewport` without taking the world origin off first.",
 		 .params = {{"x", Number}, {"y", Number}, {"z", Number}, {"camera", Entity, true}},
 		 .returns = {{"px", Number}, {"py", Number}, {"depth", Number}}},
 		{.table = "scene", .name = "entity_to_viewport", .function = guarded<luaSceneEntityToViewport>,
@@ -1382,9 +1420,13 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {entityId, {"ox", Number, true}, {"oy", Number, true}, {"oz", Number, true}, {"camera", Entity, true}},
 		 .returns = {{"px", Number}, {"py", Number}, {"depth", Number}}},
 		{.table = "scene", .name = "points_to_viewport", .function = guarded<luaScenePointsToViewport>,
-		 .description = "Project many world points at once (map markers): a flat list `{x1, y1, z1, x2, ...}` gives a "
+		 .description = "Project many points in scene coordinates at once: a flat list `{x1, y1, z1, x2, ...}` gives a "
 						"flat list `{px1, py1, depth1, px2, ...}`; a point behind the camera has a depth of 0 or less.",
 		 .params = {{"points", Table}, {"camera", Entity, true}}, .returns = {{"projected", Table}}},
+		{.table = "scene", .name = "world_positions_to_viewport", .function = guarded<luaSceneWorldPositionsToViewport>,
+		 .description = "Project many world positions at once, in double precision (map markers, an orbit): the lists of "
+						"`scene.points_to_viewport`, the points as `transform.get_world_position` gives them.",
+		 .params = {{"positions", Table}, {"camera", Entity, true}}, .returns = {{"projected", Table}}},
 		{.table = "scene", .name = "entities_to_viewport", .function = guarded<luaSceneEntitiesToViewport>,
 		 .description = "Project the origins of many entities at once: a list of entities gives a flat list `{px1, py1, "
 						"depth1, ...}`; a missing entity or one behind the camera has a depth of 0 or less.",
