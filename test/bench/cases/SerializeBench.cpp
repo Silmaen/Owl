@@ -9,6 +9,7 @@
 #include "cases/Cases.h"
 
 #include <core/YamlNode.h>
+#include <platform/UserDirectory.h>
 #include <scene/Entity.h>
 #include <scene/PrefabSerializer.h>
 #include <scene/SaveManager.h>
@@ -20,6 +21,7 @@
 #include <filesystem>
 #include <format>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace owl::bench {
@@ -122,13 +124,20 @@ void runPrefab(Runner& ioRunner) {
 void runSave(Runner& ioRunner) {
 	if (!ioRunner.wants("serialize/save"))
 		return;
+	// A save flushes its file: in memory, its time is the engine's and not that of the disk of the agent.
+	const std::filesystem::path memory{"/dev/shm"};
+	std::error_code error;
+	const bool inMemory = std::filesystem::is_directory(memory, error);
+	const auto directory = (inMemory ? memory : std::filesystem::temp_directory_path()) / "owl_bench_saves";
+	platform::setUserDirectory(directory);
 	scene::SaveManager::setGameName("owl_bench");
 	for (const uint32_t count: {1000U, 10000U}) {
 		const auto scn = makeSpriteScene(count, Shape::Forest);
 		ioRunner.measure(std::format("serialize/save/{}", count), count,
 						 [&]() -> void { doNotOptimize(scene::SaveManager::save(0, scn, "bench.owl")); });
 	}
-	scene::SaveManager::deleteSave(0);
+	platform::setUserDirectory({});
+	std::filesystem::remove_all(directory, error);
 }
 
 void runWorldHash(Runner& ioRunner) {

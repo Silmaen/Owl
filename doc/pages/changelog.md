@@ -444,6 +444,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ui.set_image` and the `texture` field of a `UiImage` take a runtime texture (`runtime://<name>`, from `texture.create` or `planetmap.request`), kept when another field changes.
 - `entity.set_field` on a styled field of a HUD widget (the `color` of a `UiLine`...) stays over the theme instead of being painted over at the next frame ([Scripting](scripting.md)).
 - `entity.set_field` takes any vector or colour by its keys (`{x = 320, y = 640}`), such as the `contentSize` of a `UiScrollView` ([Scripting](scripting.md)).
+- The `serialize/save/*` benchmarks write to memory, so the disk of the bench runner no longer fails them.
 - CI: the thread sanitizer build gives scripts twelve times their time quota, so the far orbit scenarios no longer lose their script.
 - A camera carried by a turning planet is composed in double as the meshes around it, so the buildings and roads it looks at no longer shake.
 - The Lua reference says that `scene.world_to_viewport`, `scene.points_to_viewport`, `scene.get_view_ray` and `ui.follow_point` take or give scene coordinates.
