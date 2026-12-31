@@ -73,11 +73,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <numbers>
 #include <optional>
@@ -224,65 +227,129 @@ auto levelBytes(const renderer::gpu::TextureLevels& iLevels) -> uint64_t {
 	return bytes;
 }
 
-// The atlases of a planet back from far, decoded and built on a worker, uploaded once done; none drawn meanwhile.
-void buildAtlasesOnWorker(renderer::Renderer& ioRenderer, component::PlanetRuntime& ioRuntime, PlanetResidency& ioBody,
-						  const std::span<const renderer::PlanetLayer> iLayers, const std::string& iKey,
-						  core::task::Scheduler* ioScheduler) {
-	if (!ioBody.atlasBuild || ioBody.atlasBuild->key != iKey) {
-		ioBody.atlasBuild = mkShared<PlanetAtlasBuild>();
-		ioBody.atlasBuild->key = iKey;
-		std::vector<std::pair<std::string, std::string>> layers;
-		for (const auto& layer: iLayers) layers.emplace_back(layer.texture, layer.normal);
-		const auto build = [layers, done = ioBody.atlasBuild]() -> void {
-			std::vector<renderer::DecodedImage> images(layers.size());
-			renderer::gpu::TextureLevels albedo;
-			renderer::gpu::TextureLevels normal;
-			if (std::ranges::any_of(layers, [](const auto& iLayer) -> bool { return !iLayer.first.empty(); })) {
-				for (size_t layer = 0; layer < layers.size(); ++layer)
-					images[layer] = decodeTextureReference(layers[layer].first);
-				albedo = renderer::buildPlanetLayerAtlas(images, {128, 128, 128, 255});
+// The atlases made from a list of layer images, shared by the planets of every scene that use the same list.
+struct SharedAtlases {
+	weak<PlanetAtlasBuild> build;
+	weak<renderer::gpu::Texture2D> albedo;
+	weak<renderer::gpu::Texture2D> normal;
+	bool hasAlbedo = false;
+	bool hasNormal = false;
+	uint64_t bytes = 0;
+
+	[[nodiscard]] auto isAlive() const -> bool {
+		return (hasAlbedo || hasNormal) && (!hasAlbedo || !albedo.expired()) && (!hasNormal || !normal.expired());
+	}
+};
+
+// The shared atlases of a device, by the key of their layers; those nobody holds any more are forgotten.
+auto sharedAtlasesOf(const renderer::gpu::RenderDevice& iDevice, const std::string& iKey) -> SharedAtlases& {
+	static std::map<std::pair<const renderer::gpu::RenderDevice*, std::string>, SharedAtlases> s_atlases;
+	const std::pair key{&iDevice, iKey};
+	if (const auto found = s_atlases.find(key); found != s_atlases.end())
+		return found->second;
+	std::erase_if(s_atlases,
+				  [](const auto& iEntry) -> bool { return !iEntry.second.isAlive() && iEntry.second.build.expired(); });
+	return s_atlases[key];
+}
+
+// Decodes the images of one atlas and builds its levels, none when no layer has an image.
+auto buildAtlasLevels(const std::vector<std::string>& iReferences, const std::array<uint8_t, 4>& iFill)
+		-> renderer::gpu::TextureLevels {
+	OWL_PROFILE_SCOPE("Planet layer atlas")
+
+	if (std::ranges::all_of(iReferences, [](const auto& iReference) -> bool { return iReference.empty(); }))
+		return {};
+	std::vector<renderer::DecodedImage> images;
+	images.reserve(iReferences.size());
+	for (const auto& reference: iReferences) images.push_back(decodeTextureReference(reference));
+	return renderer::buildPlanetLayerAtlas(images, iFill);
+}
+
+// Starts the build of both atlases, each in its own task; without a scheduler they are built here.
+auto startAtlasBuild(const std::span<const renderer::PlanetLayer> iLayers, const std::string& iKey,
+					 core::task::Scheduler* ioScheduler) -> shared<PlanetAtlasBuild> {
+	auto build = mkShared<PlanetAtlasBuild>();
+	build->key = iKey;
+	std::vector<std::string> albedos;
+	std::vector<std::string> normals;
+	for (const auto& layer: iLayers) {
+		albedos.push_back(layer.texture);
+		normals.push_back(layer.normal);
+	}
+	const auto start = [&build, ioScheduler](std::vector<std::string> iReferences, const std::array<uint8_t, 4>& iFill,
+											 renderer::gpu::TextureLevels PlanetAtlasBuild::* const iTarget) -> void {
+		auto work = [build, references = std::move(iReferences), iFill, iTarget]() -> void {
+			renderer::gpu::TextureLevels levels;
+			try {
+				levels = buildAtlasLevels(references, iFill);
+			} catch (const std::exception& error) {
+				OWL_CORE_WARN("SceneRenderer: The planet layer atlas cannot be built: {}.", error.what())
 			}
-			if (std::ranges::any_of(layers, [](const auto& iLayer) -> bool { return !iLayer.second.empty(); })) {
-				for (size_t layer = 0; layer < layers.size(); ++layer)
-					images[layer] = decodeTextureReference(layers[layer].second);
-				normal = renderer::buildPlanetLayerAtlas(images, {128, 128, 255, 255});
-			}
-			const std::lock_guard<std::mutex> lock{done->mutex};
-			done->albedo = std::move(albedo);
-			done->normal = std::move(normal);
-			done->done = true;
+			const std::lock_guard<std::mutex> lock{build->mutex};
+			(*build).*iTarget = std::move(levels);
+			--build->pending;
 		};
 		if (ioScheduler != nullptr)
-			ioScheduler->pushTask(core::task::Task{build});
+			ioScheduler->pushTask(core::task::Task{std::move(work)});
 		else
-			build();
+			work();
+	};
+	start(std::move(albedos), {128, 128, 128, 255}, &PlanetAtlasBuild::albedo);
+	start(std::move(normals), {128, 128, 255, 255}, &PlanetAtlasBuild::normal);
+	return build;
+}
+
+// The atlases of a planet: those another planet holds, else built on the workers and uploaded within the budget.
+void updatePlanetAtlases(renderer::Renderer& ioRenderer, component::PlanetRuntime& ioRuntime, PlanetResidency& ioBody,
+						 const std::span<const renderer::PlanetLayer> iLayers, const std::string& iKey,
+						 core::task::Scheduler* ioScheduler, uint32_t& ioUploads) {
+	auto& common = sharedAtlasesOf(ioRenderer.getDevice(), iKey);
+	const auto adopt = [&]() -> void {
+		ioRuntime.atlasKey = iKey;
+		ioBody.atlases = common.bytes;
+		ioBody.atlasesReleased = false;
+		ioBody.atlasBuild.reset();
+	};
+	if (common.isAlive()) {
+		ioRuntime.layerAtlas = common.albedo.lock();
+		ioRuntime.normalAtlas = common.normal.lock();
+		adopt();
+		return;
+	}
+	if (!ioBody.atlasBuild || ioBody.atlasBuild->key != iKey) {
+		ioBody.atlasBuild = common.build.lock();
+		if (!ioBody.atlasBuild)
+			ioBody.atlasBuild = startAtlasBuild(iLayers, iKey, ioScheduler);
+		common.build = ioBody.atlasBuild;
 	}
 	// Held here: the build outlives its own lock when the body lets it go.
 	const auto pending = ioBody.atlasBuild;
 	const std::lock_guard<std::mutex> lock{pending->mutex};
-	if (!pending->done)
+	if (pending->pending > 0 || ioUploads == 0)
 		return;
-	const auto& built = *pending;
-	ioRuntime.layerAtlas = built.albedo.levels.empty() ? nullptr : makeAtlasTexture(ioRenderer, built.albedo);
-	ioRuntime.normalAtlas = built.normal.levels.empty() ? nullptr : makeAtlasTexture(ioRenderer, built.normal);
-	ioRuntime.atlasKey = iKey;
-	ioBody.atlases = levelBytes(built.albedo) + levelBytes(built.normal);
-	ioBody.atlasesReleased = false;
-	ioBody.atlasBuild.reset();
+	--ioUploads;
+	const auto& albedo = pending->albedo;
+	const auto& normal = pending->normal;
+	ioRuntime.layerAtlas = albedo.levels.empty() ? nullptr : makeAtlasTexture(ioRenderer, albedo);
+	ioRuntime.normalAtlas = normal.levels.empty() ? nullptr : makeAtlasTexture(ioRenderer, normal);
+	common.albedo = ioRuntime.layerAtlas;
+	common.normal = ioRuntime.normalAtlas;
+	common.hasAlbedo = ioRuntime.layerAtlas != nullptr;
+	common.hasNormal = ioRuntime.normalAtlas != nullptr;
+	common.bytes = levelBytes(albedo) + levelBytes(normal);
+	adopt();
 }
 
-// The albedo and normal atlases of a layered planet with textured layers, made again when a layer image changes.
+// The albedo and normal atlases of a layered planet with textured layers; until they are made, it draws without.
 void preparePlanetAtlases(renderer::Renderer& ioRenderer, component::Planet& ioPlanet,
 						  const renderer::PlanetSettings& iSettings, renderer::PlanetDrawParams& ioParams,
-						  PlanetResidency& ioBody, core::task::Scheduler* ioScheduler, const bool iOnWorker) {
+						  PlanetResidency& ioBody, core::task::Scheduler* ioScheduler, uint32_t& ioUploads) {
 	auto& runtime = ioPlanet.m_runtime;
 	const size_t count = std::min(iSettings.layers.size(), renderer::g_planetMaxLayers);
 	const auto layers = std::span{iSettings.layers}.first(count);
-	const bool albedos =
-			std::ranges::any_of(layers, [](const auto& iLayer) -> bool { return !iLayer.texture.empty(); });
-	const bool normals = std::ranges::any_of(layers, [](const auto& iLayer) -> bool { return !iLayer.normal.empty(); });
-	if (!iSettings.layered || (!albedos && !normals) ||
-		ioRenderer.getDevice().getApi() == renderer::gpu::RenderAPI::Type::Null) {
+	const bool textured = std::ranges::any_of(
+			layers, [](const auto& iLayer) -> bool { return !iLayer.texture.empty() || !iLayer.normal.empty(); });
+	if (!iSettings.layered || !textured || ioRenderer.getDevice().getApi() == renderer::gpu::RenderAPI::Type::Null) {
 		runtime.layerAtlas.reset();
 		runtime.normalAtlas.reset();
 		runtime.atlasKey.clear();
@@ -290,30 +357,8 @@ void preparePlanetAtlases(renderer::Renderer& ioRenderer, component::Planet& ioP
 	}
 	std::string key;
 	for (const auto& layer: layers) key += layer.texture + "|" + layer.normal + "|";
-	if (key != runtime.atlasKey && (iOnWorker || ioBody.atlasesReleased || ioBody.atlasBuild)) {
-		buildAtlasesOnWorker(ioRenderer, runtime, ioBody, layers, key, ioScheduler);
-	} else if (key != runtime.atlasKey) {
-		OWL_PROFILE_SCOPE("Planet layer atlases")
-
-		std::vector<renderer::DecodedImage> images(count);
-		runtime.layerAtlas.reset();
-		runtime.normalAtlas.reset();
-		ioBody.atlases = 0;
-		if (albedos) {
-			for (size_t layer = 0; layer < count; ++layer)
-				images[layer] = decodeTextureReference(layers[layer].texture);
-			const auto levels = renderer::buildPlanetLayerAtlas(images, {128, 128, 128, 255});
-			runtime.layerAtlas = makeAtlasTexture(ioRenderer, levels);
-			ioBody.atlases += levelBytes(levels);
-		}
-		if (normals) {
-			for (size_t layer = 0; layer < count; ++layer) images[layer] = decodeTextureReference(layers[layer].normal);
-			const auto levels = renderer::buildPlanetLayerAtlas(images, {128, 128, 255, 255});
-			runtime.normalAtlas = makeAtlasTexture(ioRenderer, levels);
-			ioBody.atlases += levelBytes(levels);
-		}
-		runtime.atlasKey = key;
-	}
+	if (key != runtime.atlasKey)
+		updatePlanetAtlases(ioRenderer, runtime, ioBody, layers, key, ioScheduler, ioUploads);
 	ioParams.layerAtlas = runtime.layerAtlas;
 	ioParams.normalAtlas = runtime.normalAtlas;
 }
@@ -1013,9 +1058,7 @@ auto SceneRenderer::warmUp(const Entity& iCamera, renderer::gpu::Framebuffer& iT
 			renderer::toDeviceClipSpace(rendering().getDevice(), camera, camera.getProjection() * viewRotation));
 	// As a render target: neither the temporal history nor the frame time control of the shown scene moves.
 	m_drawingRenderTarget = true;
-	m_warmingUp = true;
 	renderWithStack(camera);
-	m_warmingUp = false;
 	m_drawingRenderTarget = false;
 	ui::HudPass::render(m_scene, m_scene.m_viewportSize, false);
 	iTarget.unbind();
@@ -1293,6 +1336,8 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 			rendering().getPlanet().setCloudComposite(nullptr, nullptr);
 	}
 	const double sharedScale = getScaledSpaceScale(eye, iEditorMode);
+	// One planet a draw sends its atlases to the GPU: several done at once do not add up in one frame.
+	uint32_t atlasUploads = 1;
 	for (const auto [handle, planet]: m_scene.m_registry.view<component::Planet>().each()) {
 		const Entity entity{handle, &m_scene};
 		if (!m_scene.isEffectivelyVisible(entity, iEditorMode) ||
@@ -1328,7 +1373,7 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 			planet.m_runtime.normalAtlas.reset();
 			planet.m_runtime.atlasKey.clear();
 		} else {
-			preparePlanetAtlases(rendering(), planet, settings, params, body, m_scene.mp_taskScheduler, m_warmingUp);
+			preparePlanetAtlases(rendering(), planet, settings, params, body, m_scene.mp_taskScheduler, atlasUploads);
 		}
 		const auto suns = getPlanetSuns(entity, frame.centre, iEditorMode);
 		rendering().getPlanet().setSun(suns[0].value_or(fallback));

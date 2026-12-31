@@ -1808,7 +1808,7 @@ private:
 	};
 	/// Chunks finished by the workers, waiting for the main thread.
 	struct Inbox {
-		/// Guards `done`.
+		/// Guards the finished work.
 		std::mutex mutex;
 		/// Finished chunk meshes.
 		std::vector<PlanetChunkMesh> done;
@@ -1816,6 +1816,8 @@ private:
 		std::array<std::vector<uint8_t>, g_planetFaces> reliefFaces;
 		/// Number of relief faces baked.
 		uint32_t reliefDone = 0;
+		/// Levels of the relief map made from its faces, ready to upload.
+		std::optional<gpu::TextureLevels> relief;
 	};
 
 	/**
@@ -1828,11 +1830,11 @@ private:
 
 	/**
 	 * @brief
-	 *  Make the relief texture from its six baked faces.
-	 * @param[in] iFaces The faces.
+	 *  Make the relief texture from its levels.
+	 * @param[in] iLevels The levels.
 	 * @param[in] iSide Texels along a face.
 	 */
-	void uploadRelief(const std::array<std::vector<uint8_t>, g_planetFaces>& iFaces, uint32_t iSide);
+	void uploadRelief(const gpu::TextureLevels& iLevels, uint32_t iSide);
 
 	/**
 	 * @brief

@@ -57,6 +57,7 @@ struct ScenePreload::State {
 	// Off screen draws of the warm-up: how many, and what they are drawn with.
 	uint32_t warmDraws = 0;
 	bool warm = false;
+	std::optional<std::chrono::steady_clock::time_point> warmingSince;
 	bool settled = false;
 	std::optional<renderer::RenderStack> stack;
 	shared<renderer::gpu::Framebuffer> target;
@@ -68,6 +69,9 @@ namespace {
 
 // Off screen draws a level may take: a scene that never settles is still switched to.
 constexpr uint32_t g_maxWarmDraws = 16;
+
+// Longest warm-up, whatever the workers still make.
+constexpr std::chrono::seconds g_maxWarmTime{30};
 
 // Number of textures of a scene still decoding on the workers, and their total.
 auto countTextures(const Scene& iScene) -> std::pair<size_t, size_t> {
@@ -233,10 +237,15 @@ void ScenePreload::stepWarmUp(renderer::Renderer& ioRenderer, const math::vec2ui
 	const bool made = state.scene->warmUp(*state.target);
 	device.setPipelineScheduler(nullptr);
 	ioRenderer.swapRenderStack(*state.stack);
-	++state.warmDraws;
+	// Draws waiting for the ground of a planet do not count: it takes the workers seconds, not draws.
+	if (made)
+		++state.warmDraws;
 	// A draw that found everything may be the first to reach what the last one skipped: two in a row are needed.
 	const bool settled = made && device.getPendingPipelineCount() == 0;
-	state.warm = (settled && state.settled) || state.warmDraws >= g_maxWarmDraws;
+	if (!state.warmingSince)
+		state.warmingSince = std::chrono::steady_clock::now();
+	state.warm = (settled && state.settled) || state.warmDraws >= g_maxWarmDraws ||
+				 std::chrono::steady_clock::now() - *state.warmingSince > g_maxWarmTime;
 	state.settled = settled;
 	if (state.warm)
 		state.target.reset();

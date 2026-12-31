@@ -430,6 +430,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The game session is split into its session, lobby, lockstep and replication sources, its wire decoders tested directly and against a hostile client.
 - The Windows export writes its `.zip` from any host with the zip writer of the Android packages, instead of PowerShell on a Windows Owl Nest only.
 - Vulkan barriers are per resource: each dispatch and buffer copy orders only the buffers it touches, each image transfer its own image, and no global barrier opens a submission.
+- The layer atlases and the relief map of a planet are built on the workers and only uploaded by the main thread, planets with the same layers share their atlases, and the warm-up of a preloaded scene waits for them: the arrival in a scene no longer freezes ([Planets](planets.md)).
 
 ### Removed
 

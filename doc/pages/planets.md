@@ -207,8 +207,10 @@ With a texture on any layer, the albedos are drawn from an atlas two cells of 51
 two layers (`renderer::buildPlanetLayerAtlas`, mipmaps built cell by cell); with a normal map on any layer, the normal
 maps from a second atlas of the same layout. Each projection of a normal map tilts the ground normal along the two axes
 of its plane, the tilts blended with the layer weights and faded out with the textures, so a quad of the terrain gets
-light and shade finer than its size. The atlases are made when the planet is first drawn and again when a layer image
-changes. The rules of the layers go to the shader in a table of RGBA32F texels (`buildPlanetLayerRules`). The export
+light and shade finer than its size. The atlases are made when the planet is first drawn and again when the list of
+layer images changes: decoded and built on the workers, then sent to the GPU one planet a draw, the ground keeping its
+plain layer colours until then. Planets with the same list, in the scene shown and in the one being preloaded, share
+their atlases. The rules of the layers go to the shader in a table of RGBA32F texels (`buildPlanetLayerRules`). The export
 packs the textures and the normal maps with the scene.
 
 The textures are sampled triplanar in planet-local coordinates, so they do not stretch on the sphere and keep their
@@ -631,7 +633,7 @@ gives back its relief map down to `g_planetReliefFarSide` (64) texels a face, it
 draws those, as in scaled space), its layer atlases (the layer textures fade out a few kilometres from the ground) and
 its scattered objects; a planet first seen that small never loads them. Above one and a half times that size it comes
 back, one planet a frame, the largest first: the full relief map is baked again on the workers while the small one is
-drawn, the atlases are decoded and built on a worker, the chunks stream back from the level-0 ones, so nothing pops.
+drawn, the atlases are decoded and built on the workers, the chunks stream back from the level-0 ones, so nothing pops.
 `QualitySettings::bodyMemoryMb` (256 on `low`, 512 on `medium`, `quality_body_memory_mb`, 0 for none) caps what the
 planets of a scene hold together: over it, the planet least recently seen above the far size goes first, never one
 covering more than the near size. The height map stays on the CPU: the ground queries and the collision read it. The

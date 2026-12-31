@@ -2021,19 +2021,14 @@ void PlanetTerrain::setSurface(const shared<const PlanetSurface>& iSurface) {
 
 void PlanetTerrain::collectBuilds() {
 	std::vector<PlanetChunkMesh> done;
-	std::array<std::vector<uint8_t>, g_planetFaces> relief;
-	bool reliefReady = false;
+	std::optional<gpu::TextureLevels> relief;
 	{
 		const std::lock_guard<std::mutex> lock{m_inbox->mutex};
 		done.swap(m_inbox->done);
-		if (m_inbox->reliefDone == g_planetFaces) {
-			relief.swap(m_inbox->reliefFaces);
-			m_inbox->reliefDone = 0;
-			reliefReady = true;
-		}
+		relief.swap(m_inbox->relief);
 	}
-	if (reliefReady) {
-		uploadRelief(relief, m_reliefBakeSide);
+	if (relief) {
+		uploadRelief(*relief, m_reliefBakeSide);
 		m_reliefBakeSide = 0;
 	}
 	for (auto& mesh: done) {
@@ -2242,6 +2237,16 @@ void PlanetTerrain::makeShadingTables() {
 		m_colorRamp = makeColorRamp(mp_renderer->getDevice(), settings);
 }
 
+namespace {
+
+// The six baked faces side by side, and the smaller levels of the map.
+auto makeReliefLevels(const std::array<std::vector<uint8_t>, g_planetFaces>& iFaces, const uint32_t iSide)
+		-> gpu::TextureLevels {
+	return buildCellMips(assemblePlanetReliefAtlas(iFaces, iSide), {3 * iSide, 2 * iSide}, {iSide, iSide});
+}
+
+}// namespace
+
 void PlanetTerrain::requestRelief(core::task::Scheduler* ioScheduler) {
 	if (!isGpuBackend(mp_renderer))
 		return;
@@ -2259,32 +2264,41 @@ void PlanetTerrain::requestRelief(core::task::Scheduler* ioScheduler) {
 		std::array<std::vector<uint8_t>, g_planetFaces> faces;
 		for (uint8_t face = 0; face < g_planetFaces; ++face)
 			faces[face] = buildPlanetReliefFace(*m_surface, face, wanted);
-		uploadRelief(faces, wanted);
+		uploadRelief(makeReliefLevels(faces, wanted), wanted);
 		m_reliefBakeSide = 0;
 		return;
 	}
 	for (uint8_t face = 0; face < g_planetFaces; ++face) {
 		ioScheduler->pushTask(core::task::Task{[surface = m_surface, inbox = m_inbox, face, side = wanted]() -> void {
 			auto texels = buildPlanetReliefFace(*surface, face, side);
+			std::array<std::vector<uint8_t>, g_planetFaces> faces;
+			{
+				const std::lock_guard<std::mutex> lock{inbox->mutex};
+				inbox->reliefFaces[face] = std::move(texels);
+				if (++inbox->reliefDone < g_planetFaces)
+					return;
+				inbox->reliefDone = 0;
+				faces.swap(inbox->reliefFaces);
+			}
+			// The last face makes the levels: the main thread only uploads them.
+			auto levels = makeReliefLevels(faces, side);
 			const std::lock_guard<std::mutex> lock{inbox->mutex};
-			inbox->reliefFaces[face] = std::move(texels);
-			++inbox->reliefDone;
+			inbox->relief = std::move(levels);
 		}});
 	}
 }
 
-void PlanetTerrain::uploadRelief(const std::array<std::vector<uint8_t>, g_planetFaces>& iFaces, const uint32_t iSide) {
+void PlanetTerrain::uploadRelief(const gpu::TextureLevels& iLevels, const uint32_t iSide) {
 	OWL_PROFILE_FUNCTION()
 
 	if (!isGpuBackend(mp_renderer) || iSide == 0)
 		return;
 	// A side that cannot be uploaded is not baked again.
 	m_reliefSide = iSide;
-	const auto atlas = assemblePlanetReliefAtlas(iFaces, iSide);
 	const math::vec2ui size{3 * iSide, 2 * iSide};
 	auto texture = gpu::Texture2D::create(
 			mp_renderer->getDevice(), gpu::Texture2D::Specification{.size = size, .format = gpu::ImageFormat::Rgba8});
-	if (!texture || !texture->setLevels(buildCellMips(atlas, size, {iSide, iSide}))) {
+	if (!texture || !texture->setLevels(iLevels)) {
 		OWL_CORE_WARN("PlanetTerrain: Cannot upload the relief map ({} texels a face).", iSide)
 		return;
 	}

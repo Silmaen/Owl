@@ -2444,7 +2444,8 @@ running, so the switch to it stalls no frame:
 4. in a host that calls `ScenePreload::stepWarmUp` in its frames (`setWarmUp`, the game runner), the level is drawn off
    screen, HUD included (`Scene::warmUp`), until two draws in a row find everything made. With Vulkan its graphics
    pipelines are created on the workers meanwhile ([Pipelines on the workers](renderer.md#renderer-pipelines-on-workers)),
-   and the images of the planet layers are decoded there. The stage is `Warming`.
+   and the images of the planet layers are decoded there; the warm-up waits for them, 30 seconds at most. The stage is
+   `Warming`.
 
 `getProgress()` (Lua `scene.get_load_progress()`) is 0 while the file is read, 0.5 once the entities exist, then
 grows to 0.9 with the planets, meshes and textures built, 1 when `isReady()`. `LevelLoader::start` takes the preload of the level it

@@ -101,9 +101,9 @@ enum struct DepthKind : uint8_t {
  */
 [[nodiscard]] OWL_API auto getDrawnRailsTime(const Scene& iScene) -> double;
 
-/// The layer atlases of a planet made on a worker, after the planet came back from far.
+/// The layer atlases of a planet made on the workers.
 struct PlanetAtlasBuild {
-	/// Guards the levels and `done`.
+	/// Guards the levels and `pending`.
 	std::mutex mutex;
 	/// Layer images the atlases are made from.
 	std::string key;
@@ -111,8 +111,8 @@ struct PlanetAtlasBuild {
 	renderer::gpu::TextureLevels albedo;
 	/// Levels of the normal atlas, none without normal maps.
 	renderer::gpu::TextureLevels normal;
-	/// Whether the worker finished.
-	bool done = false;
+	/// Atlases still being made.
+	uint32_t pending = 2;
 };
 
 /// What the residency of a planet keeps from frame to frame.
@@ -123,9 +123,9 @@ struct PlanetResidency {
 	uint64_t farChunks = 0;
 	/// Bytes of the layer atlases, last made.
 	uint64_t atlases = 0;
-	/// Whether the atlases were given back: the next ones are made on a worker.
+	/// Whether the atlases were given back.
 	bool atlasesReleased = false;
-	/// The atlases being made on a worker.
+	/// The atlases being made on the workers.
 	shared<PlanetAtlasBuild> atlasBuild;
 	/// Residency of the last frame (a change is logged).
 	renderer::Residency residency = renderer::Residency::Full;
@@ -1211,8 +1211,6 @@ private:
 	const renderer::RenderLayer* mp_currentLayer = nullptr;
 	/// Whether `renderWithStack` draws a render target: no overlay, no HUD.
 	bool m_drawingRenderTarget = false;
-	/// True while `warmUp` draws: nothing is decoded on the calling thread.
-	bool m_warmingUp = false;
 	/// The view drawn sees from far from the floating origin: its draws are placed relative to `m_viewOrigin`.
 	bool m_farView = false;
 	/// World position the far view draws relative to: the eye of its camera.
