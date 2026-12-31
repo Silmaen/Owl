@@ -13,6 +13,7 @@
 # - a pipeline run by hand with `NIGHTLY` = `true` (Build > Pipelines > Run pipeline, any branch): the nightly jobs
 #   on that branch, whether it moved or not, publishing nothing unless it is `main`; `NIGHTLY_SCOPE` = `quick` keeps
 #   the packages, smoke tests, Owl Nest assembly and sample catalog only;
+# - a pipeline run by hand with `BENCH_ONLY` = `true`: the benchmarks alone, at once (`bench-by-hand`);
 # - anywhere else, every job left out still shows and runs on its ▶, the nightly jobs too;
 # - a job of a push or merge request pipeline stands on an earlier success on the same tree (`BuildAndTest` for the
 #   builds, `Reuse` for the others, `OWL_CI_REUSE`): a pipeline started again on the same commit only runs what is new;
@@ -41,6 +42,12 @@ stages:
   - nightly
 
 variables:
+  BENCH_ONLY:
+    value: "false"
+    description: "true: run the benchmarks on this branch and nothing else, without waiting for Code Style."
+  BENCH_FILTER:
+    value: ""
+    description: "Benchmarks to run, texts their names contain, separated by commas (physics/,serialize/save); empty: all."
   BENCH_CALIBRATE:
     value: "false"
     description: "true: run the benchmarks several times and publish a proposed baseline instead of comparing."
@@ -60,7 +67,7 @@ variables:
 # Every pipeline but the nightly ones.
 .always:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $BENCH_ONLY == "true" || $CI_COMMIT_TAG
       when: never
     - when: on_success
 
@@ -73,7 +80,7 @@ variables:
 # Ready merge requests that change more than the documentation, and `main`.
 .ready:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $BENCH_ONLY == "true" || $CI_COMMIT_TAG
       when: never
     - if: $CI_PIPELINE_SOURCE != "merge_request_event"
     - !reference [.ready-merge-request, rules]
@@ -83,7 +90,7 @@ variables:
 # night only. A merge request on the sample games, the Engine Demo or the tools cannot move their verdict.
 .ready-only:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $BENCH_ONLY == "true" || $CI_COMMIT_TAG
       when: never
     - if: $CI_PIPELINE_SOURCE == "web"
     - if: $CI_PIPELINE_SOURCE != "merge_request_event"
@@ -151,14 +158,14 @@ variables:
 # Only on their ▶, in every pipeline but the nightly ones: the presets no other job builds.
 .on-demand:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $BENCH_ONLY == "true" || $CI_COMMIT_TAG
       when: never
     - !reference [.by-hand, rules]
 
 # Pushes to `main` and pipelines run by hand; by hand in a merge request.
 .main:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $BENCH_ONLY == "true" || $CI_COMMIT_TAG
       when: never
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "web"
@@ -204,7 +211,7 @@ github-success:
   extends: [.github-status]
   stage: .post
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $BENCH_ONLY == "true" || $CI_COMMIT_TAG
       when: never
     - when: on_success
   script:
@@ -214,7 +221,7 @@ github-failure:
   extends: [.github-status]
   stage: .post
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $NIGHTLY == "true" || $BENCH_ONLY == "true" || $CI_COMMIT_TAG
       when: never
     - when: on_failure
   script:
@@ -289,14 +296,30 @@ clang-tidy:
 bench:
   extends: [.bench, .after-style]
   rules:
+    - if: $CI_PIPELINE_SOURCE == "web" && ($BENCH_CALIBRATE == "true" || $BENCH_FILTER)
+      when: never
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - !reference [.ready-only, rules]
+
+# The benchmarks alone, a part of them or a calibration, in a pipeline run by hand. Under a name of its own: `Reuse`
+# never takes its success, which may have compared nothing, for the verdict of `bench`.
+bench-by-hand:
+  extends: .bench
+  needs: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $CI_COMMIT_TAG
+      when: never
+    - if: $NIGHTLY == "true" && $BENCH_ONLY != "true"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "web" && ($BENCH_ONLY == "true" || $BENCH_CALIBRATE == "true" || $BENCH_FILTER)
 
 # --- Nightly ----------------------------------------------------------------------------------------------------
 
 # The nightly schedule, a pipeline run by hand with `NIGHTLY` = `true`, and a release tag.
 .nightly:
   rules:
+    - if: $BENCH_ONLY == "true"
+      when: never
     - if: $CI_PIPELINE_SOURCE == "schedule"
     - if: $CI_PIPELINE_SOURCE == "web" && $NIGHTLY == "true"
     - if: $CI_COMMIT_TAG

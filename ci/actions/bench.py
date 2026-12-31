@@ -18,6 +18,9 @@ The calibration mode (`--calibrate=true --rounds=<n>`) runs `owl_bench` several 
 a baseline (the median of the round medians, `output/bench/<preset>.proposed-baseline.json`) and the thresholds of the
 benchmarks whose spread between rounds exceeds their current one (`<preset>.proposed-thresholds.json`).
 
+`--filter=<text>[,<text>…]` measures only the benchmarks whose name contains one of the texts: a baseline written or
+proposed then keeps the entries of the others.
+
 Both modes first read the CPU frequency governors: a governor other than `performance` lets the cores of a thread
 pool idle at their lowest frequency, which slows the multithreaded benchmarks about threefold. In a GitLab CI job the
 action then fails at once; elsewhere it warns and measures.
@@ -27,7 +30,6 @@ from __future__ import annotations
 
 import json
 import math
-import shutil
 import statistics
 from collections import Counter
 from dataclasses import dataclass
@@ -192,6 +194,48 @@ def refreshed_baseline(baseline: dict, current: dict, rounds: list[dict], names:
     return {**baseline, "results": results}
 
 
+def filters_of(text: str) -> list[str]:
+    """
+    The texts of a ``--filter`` argument.
+
+    :param text: Texts separated by commas, `physics/,serialize/save`.
+    :return: The texts, or a single empty one (every benchmark) when there is none.
+    """
+    return [part.strip() for part in text.split(",") if part.strip()] or [""]
+
+
+def merged_results(reports: list[dict]) -> dict:
+    """
+    One report from the runs of several filters.
+
+    :param reports: Parsed reports, one per filter.
+    :return: The first report with the results and the metrics of all, each name once.
+    """
+    merged = dict(reports[0])
+    for key in ("results", "metrics"):
+        by_name: dict[str, dict] = {}
+        for report in reports:
+            for entry in report.get(key, []):
+                by_name.setdefault(entry["name"], entry)
+        merged[key] = list(by_name.values())
+    return merged
+
+
+def with_measured(baseline: dict, measured: dict) -> dict:
+    """
+    Baseline after a run of a part of the benchmarks.
+
+    :param baseline: Parsed baseline report.
+    :param measured: Parsed report of the benchmarks measured.
+    :return: The baseline with the results of ``measured`` in place of its own, and those it lacks added.
+    """
+    by_name = {r["name"]: r for r in measured.get("results", [])}
+    known = {r["name"] for r in baseline.get("results", [])}
+    results = [by_name.get(r["name"], r) for r in baseline.get("results", [])]
+    results += [r for name, r in by_name.items() if name not in known]
+    return {**baseline, "results": results}
+
+
 def proposed_medians(rounds: list[dict]) -> dict[str, float]:
     """
     Median over the rounds of each benchmark's median.
@@ -328,10 +372,38 @@ class Bench(BaseAction):
       * ``--confirm_rounds=<n>`` — runs of each failed benchmark measured again alone, default 5;
       * ``--update-baseline`` — write this run as the new baseline instead of comparing;
       * ``--calibrate=true`` — run the benchmarks ``--rounds`` times (default 5, at least 2) and write the proposed
-        baseline and thresholds to ``output/bench/`` instead of comparing.
+        baseline and thresholds to ``output/bench/`` instead of comparing;
+      * ``--filter=<text>[,<text>…]`` — only the benchmarks whose name contains one of the texts.
     """
 
-    def _calibrate(self, preset: PresetConfig, binary, out_dir, threshold: float, rounds: int) -> int:
+    @staticmethod
+    def _measure(binary: Path, result_file: Path, filters: list[str]) -> dict | None:
+        """Run `owl_bench` once per filter and write the results as one report.
+
+        :param binary: Path of `owl_bench`.
+        :param result_file: The report to write.
+        :param filters: Texts of the names to run, a single empty one for every benchmark.
+        :return: The report, or None when a run failed or a filter matches no benchmark.
+        """
+        reports: list[dict] = []
+        for text in filters:
+            result_file.unlink(missing_ok=True)
+            command = [str(binary), f"--json={result_file}"] + ([f"--filter={text}"] if text else [])
+            # The dummy application looks up engine_assets/ and engine_demo/ from its working directory.
+            if run_command(command, cwd=binary.parent) != 0 or not result_file.is_file():
+                log.error("Bench: owl_bench failed.")
+                return None
+            reports.append(json.loads(result_file.read_text(encoding="utf-8")))
+            if not medians(reports[-1]):
+                log.error(f"Bench: no benchmark measured for the filter '{text}'.")
+                return None
+        if len(reports) > 1:
+            result_file.write_text(json.dumps(merged_results(reports), indent=2) + "\n", encoding="utf-8")
+        return merged_results(reports)
+
+    def _calibrate(
+        self, preset: PresetConfig, binary: Path, out_dir: Path, threshold: float, rounds: int, filters: list[str]
+    ) -> int:
         """Run the benchmarks several times and write the proposed baseline and thresholds.
 
         :param preset: A preset building `owl_bench`.
@@ -339,29 +411,33 @@ class Bench(BaseAction):
         :param out_dir: Directory of the reports.
         :param threshold: Default allowed relative growth.
         :param rounds: Number of runs.
-        :return: 0, or the status of the first failed `owl_bench` run.
+        :param filters: Texts of the names to run, a single empty one for every benchmark.
+        :return: 0, or 1 when a run failed.
         """
         reports: list[dict] = []
         for i in range(1, rounds + 1):
             round_file = out_dir / f"{preset.cmake_preset}.round{i}.json"
             log.info(f"Bench: calibration round {i}/{rounds}.")
-            status = run_command([str(binary), f"--json={round_file}"], cwd=binary.parent)
-            if status != 0 or not round_file.is_file():
-                log.error(f"Bench: owl_bench failed in round {i}.")
-                return status or 1
-            reports.append(json.loads(round_file.read_text(encoding="utf-8")))
+            report = self._measure(binary, round_file, filters)
+            if report is None:
+                return 1
+            reports.append(report)
         proposed = proposed_medians(reports)
+        proposal = proposed_report(reports, proposed)
         proposed_file = out_dir / f"{preset.cmake_preset}.proposed-baseline.json"
-        proposed_file.write_text(json.dumps(proposed_report(reports, proposed), indent=2) + "\n", encoding="utf-8")
         log.info(
             f"Bench: proposed baseline of {len(proposed)} benchmarks written to {proposed_file.relative_to(root)}."
         )
         baseline_file = root / "test" / "bench" / "baseline" / f"{preset.cmake_preset}.json"
         if baseline_file.is_file():
-            moved, unchanged = baseline_changes(json.loads(baseline_file.read_text(encoding="utf-8")), proposed)
+            baseline = json.loads(baseline_file.read_text(encoding="utf-8"))
+            if any(filters):
+                proposal = with_measured(baseline, proposal)
+            moved, unchanged = baseline_changes(baseline, proposed)
             for name, old, new, change in moved:
                 log.info(f"Bench: {name}: {old:.0f} ns -> {new:.0f} ns ({change:+.1%}).")
             log.info(f"Bench: {unchanged} benchmark(s) within {BASELINE_CHANGE:.0%} of the baseline.")
+        proposed_file.write_text(json.dumps(proposal, indent=2) + "\n", encoding="utf-8")
         overrides_file = root / "test" / "bench" / "thresholds.json"
         overrides: dict[str, float] = {}
         if overrides_file.is_file():
@@ -391,21 +467,21 @@ class Bench(BaseAction):
             return 1
         out_dir = root / "output" / "bench"
         out_dir.mkdir(parents=True, exist_ok=True)
+        filters = filters_of(args.get("filter", ""))
         if args.get("calibrate") == "true":
-            return self._calibrate(
-                preset, binary, out_dir, threshold, max(MIN_ROUNDS, int(args.get("rounds", DEFAULT_ROUNDS)))
-            )
+            rounds_wanted = max(MIN_ROUNDS, int(args.get("rounds", DEFAULT_ROUNDS)))
+            return self._calibrate(preset, binary, out_dir, threshold, rounds_wanted, filters)
         result_file = out_dir / f"{preset.cmake_preset}.json"
-        # The dummy application looks up engine_assets/ and engine_demo/ from its working directory.
-        status = run_command([str(binary), f"--json={result_file}"], cwd=binary.parent)
-        if status != 0 or not result_file.is_file():
-            log.error("Bench: owl_bench failed.")
-            return status or 1
-        current = json.loads(result_file.read_text(encoding="utf-8"))
+        measured_report = self._measure(binary, result_file, filters)
+        if measured_report is None:
+            return 1
+        current = measured_report
         baseline_file = root / "test" / "bench" / "baseline" / f"{preset.cmake_preset}.json"
         if "update-baseline" in args:
             baseline_file.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(result_file, baseline_file)
+            if any(filters) and baseline_file.is_file():
+                current = with_measured(json.loads(baseline_file.read_text(encoding="utf-8")), current)
+            baseline_file.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
             log.info(f"Bench: baseline written to {baseline_file.relative_to(root)}.")
             return 0
         if not baseline_file.is_file():

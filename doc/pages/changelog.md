@@ -147,6 +147,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Owl Nest: `script.create`, `script.set_text` and `script.edit` write Lua scripts from a command, an open code tab reloading.
 - Owl Nest: `actions.set` and `actions.remove` edit the action map of the project from a command.
 - Owl Nest: `OwlNest --mcp` edits tilesets too (names, filters, textures), each change written to its file.
+- CI: a pipeline run by hand with `BENCH_ONLY` = `true` runs the benchmarks alone, `BENCH_FILTER` a part of them ([Continuous integration](continuous_integration.md)).
 - CI: a release tag `X.Y.Z` runs the quick nightly jobs on its commit and publishes the release.
 - CI: a nightly run by hand with `NIGHTLY_SCOPE` = `quick` builds the packages, smoke tests and assembled Owl Nest only.
 - Design page *Engine extension*: what a game extends today, the closed points of the engine, open backends, native plugins and the library split.

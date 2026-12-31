@@ -1,16 +1,20 @@
 """Regression detection of the `Bench` action."""
 
+import json
 from pathlib import Path
 
 import pytest
 
+from ci.actions.base.action import PresetConfig
 from ci.actions.bench import (
+    Bench,
     baseline_changes,
     best_of,
     check_governors,
     compare,
     cpu_governors,
     exact_results,
+    filters_of,
     gating,
     governor_problem,
     medians,
@@ -19,6 +23,7 @@ from ci.actions.bench import (
     proposed_thresholds,
     refreshed_baseline,
     spreads,
+    with_measured,
 )
 
 
@@ -173,3 +178,59 @@ def test_a_wrong_governor_stops_the_bench_in_ci_only(tmp_path: Path, monkeypatch
     assert check_governors(cpus)
     monkeypatch.setenv("GITLAB_CI", "true")
     assert not check_governors(cpus)
+
+
+def test_a_filter_lists_texts_separated_by_commas() -> None:
+    assert filters_of("") == [""]
+    assert filters_of("physics/, serialize/save,") == ["physics/", "serialize/save"]
+
+
+def test_a_partial_run_keeps_the_baseline_of_the_other_benchmarks() -> None:
+    merged = with_measured(_report(a__x=1.0, b__x=2.0), _report(b__x=3.0, c__x=4.0))
+
+    assert medians(merged) == {"a/x": 1.0, "b/x": 3.0, "c/x": 4.0}
+
+
+@pytest.fixture
+def bench_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """A tree with a baseline and an `owl_bench` that runs the benchmarks `physics/step` and `scene/create`."""
+    from ci.actions import bench
+
+    filters: list[str] = []
+
+    def fake_run(command: list[str], cwd: Path) -> int:
+        options = dict(option.removeprefix("--").split("=", 1) for option in command[1:])
+        text = options.get("filter", "")
+        filters.append(text)
+        report = _report(physics__step=300.0, scene__create=100.0)
+        report["results"] = [r for r in report["results"] if text in r["name"]]
+        Path(options["json"]).write_text(json.dumps(report), encoding="utf-8")
+        return 0
+
+    baseline = tmp_path / "test" / "bench" / "baseline" / "linux-bench.json"
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text(json.dumps(_report(physics__step=100.0, scene__create=100.0)), encoding="utf-8")
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "owl_bench").touch()
+    monkeypatch.setattr(bench, "root", tmp_path)
+    monkeypatch.setattr(bench, "run_command", fake_run)
+    monkeypatch.setattr(bench, "check_governors", lambda: True)
+    monkeypatch.setattr(PresetConfig, "get_build_dir", lambda self: tmp_path)
+    return filters
+
+
+def test_a_filtered_run_compares_only_what_it_measured(bench_tree: list[str]) -> None:
+    preset = PresetConfig("linux-bench")
+    assert Bench().run(preset, ["--filter="]) == 1
+    assert Bench().run(preset, ["--filter=scene/"]) == 0
+    assert Bench().run(preset, ["--filter=scene/,physics/"]) == 1
+    assert Bench().run(preset, ["--filter=scene/,no_such_bench"]) == 1
+    assert bench_tree[0] == ""
+
+
+def test_a_filtered_calibration_proposes_a_whole_baseline(bench_tree: list[str], tmp_path: Path) -> None:
+    preset = PresetConfig("linux-bench")
+    assert Bench().run(preset, ["--calibrate=true", "--rounds=2", "--filter=physics/"]) == 0
+    proposed = tmp_path / "output" / "bench" / "linux-bench.proposed-baseline.json"
+    assert medians(json.loads(proposed.read_text(encoding="utf-8"))) == {"physics/step": 300.0, "scene/create": 100.0}
+    assert bench_tree == ["physics/", "physics/"]

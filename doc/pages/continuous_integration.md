@@ -222,6 +222,10 @@ site lets it through once its known clients list it ([Downloading Owl from a bui
 - **Benchmarks** compare with `test/bench/baseline/<preset>.json`; only the runner tagged `bench` measures them. A
   pipeline run by hand with `BENCH_CALIBRATE=true` (and `BENCH_ROUNDS=<n>`) publishes a proposed baseline instead
   (see `test/bench/README.md`).
+- **Benchmarks alone**: *Build > Pipelines > Run pipeline* on any branch with `BENCH_ONLY` = `true` runs the
+  `bench-by-hand` job and nothing else, without waiting for Code Style. `BENCH_FILTER` keeps the benchmarks whose name
+  contains one of its texts (`physics/,serialize/save`), with or without `BENCH_CALIBRATE`. Its success is never reused
+  for the `bench` job, which measures everything.
   The bench job fails before measuring when a CPU of its runner has a frequency governor other than `performance`:
   the cores of a thread pool would idle at their lowest frequency and the multithreaded benchmarks run about three
   times slower. The runner boots with `cpufreq.default_governor=performance` so a reboot or a kernel upgrade keeps it.

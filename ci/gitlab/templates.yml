@@ -19,6 +19,7 @@ variables:
   OWL_CONAN_CACHE_UPLOAD: "ON"
   # Every preset of a runner shares one ccache: below the size of all their objects it evicts itself and rebuilds.
   CCACHE_MAXSIZE: 100G
+  BENCH_FILTER: ""
   BENCH_CALIBRATE: "false"
   BENCH_ROUNDS: "5"
 
@@ -145,7 +146,8 @@ default:
       codequality: output/code-quality/*.json
 
 # Timings only compare on the machine that measured the baseline: the `bench` tag is on hephaistos alone. A pipeline
-# run by hand with BENCH_CALIBRATE=true publishes a proposed baseline and thresholds instead of comparing.
+# run by hand with BENCH_CALIBRATE=true publishes a proposed baseline and thresholds instead of comparing, and
+# BENCH_FILTER runs a part of the benchmarks.
 .bench:
   extends: .linux
   stage: validation
@@ -156,7 +158,9 @@ default:
     - poetry run python3 ci_action.py Reuse "$PRESET" && exit 0 || true
     - poetry run python3 ci_action.py Clean "$PRESET"
     - poetry run python3 ci_action.py Build "$PRESET"
-    - poetry run python3 ci_action.py Bench "$PRESET" -- "--calibrate=$BENCH_CALIBRATE" "--rounds=$BENCH_ROUNDS"
+    - >-
+      poetry run python3 ci_action.py Bench "$PRESET" -- "--calibrate=$BENCH_CALIBRATE" "--rounds=$BENCH_ROUNDS"
+      "--filter=$BENCH_FILTER"
   artifacts:
     when: always
     paths:

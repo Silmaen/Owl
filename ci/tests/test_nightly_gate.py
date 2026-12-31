@@ -1,5 +1,7 @@
 """Child pipeline written by `NightlyGate`."""
 
+import re
+
 import pytest
 import yaml
 
@@ -153,6 +155,56 @@ def test_a_ready_merge_request_runs_the_checks_that_broke_main_at_night() -> Non
     for job in _READY_ONLY:
         assert pipeline[job]["extends"] == [".ready-only", f".night-{job}"]
         assert pipeline[job]["needs"] == []
+
+
+def _starts_by_hand(pipeline: dict, job: str, variables: dict[str, str]) -> bool:
+    """Whether a pipeline run by hand on a branch starts a job by itself, from its `rules`."""
+
+    def rules_of(name: str) -> list | None:
+        spec = pipeline[name]
+        if "rules" in spec:
+            return spec["rules"]
+        parents = spec.get("extends", [])
+        for parent in reversed([parents] if isinstance(parents, str) else parents):
+            if (found := rules_of(parent)) is not None:
+                return found
+        return None
+
+    def flat(rules: list) -> list[dict]:
+        return [
+            leaf for rule in rules for leaf in (flat(pipeline[rule[0]][rule[1]]) if isinstance(rule, list) else [rule])
+        ]
+
+    values = {"CI_PIPELINE_SOURCE": "web", "CI_COMMIT_BRANCH": "Feature/x", "CI_DEFAULT_BRANCH": "main", **variables}
+
+    def holds(condition: str) -> bool:
+        code = re.sub(r"\$(\w+)", lambda name: f"values.get({name[1]!r}, '')", condition)
+        code = re.sub(r"=~ /(.*?)/i?(?= |$)", r"in ()", code).replace("&&", "and").replace("||", "or")
+        return bool(eval(code, {"values": values}))  # noqa: S307
+
+    for rule in flat(rules_of(job) or []):
+        if "if" not in rule or holds(rule["if"]):
+            return rule.get("when", "on_success") in ("on_success", "always")
+    return False
+
+
+def test_a_bench_only_pipeline_runs_the_benchmarks_and_nothing_else() -> None:
+    pipeline = _merge_request_pipeline()
+
+    def started(**variables: str) -> set[str]:
+        jobs = [job for job in _jobs(pipeline) if job not in ("include", "workflow")]
+        return {job for job in jobs if _starts_by_hand(pipeline, job, variables)}
+
+    assert started(BENCH_ONLY="true") == {"bench-by-hand"}
+    assert started(BENCH_ONLY="true", BENCH_FILTER="physics/", NIGHTLY="true") == {"bench-by-hand"}
+    assert pipeline["bench-by-hand"]["needs"] == []
+    usual = started()
+    assert {"code-style", "linux-clang-release", "bench"} <= usual
+    assert "bench-by-hand" not in usual
+    # A part of the benchmarks or a calibration never runs under the name whose success `Reuse` trusts.
+    assert started(BENCH_CALIBRATE="true") == usual - {"bench"} | {"bench-by-hand"}
+    assert started(BENCH_FILTER="physics/") == usual - {"bench"} | {"bench-by-hand"}
+    assert started(NIGHTLY="true", BENCH_FILTER="physics/") == {"nightly-gate", "nightly"}
 
 
 def test_a_chain_job_starts_its_whole_chain_in_a_child_pipeline_without_waiting_for_anything() -> None:

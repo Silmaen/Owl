@@ -102,6 +102,22 @@ flowchart LR
 ./docker_run.sh poetry run python ci_action.py Bench linux-bench -- --threshold=0.15
 ```
 
+### The benchmarks alone
+
+*Build > Pipelines > Run pipeline* on a branch with `BENCH_ONLY=true` runs the `bench-by-hand` job and nothing else, at
+once: a change on a hot path is measured before the rest of the pipeline, and a baseline is refreshed without it.
+
+| Variable               | Default | Meaning                                                                                     |
+|------------------------|---------|---------------------------------------------------------------------------------------------|
+| `BENCH_ONLY`           | `false` | The benchmarks and no other job.                                                            |
+| `BENCH_FILTER`         | (all)   | Texts the names contain, separated by commas: `physics/,serialize/save`. No match fails.    |
+| `BENCH_CALIBRATE`      | `false` | Propose a baseline and thresholds instead of comparing (below).                             |
+| `BENCH_ROUNDS`         | 5       | Runs of a calibration.                                                                      |
+
+With a filter, the proposed baseline is the whole one: the benchmarks left out keep their entries. The green of
+`bench-by-hand` does not stand for the `bench` job of the merge request, which still measures every benchmark. The action
+takes the same filter: `ci_action.py Bench linux-bench -- --filter=physics/,serialize/save`.
+
 ### Calibrating
 
 A new baseline or wider thresholds come from several runs on the bench agent, not from one:
@@ -114,8 +130,9 @@ The action runs `owl_bench` `--rounds` times (default 5, at least 2) and never c
 `output/bench/linux-bench.proposed-baseline.json` (the median of the round medians of each benchmark) and
 `output/bench/linux-bench.proposed-thresholds.json` (for each benchmark whose spread between rounds exceeds its
 threshold: the spread rounded up to the next 0.05, plus 0.05), and logs the benchmarks moving by more than 5 % from the
-current baseline. In GitLab, run a pipeline by hand on the branch (*Run pipeline*) with `BENCH_CALIBRATE=true` (and `BENCH_ROUNDS=<n>`), then review and
-commit the two proposed files from the `bench` job's artifacts (the baseline as `baseline/linux-bench.json`, the thresholds merged
+current baseline. In GitLab, run a pipeline by hand on the branch (*Run pipeline*) with `BENCH_ONLY=true` and
+`BENCH_CALIBRATE=true` (and `BENCH_ROUNDS=<n>`), then review and commit the two proposed files from the
+`bench-by-hand` job's artifacts (the baseline as `baseline/linux-bench.json`, the thresholds merged
 into `thresholds.json`).
 
 ## Reading the output
