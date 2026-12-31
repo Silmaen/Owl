@@ -350,6 +350,10 @@ auto luaEntityGetField(lua_State* iState) -> int {
 		pushFieldValue(iState, *field);
 		return 1;
 	}
+	if (const auto engineNumber = entity ? getEngineNumber(*entity, key, name) : std::nullopt; engineNumber) {
+		lua_pushnumber(iState, *engineNumber);
+		return 1;
+	}
 	if (const auto engineField = entity ? getEngineField(*entity, key, name) : std::nullopt; engineField) {
 		pushFieldValue(iState, *engineField);
 		return 1;
@@ -368,6 +372,10 @@ auto luaEntitySetField(lua_State* iState) -> int {
 	auto* values = entity ? scene::ScriptedComponents::get(*entity, key) : nullptr;
 	if (auto* field = values != nullptr ? values->find(name) : nullptr; field != nullptr) {
 		lua_pushboolean(iState, readFieldValue(iState, 4, *field) ? 1 : 0);
+		return 1;
+	}
+	if (entity && lua_type(iState, 4) == LUA_TNUMBER && setEngineNumber(*entity, key, name, lua_tonumber(iState, 4))) {
+		lua_pushboolean(iState, 1);
 		return 1;
 	}
 	if (auto engineField = entity ? getEngineField(*entity, key, name) : std::nullopt; engineField) {
@@ -1220,7 +1228,7 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 						"on the workers and keeps its previous ground until then. Any other component, or a dotted path, "
 						"is written in its scene file form and read back from it, as an edit in Owl Nest during Play "
 						"(a list may grow by one at its end). A vector or a colour is given by its keys (`{x = 1, y = 0, z = 0}`) "
-						"or as a list in order (`{1, 0, 0}`). A HUD widget keeps the field over its style. False when the entity has no such component or field, "
+						"or as a list in order (`{1, 0, 0}`). A field the component holds in double precision keeps every digit. A HUD widget keeps the field over its style. False when the entity has no such component or field, "
 						"the value is not of the type of the field, or nothing was written.",
 		 .params = {entityId, {"component", String}, {"field", String}, {"value", Any}},
 		 .returns = {{"set", Boolean}}},

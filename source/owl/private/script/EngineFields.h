@@ -40,4 +40,27 @@ namespace owl::script {
  */
 auto setEngineField(const scene::Entity& iEntity, std::string_view iComponent, const ScriptProperty& iField) -> bool;
 
+/**
+ * @brief
+ *  Read a `double` field of an engine component at full precision.
+ * @param[in] iEntity The entity.
+ * @param[in] iComponent The YAML key of the component.
+ * @param[in] iField The YAML key of the field.
+ * @return The value; none when the entity lacks the component or the field, or the field is not a double.
+ */
+[[nodiscard]] auto getEngineNumber(const scene::Entity& iEntity, std::string_view iComponent, std::string_view iField)
+		-> std::optional<double>;
+
+/**
+ * @brief
+ *  Write a `double` field of an engine component at full precision, with the side effects of `setEngineField`.
+ * @param[in] iEntity The entity.
+ * @param[in] iComponent The YAML key of the component.
+ * @param[in] iField The YAML key of the field.
+ * @param[in] iValue The new value.
+ * @return False when the entity lacks the component or the field, or the field is not a double.
+ */
+auto setEngineNumber(const scene::Entity& iEntity, std::string_view iComponent, std::string_view iField, double iValue)
+		-> bool;
+
 }// namespace owl::script

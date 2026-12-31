@@ -58,6 +58,9 @@ struct Field {
 	Type type;
 	auto (*get)(const Component&) -> ScriptValue;
 	auto (*set)(Component&, const ScriptValue&) -> bool;
+	// The exact value of a double member; none, or false, for any other member.
+	auto (*getNumber)(const Component&) -> std::optional<double>;
+	auto (*setNumber)(Component&, double) -> bool;
 };
 
 // The member at the end of a path of members.
@@ -169,6 +172,19 @@ constexpr auto makeField(const std::string_view iName) -> Field<Component> {
 			},
 			.set = [](Component& ioComponent, const ScriptValue& iValue) -> bool {
 				return fromValue(iValue, reach<Path...>(ioComponent));
+			},
+			.getNumber = [](const Component& iComponent) -> std::optional<double> {
+				if constexpr (std::is_same_v<Member, double>)
+					return reach<Path...>(iComponent);
+				else
+					return std::nullopt;
+			},
+			.setNumber = [](Component& ioComponent, const double iValue) -> bool {
+				if constexpr (std::is_same_v<Member, double>) {
+					reach<Path...>(ioComponent) = iValue;
+					return true;
+				} else
+					return false;
 			}};
 }
 
@@ -222,7 +238,10 @@ constexpr auto post(const std::string_view iName) -> Field<Camera> {
 					return false;
 				ioCamera.camera.setPostProcess(settings);
 				return true;
-			}};
+			},
+			// No post process setting is a double: the number path refuses them.
+			.getNumber = [](const Camera&) -> std::optional<double> { return std::nullopt; },
+			.setNumber = [](Camera&, const double) -> bool { return false; }};
 }
 
 // The fields by the keys the scene file gives them.
@@ -389,23 +408,31 @@ auto readField(const scene::Entity& iEntity, const std::array<Field<Component>, 
 }
 
 template<typename Component, size_t Count>
+auto readNumber(const scene::Entity& iEntity, const std::array<Field<Component>, Count>& iFields,
+				const std::string_view iName) -> std::optional<double> {
+	const auto* field = iEntity.hasComponent<Component>() ? findField(iFields, iName) : nullptr;
+	return field != nullptr ? field->getNumber(iEntity.getComponent<Component>()) : std::nullopt;
+}
+
+// The write is iWrite(field, component), true when it sets the field.
+template<typename Component, size_t Count, typename Write>
 auto writeField(const scene::Entity& iEntity, const std::array<Field<Component>, Count>& iFields,
-				const ScriptProperty& iField) -> bool {
-	const auto* field = iEntity.hasComponent<Component>() ? findField(iFields, iField.name) : nullptr;
-	return field != nullptr && field->type == iField.type &&
-		   field->set(iEntity.getComponent<Component>(), iField.value);
+				const std::string_view iName, const Write& iWrite) -> bool {
+	const auto* field = iEntity.hasComponent<Component>() ? findField(iFields, iName) : nullptr;
+	return field != nullptr && iWrite(*field, iEntity.getComponent<Component>());
 }
 
 // A new angle is the exact angle of the turn, the next tick goes on from it; a new angle or axis turns the entity now.
-auto writeSpin(const scene::Entity& iEntity, const ScriptProperty& iField) -> bool {
-	if (!writeField(iEntity, g_spinFields, iField))
+template<typename Write>
+auto writeSpin(const scene::Entity& iEntity, const std::string_view iName, const Write& iWrite) -> bool {
+	if (!writeField(iEntity, g_spinFields, iName, iWrite))
 		return false;
 	auto& spin = iEntity.getComponent<Spin>();
 	if (!std::isfinite(spin.period) || std::abs(spin.period) < Spin::minPeriod)
 		spin.period = spin.period < 0.0 ? -Spin::minPeriod : Spin::minPeriod;
-	if (iField.name != "angle" && iField.name != "axis")
+	if (iName != "angle" && iName != "axis")
 		return true;
-	if (iField.name == "angle") {
+	if (iName == "angle") {
 		spin.angle = std::isfinite(spin.angle) ? std::fmod(spin.angle, 360.0) : 0.0;
 		spin.m_angle = spin.angle;
 		spin.m_previousAngle = spin.angle;
@@ -432,8 +459,8 @@ auto getEngineField(const scene::Entity& iEntity, const std::string_view iCompon
 	if (iComponent == Spin::key()) {
 		auto field = readField(iEntity, g_spinFields, iField);
 		// The exact angle of the last tick, not the one blended for drawing.
-		if (const auto& spin = iEntity.getComponent<Spin>(); field && field->name == "angle" && spin.m_ticked)
-			field->value = static_cast<float>(spin.m_angle);
+		if (field && field->name == "angle" && iEntity.getComponent<Spin>().m_ticked)
+			field->value = static_cast<float>(iEntity.getComponent<Spin>().m_angle);
 		return field;
 	}
 	if (iComponent == Camera::key())
@@ -441,12 +468,38 @@ auto getEngineField(const scene::Entity& iEntity, const std::string_view iCompon
 	return std::nullopt;
 }
 
-auto setEngineField(const scene::Entity& iEntity, const std::string_view iComponent, const ScriptProperty& iField)
-		-> bool {
+auto getEngineNumber(const scene::Entity& iEntity, const std::string_view iComponent, const std::string_view iField)
+		-> std::optional<double> {
 	if (!iEntity)
-		return false;
+		return std::nullopt;
+	if (iComponent == Planet::key())
+		return readNumber(iEntity, g_planetFields, iField);
+	if (iComponent == GravitySource::key())
+		return readNumber(iEntity, g_gravityFields, iField);
+	if (iComponent == Environment::key())
+		return readNumber(iEntity, g_environmentFields, iField);
+	if (iComponent == Light::key())
+		return readNumber(iEntity, g_lightFields, iField);
+	if (iComponent == Spin::key()) {
+		auto number = readNumber(iEntity, g_spinFields, iField);
+		// The exact angle of the last tick, not the one blended for drawing.
+		if (number && iField == "angle" && iEntity.getComponent<Spin>().m_ticked)
+			number = iEntity.getComponent<Spin>().m_angle;
+		return number;
+	}
+	if (iComponent == Camera::key())
+		return readNumber(iEntity, g_postFields, iField);
+	return std::nullopt;
+}
+
+namespace {
+
+// Writes a field of an engine component through iWrite, then settles the component; false when nothing was written.
+template<typename Write>
+auto writeEngine(const scene::Entity& iEntity, const std::string_view iComponent, const std::string_view iName,
+				 const Write& iWrite) -> bool {
 	if (iComponent == Planet::key()) {
-		if (!writeField(iEntity, g_planetFields, iField))
+		if (!writeField(iEntity, g_planetFields, iName, iWrite))
 			return false;
 		auto& changed = iEntity.getComponent<Planet>();
 		changed.heightResolution =
@@ -459,7 +512,7 @@ auto setEngineField(const scene::Entity& iEntity, const std::string_view iCompon
 		return true;
 	}
 	if (iComponent == GravitySource::key()) {
-		if (!writeField(iEntity, g_gravityFields, iField))
+		if (!writeField(iEntity, g_gravityFields, iName, iWrite))
 			return false;
 		auto& changed = iEntity.getComponent<GravitySource>();
 		changed.radius = std::max(changed.radius, GravitySource::minRadius);
@@ -467,7 +520,7 @@ auto setEngineField(const scene::Entity& iEntity, const std::string_view iCompon
 		return true;
 	}
 	if (iComponent == Environment::key()) {
-		if (!writeField(iEntity, g_environmentFields, iField))
+		if (!writeField(iEntity, g_environmentFields, iName, iWrite))
 			return false;
 		auto& changed = iEntity.getComponent<Environment>();
 		changed.intensity = std::max(changed.intensity, 0.f);
@@ -476,7 +529,7 @@ auto setEngineField(const scene::Entity& iEntity, const std::string_view iCompon
 		return true;
 	}
 	if (iComponent == Light::key()) {
-		if (!writeField(iEntity, g_lightFields, iField))
+		if (!writeField(iEntity, g_lightFields, iName, iWrite))
 			return false;
 		// The bounds the scene file reads a light with.
 		auto& changed = iEntity.getComponent<Light>();
@@ -492,10 +545,30 @@ auto setEngineField(const scene::Entity& iEntity, const std::string_view iCompon
 		return true;
 	}
 	if (iComponent == Camera::key())
-		return writeField(iEntity, g_postFields, iField);
+		return writeField(iEntity, g_postFields, iName, iWrite);
 	if (iComponent == Spin::key())
-		return writeSpin(iEntity, iField);
+		return writeSpin(iEntity, iName, iWrite);
 	return false;
+}
+
+}// namespace
+
+auto setEngineField(const scene::Entity& iEntity, const std::string_view iComponent, const ScriptProperty& iField)
+		-> bool {
+	if (!iEntity)
+		return false;
+	return writeEngine(iEntity, iComponent, iField.name, [&iField](const auto& iTarget, auto& ioComponent) -> bool {
+		return iTarget.type == iField.type && iTarget.set(ioComponent, iField.value);
+	});
+}
+
+auto setEngineNumber(const scene::Entity& iEntity, const std::string_view iComponent, const std::string_view iField,
+					 const double iValue) -> bool {
+	if (!iEntity)
+		return false;
+	return writeEngine(iEntity, iComponent, iField, [iValue](const auto& iTarget, auto& ioComponent) -> bool {
+		return iTarget.setNumber(ioComponent, iValue);
+	});
 }
 
 }// namespace owl::script

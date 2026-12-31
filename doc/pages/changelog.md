@@ -439,6 +439,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Owl Nest: the wheel scrolls the HUD of a game played in the viewport, as in an exported game, and zooms the isometric view.
+- Lua `entity.get_field` / `set_field` read and write the fields held in double precision (`Spin` `angle` and `period`, `Planet` `radius`) without rounding them to a `float`, and give nil for the `Spin` of an entity without one ([Scripting](scripting.md)).
 - `physics.get_orbit_path` (`PhysicCommand::getOrbitPath`) gives the whole ellipse of an entity moved by its `Orbit` even beyond the reach of its parent, instead of the same point repeated ([Physics](physics.md)).
 - OpenGL: a blended draw after an additive one and an opaque one blends again instead of adding up, so the HUD keeps its colours over a lens flare or particles.
 - `ui.set_image` and the `texture` field of a `UiImage` take a runtime texture (`runtime://<name>`, from `texture.create` or `planetmap.request`), kept when another field changes.

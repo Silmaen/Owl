@@ -33,6 +33,7 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -1739,6 +1740,36 @@ TEST(LuaBindings, aScriptSetsTheOrbitClockOfADebrisFieldInDoublePrecision) {
 	inst.onCreate();
 	EXPECT_TRUE(inst.getPropertyBool("set").value_or(false));
 	EXPECT_DOUBLE_EQ(ring.getComponent<scene::component::DebrisField>().time, 123456789.125);
+	core::Log::invalidate();
+}
+
+TEST(LuaBindings, aScriptReadsAndWritesSpinFieldsInDoublePrecision) {
+	core::Log::init(core::Log::Level::Off);
+	const auto scn = mkShared<scene::Scene>();
+	auto turning = scn->createEntity("Turning");
+	auto& spin = turning.addComponent<scene::component::Spin>();
+	std::ignore = scn->createEntity("Still");
+	const std::string script = "function on_create()\n"
+							   "  absent = entity.get_field(scene.find_entity('Still'), 'Spin', 'angle') == nil\n"
+							   "  set_angle = entity.set_field(entity_id, 'Spin', 'angle', 123.456789012)\n"
+							   "  same_angle = entity.get_field(entity_id, 'Spin', 'angle') == 123.456789012\n"
+							   "  set_period = entity.set_field(entity_id, 'Spin', 'period', 21600.000000001)\n"
+							   "  same_period = entity.get_field(entity_id, 'Spin', 'period') == 21600.000000001\n"
+							   "  refused = entity.set_field(entity_id, 'Spin', 'angle', 'fast') == false\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "spin_precision_test", static_cast<uint64_t>(turning.getUUID())));
+	inst.onCreate();
+	EXPECT_TRUE(inst.getPropertyBool("set_angle").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("same_angle").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("set_period").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("same_period").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("refused").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("absent").value_or(false)) << "an entity without a Spin";
+	EXPECT_DOUBLE_EQ(spin.angle, 123.456789012);
+	EXPECT_DOUBLE_EQ(spin.period, 21600.000000001);
 	core::Log::invalidate();
 }
 
