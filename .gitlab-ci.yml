@@ -44,18 +44,21 @@ stages:
 variables:
   BENCH_ONLY:
     value: "false"
+    options: ["false", "true"]
     description: "true: run the benchmarks on this branch and nothing else, without waiting for Code Style."
   BENCH_FILTER:
     value: ""
     description: "Benchmarks to run, texts their names contain, separated by commas (physics/,serialize/save); empty: all."
   BENCH_CALIBRATE:
     value: "false"
+    options: ["false", "true"]
     description: "true: run the benchmarks several times and publish a proposed baseline instead of comparing."
   BENCH_ROUNDS:
     value: "5"
     description: "Benchmark runs of a calibration."
   NIGHTLY:
     value: "false"
+    options: ["false", "true"]
     description: "true: run the nightly jobs on this branch instead of the usual ones."
   NIGHTLY_SCOPE:
     value: "full"
