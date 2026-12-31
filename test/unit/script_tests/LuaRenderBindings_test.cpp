@@ -168,6 +168,25 @@ TEST_F(LuaRender, aRuntimeMeshNeedsAnEngineContext) {
 	EXPECT_FALSE(instance->getPropertyBool("ok").value_or(true));
 }
 
+TEST_F(LuaRender, anImageTakesARuntimeTextureByItsField) {
+	app::EngineContext context;
+	m_scene->setEngineContext(&context);
+	const auto& image = m_entity.addComponent<scene::component::UiImage>();
+	const auto instance = run("local ref = texture.create('scan', 2, 2)\n"
+							  "set = entity.set_field(ent, 'UiImage', 'texture', ref)\n"
+							  "tinted = entity.set_field(ent, 'UiImage', 'tint', {r = 1, g = 0, b = 0})\n"
+							  "name = entity.get_field(ent, 'UiImage', 'texture')");
+	EXPECT_TRUE(instance->getPropertyBool("set").value_or(false));
+	EXPECT_TRUE(instance->getPropertyBool("tinted").value_or(false));
+	EXPECT_EQ(instance->getPropertyString("name").value_or(""), "runtime://scan");
+	EXPECT_EQ(image.tint, (math::vec4{1.f, 0.f, 0.f, 1.f})) << "the alpha left out keeps its value";
+	EXPECT_EQ(image.texture, context.getRenderer().getTexture("runtime://scan"));
+	std::ignore = run("texture.create('scan', 4, 1)\nui.set_image(ent, 'runtime://scan')");
+	ASSERT_NE(image.texture, nullptr);
+	EXPECT_EQ(image.texture->getSize().x(), 4u) << "the name given to another texture";
+	m_scene->setEngineContext(nullptr);
+}
+
 TEST_F(LuaRender, aRuntimeTextureIsCreatedAndRewritten) {
 	app::EngineContext context;
 	m_scene->setEngineContext(&context);

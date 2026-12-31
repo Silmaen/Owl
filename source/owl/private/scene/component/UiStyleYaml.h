@@ -10,6 +10,8 @@
 #include "scene/component/UiStyle.h"
 
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace owl::scene::component::utils {
 
@@ -77,5 +79,15 @@ void emitStyleMask(core::YamlEmitter& ioEmitter, const char* iKey, uint32_t iMas
  * @return The mask.
  */
 [[nodiscard]] auto readStyleMask(const core::YamlNode& iNode) -> uint32_t;
+
+/**
+ * @brief
+ *  Style property a field of a widget takes its value from.
+ * @param[in] iComponent Scene key of the widget (`UiLine`...), or `Box` for a field of its box.
+ * @param[in] iField Scene key of the field.
+ * @return The property, none for a field no style sets.
+ */
+[[nodiscard]] auto findStyleProperty(std::string_view iComponent, std::string_view iField)
+		-> std::optional<UiStyleProperty>;
 
 }// namespace owl::scene::component::utils

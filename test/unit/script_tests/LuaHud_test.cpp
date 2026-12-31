@@ -169,3 +169,48 @@ TEST(LuaHud, uiSetColorPaintsTheMainColourOfEachWidget) {
 	EXPECT_EQ(gauge.getComponent<scene::component::UiProgressBar>().fillColor, (math::vec4{0.f, 1.f, 0.f, 0.5f}));
 	core::Log::invalidate();
 }
+
+TEST(LuaHud, aFieldSetByAScriptStaysOverTheThemeAndTakesVectorTables) {
+	core::Log::init(core::Log::Level::Off);
+	const auto world = mkShared<scene::Scene>();
+	auto widget = world->createEntity("Widget");
+	const auto& line = widget.addComponent<scene::component::UiLine>();
+	const auto& button = widget.addComponent<scene::component::UiButton>();
+	const auto& view = widget.addComponent<scene::component::UiScrollView>();
+	const std::string script = "function on_create()\n"
+							   "  local id = scene.find_entity('Widget')\n"
+							   "  local function set(...) return entity.set_field(id, ...) end\n"
+							   "  styled = set('UiLine', 'style', 'mine') and set('UiButton', 'style', 'mine')\n"
+							   "  line = set('UiLine', 'color', {r = 1, g = 0, b = 0, a = 1})\n"
+							   "  box = set('UiButton', 'Box', {cornerRadius = 3})\n"
+							   "  refused = set('UiButton', 'normalColor', 'red')\n"
+							   "  size = set('UiScrollView', 'contentSize', {x = 320, y = 640})\n"
+							   "  height = set('UiScrollView', 'contentSize', {y = 700})\n"
+							   "  extra = set('UiScrollView', 'contentSize', {x = 1, y = 2, z = 3})\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(world.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "styled_fields_test", 1));
+	inst.onCreate();
+	for (const auto* name: {"styled", "line", "box", "size", "height"})
+		EXPECT_TRUE(inst.getPropertyBool(name).value_or(false)) << name;
+	EXPECT_FALSE(inst.getPropertyBool("extra").value_or(true));
+	EXPECT_FALSE(inst.getPropertyBool("refused").value_or(true));
+	EXPECT_EQ(view.contentSize, (math::vec2{320.f, 700.f}));
+	scene::HudStyle style;
+	style.name = "mine";
+	style.accent = {0.f, 0.f, 1.f, 1.f};
+	style.background = {0.f, 1.f, 0.f, 1.f};
+	style.box.cornerRadius = 9.f;
+	for (const auto property: {scene::component::UiStyleProperty::Accent, scene::component::UiStyleProperty::Background,
+							   scene::component::UiStyleProperty::CornerRadius})
+		style.setDefined(property, true);
+	scene::HudTheme theme;
+	theme.styles.push_back(style);
+	scene::applyHudTheme(*world, theme);
+	EXPECT_EQ(line.color, (math::vec4{1.f, 0.f, 0.f, 1.f}));
+	EXPECT_FLOAT_EQ(button.box.cornerRadius, 3.f);
+	EXPECT_EQ(button.normalColor, style.background) << "a field the script leaves alone follows the style";
+	core::Log::invalidate();
+}

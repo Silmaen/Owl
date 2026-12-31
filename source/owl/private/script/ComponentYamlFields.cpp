@@ -17,8 +17,10 @@
 #include "scene/Scene.h"
 #include "scene/SceneSerializer.h"
 #include "scene/component/Planet.h"
+#include "scene/component/UiStyleYaml.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -118,6 +120,52 @@ void pushNode(lua_State* iState, const core::YamlNode& iNode) {// NOLINT(misc-no
 	lua_pushlstring(iState, text.data(), text.size());
 }
 
+void writeNumber(const core::YamlRef& iTarget, const double iNumber) {
+	if (std::trunc(iNumber) == iNumber && std::abs(iNumber) < 9.0e15)
+		iTarget.set(static_cast<int64_t>(iNumber));
+	else
+		iTarget.set(iNumber);
+}
+
+// The numbers of a table keyed `x, y[, z[, w]]` or `r, g, b[, a]`, in order; empty for any other table.
+auto readVectorTable(lua_State* iState, const int iTable) -> std::vector<std::optional<double>> {
+	std::vector<std::optional<double>> values;
+	for (const std::string_view names: {"xyzw", "rgba"}) {
+		size_t known = 0;
+		for (size_t index = 0; index < names.size(); ++index) {
+			const std::array name{names[index], '\0'};
+			lua_getfield(iState, iTable, name.data());
+			if (lua_type(iState, -1) == LUA_TNUMBER) {
+				values.resize(index + 1);
+				values[index] = lua_tonumber(iState, -1);
+				++known;
+			}
+			lua_pop(iState, 1);
+		}
+		size_t keys = 0;
+		for (lua_pushnil(iState); lua_next(iState, iTable) != 0; lua_pop(iState, 1)) ++keys;
+		if (known > 0 && known == keys)
+			return values;
+		values.clear();
+	}
+	return values;
+}
+
+// Writes a vector over the list the file holds, a component left out keeping its value, or as a new list.
+auto writeVector(const std::vector<std::optional<double>>& iValues, const core::YamlRef& iTarget) -> bool {
+	const bool held = iTarget.isSequence();
+	if (held ? iValues.size() > iTarget.size()
+			 : iValues.size() < 2 ||
+						!std::ranges::all_of(iValues, [](const auto& iValue) -> bool { return iValue.has_value(); }))
+		return false;
+	if (!held)
+		iTarget.setSequence();
+	for (size_t index = 0; index < iValues.size(); ++index)
+		if (iValues[index])
+			writeNumber(held ? iTarget[index] : iTarget.append(), *iValues[index]);
+	return true;
+}
+
 auto writeValue(lua_State* iState, const int iIndex, const core::YamlRef& iTarget,// NOLINT(misc-no-recursion)
 				const int iDepth) -> bool {
 	switch (lua_type(iState, iIndex)) {
@@ -125,14 +173,8 @@ auto writeValue(lua_State* iState, const int iIndex, const core::YamlRef& iTarge
 			iTarget.set(lua_toboolean(iState, iIndex) != 0);
 			return true;
 		case LUA_TNUMBER:
-			{
-				const double number = lua_tonumber(iState, iIndex);
-				if (std::trunc(number) == number && std::abs(number) < 9.0e15)
-					iTarget.set(static_cast<int64_t>(number));
-				else
-					iTarget.set(number);
-				return true;
-			}
+			writeNumber(iTarget, lua_tonumber(iState, iIndex));
+			return true;
 		case LUA_TSTRING:
 			{
 				size_t length = 0;
@@ -156,6 +198,9 @@ auto writeValue(lua_State* iState, const int iIndex, const core::YamlRef& iTarge
 					}
 					return true;
 				}
+				if (!iTarget.isMap())
+					if (const auto vector = readVectorTable(iState, table); !vector.empty())
+						return writeVector(vector, iTarget);
 				iTarget.setMap();
 				lua_pushnil(iState);
 				while (lua_next(iState, table) != 0) {
@@ -223,6 +268,26 @@ auto sameValue(const core::YamlNode& iWritten,// NOLINT(misc-no-recursion): as d
 	return iWritten.isMap();
 }
 
+// Marks the styled fields a path writes as the widget's own, as `ui.set_color` does: a theme keeps them.
+void overrideStyle(const core::YamlRef& iFields, const std::string_view iComponent,
+				   const std::vector<std::string_view>& iKeys, const core::YamlNode& iWritten) {
+	const auto mark = [&iFields](const std::string_view iOwner, const std::string_view iField) -> void {
+		const auto property = scene::component::utils::findStyleProperty(iOwner, iField);
+		if (!property)
+			return;
+		const auto overrides = iFields.getOrAdd("styleOverrides");
+		if (!overrides.isSequence())
+			overrides.setSequence();
+		overrides.append().set(scene::component::getStylePropertyName(*property));
+	};
+	if (iKeys.front() != "Box")
+		mark(iComponent, iKeys.front());
+	else if (iKeys.size() > 1)
+		mark("Box", iKeys[1]);
+	else
+		for (const auto field: iWritten) mark("Box", field.getKey());
+}
+
 void readComponent(const scene::ComponentDescriptor& iDesc, const scene::Entity& iEntity, const core::YamlNode& iNode) {
 	const core::Serializer scratch;
 	scratch.getImpl()->node = iNode;
@@ -271,6 +336,7 @@ auto setComponentYamlField(lua_State* iState, const int iValueIndex, const scene
 		const auto target = reachNode(fields, keys);
 		if (!target || !writeValue(iState, iValueIndex, *target, 0))
 			return false;
+		overrideStyle(fields, desc->key, keys, target->view());
 		readComponent(*desc, iEntity, document.getRoot()[desc->key]);
 		const auto written = scene::SceneSerializer::serializeComponentToString(iEntity, desc->key);
 		// The field reads back what was written, or is left out of the file (its default) after a change.

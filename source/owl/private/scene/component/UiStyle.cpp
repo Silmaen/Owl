@@ -14,8 +14,11 @@
 #include "renderer/gpu/Texture.h"
 #include "scene/component/UiStyle.h"
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -28,6 +31,63 @@ constexpr std::array<std::string_view, g_uiStylePropertyCount> g_propertyNames{
 		"FontSize",   "Outline", "Padding", "CornerRadius", "Gradient", "Border",    "Shadow",    "NineSlice"};
 
 const UiBox g_plainBox{};
+
+struct StyledField {
+	std::string_view component;
+	std::string_view field;
+	UiStyleProperty property;
+};
+
+// The fields `applyHudTheme` writes, by their scene keys.
+constexpr std::array g_styledFields = std::to_array<StyledField>({
+		{"UiPanel", "backgroundColor", UiStyleProperty::Background},
+		{"UiButton", "normalColor", UiStyleProperty::Background},
+		{"UiButton", "hoverColor", UiStyleProperty::Hover},
+		{"UiButton", "pressedColor", UiStyleProperty::Pressed},
+		{"UiButton", "disabledColor", UiStyleProperty::Disabled},
+		{"UiText", "color", UiStyleProperty::TextColor},
+		{"UiText", "font", UiStyleProperty::Font},
+		{"UiText", "fontSize", UiStyleProperty::FontSize},
+		{"UiText", "outlineColor", UiStyleProperty::Outline},
+		{"UiText", "outlineWidth", UiStyleProperty::Outline},
+		{"UiCheckbox", "checkedColor", UiStyleProperty::Accent},
+		{"UiCheckbox", "textColor", UiStyleProperty::TextColor},
+		{"UiCheckbox", "fontSize", UiStyleProperty::FontSize},
+		{"UiDropdown", "backgroundColor", UiStyleProperty::Background},
+		{"UiDropdown", "hoverColor", UiStyleProperty::Hover},
+		{"UiDropdown", "textColor", UiStyleProperty::TextColor},
+		{"UiDropdown", "fontSize", UiStyleProperty::FontSize},
+		{"UiSlider", "trackColor", UiStyleProperty::Background},
+		{"UiSlider", "fillColor", UiStyleProperty::Accent},
+		{"UiSlider", "handleColor", UiStyleProperty::Secondary},
+		{"UiProgressBar", "backgroundColor", UiStyleProperty::Background},
+		{"UiProgressBar", "fillColor", UiStyleProperty::Accent},
+		{"UiList", "rowColor", UiStyleProperty::Background},
+		{"UiList", "rowAltColor", UiStyleProperty::Secondary},
+		{"UiList", "hoverColor", UiStyleProperty::Hover},
+		{"UiList", "selectedColor", UiStyleProperty::Accent},
+		{"UiList", "textColor", UiStyleProperty::TextColor},
+		{"UiList", "fontSize", UiStyleProperty::FontSize},
+		{"UiTable", "headerColor", UiStyleProperty::Secondary},
+		{"UiTable", "headerTextColor", UiStyleProperty::TextColor},
+		{"UiLine", "color", UiStyleProperty::Accent},
+		{"UiPlot", "backgroundColor", UiStyleProperty::Background},
+		{"UiPlot", "textColor", UiStyleProperty::TextColor},
+		{"UiPlot", "fontSize", UiStyleProperty::FontSize},
+		{"UiWindow", "bodyColor", UiStyleProperty::Background},
+		{"UiWindow", "titleColor", UiStyleProperty::Accent},
+		{"UiWindow", "titleTextColor", UiStyleProperty::TextColor},
+		{"UiWindow", "titleFontSize", UiStyleProperty::FontSize},
+		{"Box", "cornerRadius", UiStyleProperty::CornerRadius},
+		{"Box", "bottomTint", UiStyleProperty::Gradient},
+		{"Box", "borderColor", UiStyleProperty::Border},
+		{"Box", "borderWidth", UiStyleProperty::Border},
+		{"Box", "shadowColor", UiStyleProperty::Shadow},
+		{"Box", "shadowOffset", UiStyleProperty::Shadow},
+		{"Box", "shadowBlur", UiStyleProperty::Shadow},
+		{"Box", "texture", UiStyleProperty::NineSlice},
+		{"Box", "sliceInsets", UiStyleProperty::NineSlice},
+});
 
 }// namespace
 
@@ -118,6 +178,14 @@ auto readStyleMask(const core::YamlNode& iNode) -> uint32_t {
 	return mask;
 }
 
+auto findStyleProperty(const std::string_view iComponent, const std::string_view iField)
+		-> std::optional<UiStyleProperty> {
+	const auto* const found = std::ranges::find_if(g_styledFields, [&](const StyledField& iStyled) -> bool {
+		return iStyled.component == iComponent && iStyled.field == iField;
+	});
+	return found != g_styledFields.end() ? std::optional{found->property} : std::nullopt;
+}
+
 void emitStyleRef(core::YamlEmitter& ioEmitter, const UiStyleRef& iStyle) {
 	if (iStyle.name.empty() && iStyle.overrides == 0)
 		return;
@@ -128,8 +196,8 @@ void emitStyleRef(core::YamlEmitter& ioEmitter, const UiStyleRef& iStyle) {
 
 void readStyleRef(const core::YamlNode& iNode, UiStyleRef& ioStyle) {
 	ioStyle.name = iNode["style"].as<std::string>(ioStyle.name);
-	if (iNode["styleOverrides"])
-		ioStyle.overrides = readStyleMask(iNode["styleOverrides"]);
+	// The file leaves an empty mask out.
+	ioStyle.overrides = readStyleMask(iNode["styleOverrides"]);
 }
 
 }// namespace utils

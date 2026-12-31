@@ -1220,7 +1220,7 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 						"on the workers and keeps its previous ground until then. Any other component, or a dotted path, "
 						"is written in its scene file form and read back from it, as an edit in Owl Nest during Play "
 						"(a list may grow by one at its end). A vector or a colour is given by its keys (`{x = 1, y = 0, z = 0}`) "
-						"or as a list in order (`{1, 0, 0}`). False when the entity has no such component or field, "
+						"or as a list in order (`{1, 0, 0}`). A HUD widget keeps the field over its style. False when the entity has no such component or field, "
 						"the value is not of the type of the field, or nothing was written.",
 		 .params = {entityId, {"component", String}, {"field", String}, {"value", Any}},
 		 .returns = {{"set", Boolean}}},

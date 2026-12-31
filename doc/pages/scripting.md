@@ -636,7 +636,8 @@ read back by the component as an edit in Owl Nest during Play, so a field the sc
 is refused. The fields of `Planet`, `GravitySource`, `Environment`, `Light`, `Spin` and the post process of a `Camera`
 also go by their typed keys, a planet rebuilding its ground off the frame after a change. A vector or a colour goes by
 its keys (`{x = 0, y = 0, z = 1}`) or as a list in order (`{0, 0, 1}`); `set_field` returns false when nothing was
-written (an unknown field, a value of another type, an empty table).
+written (an unknown field, a value of another type, an empty table). A field of a HUD widget set this way stays over
+its theme style, as with `ui.set_color`, and a `texture` also takes a runtime texture (`runtime://<name>`).
 
 ### `tilemap`
 

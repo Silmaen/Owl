@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace owl::core::task {
@@ -285,9 +286,16 @@ public:
 	/**
 	 * @brief
 	 *  Get a string that can be serialized.
-	 * @return A serialized String.
+	 * @return A serialized String, the reference of a runtime texture when it has one.
 	 */
 	[[nodiscard]] auto getSerializeString() const -> std::string;
+
+	/**
+	 * @brief
+	 *  Give the texture the reference it is known by at runtime (`Renderer::setRuntimeTexture`).
+	 * @param[in] iReference The reference (`runtime://<name>`).
+	 */
+	void setRuntimeReference(std::string iReference) { m_runtimeReference = std::move(iReference); }
 
 	/**
 	 * @brief
@@ -322,6 +330,8 @@ protected:
 private:
 	/// The texture's name.
 	std::string m_name;
+	/// Reference of a runtime texture, empty for the others.
+	std::string m_runtimeReference;
 	/// Texture2D needs access to set name during deserialization.
 	friend class Texture2D;
 };

@@ -92,6 +92,8 @@ Texture::Texture(std::filesystem::path iPath) : m_path{std::move(iPath)} {}
 Texture::Texture(const Specification& iSpecs) : m_specification{iSpecs} {}
 
 [[nodiscard]] auto Texture::getSerializeString() const -> std::string {
+	if (!m_runtimeReference.empty())
+		return m_runtimeReference;
 	if (!isLoaded()) {
 		return "emp:";
 	}
@@ -495,11 +497,11 @@ auto Texture2D::createFromSerializedForDeserialize(Renderer& ioRenderer, const s
 	auto& renderer = ioRenderer;
 	const auto& iDevice = renderer.getDevice();
 	const auto serialized = data::assets::fromTextureReference(iTextureSerializedName);
-	if (!app::Application::instanced())
-		return createFromSerialized(iDevice, serialized);
 	auto& library = renderer.getTextureLibrary();
 	if (library.exists(serialized))
 		return library.get(serialized);
+	if (!app::Application::instanced())
+		return createFromSerialized(iDevice, serialized);
 	auto texture = createFromSerializedAsync(iDevice, serialized, app::Application::get().getTaskScheduler());
 	if (texture)
 		library.add(serialized, texture);

@@ -253,8 +253,10 @@ auto Renderer::getRuntimeTextureReference(const std::string& iName) -> std::stri
 void Renderer::setRuntimeTexture(const std::string& iName, shared<gpu::Texture2D> iTexture) {
 	const auto reference = getRuntimeTextureReference(iName);
 	std::ignore = mp_textureLibrary->remove(reference);
-	if (iTexture)
+	if (iTexture) {
+		iTexture->setRuntimeReference(reference);
 		mp_textureLibrary->add(reference, iTexture);
+	}
 	m_textureReferences.erase(reference);
 }
 

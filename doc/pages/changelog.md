@@ -440,7 +440,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `physics.get_orbit_path` (`PhysicCommand::getOrbitPath`) gives the whole ellipse of an entity moved by its `Orbit` even beyond the reach of its parent, instead of the same point repeated ([Physics](physics.md)).
 - OpenGL: a blended draw after an additive one and an opaque one blends again instead of adding up, so the HUD keeps its colours over a lens flare or particles.
-- `ui.set_image` shows a runtime texture (`runtime://<name>`, from `texture.create` or `planetmap.request`).
+- `ui.set_image` and the `texture` field of a `UiImage` take a runtime texture (`runtime://<name>`, from `texture.create` or `planetmap.request`), kept when another field changes.
+- `entity.set_field` on a styled field of a HUD widget (the `color` of a `UiLine`...) stays over the theme instead of being painted over at the next frame ([Scripting](scripting.md)).
+- `entity.set_field` takes any vector or colour by its keys (`{x = 320, y = 640}`), such as the `contentSize` of a `UiScrollView` ([Scripting](scripting.md)).
 - CI: the thread sanitizer build gives scripts twelve times their time quota, so the far orbit scenarios no longer lose their script.
 - A camera carried by a turning planet is composed in double as the meshes around it, so the buildings and roads it looks at no longer shake.
 - The Lua reference says that `scene.world_to_viewport`, `scene.points_to_viewport`, `scene.get_view_ray` and `ui.follow_point` take or give scene coordinates.
