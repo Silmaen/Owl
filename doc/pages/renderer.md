@@ -332,7 +332,9 @@ The 3D layers (`RendererMesh`, `RendererVoxel`) are lit by the `Light` component
   for a scene from the ground to the horizon), the others sharing the rest of the distance;
   each cascade is an orthographic light camera around a sphere bounding its frustum slice (sliced relative to the eye;
   `ShadowSettings::relativeViewProjections` and `origins` give each cascade relative to its own light camera), its centre snapped to the
-  texel grid (no shimmering) and pulled back so off-screen casters still cast.
+  texel grid (no shimmering) and pulled back so off-screen casters still cast. The grid goes through a point of the ground
+  of the planet the eye is near, kept on that ground, so a turning planet does not make the shadows shimmer; without a
+  planet near, through the origin of the drawn frame.
 - **Passes.** One `shadow cascade` pass per cascade renders the opaque meshes and voxel worlds (transparent ones cast
   no shadow; the alpha particles of an emitter with `castShadows` and the volumes with `castShadows` are drawn with a
   stochastic coverage) into a `Depth` target (`RedFloat`, `shadowResolution` squared). The 3D layer passes read the cascades

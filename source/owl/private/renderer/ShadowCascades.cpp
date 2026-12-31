@@ -114,10 +114,11 @@ auto computeShadowCascades(const Camera& iCamera, const ShadowCascadeSettings& i
 		if (index > 0 && iSettings.coverageMargin > 0.f)
 			radius = std::ceil(radius * (1.f + iSettings.coverageMargin) * 16.f) / 16.f;
 
-		// Snap the centre to the texel grid of the light view.
+		// Snap the centre to the texel grid of the light view, the grid going through the snap origin.
 		const float texel = 2.f * radius / resolution;
-		const float alongRight = centre * right;
-		const float alongUp = centre * up;
+		const math::vec3 fromSnap = centre - iSettings.snapOrigin;
+		const float alongRight = fromSnap * right;
+		const float alongUp = fromSnap * up;
 		centre += right * (std::floor(alongRight / texel) * texel - alongRight) +
 				  up * (std::floor(alongUp / texel) * texel - alongUp);
 

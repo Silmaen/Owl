@@ -566,6 +566,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Windows scenario run exits as soon as its verdict is out, so a hang while the DLLs unload no longer times the test out.
 - A YAML alias inside the node of its own anchor raises a `YamlError` instead of overflowing the stack while the references resolve.
 - A pack layer anchored on a layer the scene disables keeps its place in the project stack instead of leading it, where it took the entities of the first layer and blanked the frame.
+- A radio button (`UiCheckbox` with a `group`) draws the border and the shadow of its `Box`, and takes its place among the shapes of its canvas as the square box does.
+- The shadow edges stay steady on a planet that turns: the texel grid of the cascades goes through its ground (`ShadowCascadeSettings::snapOrigin`).
 
 ### Security
 

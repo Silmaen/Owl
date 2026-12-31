@@ -469,7 +469,8 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 			 .resolution = shadowResolution,
 			 .splitBlend = shadowLight->cascadeSplitBlend,
 			 .splits = shadowLight->cascadeSplits,
-			 .coverageMargin = cachePolicy.isEnabled() ? cachePolicy.coverageMargin : 0.f});
+			 .coverageMargin = cachePolicy.isEnabled() ? cachePolicy.coverageMargin : 0.f,
+			 .snapOrigin = getShadowSnapOrigin(eyeWorld, shadowLight->shadowDistance)});
 	// A kept cascade samples the map and the light camera an earlier frame drew it with.
 	ShadowView* const kept =
 			cachePolicy.isEnabled() ? &getShadowView(shadowResolution, m_shadowCascades.count) : nullptr;
@@ -1497,6 +1498,52 @@ auto SceneRenderer::findShadowAnchor(const math::vec3d& iEye, const float iShado
 	}
 	return {.id = shadowKeyOf(static_cast<entt::entity>(root)),
 			.pose = {.centre = m_scene.getEntityWorldPosition(root)}};
+}
+
+namespace {
+
+// Metres from the eye a snap point is kept: the ground still slides on the grid as it turns, the more the farther.
+constexpr double g_snapPointReach = 100.0;
+
+}// namespace
+
+auto SceneRenderer::getShadowSnapOrigin(const math::vec3d& iEye, const float iShadowDistance) -> math::vec3 {
+	if (m_scene.status == Scene::Status::Editing)
+		return {0.f, 0.f, 0.f};
+	auto found = std::ranges::find(m_shadowSnapPoints, m_drawnTargetCamera, &ShadowSnapPoint::camera);
+	if (found == m_shadowSnapPoints.end()) {
+		m_shadowSnapPoints.push_back({.camera = m_drawnTargetCamera});
+		found = m_shadowSnapPoints.end() - 1;
+	}
+	auto& snap = *found;
+
+	// The nearest planet within reach, read from the planets: the bodies are filled only with the cache on.
+	entt::entity planet = entt::null;
+	renderer::ShadowPose pose{};
+	auto altitude = static_cast<double>(iShadowDistance);
+	for (const auto [handle, planetComponent]: m_scene.m_registry.view<component::Planet>().each()) {
+		if (!planetComponent.m_runtime.surface || !m_scene.isEffectivelyVisible(Entity{handle, &m_scene}, false))
+			continue;
+		const auto frame = toShadowPose(component::getPlanetFrame(m_scene, Entity{handle, &m_scene}));
+		const double height = (iEye - frame.centre).norm() - planetComponent.m_runtime.surface->getMaxSurfaceRadius();
+		if (height < altitude) {
+			altitude = height;
+			planet = handle;
+			pose = frame;
+		}
+	}
+	if (planet == entt::null) {
+		snap.valid = false;
+		return {0.f, 0.f, 0.f};
+	}
+	const uint64_t id = shadowKeyOf(planet);
+	const math::vec3d local = pose.toLocal(iEye);
+	if (!snap.valid || snap.id != id || (local - snap.local).norm() > g_snapPointReach) {
+		snap.id = id;
+		snap.local = local;
+		snap.valid = true;
+	}
+	return toFloatVector(pose.toWorld(snap.local) - getViewOrigin());
 }
 
 auto SceneRenderer::hasStillCaster(const ShadowView& iView, const uint64_t iIgnored) -> bool {

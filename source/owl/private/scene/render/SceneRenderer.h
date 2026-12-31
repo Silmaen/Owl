@@ -789,6 +789,15 @@ private:
 	[[nodiscard]] auto findShadowAnchor(const math::vec3d& iEye, float iShadowDistance) const -> renderer::ShadowAnchor;
 	/**
 	 * @brief
+	 *  The point the shadow texel grid of the cascades goes through: a point kept on the ground of the planet whose
+	 *  ground the eye is near, moving with the planet; the origin of the drawn frame when no planet is near.
+	 * @param[in] iEye World position of the eye.
+	 * @param[in] iShadowDistance Reach of the cascades, in metres.
+	 * @return The point, in the frame of the camera position (`ShadowCascadeSettings::snapOrigin`).
+	 */
+	[[nodiscard]] auto getShadowSnapOrigin(const math::vec3d& iEye, float iShadowDistance) -> math::vec3;
+	/**
+	 * @brief
 	 *  Choose the frame the kept cascades of a view ride this frame: the candidate, or the world while a caster of the
 	 *  cascades stands still in it.
 	 * @param[in,out] ioView The view.
@@ -1575,6 +1584,19 @@ private:
 	std::vector<renderer::ShadowChange> m_worldMeshChanges;
 	/// The casters moving as rigid bodies this light pass.
 	std::vector<renderer::ShadowBody> m_shadowBodies;
+	/// A point of a planet's ground the shadow texel grid of one camera goes through.
+	struct ShadowSnapPoint {
+		/// Camera entity drawing the view, null for the main view.
+		entt::entity camera = entt::null;
+		/// Key of the planet holding the point.
+		uint64_t id = 0;
+		/// The point in the planet frame.
+		math::vec3d local{0.0, 0.0, 0.0};
+		/// Whether a point was taken.
+		bool valid = false;
+	};
+	/// The snap points of the cameras drawn, one per camera.
+	std::vector<ShadowSnapPoint> m_shadowSnapPoints;
 	/// Mesh entities found in the cascades (scratch).
 	std::vector<uint32_t> m_shadowQuery;
 	/// A cell of scattered objects that arrived within the reach of its shadows.
