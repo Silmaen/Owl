@@ -219,24 +219,23 @@ void openDropdown(Scene& ioActive, const Entity& iDropdown, const ui::HudNode& i
 	popup.ownerInHud = iInHud;
 }
 
-// The choice of a row: the popup closes first, then a drop-down takes the row and runs its callback, a menu runs its.
-void chooseRow(Scene& ioActive, const size_t iRow) {
-	const ui::UiPopup popup = ioActive.getUiInputState().popup;
-	closePopup(ioActive);
+// A popup level: 0 is the root, n is its submenu n - 1; a level that does not exist gives the root.
+auto levelAt(ui::UiPopup& ioRoot, const size_t iLevel) -> ui::UiPopup& {
+	return iLevel == 0 || iLevel > ioRoot.submenus.size() ? ioRoot : ioRoot.submenus[iLevel - 1];
+}
+
+auto viewportOf(const math::vec2ui& iViewport) -> math::vec2 {
+	return {static_cast<float>(iViewport.x()), static_cast<float>(iViewport.y())};
+}
+
+// The drop-down that owned the popup takes the row and runs its callback.
+void chooseDropdownRow(Scene& ioActive, const ui::UiPopup& iPopup, const size_t iRow) {
 	const auto row = static_cast<int32_t>(iRow);
-	const std::string text = popup.items[iRow];
-	if (popup.owner == entt::null) {
-		invokeCallback(&ioActive, &ioActive, ioActive.findEntityByUUID(popup.caller), popup.callback,
-					   [row, text](const script::ScriptInstance& iInstance) -> void {
-						   iInstance.setProperty("_menu_index", static_cast<int64_t>(row) + 1);
-						   iInstance.setProperty("_menu_text", text);
-					   });
+	const std::string text = iPopup.items[iRow];
+	Scene* const surface = popupSurface(ioActive, iPopup);
+	if (!surface->isValid(iPopup.owner))
 		return;
-	}
-	Scene* const surface = popupSurface(ioActive, popup);
-	if (!surface->isValid(popup.owner))
-		return;
-	const Entity dropdown{popup.owner, surface};
+	const Entity dropdown{iPopup.owner, surface};
 	if (!dropdown.hasComponent<component::UiDropdown>())
 		return;
 	auto& target = dropdown.getComponent<component::UiDropdown>();
@@ -251,6 +250,87 @@ void chooseRow(Scene& ioActive, const size_t iRow) {
 					   iInstance.setProperty("_dropdown_index", static_cast<int64_t>(row) + 1);
 					   iInstance.setProperty("_dropdown_text", text);
 				   });
+}
+
+// The path of the rows chosen from the root, 1 based and dot separated: "2.3" is row 3 of the submenu of row 2.
+auto menuPath(const ui::UiPopup& iRoot, const size_t iRow) -> std::string {
+	std::string path;
+	const ui::UiPopup* level = &iRoot;
+	for (const auto& submenu: iRoot.submenus) {
+		path += std::to_string(level->hover + 1) + ".";
+		level = &submenu;
+	}
+	return path + std::to_string(iRow + 1);
+}
+
+// Write a check back to the rows the parent level opens, so that the submenu shows it when it opens again.
+void keepSubmenuCheck(const ui::UiPopup& iParent, const size_t iRow, const bool iChecked) {
+	const auto parentRow = static_cast<size_t>(std::max(0, iParent.hover));
+	if (!ui::hasSubmenu(iParent, parentRow) || iRow >= iParent.rows[parentRow].items->size())
+		return;
+	(*iParent.rows[parentRow].items)[iRow].checked = iChecked;
+}
+
+// The choice of a row of a level: deeper levels close, a checked row toggles, a menu closes unless kept open, then runs.
+void chooseRow(Scene& ioActive, const size_t iLevel, const size_t iRow) {
+	auto& live = ioActive.getUiInputState().popup;
+	if (live.owner != entt::null) {
+		const ui::UiPopup dropdownPopup = std::move(live);
+		closePopup(ioActive);
+		chooseDropdownRow(ioActive, dropdownPopup, iRow);
+		return;
+	}
+	ui::closeSubmenus(live, iLevel);
+	auto& active = levelAt(live, iLevel);
+	if (iRow >= active.items.size())
+		return;
+	const ui::UiMenuRow row = iRow < active.rows.size() ? active.rows[iRow] : ui::UiMenuRow{};
+	const bool checkedAfter = row.checked.has_value() && !*row.checked;
+	if (row.checked.has_value()) {
+		active.rows[iRow].checked = checkedAfter;
+		if (iLevel > 0)
+			keepSubmenuCheck(levelAt(live, iLevel - 1), iRow, checkedAfter);
+	}
+	const std::string text = active.items[iRow];
+	const std::string path = menuPath(live, iRow);
+	const std::string callback = live.callback;
+	const auto caller = live.caller;
+	if (!row.keepOpen)
+		closePopup(ioActive);
+	invokeCallback(&ioActive, &ioActive, ioActive.findEntityByUUID(caller), callback,
+				   [index = static_cast<int64_t>(iRow) + 1, text, id = row.id, path,
+					checkedAfter](const script::ScriptInstance& iInstance) -> void {
+					   iInstance.setProperty("_menu_index", index);
+					   iInstance.setProperty("_menu_text", text);
+					   iInstance.setProperty("_menu_id", id);
+					   iInstance.setProperty("_menu_path", path);
+					   iInstance.setProperty("_menu_checked", checkedAfter);
+				   });
+}
+
+// Open the submenu of the hovered row of the deepest level, its first enabled row hovered.
+void openHoveredSubmenu(Scene& ioActive, const math::vec2ui& iViewport) {
+	auto& popup = ioActive.getUiInputState().popup;
+	const size_t depth = popup.submenus.size();
+	const int32_t hover = ui::activePopup(popup).hover;
+	if (hover < 0 || !ui::openSubmenu(popup, depth, static_cast<size_t>(hover), viewportOf(iViewport)))
+		return;
+	ui::movePopupHover(ui::activePopup(popup), 1);
+}
+
+// The deepest level under a point, with the row shown there; the deepest level is tried first.
+struct PopupHit {
+	size_t level = 0;
+	size_t row = 0;
+};
+
+auto popupHit(const ui::UiPopup& iRoot, const math::vec2& iPoint) -> std::optional<PopupHit> {
+	for (size_t level = iRoot.submenus.size() + 1; level-- > 0;) {
+		const auto& popup = level == 0 ? iRoot : iRoot.submenus[level - 1];
+		if (const auto row = ui::popupRowAt(popup, iPoint))
+			return PopupHit{.level = level, .row = *row};
+	}
+	return std::nullopt;
 }
 
 void invokeListCallback(const Scene* iSurface, const Scene* iActive, const Entity& iEntity,
@@ -1411,25 +1491,48 @@ void updatePopupPointer(Scene& ioActive, const ReplayPointer& iPointer, const bo
 		return;
 	}
 	auto& popup = ioActive.getUiInputState().popup;
+	const auto viewport = viewportOf(iPointer.viewport);
 	if (iPointer.wheel.y() != 0.f) {
+		const auto hit = popupHit(popup, iPointer.position);
+		const size_t wheelLevel = hit ? hit->level : popup.submenus.size();
+		auto& level = levelAt(popup, wheelLevel);
 		const int32_t notch = iPointer.wheel.y() > 0.f ? -1 : 1;
-		const auto lastScroll = std::max(0, static_cast<int32_t>(popup.items.size()) - popup.maxVisible);
-		popup.scroll = std::clamp(popup.scroll + notch, 0, lastScroll);
+		const auto lastScroll = std::max(0, static_cast<int32_t>(level.items.size()) - level.maxVisible);
+		const int32_t scroll = std::clamp(level.scroll + notch, 0, lastScroll);
+		if (scroll != level.scroll) {
+			level.scroll = scroll;
+			ui::closeSubmenus(popup, wheelLevel);
+		}
 	}
-	const auto row = ui::popupRowAt(popup, iPointer.position);
+	const auto hit = popupHit(popup, iPointer.position);
 	if (iClicked) {
-		if (!row)
+		if (!hit) {
 			closePopup(ioActive);
-		else if (ui::isPopupRowEnabled(popup, *row))
-			chooseRow(ioActive, *row);
+			return;
+		}
+		const auto& level = levelAt(popup, hit->level);
+		if (!ui::isPopupRowEnabled(level, hit->row))
+			return;
+		if (ui::hasSubmenu(level, hit->row))
+			ui::openSubmenu(popup, hit->level, hit->row, viewport);
+		else
+			chooseRow(ioActive, hit->level, hit->row);
 		return;
 	}
-	if (row && iMouseMoved && ui::isPopupRowEnabled(popup, *row))
-		popup.hover = static_cast<int32_t>(*row);
+	if (!hit || !iMouseMoved || !ui::isPopupRowEnabled(levelAt(popup, hit->level), hit->row))
+		return;
+	// The submenu of a row sets its level's hover itself; a leaf closes the deeper levels first.
+	if (ui::hasSubmenu(levelAt(popup, hit->level), hit->row)) {
+		ui::openSubmenu(popup, hit->level, hit->row, viewport);
+		return;
+	}
+	ui::closeSubmenus(popup, hit->level);
+	levelAt(popup, hit->level).hover = static_cast<int32_t>(hit->row);
 }
 
-// The keyboard and gamepad while a popup is open: up and down move the hover, ui_accept chooses, ui_cancel closes.
-void navigatePopup(Scene& ioActive, const input::ActionFrame& iActions, const float iDeltaTime) {
+// The keyboard and gamepad while a popup is open: the arrows move and open or close the deepest level, accept chooses.
+void navigatePopup(Scene& ioActive, const input::ActionFrame& iActions, const float iDeltaTime,
+				   const math::vec2ui& iViewport) {
 	if (!ioActive.getUiInputState().popup.open)
 		return;
 	if (!popupOwnerLive(ioActive)) {
@@ -1438,26 +1541,41 @@ void navigatePopup(Scene& ioActive, const input::ActionFrame& iActions, const fl
 	}
 	auto& state = ioActive.getUiInputState();
 	const NavInput input = readNavInput(state, iActions, iDeltaTime);
+	const size_t depth = state.popup.submenus.size();
 	if (input.cancel) {
-		closePopup(ioActive);
+		if (depth > 0)
+			ui::closeSubmenus(state.popup, depth - 1);
+		else
+			closePopup(ioActive);
 		return;
 	}
 	if (input.accept) {
-		const auto& popup = state.popup;
-		if (popup.hover >= 0 && ui::isPopupRowEnabled(popup, static_cast<size_t>(popup.hover)))
-			chooseRow(ioActive, static_cast<size_t>(popup.hover));
+		const auto& active = ui::activePopup(state.popup);
+		if (active.hover < 0)
+			return;
+		const auto row = static_cast<size_t>(active.hover);
+		if (!ui::isPopupRowEnabled(active, row))
+			return;
+		if (ui::hasSubmenu(active, row))
+			openHoveredSubmenu(ioActive, iViewport);
+		else
+			chooseRow(ioActive, depth, row);
 		return;
 	}
 	if (input.direction == Direction::Up)
-		ui::movePopupHover(state.popup, -1);
+		ui::movePopupHover(ui::activePopup(state.popup), -1);
 	else if (input.direction == Direction::Down)
-		ui::movePopupHover(state.popup, 1);
+		ui::movePopupHover(ui::activePopup(state.popup), 1);
+	else if (input.direction == Direction::Right)
+		openHoveredSubmenu(ioActive, iViewport);
+	else if (input.direction == Direction::Left && depth > 0)
+		ui::closeSubmenus(state.popup, depth - 1);
 }
 
 void navigateFrame(Scene& ioScene, const math::vec2ui& iViewportSize, const input::ActionFrame& iActions,
 				   const float iDeltaTime) {
 	if (ioScene.getUiInputState().popup.open) {
-		navigatePopup(ioScene, iActions, iDeltaTime);
+		navigatePopup(ioScene, iActions, iDeltaTime, iViewportSize);
 		return;
 	}
 	scrollWithAction(ioScene, iViewportSize, iActions, iDeltaTime);
@@ -1877,7 +1995,7 @@ void UiInputSystem::updatePointer(Scene& ioScene, const ReplayPointer& iPointer)
 	// An open popup takes all the input: the widgets and the windows below it get nothing this frame.
 	if (state.popup.open) {
 		updatePopupPointer(*scene, iPointer, clicked, mouseMoved);
-		navigatePopup(*scene, scene->getActions(), iPointer.deltaTime);
+		navigatePopup(*scene, scene->getActions(), iPointer.deltaTime, iPointer.viewport);
 		state.tooltipWidget = entt::null;
 		state.hoverTime = 0.f;
 		state.consuming = true;

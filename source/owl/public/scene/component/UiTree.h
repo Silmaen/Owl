@@ -48,6 +48,15 @@ struct OWL_API UiTree {
 		int32_t depth{0};
 		/// Whether the children of the node are shown.
 		bool expanded{true};
+		/// Secondary text of the row, right aligned (empty for none).
+		// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
+		std::string detail{};
+		/// Texture reference of the icon at the left of the row, as the scene files write it (empty for none).
+		// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
+		std::string icon{};
+		/// Colour of the text and the detail of the row, the colour of the list when none.
+		// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
+		std::optional<math::vec4> color{};
 	};
 
 	/// The nodes, in display order.
@@ -120,11 +129,20 @@ struct OWL_API UiTree {
 
 	/**
 	 * @brief
-	 *  Rebuild the rows, then the list: its count, its row texts and its selection, which stays on its node (or on the
-	 *  nearest shown ancestor of it). Before any row existed (after a load), the selected index is kept as it is.
+	 *  Rebuild the rows, then the list: its count, the text, detail, icon and colour of each row, and its selection,
+	 *  which stays on its node (or on the nearest shown ancestor of it). Before any row existed (after a load), the
+	 *  selected index is kept as it is.
 	 * @param[in,out] ioList The list of the entity.
 	 */
 	void rebuild(UiList& ioList);
+
+	/**
+	 * @brief
+	 *  Write one shown node into its row of the list, the other rows untouched. A node hidden by a fold is ignored.
+	 * @param[in] iNode Index of the node.
+	 * @param[in,out] ioList The list of the entity, with the rows of `rows`.
+	 */
+	void updateRow(size_t iNode, UiList& ioList) const;
 
 	/**
 	 * @brief

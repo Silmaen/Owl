@@ -12,9 +12,11 @@
 -- UiWindow resizable, collapsible, onMoveCallback, onResizeCallback and onCollapseCallback, UiProgressBar filling
 -- upwards and as a radial gauge.
 -- The Controls window, folded at start: UiCheckbox and its radio group, UiDropdown, UiTree on a UiList
--- (onToggleCallback, ui.get_tree_selected), ui.open_menu with a disabled row.
+-- (onToggleCallback, ui.get_tree_selected; icon, detail and colour of a node), ui.open_menu with a title, a disabled
+-- row, a check mark that keeps the menu open and a submenu.
 
 local leaving = false
+local followed = false
 local frames = 0
 local luaTarget
 local phase = 0
@@ -81,7 +83,8 @@ function on_create()
     gamestate.set("planet", "")
     gamestate.set("part", 0)
     gamestate.set("part_folded", 1)
-    gamestate.set("part_action", 0)
+    gamestate.set("part_action", "none")
+    gamestate.set("part_followed", 0)
     gamestate.set("controls_folded", 1)
     show_draft()
 end
@@ -204,15 +207,30 @@ function on_part_toggled()
     gamestate.set("part_folded", _tree_expanded and 0 or 1)
 end
 
--- The button opens a menu on its right; the disabled row cannot be chosen.
+-- The button opens a menu on its right: the title and the disabled row cannot be chosen, Follow keeps it open.
 function on_part_menu_open()
     local x, y, width = ui.get_rect(ui.find("PartMenu"))
-    ui.open_menu({"Rename", {text = "Duplicate", enabled = false}, "Delete"}, x + width, y, "on_part_menu")
+    ui.open_menu({
+        {text = "Part", header = true},
+        {text = "Rename", id = "rename"},
+        {text = "Duplicate", id = "duplicate", enabled = false},
+        {text = "Follow", id = "follow", checked = followed, keep_open = true},
+        {text = "Send to", items = {
+            {text = "Mars", id = "send_mars"},
+            {text = "Titan", id = "send_titan"},
+        }},
+        {text = "Delete", id = "delete"},
+    }, x + width, y, "on_part_menu", {border_color = {0.4, 0.5, 0.7}, check_color = {0.5, 1, 0.5}})
 end
 
--- The menu's callback: `_menu_index` is the chosen row, 1-based.
+-- The menu's callback: `_menu_id` names the chosen row, `_menu_checked` is its mark after the click.
 function on_part_menu()
-    gamestate.set("part_action", _menu_index)
+    if _menu_id == "follow" then
+        followed = _menu_checked
+        gamestate.set("part_followed", followed and 1 or 0)
+        return
+    end
+    gamestate.set("part_action", _menu_id)
 end
 
 function on_update(dt)

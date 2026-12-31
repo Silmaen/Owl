@@ -1,7 +1,8 @@
 # The Controls window of the HUD widgets scene (1280 x 960 viewport, the HUD scaled by 4/3): the folded window is opened
 # by its fold button, a check box is ticked, the second radio of the mode is picked, a planet is picked in the drop-down
-# (third option), a tree row is selected, the arrow of a folded node is clicked, and the last row
-# of the part menu is chosen, a click on its disabled row doing nothing.
+# (third option), a tree row is selected, the arrow of a folded node is clicked, and in the part
+# menu a click on the disabled row does nothing, Follow is ticked with the menu left open, and Titan is chosen in the
+# submenu of Send to.
 scene: ../../../engine_demo/scenes/hud_widgets.owl
 steps:
   - frames: 5
@@ -30,9 +31,13 @@ steps:
   - expect: {gamestate: part_folded, equals: 0}
   - input: {mouse_pos: [200, 936], frames: 2}
   - input: {mouse: Left, mouse_pos: [200, 936], frames: 2}
+  - input: {mouse_pos: [450, 834], frames: 2}
+  - input: {mouse: Left, mouse_pos: [450, 834], frames: 2}
+  - expect: {gamestate: part_action, equals: none}
+  - input: {mouse_pos: [450, 858], frames: 2}
+  - input: {mouse: Left, mouse_pos: [450, 858], frames: 2}
+  - expect: {gamestate: part_followed, equals: 1}
   - input: {mouse_pos: [450, 882], frames: 2}
-  - input: {mouse: Left, mouse_pos: [450, 882], frames: 2}
-  - expect: {gamestate: part_action, equals: 0}
-  - input: {mouse_pos: [450, 905], frames: 2}
-  - input: {mouse: Left, mouse_pos: [450, 905], frames: 2}
-  - expect: {gamestate: part_action, equals: 3}
+  - input: {mouse_pos: [650, 906], frames: 2}
+  - input: {mouse: Left, mouse_pos: [650, 906], frames: 2}
+  - expect: {gamestate: part_action, equals: send_titan}

@@ -478,14 +478,17 @@ void drawCheckbox(renderer::Renderer& ioRenderer, const component::UiCheckbox& i
 	const math::vec4& idleColor = iCheckbox.hovered ? iCheckbox.hoverColor : iCheckbox.boxColor;
 	const math::vec4& boxColor = iCheckbox.checked ? iCheckbox.checkedColor : idleColor;
 	const math::Transform boxTransform = pixelTransform(boxBounds, iHeight);
+	// A radio circle is a rounded box of the shape order, so the shapes of the canvas stack under it like a square box.
+	const float scale = std::max(iNode.scale, 1e-6f);
 	if (iCheckbox.group.empty())
 		drawStyledBox(ioRenderer, boxTransform, paint(boxColor), iCheckbox.box, BoxPart::Whole, iNode.scale, iEntityId,
 					  iRank, ioOrder);
-	else
-		ioRenderer.get2D().drawCircle({.transform = boxTransform,
-									   .color = paint(boxColor),
-									   .entityId = iEntityId,
-									   .depth = hudDepth(iRank, HudLayer::Circle)});
+	else {
+		component::UiBox circle = iCheckbox.box;
+		circle.cornerRadius = side * 0.5f / scale;
+		drawStyledBox(ioRenderer, boxTransform, paint(boxColor), circle, BoxPart::Whole, iNode.scale, iEntityId, iRank,
+					  ioOrder);
+	}
 	if (iCheckbox.checked) {
 		const float markSide = side * 0.5f;
 		const math::Transform markTransform = pixelTransform(
@@ -495,12 +498,13 @@ void drawCheckbox(renderer::Renderer& ioRenderer, const component::UiCheckbox& i
 		if (iCheckbox.group.empty())
 			ioOrder.drawShape({.transform = markTransform, .color = paint(iCheckbox.markColor), .entityId = iEntityId},
 							  iRank);
-		else
-			// The mark lies on the circle of the box: the text layer draws over the circle layer.
-			ioRenderer.get2D().drawCircle({.transform = markTransform,
-										   .color = paint(iCheckbox.markColor),
-										   .entityId = iEntityId,
-										   .depth = hudDepth(iRank, HudLayer::Text)});
+		else {
+			// The mark of a radio button: a plain rounded box, drawn after the circle in the same shape order.
+			component::UiBox mark;
+			mark.cornerRadius = markSide * 0.5f / scale;
+			drawStyledBox(ioRenderer, markTransform, paint(iCheckbox.markColor), mark, BoxPart::Whole, iNode.scale,
+						  iEntityId, iRank, ioOrder);
+		}
 	}
 	const float gap = side + iCheckbox.spacing * iNode.scale;
 	const component::UiRect::Bounds labelBounds{.position = {bounds.position.x() + gap, bounds.position.y()},
@@ -620,10 +624,11 @@ void drawListRow(renderer::Renderer& ioRenderer, const component::UiList& iList,
 	const component::UiRect::Bounds textBox{.position = {left, iRowBox.position.y()},
 											.size = {std::max(0.f, right - left), iRowBox.size.y()}};
 	const std::string text = row != nullptr ? row->text : std::format("Item {}", iRow + 1);
-	drawBoxedText(ioRenderer, textBox, iScale, iHeight, text, iList.textColor, iList.fontSize,
+	const math::vec4 textColor = row != nullptr ? row->color.value_or(iList.textColor) : iList.textColor;
+	drawBoxedText(ioRenderer, textBox, iScale, iHeight, text, textColor, iList.fontSize,
 				  data::fonts::HorizontalAlignment::Left, iEntityId, iRank);
 	if (row != nullptr && !row->detail.empty())
-		drawBoxedText(ioRenderer, textBox, iScale, iHeight, row->detail, iList.textColor, iList.fontSize,
+		drawBoxedText(ioRenderer, textBox, iScale, iHeight, row->detail, textColor, iList.fontSize,
 					  data::fonts::HorizontalAlignment::Right, iEntityId, iRank);
 }
 
@@ -1108,31 +1113,78 @@ void drawTooltip(renderer::Renderer& ioRenderer, Scene& ioSurface, const Scene::
 				  data::fonts::HorizontalAlignment::Left, -1, 0.f);
 }
 
-// The open popup: its background, then its rows shown, the hovered one highlighted.
-void drawPopup(renderer::Renderer& ioRenderer, const UiPopup& iPopup, const math::vec2ui& iViewport) {
+// One level of an open popup: background, rows, check marks, submenu chevrons, header rules and the frame.
+void drawPopupLevel(renderer::Renderer& ioRenderer, const UiPopup& iPopup, const float iHeight) {
 	constexpr float padding = 6.f;
-	const auto height = static_cast<float>(iViewport.y());
 	const component::UiRect::Bounds box{.position = iPopup.position, .size = iPopup.size};
 	ioRenderer.get2D().drawQuad(
-			{.transform = pixelTransform(box, height), .color = iPopup.backgroundColor, .entityId = -1});
+			{.transform = pixelTransform(box, iHeight), .color = iPopup.backgroundColor, .entityId = -1});
+	const bool withChecks =
+			std::ranges::any_of(iPopup.rows, [](const UiMenuRow& iRow) -> bool { return iRow.checked.has_value(); });
+	const float checkSlot = withChecks ? iPopup.rowHeight * 0.6f : 0.f;
 	const int32_t first = iPopup.scroll;
 	const int32_t last = std::min(static_cast<int32_t>(iPopup.items.size()), first + std::max(1, iPopup.maxVisible));
 	for (int32_t row = first; row < last; ++row) {
+		const auto index = static_cast<size_t>(row);
+		const UiMenuRow* menuRow = index < iPopup.rows.size() ? &iPopup.rows[index] : nullptr;
+		const bool header = menuRow != nullptr && menuRow->header;
 		const component::UiRect::Bounds rowBounds{
 				.position = {iPopup.position.x(),
 							 iPopup.position.y() + static_cast<float>(row - first) * iPopup.rowHeight},
 				.size = {iPopup.size.x(), iPopup.rowHeight}};
-		if (row == iPopup.hover)
+		if (row == iPopup.hover && !header)
 			ioRenderer.get2D().drawQuad(
-					{.transform = pixelTransform(rowBounds, height), .color = iPopup.hoverColor, .entityId = -1});
+					{.transform = pixelTransform(rowBounds, iHeight), .color = iPopup.hoverColor, .entityId = -1});
+		if (menuRow != nullptr && menuRow->checked.value_or(false)) {
+			const float side = iPopup.rowHeight * 0.4f;
+			const component::UiRect::Bounds mark{.position = rowBounds.position +
+															 math::vec2{padding, (rowBounds.size.y() - side) * 0.5f},
+												 .size = {side, side}};
+			ioRenderer.get2D().drawQuad(
+					{.transform = pixelTransform(mark, iHeight), .color = iPopup.checkColor, .entityId = -1});
+		}
+		const float textLeft = padding + checkSlot;
 		const component::UiRect::Bounds textBounds{
-				.position = rowBounds.position + math::vec2{padding, 0.f},
-				.size = {std::max(0.f, rowBounds.size.x() - 2.f * padding), rowBounds.size.y()}};
-		const auto index = static_cast<size_t>(row);
-		drawBoxedText(ioRenderer, textBounds, 1.f, height, iPopup.items[index],
-					  isPopupRowEnabled(iPopup, index) ? iPopup.textColor : iPopup.disabledTextColor, iPopup.fontSize,
+				.position = rowBounds.position + math::vec2{textLeft, 0.f},
+				.size = {std::max(0.f, rowBounds.size.x() - textLeft - padding), rowBounds.size.y()}};
+		const math::vec4* textColor = &iPopup.textColor;
+		if (header)
+			textColor = &iPopup.headerColor;
+		else if (!isPopupRowEnabled(iPopup, index))
+			textColor = &iPopup.disabledTextColor;
+		drawBoxedText(ioRenderer, textBounds, 1.f, iHeight, iPopup.items[index], *textColor, iPopup.fontSize,
 					  data::fonts::HorizontalAlignment::Left, -1, 0.f);
+		if (hasSubmenu(iPopup, index))
+			drawBoxedText(ioRenderer, textBounds, 1.f, iHeight, ">", iPopup.textColor, iPopup.fontSize,
+						  data::fonts::HorizontalAlignment::Right, -1, 0.f);
+		if (header) {
+			const component::UiRect::Bounds rule{.position =
+														 rowBounds.position + math::vec2{0.f, rowBounds.size.y() - 1.f},
+												 .size = {rowBounds.size.x(), 1.f}};
+			ioRenderer.get2D().drawQuad(
+					{.transform = pixelTransform(rule, iHeight), .color = iPopup.headerColor, .entityId = -1});
+		}
 	}
+	if (iPopup.borderColor.w() <= 0.f)
+		return;
+	const auto& position = iPopup.position;
+	const auto& size = iPopup.size;
+	const std::array<component::UiRect::Bounds, 4> edges{{
+			{.position = position, .size = {size.x(), 1.f}},
+			{.position = position + math::vec2{0.f, size.y() - 1.f}, .size = {size.x(), 1.f}},
+			{.position = position, .size = {1.f, size.y()}},
+			{.position = position + math::vec2{size.x() - 1.f, 0.f}, .size = {1.f, size.y()}},
+	}};
+	for (const auto& edge: edges)
+		ioRenderer.get2D().drawQuad(
+				{.transform = pixelTransform(edge, iHeight), .color = iPopup.borderColor, .entityId = -1});
+}
+
+// The open popup: the root, then each submenu open over it, outermost first.
+void drawPopup(renderer::Renderer& ioRenderer, const UiPopup& iPopup, const math::vec2ui& iViewport) {
+	const auto height = static_cast<float>(iViewport.y());
+	drawPopupLevel(ioRenderer, iPopup, height);
+	for (const auto& submenu: iPopup.submenus) drawPopupLevel(ioRenderer, submenu, height);
 }
 
 // A frame just outside the focused widget, in the colour and thickness of its `UiFocus`.

@@ -13,6 +13,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace owl::scene::ui {
 
@@ -22,6 +24,11 @@ namespace {
 auto visibleCount(const UiPopup& iPopup) -> int32_t {
 	const auto total = static_cast<int32_t>(iPopup.items.size());
 	return std::max(0, std::min(std::max(1, iPopup.maxVisible), total - iPopup.scroll));
+}
+
+// The popup of a level: 0 is the root, n is the submenu n - 1. The level must exist.
+auto levelOf(UiPopup& ioRoot, const size_t iLevel) -> UiPopup& {
+	return iLevel == 0 ? ioRoot : ioRoot.submenus[iLevel - 1];
 }
 
 // Scroll the list so that the hovered row is shown, staying inside the list.
@@ -50,6 +57,8 @@ auto placePopup(const math::vec2& iAnchorPosition, const math::vec2& iAnchorSize
 
 auto isPopupRowEnabled(const UiPopup& iPopup, const size_t iRow) -> bool {
 	if (iRow >= iPopup.items.size())
+		return false;
+	if (iRow < iPopup.rows.size() && iPopup.rows[iRow].header)
 		return false;
 	return iPopup.enabledItems.empty() || iRow >= iPopup.enabledItems.size() || iPopup.enabledItems[iRow];
 }
@@ -85,5 +94,75 @@ void movePopupHover(UiPopup& ioPopup, const int32_t iStep) {
 	}
 	ioPopup.hover = -1;
 }
+
+void setPopupRows(UiPopup& ioPopup, std::vector<UiMenuRow> iRows) {
+	ioPopup.items.clear();
+	ioPopup.enabledItems.clear();
+	ioPopup.items.reserve(iRows.size());
+	ioPopup.enabledItems.reserve(iRows.size());
+	for (const auto& row: iRows) {
+		ioPopup.items.push_back(row.text);
+		ioPopup.enabledItems.push_back(row.enabled && !row.header);
+	}
+	ioPopup.rows = std::move(iRows);
+}
+
+auto hasSubmenu(const UiPopup& iPopup, const size_t iRow) -> bool {
+	return iRow < iPopup.rows.size() && iPopup.rows[iRow].items != nullptr && !iPopup.rows[iRow].items->empty();
+}
+
+auto openSubmenu(UiPopup& ioRoot, const size_t iLevel, const size_t iRow, const math::vec2& iViewport) -> bool {
+	if (iLevel > ioRoot.submenus.size())
+		return false;
+	// The parent's values are copied before `submenus` may grow, which would invalidate the reference.
+	const UiPopup& parent = levelOf(ioRoot, iLevel);
+	if (!isPopupRowEnabled(parent, iRow) || !hasSubmenu(parent, iRow))
+		return false;
+	if (ioRoot.submenus.size() > iLevel && parent.hover == static_cast<int32_t>(iRow))
+		return true;
+	const math::vec2 parentPosition = parent.position;
+	const math::vec2 parentSize = parent.size;
+	const float rowHeight = parent.rowHeight;
+	const auto slot = static_cast<float>(static_cast<int32_t>(iRow) - parent.scroll);
+	UiPopup child;
+	child.open = true;
+	child.fontSize = parent.fontSize;
+	child.rowHeight = parent.rowHeight;
+	child.maxVisible = parent.maxVisible;
+	child.backgroundColor = parent.backgroundColor;
+	child.hoverColor = parent.hoverColor;
+	child.textColor = parent.textColor;
+	child.disabledTextColor = parent.disabledTextColor;
+	child.headerColor = parent.headerColor;
+	child.checkColor = parent.checkColor;
+	child.borderColor = parent.borderColor;
+	child.callback = parent.callback;
+	child.caller = parent.caller;
+	setPopupRows(child, *parent.rows[iRow].items);
+	const auto shown = static_cast<float>(std::min(static_cast<int32_t>(child.items.size()), child.maxVisible));
+	const float width = parentSize.x();
+	const float height = shown * rowHeight;
+	float x = parentPosition.x() + parentSize.x();
+	float y = parentPosition.y() + slot * rowHeight;
+	if (iViewport.x() > 0.f && iViewport.y() > 0.f) {
+		if (x + width > iViewport.x())
+			x = parentPosition.x() - width;
+		x = std::clamp(x, 0.f, std::max(0.f, iViewport.x() - width));
+		y = std::clamp(y, 0.f, std::max(0.f, iViewport.y() - height));
+	}
+	child.size = {width, height};
+	child.position = {x, y};
+	closeSubmenus(ioRoot, iLevel);
+	levelOf(ioRoot, iLevel).hover = static_cast<int32_t>(iRow);
+	ioRoot.submenus.push_back(std::move(child));
+	return true;
+}
+
+void closeSubmenus(UiPopup& ioRoot, const size_t iLevel) {
+	if (iLevel < ioRoot.submenus.size())
+		ioRoot.submenus.resize(iLevel);
+}
+
+auto activePopup(UiPopup& ioRoot) -> UiPopup& { return ioRoot.submenus.empty() ? ioRoot : ioRoot.submenus.back(); }
 
 }// namespace owl::scene::ui

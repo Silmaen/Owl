@@ -445,6 +445,14 @@ INSTANTIATE_TEST_SUITE_P(HudFocus, RenderImage,
 												iInfo.param.size.x(), iInfo.param.size.y());
 						 });
 
+// Radio buttons over flat and rounded panels and buttons: the circle and its mark over the shape, the border of the box
+// drawn around the circle.
+INSTANTIATE_TEST_SUITE_P(HudRadio, RenderImage,
+						 testing::Values(RenderCase{"hud_radio", "vulkan"}, RenderCase{"hud_radio", "opengl"}),
+						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
+							 return std::format("{}_{}", iInfo.param.scene, iInfo.param.backend);
+						 });
+
 // HUD text under a shrinking scale mode (reference 1280x720 shown at 480x270): the glyphs keep a legible height (the
 // text scale floor) and are smoothed by the supersampled MSDF coverage.
 INSTANTIATE_TEST_SUITE_P(HudText, RenderImage,

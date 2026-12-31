@@ -882,6 +882,10 @@ void scanEntityTextures(const core::YamlNode& iEntity, const std::string& iScene
 		  std::pair{"UiWindow", "unfoldIcon"}})
 		if (auto node = iEntity[component]; node)
 			addTextureField(node, field);
+	if (const auto tree = iEntity["UiTree"]; tree && tree["nodes"] && tree["nodes"].isSequence())
+		for (const auto node: tree["nodes"])
+			if (node["icon"] && !node["icon"].as<std::string>().empty())
+				addTextureField(node, "icon");
 	if (const auto text = iEntity["UiText"]; text && text["markup"] && text["markup"].as<bool>() && text["text"])
 		for (const auto& span: data::fonts::parseRichText(text["text"].as<std::string>()).spans)
 			if (!span.icon.empty())

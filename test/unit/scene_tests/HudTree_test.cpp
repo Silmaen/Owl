@@ -13,6 +13,7 @@
 #include <input/ActionMap.h>
 #include <input/InputFrame.h>
 #include <input/KeyCodes.h>
+#include <math/vectors.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/UiInputSystem.h>
@@ -20,6 +21,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -215,4 +217,58 @@ TEST_F(HudTreeTest, theSelectionFollowsItsNodeWhenRowsAppear) {
 	EXPECT_EQ(list.itemCount, 3u);
 	EXPECT_EQ(list.selectedIndex, 2);
 	EXPECT_EQ(tree.nodeOfRow(2).value_or(size_t{99}), 2u);
+}
+
+TEST(HudTree, detailIconAndColourFollowTheirNodeThroughAFold) {
+	UiTree tree;
+	tree.nodes = {node("Root", 0, true), node("Leaf", 1, true), node("Other", 0, true)};
+	tree.nodes[1].detail = "42";
+	tree.nodes[1].icon = "icons/leaf.png";
+	tree.nodes[1].color = math::vec4{1.f, 0.f, 0.f, 1.f};
+	UiList list;
+	tree.rebuild(list);
+	ASSERT_EQ(list.rows.size(), 3u);
+	EXPECT_EQ(list.rows[1].detail, "42");
+	EXPECT_EQ(list.rows[1].iconReference, "icons/leaf.png");
+	ASSERT_TRUE(list.rows[1].color.has_value());
+	EXPECT_FLOAT_EQ(list.rows[1].color->x(), 1.f);
+	EXPECT_FLOAT_EQ(list.rows[1].color->y(), 0.f);
+	EXPECT_FALSE(list.rows[0].color.has_value());
+	EXPECT_TRUE(list.rows[0].detail.empty());
+	EXPECT_TRUE(list.rows[0].iconReference.empty());
+
+	tree.setExpanded(0, false);
+	tree.rebuild(list);
+	ASSERT_EQ(list.rows.size(), 2u);
+	EXPECT_EQ(list.rows[1].text, "Other");
+	EXPECT_TRUE(list.rows[1].detail.empty());
+	EXPECT_TRUE(list.rows[1].iconReference.empty());
+	EXPECT_FALSE(list.rows[1].color.has_value());
+
+	tree.setExpanded(0, true);
+	tree.rebuild(list);
+	ASSERT_EQ(list.rows.size(), 3u);
+	EXPECT_EQ(list.rows[1].text, "Leaf");
+	EXPECT_EQ(list.rows[1].detail, "42");
+	EXPECT_EQ(list.rows[1].iconReference, "icons/leaf.png");
+	ASSERT_TRUE(list.rows[1].color.has_value());
+	EXPECT_FLOAT_EQ(list.rows[1].color->x(), 1.f);
+	EXPECT_FLOAT_EQ(list.rows[1].color->y(), 0.f);
+}
+
+TEST(HudTree, updateRowChangesOneShownNodeOnly) {
+	UiTree tree;
+	tree.nodes = {node("Root", 0, true), node("Leaf", 1, true), node("Other", 0, true)};
+	UiList list;
+	tree.rebuild(list);
+	tree.nodes[1].detail = "7";
+	tree.nodes[2].detail = "8";
+	tree.updateRow(1, list);
+	EXPECT_EQ(list.rows[1].detail, "7");
+	EXPECT_TRUE(list.rows[2].detail.empty());
+	tree.setExpanded(0, false);
+	tree.rebuild(list);
+	tree.updateRow(1, list);// hidden by the fold: nothing changes
+	EXPECT_EQ(list.rows[1].text, "Other");
+	EXPECT_EQ(list.rows[1].detail, "8");
 }

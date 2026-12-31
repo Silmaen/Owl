@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace owl;
@@ -278,5 +279,165 @@ TEST_F(HudDropdownTest, aClickOnADisabledMenuRowKeepsTheMenuOpen) {
 	click(scn, {110.f, 160.f});
 	EXPECT_TRUE(popup.open);
 	click(scn, {110.f, 130.f});
+	EXPECT_FALSE(popup.open);
+}
+
+namespace {
+
+// A plain menu row of the text.
+auto menuRow(const std::string& iText) -> scene::ui::UiMenuRow {
+	scene::ui::UiMenuRow row;
+	row.text = iText;
+	return row;
+}
+
+// A menu row opening a submenu of two rows, `a` and `b`.
+auto submenuRow(const std::string& iText) -> scene::ui::UiMenuRow {
+	auto row = menuRow(iText);
+	row.items = mkShared<std::vector<scene::ui::UiMenuRow>>(std::vector{menuRow("a"), menuRow("b")});
+	return row;
+}
+
+// A menu of the rows at (100, 124), one row of 24 pixels each.
+auto makeMenu(std::vector<scene::ui::UiMenuRow> iRows) -> UiPopup {
+	UiPopup popup = makePopup(0, 8);
+	scene::ui::setPopupRows(popup, std::move(iRows));
+	popup.size = {120.f, 24.f * static_cast<float>(popup.items.size())};
+	return popup;
+}
+
+}// namespace
+
+TEST(HudPopup, setPopupRowsSkipsTheHeadersAndTheDisabledRows) {
+	auto title = menuRow("Title");
+	title.header = true;
+	auto off = menuRow("Off");
+	off.enabled = false;
+	const auto popup = makeMenu({title, menuRow("Open"), off});
+	EXPECT_EQ(popup.items.size(), 3U);
+	EXPECT_EQ(popup.items[1], "Open");
+	EXPECT_FALSE(scene::ui::isPopupRowEnabled(popup, 0));
+	EXPECT_TRUE(scene::ui::isPopupRowEnabled(popup, 1));
+	EXPECT_FALSE(scene::ui::isPopupRowEnabled(popup, 2));
+}
+
+TEST(HudPopup, openSubmenuPlacesItRightOfItsRow) {
+	auto root = makeMenu({submenuRow("Open"), menuRow("Quit")});
+	ASSERT_TRUE(scene::ui::openSubmenu(root, 0, 0, {800.f, 600.f}));
+	ASSERT_EQ(root.submenus.size(), 1U);
+	EXPECT_FLOAT_EQ(root.submenus[0].position.x(), 220.f);
+	EXPECT_FLOAT_EQ(root.submenus[0].position.y(), 124.f);
+	EXPECT_EQ(scene::ui::activePopup(root).items.size(), 2U);
+}
+
+TEST(HudPopup, openSubmenuFlipsToTheLeftWhenItDoesNotFitRight) {
+	auto root = makeMenu({submenuRow("Open")});
+	root.position = {700.f, 124.f};
+	ASSERT_TRUE(scene::ui::openSubmenu(root, 0, 0, {800.f, 600.f}));
+	EXPECT_FLOAT_EQ(root.submenus[0].position.x(), 580.f);
+}
+
+TEST(HudPopup, openSubmenuStaysInsideTheViewport) {
+	auto root = makeMenu({menuRow("Quit"), submenuRow("Open")});
+	root.position = {100.f, 570.f};
+	ASSERT_TRUE(scene::ui::openSubmenu(root, 0, 1, {800.f, 600.f}));
+	EXPECT_FLOAT_EQ(root.submenus[0].position.y(), 552.f);
+}
+
+TEST(HudPopup, openSubmenuIsANoOpForADisabledRowOrOneWithoutItems) {
+	auto off = submenuRow("Off");
+	off.enabled = false;
+	auto root = makeMenu({off, menuRow("Quit")});
+	EXPECT_FALSE(scene::ui::openSubmenu(root, 0, 0, {800.f, 600.f}));
+	EXPECT_FALSE(scene::ui::openSubmenu(root, 0, 1, {800.f, 600.f}));
+	EXPECT_TRUE(root.submenus.empty());
+}
+
+TEST(HudPopup, openingTheOpenSubmenuAgainKeepsIt) {
+	auto root = makeMenu({submenuRow("Open")});
+	ASSERT_TRUE(scene::ui::openSubmenu(root, 0, 0, {800.f, 600.f}));
+	EXPECT_TRUE(scene::ui::openSubmenu(root, 0, 0, {800.f, 600.f}));
+	EXPECT_EQ(root.submenus.size(), 1U);
+}
+
+TEST(HudPopup, closeSubmenusClosesTheDeeperLevelsOnly) {
+	auto deep = submenuRow("Deep");
+	auto root = makeMenu({menuRow("Open")});
+	root.rows[0].items = mkShared<std::vector<scene::ui::UiMenuRow>>(std::vector{deep, menuRow("x")});
+	ASSERT_TRUE(scene::ui::openSubmenu(root, 0, 0, {800.f, 600.f}));
+	ASSERT_TRUE(scene::ui::openSubmenu(root, 1, 0, {800.f, 600.f}));
+	ASSERT_EQ(root.submenus.size(), 2U);
+	EXPECT_EQ(scene::ui::activePopup(root).items[0], "a");
+	scene::ui::closeSubmenus(root, 1);
+	ASSERT_EQ(root.submenus.size(), 1U);
+	EXPECT_EQ(scene::ui::activePopup(root).items[0], "Deep");
+	scene::ui::closeSubmenus(root, 0);
+	EXPECT_TRUE(root.submenus.empty());
+}
+
+TEST_F(HudDropdownTest, aPointerOpensASubmenuAndChoosesItsLeaf) {
+	scene::Scene scn;
+	scn.status = scene::Scene::Status::Playing;
+	makeCanvas(scn);
+	auto& popup = scn.getUiInputState().popup;
+	popup = makeMenu({submenuRow("Open"), menuRow("Quit")});
+	click(scn, {110.f, 130.f});
+	ASSERT_EQ(popup.submenus.size(), 1U);
+	EXPECT_TRUE(popup.open);
+	click(scn, {230.f, 160.f});
+	EXPECT_FALSE(popup.open);
+}
+
+TEST_F(HudDropdownTest, aKeepOpenRowToggleItsCheckAndLeavesTheMenuOpen) {
+	scene::Scene scn;
+	scn.status = scene::Scene::Status::Playing;
+	makeCanvas(scn);
+	auto& popup = scn.getUiInputState().popup;
+	auto sound = menuRow("Sound");
+	sound.checked = false;
+	sound.keepOpen = true;
+	popup = makeMenu({sound, menuRow("Quit")});
+	click(scn, {110.f, 130.f});
+	EXPECT_TRUE(popup.open);
+	ASSERT_TRUE(popup.rows[0].checked.has_value());
+	EXPECT_TRUE(*popup.rows[0].checked);
+	click(scn, {110.f, 130.f});
+	EXPECT_TRUE(popup.open);
+	EXPECT_FALSE(*popup.rows[0].checked);
+}
+
+TEST_F(HudDropdownTest, aCheckOfASubmenuIsKeptWhenItOpensAgain) {
+	scene::Scene scn;
+	scn.status = scene::Scene::Status::Playing;
+	makeCanvas(scn);
+	auto& popup = scn.getUiInputState().popup;
+	auto view = submenuRow("View");
+	view.items->front().checked = false;
+	view.items->front().keepOpen = true;
+	popup = makeMenu({view});
+	click(scn, {110.f, 130.f});
+	click(scn, {230.f, 130.f});
+	scene::ui::closeSubmenus(popup, 0);
+	ASSERT_TRUE(scene::ui::openSubmenu(popup, 0, 0, {800.f, 600.f}));
+	EXPECT_EQ(popup.submenus[0].rows[0].checked, std::optional{true});
+}
+
+TEST_F(HudDropdownTest, theArrowKeysOpenAndCloseASubmenu) {
+	scene::Scene scn;
+	scn.status = scene::Scene::Status::Playing;
+	makeCanvas(scn);
+	auto& popup = scn.getUiInputState().popup;
+	popup = makeMenu({submenuRow("Open"), menuRow("Quit")});
+	popup.hover = 0;
+	tap(scn, input::key::Right);
+	ASSERT_EQ(popup.submenus.size(), 1U);
+	EXPECT_EQ(scene::ui::activePopup(popup).hover, 0);
+	tap(scn, input::key::Left);
+	EXPECT_TRUE(popup.submenus.empty());
+	tap(scn, input::key::Right);
+	tap(scn, input::key::Escape);
+	EXPECT_TRUE(popup.submenus.empty());
+	EXPECT_TRUE(popup.open);
+	tap(scn, input::key::Escape);
 	EXPECT_FALSE(popup.open);
 }

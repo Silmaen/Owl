@@ -171,6 +171,13 @@ auto styledWidget(UiStyleRef& ioRef) -> StyledWidget {
 
 auto colorData(math::vec4& ioColor) -> float* { return ioColor.data(); }
 
+// The texture a node icon reference names, null when it is empty or no application runs.
+auto nodeIcon(const std::string& iReference) -> shared<renderer::gpu::Texture2D> {
+	if (iReference.empty() || !app::Application::instanced())
+		return nullptr;
+	return app::Application::get().getRenderer().getTexture(iReference);
+}
+
 // The style picker of a widget: the styles of the theme of the inspected scene.
 void stylePicker(StyledWidget& ioWidget) {
 	auto& name = ioWidget.ref.name;
@@ -793,6 +800,20 @@ void renderProps(UiTree& ioComponent) {
 			fieldTooltip("Depth of the node, 0 for a root.");
 			prop::Checkbox("Expanded", &node.expanded);
 			fieldTooltip("Whether the children of the node are shown.");
+			prop::InputText("Detail", &node.detail);
+			fieldTooltip("Secondary text of the row, right aligned; empty for none.");
+			auto icon = nodeIcon(node.icon);
+			if (widgets::textureField("Icon", icon))
+				node.icon = icon ? icon->getSerializeString() : std::string{};
+			fieldTooltip("Icon drawn at the left of the row; the row has no icon when empty.");
+			bool ownColor = node.color.has_value();
+			if (prop::Checkbox("Own Color", &ownColor))
+				node.color = ownColor ? std::optional{math::vec4{1.f, 1.f, 1.f, 1.f}} : std::optional<math::vec4>{};
+			fieldTooltip("Colour of the text and the detail of this row, in place of the list's text colour.");
+			if (node.color) {
+				prop::ColorEdit4("Color", colorData(*node.color));
+				fieldTooltip("Colour of the text and the detail of this row.");
+			}
 			if (ImGui::SmallButton("Remove Node"))
 				removed = index;
 			ImGui::TreePop();

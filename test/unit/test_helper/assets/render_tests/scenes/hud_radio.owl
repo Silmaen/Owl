@@ -1,0 +1,123 @@
+Scene: RenderTestHudRadio
+EnabledRenderers:
+- {Name: raycast_world, Enabled: false}
+Entities:
+- Entity: 9400000000000000139
+  Tag: {tag: FlatOff}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000138}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [120, 24], offset: [4, 4]}
+  UiCheckbox: {label: Flat off, checked: false, group: mode, boxSize: 20, fontSize: 12}
+- Entity: 9400000000000000137
+  Tag: {tag: FlatOn}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000136}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [120, 24], offset: [4, 4]}
+  UiCheckbox: {label: Flat on, checked: true, group: mode, boxSize: 20, fontSize: 12, Box: {cornerRadius: 4, borderWidth: 2, borderColor: [0.96, 0.7, 0.07, 1]}}
+- Entity: 9400000000000000135
+  Tag: {tag: RoundOff}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000134}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [120, 24], offset: [4, 4]}
+  UiCheckbox: {label: Round off, checked: false, group: side, boxSize: 20, fontSize: 12, Box: {cornerRadius: 4, borderWidth: 2, borderColor: [0.96, 0.7, 0.07, 1]}}
+- Entity: 9400000000000000133
+  Tag: {tag: RoundOn}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000132}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [120, 24], offset: [4, 4]}
+  UiCheckbox: {label: Round on, checked: true, group: side, boxSize: 20, fontSize: 12}
+- Entity: 9400000000000000138
+  Tag: {tag: FlatPanel}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000126}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [140, 32], offset: [10, 20]}
+  UiPanel: {color: [0.15, 0.35, 0.65, 1]}
+- Entity: 9400000000000000136
+  Tag: {tag: FlatButton}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000126}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [140, 32], offset: [10, 70]}
+  UiButton: {normalColor: [0.15, 0.35, 0.65, 1], hoverColor: [0.25, 0.45, 0.75, 1], pressedColor: [0.1, 0.25, 0.5, 1], disabledColor: [0.15, 0.15, 0.15, 0.5], onClickCallback: ''}
+- Entity: 9400000000000000134
+  Tag: {tag: RoundPanel}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000126}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [140, 32], offset: [165, 20]}
+  UiPanel: {color: [0.15, 0.35, 0.65, 1], Box: {cornerRadius: 8}}
+- Entity: 9400000000000000132
+  Tag: {tag: RoundButton}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 9400000000000000126}
+  UiRect: {anchorMin: [0, 0], anchorMax: [0, 0], pivot: [0, 0], size: [140, 32], offset: [165, 70]}
+  UiButton: {normalColor: [0.15, 0.35, 0.65, 1], hoverColor: [0.25, 0.45, 0.75, 1], pressedColor: [0.1, 0.25, 0.5, 1], disabledColor: [0.15, 0.15, 0.15, 0.5], onClickCallback: '', Box: {cornerRadius: 8}}
+- Entity: 9400000000000000126
+  Tag: {tag: HudCanvas}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Canvas:
+    space: ScreenOverlay
+    sortOrder: 0
+    referenceResolution: [320, 180]
+    scaleMode: ScaleWithHeight
+- Entity: 9400000000000000122
+  Tag: {tag: Background}
+  Transform:
+    translation: [0, 0, -1]
+    rotation: [0, 0, 0]
+    scale: [30, 20, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  BackgroundTexture:
+    mode: 0
+    type: 0
+    color: [0.16, 0.30, 0.20, 1]
+    topColor: [0.35, 0.50, 0.60, 1]
+- Entity: 9400000000000000121
+  Tag: {tag: MainCamera}
+  Transform:
+    translation: [0, 0, 5]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Camera:
+    camera: {projectionType: Orthographic, perspectiveFOV: 0.785398185, perspectiveNear: 0.00999999978, perspectiveFar: 1000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: true
+    fixedAspectRatio: false

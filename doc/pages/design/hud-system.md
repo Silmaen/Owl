@@ -212,9 +212,17 @@ Keyboard and gamepad focus on buttons and sliders, driven by the built-in `ui_up
   `Scene::UiInputState::popup`); opening one replaces the open one. While it is open it takes the mouse and the
   navigation before the windows and the widgets: `ui_up` / `ui_down` move the hover over the enabled rows, `ui_accept`
   or a click on an enabled row chooses it, `ui_cancel` or a click outside closes it, and the wheel scrolls it.
-  Choosing closes it first; then a drop-down sets its selection and runs its callback, and a menu calls its Lua function
-  with `_menu_index` and `_menu_text`. The list of a drop-down closes when its drop-down is removed, hidden or disabled;
-  a menu has no owner and stays open until it is chosen, closed by `ui.close_menu`, or replaced.
+  A menu's rows can carry a submenu (`ui::UiMenuRow::items`): the submenus are `UiPopup::submenus` of the root, each
+  placed right of its row and flipped left when it does not fit, and `ui_right` (or accept on such a row) opens the
+  deepest one, `ui_left` closes it. Hovering a row of a level opens its submenu and closes the deeper ones; a header or
+  disabled row is never hovered. Choosing closes the menu first, unless the row is `keepOpen`, after its `checked`
+  state is toggled; then a drop-down sets its selection and runs its callback, and a menu calls its Lua function with
+  `_menu_index`, `_menu_text`, `_menu_id`, `_menu_path` and `_menu_checked`. The list of a drop-down closes when its
+  drop-down is removed, hidden or disabled; a menu has no owner and stays open until it is chosen, closed by
+  `ui.close_menu`, or replaced.
+- **Look of a menu.** A row with a check state reserves a slot at its left for a filled mark in `checkColor`; a row with
+  a submenu shows a `>` at its right end; a header row draws in `headerColor` with a rule under it; `borderColor` with a
+  non-zero alpha draws a 1 pixel frame around each level.
 - **Look.** A focused button draws as hovered and a frame in the `UiFocus` colour and thickness (default gold, 2
   reference pixels) is drawn just outside it, over the windows, in the HUD pass overlay.
 - **Lua.** `ui.set_focus(id)`, `ui.get_focus()`, and `UiFocus::onFocusCallback`, called with `_focused_entity` when the
@@ -246,6 +254,10 @@ Keyboard and gamepad focus on buttons and sliders, driven by the built-in `ui_up
   (`_list_entity`, `_row_index`, 1-based), so a script builds the row it is asked for and nothing else. A row not filled
   shows `Item N`. `ui.list_invalidate` binds the rows in view again after the data changed. There is no row template
   entity: the rows are drawn by the engine, which keeps a row at a few quads.
+- **`UiTree`.** A `UiTree` writes its shown nodes into the rows of the `UiList` of its entity (`UiTree::rebuild`): the
+  text, the detail, the icon reference and the colour of each node; a row whose icon reference changes drops its
+  resolved texture, the draw resolves the new one. `UiTree::updateRow` rewrites one shown row, which
+  `ui.set_tree_node` uses to change one node without a rebuild.
 - **`UiTable`.** A table over the `UiList` of its entity: the list gives the rows, the scroll and the selection, the table
   a header of weighted columns (`UiTableColumn`), the cells (`rows`) and the sort. `HudLayout` takes `headerHeight` off
   the top of the list viewport (`HudScroll::headerHeight`), so the scroll, the row hit test and the bar work on the

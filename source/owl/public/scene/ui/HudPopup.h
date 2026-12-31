@@ -24,6 +24,30 @@ namespace owl::scene::ui {
 
 /**
  * @brief
+ *  One row of a menu a script opens, with the state and the behaviour a plain text row lacks.
+ *
+ * A row with `items` opens a submenu when it is chosen by the pointer or the keyboard. A header row shows its text
+ * only and cannot be chosen. A row with `keepOpen` leaves the menu open after it runs its callback.
+ */
+struct OWL_API UiMenuRow {
+	/// Text of the row.
+	std::string text;
+	/// Identifier the script gives the row, empty for none.
+	std::string id;
+	/// Whether the row can be chosen.
+	bool enabled = true;
+	/// Check state of the row, nothing when the row has no check mark.
+	std::optional<bool> checked;
+	/// Whether the row is a title: shown in the header colour, never chosen.
+	bool header = false;
+	/// Whether choosing the row keeps the menu open.
+	bool keepOpen = false;
+	/// Rows of the submenu this row opens, shared with the level showing them; null or empty for none.
+	shared<std::vector<UiMenuRow>> items;
+};
+
+/**
+ * @brief
  *  The popup list shared by the drop-down widgets and the menus a script opens.
  *
  * Only one popup is open per scene. While it is open it takes the mouse and the navigation before the windows and the
@@ -60,6 +84,12 @@ struct OWL_API UiPopup {
 	math::vec4 textColor{1.f, 1.f, 1.f, 1.f};
 	/// Colour of the text of a disabled row.
 	math::vec4 disabledTextColor{0.5f, 0.5f, 0.5f, 1.f};
+	/// Colour of the text of a header row and of its underline.
+	math::vec4 headerColor{0.7f, 0.85f, 1.f, 1.f};
+	/// Colour of the check mark of a checked row.
+	math::vec4 checkColor{0.4f, 0.8f, 1.f, 1.f};
+	/// Colour of the 1 pixel frame around the popup, none when its alpha is 0.
+	math::vec4 borderColor{0.f, 0.f, 0.f, 0.f};
 	/// Drop-down that opened the popup (`entt::null` for a script menu).
 	entt::entity owner = entt::null;
 	/// Whether `owner` belongs to the HUD asset rather than to the scene.
@@ -68,6 +98,10 @@ struct OWL_API UiPopup {
 	std::string callback;
 	/// Entity whose script opened the menu, its script is asked for `callback` first (0 for a scene script).
 	core::UUID caller{0};
+	/// Rows of a script menu, same order as `items`; empty for a drop-down.
+	std::vector<UiMenuRow> rows;
+	/// Submenus open over this popup, outermost first; only the root popup holds them.
+	std::vector<UiPopup> submenus;
 };
 
 /**
@@ -107,5 +141,53 @@ OWL_API auto popupRowAt(const UiPopup& iPopup, const math::vec2& iPoint) -> std:
  * @param[in] iStep Direction: negative to move up, positive to move down (only its sign is used).
  */
 OWL_API void movePopupHover(UiPopup& ioPopup, int32_t iStep);
+
+/**
+ * @brief
+ *  Fill the rows of a popup, and its items and enabled flags from them.
+ *
+ * A header row is never enabled.
+ * @param[in,out] ioPopup The popup.
+ * @param[in] iRows The rows, in display order.
+ */
+OWL_API void setPopupRows(UiPopup& ioPopup, std::vector<UiMenuRow> iRows);
+
+/**
+ * @brief
+ *  Whether a row of a popup opens a submenu.
+ * @param[in] iPopup The popup.
+ * @param[in] iRow The row, 0 based.
+ * @return False when the row is out of range or has no items.
+ */
+OWL_API auto hasSubmenu(const UiPopup& iPopup, size_t iRow) -> bool;
+
+/**
+ * @brief
+ *  Open the submenu of a row of a level of the popup, and close the levels deeper than that row's level.
+ *
+ * Level 0 is the root popup, level n is `submenus[n - 1]`. Opening the submenu already open for the row keeps it.
+ * @param[in,out] ioRoot The root popup.
+ * @param[in] iLevel The level holding the row.
+ * @param[in] iRow The row, 0 based.
+ * @param[in] iViewport Size of the viewport, in pixels; placement is not clamped when it is empty.
+ * @return False, and nothing changes, when the level does not exist or the row is disabled or has no items.
+ */
+OWL_API auto openSubmenu(UiPopup& ioRoot, size_t iLevel, size_t iRow, const math::vec2& iViewport) -> bool;
+
+/**
+ * @brief
+ *  Close the levels deeper than a level of the popup.
+ * @param[in,out] ioRoot The root popup.
+ * @param[in] iLevel The level left open, 0 for the root.
+ */
+OWL_API void closeSubmenus(UiPopup& ioRoot, size_t iLevel);
+
+/**
+ * @brief
+ *  The deepest open level of the popup, the one that takes the keyboard.
+ * @param[in,out] ioRoot The root popup.
+ * @return The last submenu, or the root when none is open.
+ */
+OWL_API auto activePopup(UiPopup& ioRoot) -> UiPopup&;
 
 }// namespace owl::scene::ui

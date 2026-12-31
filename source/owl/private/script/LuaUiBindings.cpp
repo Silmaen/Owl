@@ -627,6 +627,79 @@ auto menuOption(lua_State* iState, const int iTable, const char* iName, const fl
 	return value > 0.f ? value : iDefault;
 }
 
+auto readColorTable(lua_State* iState, int iIndex) -> math::vec4;
+
+// A boolean field of a menu row or option table, or its default when the table leaves it out.
+auto menuBool(lua_State* iState, const int iTable, const char* iName, const bool iDefault) -> bool {
+	lua_getfield(iState, iTable, iName);
+	const bool value = lua_isnil(iState, -1) != 0 ? iDefault : lua_toboolean(iState, -1) != 0;
+	lua_pop(iState, 1);
+	return value;
+}
+
+// A colour of the options table of a menu, or its default when the table or the field is missing.
+auto menuColor(lua_State* iState, const int iTable, const char* iName, const math::vec4& iDefault) -> math::vec4 {
+	if (!lua_istable(iState, iTable))
+		return iDefault;
+	lua_getfield(iState, iTable, iName);
+	if (!lua_istable(iState, -1)) {
+		lua_pop(iState, 1);
+		return iDefault;
+	}
+	const auto color = readColorTable(iState, lua_gettop(iState));
+	lua_pop(iState, 1);
+	return color;
+}
+
+constexpr int g_maxMenuDepth = 8;
+
+auto readMenuRows(lua_State* iState, int iIndex, int iDepth) -> std::vector<scene::ui::UiMenuRow>;
+
+// NOLINTBEGIN(misc-no-recursion) the depth is bounded by g_maxMenuDepth
+
+// One row of a menu at an absolute stack index: a string, or a table whose items make a submenu up to the depth limit.
+auto readMenuRow(lua_State* iState, const int iIndex, const int iDepth) -> scene::ui::UiMenuRow {
+	scene::ui::UiMenuRow row;
+	if (!lua_istable(iState, iIndex)) {
+		row.text = lua_isstring(iState, iIndex) != 0 ? lua_tostring(iState, iIndex) : "";
+		return row;
+	}
+	lua_getfield(iState, iIndex, "text");
+	row.text = lua_isstring(iState, -1) != 0 ? lua_tostring(iState, -1) : "";
+	lua_pop(iState, 1);
+	lua_getfield(iState, iIndex, "id");
+	if (lua_isstring(iState, -1) != 0)
+		row.id = lua_tostring(iState, -1);
+	lua_pop(iState, 1);
+	row.enabled = menuBool(iState, iIndex, "enabled", true);
+	lua_getfield(iState, iIndex, "checked");
+	if (!lua_isnil(iState, -1))
+		row.checked = lua_toboolean(iState, -1) != 0;
+	lua_pop(iState, 1);
+	row.header = menuBool(iState, iIndex, "header", false);
+	row.keepOpen = menuBool(iState, iIndex, "keep_open", false);
+	lua_getfield(iState, iIndex, "items");
+	if (lua_istable(iState, -1) && iDepth < g_maxMenuDepth)
+		row.items = mkShared<std::vector<scene::ui::UiMenuRow>>(readMenuRows(iState, lua_gettop(iState), iDepth + 1));
+	lua_pop(iState, 1);
+	return row;
+}
+
+// Every row of a list at an absolute stack index, in order.
+auto readMenuRows(lua_State* iState, const int iIndex, const int iDepth) -> std::vector<scene::ui::UiMenuRow> {
+	std::vector<scene::ui::UiMenuRow> rows;
+	luaL_checkstack(iState, 4, "menu");
+	const auto count = static_cast<int>(lua_objlen(iState, iIndex));
+	rows.reserve(static_cast<size_t>(count));
+	for (int i = 1; i <= count; ++i) {
+		lua_rawgeti(iState, iIndex, i);
+		rows.push_back(readMenuRow(iState, lua_gettop(iState), iDepth));
+		lua_pop(iState, 1);
+	}
+	return rows;
+}
+// NOLINTEND(misc-no-recursion)
+
 auto luaUiOpenMenu(lua_State* iState) -> int {
 	luaL_checktype(iState, 1, LUA_TTABLE);
 	auto* activeScene = getBoundScene(iState);
@@ -635,26 +708,7 @@ auto luaUiOpenMenu(lua_State* iState) -> int {
 		return 1;
 	}
 	scene::ui::UiPopup popup;
-	std::vector<bool> enabled;
-	const auto count = static_cast<int>(lua_objlen(iState, 1));
-	for (int i = 1; i <= count; ++i) {
-		lua_rawgeti(iState, 1, i);
-		bool isEnabled = true;
-		if (lua_istable(iState, -1)) {
-			lua_getfield(iState, -1, "text");
-			popup.items.emplace_back(lua_isstring(iState, -1) != 0 ? lua_tostring(iState, -1) : "");
-			lua_pop(iState, 1);
-			lua_getfield(iState, -1, "enabled");
-			if (!lua_isnil(iState, -1))
-				isEnabled = lua_toboolean(iState, -1) != 0;
-			lua_pop(iState, 1);
-		} else {
-			popup.items.emplace_back(lua_isstring(iState, -1) != 0 ? lua_tostring(iState, -1) : "");
-		}
-		lua_pop(iState, 1);
-		enabled.push_back(isEnabled);
-	}
-	popup.enabledItems = std::move(enabled);
+	scene::ui::setPopupRows(popup, readMenuRows(iState, 1, 0));
 	popup.open = true;
 	popup.hover = -1;
 	popup.fontSize = menuOption(iState, 5, "font_size", 14.f);
@@ -662,6 +716,14 @@ auto luaUiOpenMenu(lua_State* iState) -> int {
 	popup.maxVisible = std::max(1, static_cast<int32_t>(menuOption(iState, 5, "max_visible", 8.f)));
 	const auto shown = std::min(static_cast<int32_t>(popup.items.size()), popup.maxVisible);
 	popup.size = {menuOption(iState, 5, "width", popup.fontSize * 14.f), static_cast<float>(shown) * popup.rowHeight};
+	const scene::ui::UiPopup defaults;
+	popup.backgroundColor = menuColor(iState, 5, "background_color", defaults.backgroundColor);
+	popup.hoverColor = menuColor(iState, 5, "hover_color", defaults.hoverColor);
+	popup.textColor = menuColor(iState, 5, "text_color", defaults.textColor);
+	popup.disabledTextColor = menuColor(iState, 5, "disabled_color", defaults.disabledTextColor);
+	popup.headerColor = menuColor(iState, 5, "header_color", defaults.headerColor);
+	popup.checkColor = menuColor(iState, 5, "check_color", defaults.checkColor);
+	popup.borderColor = menuColor(iState, 5, "border_color", defaults.borderColor);
 	const math::vec2 point{static_cast<float>(luaL_checknumber(iState, 2)),
 						   static_cast<float>(luaL_checknumber(iState, 3))};
 	const auto& viewport = activeScene->getViewportSize();
@@ -692,6 +754,25 @@ auto luaUiIsMenuOpen(lua_State* iState) -> int {
 	const auto* activeScene = getBoundScene(iState);
 	const bool open = activeScene != nullptr && activeScene->getUiInputState().popup.open &&
 					  activeScene->getUiInputState().popup.owner == entt::null;
+	lua_pushboolean(iState, open ? 1 : 0);
+	return 1;
+}
+
+// Whether the list of a drop-down is open: that one when an entity is given, any drop-down otherwise.
+auto luaUiIsDropdownOpen(lua_State* iState) -> int {
+	const auto* activeScene = getBoundScene(iState);
+	bool open = false;
+	if (activeScene != nullptr && activeScene->getUiInputState().popup.open &&
+		activeScene->getUiInputState().popup.owner != entt::null) {
+		const auto& popup = activeScene->getUiInputState().popup;
+		if (lua_isnoneornil(iState, 1) != 0) {
+			open = true;
+		} else if (const auto entity = findEntity(iState); entity) {
+			const auto hudHandle = activeScene->getHud();
+			const scene::Scene* const surface = popup.ownerInHud && hudHandle ? hudHandle.get() : activeScene;
+			open = entity->getScene() == surface && static_cast<entt::entity>(*entity) == popup.owner;
+		}
+	}
 	lua_pushboolean(iState, open ? 1 : 0);
 	return 1;
 }
@@ -976,6 +1057,39 @@ void refreshTree(const TreeTarget& iTarget) {
 		iTarget.scene->getHudLayout().invalidate();
 }
 
+// The colour table {r, g, b[, a]} at an absolute stack index, white for the channels it leaves out.
+auto readColorTable(lua_State* iState, const int iIndex) -> math::vec4 {
+	const auto channel = [&](const int iPosition) -> float {
+		lua_rawgeti(iState, iIndex, iPosition);
+		const float value = lua_isnumber(iState, -1) != 0 ? static_cast<float>(lua_tonumber(iState, -1)) : 1.f;
+		lua_pop(iState, 1);
+		return value;
+	};
+	return {channel(1), channel(2), channel(3), channel(4)};
+}
+
+// The texts, icon and colour of a node from a table at an absolute stack index: only the fields the table holds.
+void readNodeFields(lua_State* iState, const int iIndex, scene::component::UiTree::Node& ioNode) {
+	lua_getfield(iState, iIndex, "text");
+	if (lua_isstring(iState, -1) != 0)
+		ioNode.text = cellText(iState, -1);
+	lua_pop(iState, 1);
+	lua_getfield(iState, iIndex, "detail");
+	if (lua_isstring(iState, -1) != 0)
+		ioNode.detail = cellText(iState, -1);
+	lua_pop(iState, 1);
+	lua_getfield(iState, iIndex, "icon");
+	if (lua_isstring(iState, -1) != 0)
+		ioNode.icon = cellText(iState, -1);
+	lua_pop(iState, 1);
+	lua_getfield(iState, iIndex, "color");
+	if (lua_istable(iState, -1))
+		ioNode.color = readColorTable(iState, lua_gettop(iState));
+	else if (lua_isboolean(iState, -1) && lua_toboolean(iState, -1) == 0)
+		ioNode.color.reset();
+	lua_pop(iState, 1);
+}
+
 auto luaUiSetTree(lua_State* iState) -> int {
 	luaL_checktype(iState, 2, LUA_TTABLE);
 	const auto target = treeOf(iState);
@@ -988,10 +1102,7 @@ auto luaUiSetTree(lua_State* iState) -> int {
 		lua_rawgeti(iState, 2, i);
 		scene::component::UiTree::Node node;
 		if (lua_istable(iState, -1)) {
-			lua_getfield(iState, -1, "text");
-			if (lua_isstring(iState, -1) != 0)
-				node.text = cellText(iState, -1);
-			lua_pop(iState, 1);
+			readNodeFields(iState, lua_gettop(iState), node);
 			lua_getfield(iState, -1, "depth");
 			if (lua_isnumber(iState, -1) != 0)
 				node.depth = static_cast<int32_t>(
@@ -1007,6 +1118,20 @@ auto luaUiSetTree(lua_State* iState) -> int {
 	}
 	target.tree->nodes = std::move(nodes);
 	refreshTree(target);
+	return 0;
+}
+
+auto luaUiSetTreeNode(lua_State* iState) -> int {
+	const auto node = checkInteger(iState, 2);
+	luaL_checktype(iState, 3, LUA_TTABLE);
+	const auto target = treeOf(iState);
+	if (target.tree == nullptr || node < 1 || node > static_cast<int64_t>(target.tree->nodes.size()))
+		return 0;
+	const auto index = static_cast<size_t>(node) - 1;
+	readNodeFields(iState, 3, target.tree->nodes[index]);
+	target.tree->updateRow(index, *target.list);
+	if (target.scene != nullptr)
+		target.scene->getHudLayout().invalidate();
 	return 0;
 }
 
@@ -1285,6 +1410,7 @@ OWL_DIAG_DISABLE_CLANG("-Wmissing-designated-field-initializers")
 OWL_DIAG_DISABLE_GCC("-Wmissing-field-initializers")
 void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 	const LuaValue entityId{.name = "entity_id", .type = Entity};
+	const LuaValue optionalEntityId{.name = "entity_id", .type = Entity, .optional = true};
 	// clang-format off
 	std::vector<LuaBinding> bindings{
 		{.table = "ui", .name = "find", .function = guarded<luaUiFind>,
@@ -1427,10 +1553,15 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {entityId, {"options", Table}}},
 		{.table = "ui", .name = "open_menu", .function = guarded<luaUiOpenMenu>,
 		 .description = "Open a menu at a point of the viewport, in pixels from the top left. Its items are strings or "
-						"`{text = ..., enabled = ...}` tables. Choosing one closes it and calls the Lua function named "
-						"`callback`, which reads `_menu_index` (1 based) and `_menu_text`. The menu stays inside the viewport; "
-						"opening one replaces the open popup. `options` may hold `width`, `font_size` (pixels) and "
-						"`max_visible` (rows shown before it scrolls).",
+						"`{text = ..., id = ..., enabled = ..., checked = ..., header = ..., keep_open = ..., items = ...}` "
+						"tables; `items` is a submenu, nested up to 8 levels, and a `header` row is a title that is not "
+						"chosen. Choosing an enabled row closes the menu, unless `keep_open`, and calls the Lua function "
+						"named `callback`, which reads `_menu_index` (1 based), `_menu_text`, `_menu_id` (empty when none), "
+						"`_menu_path` (1 based rows from the root, like \"2.3\") and `_menu_checked`. A `checked` row "
+						"toggles when chosen. The menu stays inside the viewport; opening one replaces the open popup. "
+						"`options` may hold `width`, `font_size` (pixels), `max_visible` (rows shown before it scrolls) "
+						"and the colours `background_color`, `hover_color`, `text_color`, `disabled_color`, "
+						"`header_color`, `check_color`, `border_color` (`{r, g, b[, a]}`).",
 		 .params = {{"items", Table}, {"x", Number}, {"y", Number}, {"callback", String, true}, {"options", Table, true}},
 		 .returns = {{"opened", Boolean}}},
 		{.table = "ui", .name = "close_menu", .function = guarded<luaUiCloseMenu>,
@@ -1438,6 +1569,10 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 						"open."},
 		{.table = "ui", .name = "is_menu_open", .function = guarded<luaUiIsMenuOpen>,
 		 .description = "Whether a menu opened by `ui.open_menu` is open.", .returns = {{"open", Boolean}}},
+		{.table = "ui", .name = "is_dropdown_open", .function = guarded<luaUiIsDropdownOpen>,
+		 .description = "Whether the list of a `UiDropdown` is open, given its entity; without one, whether the list of "
+						"any drop-down is open.",
+		 .params = {optionalEntityId}, .returns = {{"open", Boolean}}},
 		{.table = "ui", .name = "set_focus", .function = guarded<luaUiSetFocus>,
 		 .description = "Give the keyboard and gamepad focus to a `UiButton`, a `UiSlider`, a `UiCheckbox` or a "
 						"`UiDropdown` and show it (false when the widget cannot take it); its `UiFocus` callback runs.",
@@ -1506,10 +1641,16 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Selected row of the data of a `UiTable`, 1-based (0 for none), whatever the sort.",
 		 .params = {entityId}, .returns = {{"row", Integer}}},
 		{.table = "ui", .name = "set_tree", .function = guarded<luaUiSetTree>,
-		 .description = "Replace the nodes of a `UiTree`: a list of `{text, depth, expanded}` in display order "
-						"(depth 0 for a root, expanded by default). The selected node keeps its number; "
-						"`onToggleCallback` does not run.",
+		 .description = "Replace the nodes of a `UiTree`: a list of `{text, depth, expanded, detail, icon, color}` in "
+						"display order (depth 0 for a root, expanded by default; `detail` is right aligned, `icon` a "
+						"texture path, `color` a colour `{r, g, b[, a]}` of the text). The selected node keeps its "
+						"number; `onToggleCallback` does not run.",
 		 .params = {entityId, {"nodes", Table}}},
+		{.table = "ui", .name = "set_tree_node", .function = guarded<luaUiSetTreeNode>,
+		 .description = "Change the text, detail, icon or colour of one node of a `UiTree` (1-based): only the fields "
+						"of `{text, detail, icon, color}` the table holds change (`color = false` gives the colour of the "
+						"list back); a bad index does nothing.",
+		 .params = {entityId, {"node", Integer}, {"fields", Table}}},
 		{.table = "ui", .name = "set_tree_expanded", .function = guarded<luaUiTreeSetExpanded>,
 		 .description = "Fold or unfold a node of a `UiTree` (1-based); `onToggleCallback` does not run.",
 		 .params = {entityId, {"node", Integer}, {"expanded", Boolean}}},

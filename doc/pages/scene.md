@@ -1883,7 +1883,8 @@ selects it and runs the callback; choosing the selected row runs nothing. A clic
 it without a choice. The list is the popup shared with `ui.open_menu`
 ([HUD system](design/hud-system.md#focus-navigation)). The selection is 0-based in the component and 1-based in Lua.
 Lua: `ui.get_dropdown_index(id)` and `ui.set_dropdown_index(id, index)` (1-based, 0 for none; the callback does not
-run), `ui.set_dropdown_options(id, options)` replaces the options and drops a selection past the end.
+run), `ui.set_dropdown_options(id, options)` replaces the options and drops a selection past the end, and
+`ui.is_dropdown_open([id])` tells whether a list is open (that drop-down's, or any drop-down's without an id).
 
 | Field              | Type         | Description                                                                                     |
 |--------------------|--------------|-------------------------------------------------------------------------------------------------|
@@ -2103,14 +2104,18 @@ node of lower depth. A node with children shows an arrow: a click on it folds or
 nodes only, the descendants of a folded node are skipped. On the focused tree, `ui_right` unfolds a folded node or, when
 it is unfolded, selects its first child; `ui_left` folds an unfolded node or, when it has no children to fold, selects
 its parent ([HUD system](design/hud-system.md#focus-navigation)). A selection hidden by a fold moves to its nearest
-shown ancestor. Lua: `ui.set_tree(id, nodes)` takes `{text, depth, expanded}` tables and keeps the selected node number
-(1-based index in the list given), or its closest shown ancestor when that node is folded away; `ui.set_tree_expanded`,
+shown ancestor. Each row shows the text of its node, an optional right-aligned `detail`, an optional `icon` at its left
+and an optional `color` for its text (the list's text colour when none); `rebuild` writes them into the rows, so they
+follow their node through a fold. Lua: `ui.set_tree(id, nodes)` takes `{text, depth, expanded, detail, icon, color}`
+tables (`color` is `{r, g, b[, a]}`) and keeps the selected node number (1-based index in the list given), or its
+closest shown ancestor when that node is folded away; `ui.set_tree_node(id, node, fields)` changes the `text`,
+`detail`, `icon` or `color` of one node and only them, and its row in place; `ui.set_tree_expanded`,
 `ui.is_tree_expanded`, `ui.get_tree_selected` and `ui.set_tree_selected` (1-based, 0 for none) complete it. The
 callbacks do not run on a script change.
 
 | Field              | Type     | Description                                                                                             |
 |--------------------|----------|---------------------------------------------------------------------------------------------------------|
-| `nodes`            | `list`   | The nodes in display order, each `{text, depth, expanded}` (depth 0 for a root)                         |
+| `nodes`            | `list`   | The nodes in display order, each `{text, depth, expanded, detail, icon, color}` (depth 0 for a root)    |
 | `indent`           | `float`  | Indentation of one level, in reference pixels                                                           |
 | `arrowColor`       | `vec4`   | Colour of the arrow of a node with children                                                             |
 | `onToggleCallback` | `string` | Lua function run when an arrow folds or unfolds a node (`_tree_entity`, `_tree_node`, `_tree_expanded`) |

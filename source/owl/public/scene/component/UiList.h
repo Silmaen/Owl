@@ -15,6 +15,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -36,6 +37,9 @@ struct OWL_API UiListRow {
 	std::string iconReference;
 	/// Whether the row was filled (or asked for, which `UiList::onBindCallback` does once).
 	bool bound = false;
+	/// Colour of the text and the detail of the row, the list's text colour when none.
+	// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
+	std::optional<math::vec4> color{};
 };
 
 /**

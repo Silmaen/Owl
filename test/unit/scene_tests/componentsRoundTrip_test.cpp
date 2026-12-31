@@ -277,6 +277,33 @@ TEST(ComponentRoundTrip, UiTree) {
 			});
 }
 
+TEST(ComponentRoundTrip, UiTreeNodeDetailIconAndColour) {
+	roundTrip(
+			"UiTree",
+			[](scene::Entity& iEnt) -> void {
+				auto& c = iEnt.addComponent<scene::component::UiTree>();
+				c.nodes = {{.text = "Root", .depth = 0, .expanded = true},
+						   {.text = "Leaf",
+							.depth = 1,
+							.expanded = true,
+							.detail = "12",
+							.icon = "icons/leaf.png",
+							.color = math::vec4{0.25f, 0.5f, 0.75f, 1.f}}};
+			},
+			[](const scene::Entity& iEnt) -> void {
+				const auto& c = iEnt.getComponent<scene::component::UiTree>();
+				ASSERT_EQ(c.nodes.size(), 2u);
+				EXPECT_TRUE(c.nodes[0].detail.empty());
+				EXPECT_TRUE(c.nodes[0].icon.empty());
+				EXPECT_FALSE(c.nodes[0].color.has_value());
+				EXPECT_EQ(c.nodes[1].detail, "12");
+				EXPECT_EQ(c.nodes[1].icon, "icons/leaf.png");
+				ASSERT_TRUE(c.nodes[1].color.has_value());
+				EXPECT_NEAR(c.nodes[1].color->y(), 0.5f, 0.001f);
+				EXPECT_NEAR(c.nodes[1].color->w(), 1.f, 0.001f);
+			});
+}
+
 TEST(ComponentRoundTrip, UiDropdown) {
 	roundTrip(
 			"UiDropdown",

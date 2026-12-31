@@ -885,6 +885,45 @@ TEST(LuaBindings, uiTreeSetAndSelect) {
 	core::Log::invalidate();
 }
 
+TEST(LuaBindings, uiTreeNodeFieldsSetAndChangedOneAtATime) {
+	core::Log::init(core::Log::Level::Off);
+	auto scn = mkShared<scene::Scene>();
+	auto owner = scn->createEntity("Owner");
+	auto tree = scn->createEntity("Tree");
+	tree.addComponent<scene::component::UiTree>();
+
+	const auto uuid = static_cast<uint64_t>(owner.getUUID());
+	const std::string script = "function on_create()\n"
+							   "  local t = scene.find_entity('Tree')\n"
+							   "  ui.set_tree(t, {{text='A', depth=0, detail='7', icon='a.png', color={1, 0, 0}},\n"
+							   "                  {text='B', depth=1}})\n"
+							   "  ui.set_tree_node(t, 2, {detail='9', color={0, 1, 0, 0.5}})\n"
+							   "  ui.set_tree_node(t, 9, {text='lost'})\n"
+							   "  ui.set_tree_node(t, 1, {text='A2', color=false})\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "tree_node_test", uuid));
+	inst.onCreate();
+	const auto& c = tree.getComponent<scene::component::UiTree>();
+	const auto& list = tree.getComponent<scene::component::UiList>();
+	ASSERT_EQ(c.nodes.size(), 2u);
+	EXPECT_EQ(c.nodes[0].text, "A2");
+	EXPECT_EQ(c.nodes[0].detail, "7");
+	EXPECT_EQ(c.nodes[0].icon, "a.png");
+	EXPECT_FALSE(c.nodes[0].color.has_value());
+	EXPECT_EQ(c.nodes[1].text, "B");
+	EXPECT_EQ(c.nodes[1].detail, "9");
+	EXPECT_TRUE(c.nodes[1].icon.empty());
+	ASSERT_TRUE(c.nodes[1].color.has_value());
+	EXPECT_NEAR(c.nodes[1].color->y(), 1.f, 0.001f);
+	EXPECT_NEAR(c.nodes[1].color->w(), 0.5f, 0.001f);
+	ASSERT_EQ(list.rows.size(), 2u);
+	EXPECT_EQ(list.rows[1].detail, "9");
+	core::Log::invalidate();
+}
+
 TEST(LuaBindings, uiDropdownOptionsAndMenu) {
 	core::Log::init(core::Log::Level::Off);
 	auto scn = mkShared<scene::Scene>();
@@ -950,6 +989,77 @@ TEST(LuaBindings, uiMenuCallsTheScriptOfTheEntityThatOpenedIt) {
 	scene::UiInputSystem::update(scn.get(), {800u, 600u}, secondRow, true);
 	EXPECT_FALSE(scn->getUiInputState().popup.open);
 	EXPECT_EQ(instance->getPropertyInt("picked").value_or(-1), 2);
+	core::Log::invalidate();
+}
+
+TEST(LuaBindings, uiMenuRowsKeepTheirFieldsSubmenusAndColours) {
+	core::Log::init(core::Log::Level::Off);
+	auto scn = mkShared<scene::Scene>();
+	scn->status = scene::Scene::Status::Playing;
+	auto owner = scn->createEntity("Owner");
+	const std::string script = "function on_create()\n"
+							   "  ui.open_menu({\n"
+							   "    {text = 'Head', header = true},\n"
+							   "    {text = 'Sound', id = 'snd', checked = true, keep_open = true},\n"
+							   "    {text = 'Quality', items = {{text = 'Low', items = {'deep'}}, 'High'}},\n"
+							   "    'plain'\n"
+							   "  }, 10, 20, 'pick', {background_color = {1, 0, 0}, border_color = {0, 1, 0, 0.5}})\n"
+							   "end\n"
+							   "function pick() end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	auto& instance = owner.addComponent<scene::component::LuaScript>().instance;
+	instance = mkUniq<ScriptInstance>();
+	instance->setScene(scn.get());
+	ASSERT_TRUE(instance->createFromBuffer(data, "menu_rows_test", static_cast<uint64_t>(owner.getUUID())));
+	instance->onCreate();
+	const auto& popup = scn->getUiInputState().popup;
+	ASSERT_EQ(popup.rows.size(), 4U);
+	EXPECT_TRUE(popup.rows[0].header);
+	EXPECT_EQ(popup.rows[1].id, "snd");
+	ASSERT_TRUE(popup.rows[1].checked.has_value());
+	EXPECT_TRUE(*popup.rows[1].checked);
+	EXPECT_TRUE(popup.rows[1].keepOpen);
+	EXPECT_FALSE(popup.rows[2].checked.has_value());
+	ASSERT_NE(popup.rows[2].items, nullptr);
+	const auto& submenu = *popup.rows[2].items;
+	ASSERT_EQ(submenu.size(), 2U);
+	ASSERT_NE(submenu[0].items, nullptr);
+	ASSERT_EQ(submenu[0].items->size(), 1U);
+	EXPECT_EQ(submenu[0].items->front().text, "deep");
+	EXPECT_EQ(popup.rows[3].text, "plain");
+	EXPECT_FLOAT_EQ(popup.backgroundColor.x(), 1.f);
+	EXPECT_FLOAT_EQ(popup.borderColor.w(), 0.5f);
+	core::Log::invalidate();
+}
+
+TEST(LuaBindings, uiIsDropdownOpenTellsTheListOfEachDropdown) {
+	core::Log::init(core::Log::Level::Off);
+	auto scn = mkShared<scene::Scene>();
+	scn->status = scene::Scene::Status::Playing;
+	auto owner = scn->createEntity("Owner");
+	auto drop = scn->createEntity("Drop");
+	drop.addComponent<scene::component::UiDropdown>();
+	auto& popup = scn->getUiInputState().popup;
+	popup.open = true;
+	popup.owner = static_cast<entt::entity>(drop);
+	const std::string script = "any = -1\n"
+							   "own = -1\n"
+							   "other = -1\n"
+							   "function on_create()\n"
+							   "  local d = scene.find_entity('Drop')\n"
+							   "  local o = scene.find_entity('Owner')\n"
+							   "  any = ui.is_dropdown_open() and 1 or 0\n"
+							   "  own = ui.is_dropdown_open(d) and 1 or 0\n"
+							   "  other = ui.is_dropdown_open(o) and 1 or 0\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "dropdown_open_test", static_cast<uint64_t>(owner.getUUID())));
+	inst.onCreate();
+	EXPECT_EQ(inst.getPropertyInt("any").value_or(-1), 1);
+	EXPECT_EQ(inst.getPropertyInt("own").value_or(-1), 1);
+	EXPECT_EQ(inst.getPropertyInt("other").value_or(-1), 0);
 	core::Log::invalidate();
 }
 

@@ -76,19 +76,38 @@ auto UiTree::reveal(const size_t iNode) -> bool {
 	return changed;
 }
 
+namespace {
+
+// The row of a shown node takes its texts, icon and colour; a changed icon drops the texture resolved for the old one.
+void writeRow(const UiTree::Node& iNode, UiListRow& ioRow) {
+	ioRow.text = iNode.text;
+	ioRow.detail = iNode.detail;
+	ioRow.color = iNode.color;
+	ioRow.bound = true;
+	if (ioRow.iconReference != iNode.icon) {
+		ioRow.iconReference = iNode.icon;
+		ioRow.icon = nullptr;
+	}
+}
+
+}// namespace
+
+void UiTree::updateRow(const size_t iNode, UiList& ioList) const {
+	const auto row = rowOfNode(iNode);
+	if (!row || *row >= ioList.rows.size())
+		return;
+	writeRow(nodes[iNode], ioList.rows[*row]);
+}
+
 void UiTree::rebuild(UiList& ioList) {
 	const bool hadRows = !rows.empty();
 	std::optional<size_t> selected;
 	if (hadRows && ioList.selectedIndex >= 0)
 		selected = nodeOfRow(static_cast<size_t>(ioList.selectedIndex));
 	rebuildRows();
-	ioList.invalidateRows();
 	ioList.setCount(static_cast<uint32_t>(rows.size()));
 	ioList.rows.resize(rows.size());
-	for (size_t row = 0; row < rows.size(); ++row) {
-		ioList.rows[row].text = nodes[rows[row]].text;
-		ioList.rows[row].bound = true;
-	}
+	for (size_t row = 0; row < rows.size(); ++row) writeRow(nodes[rows[row]], ioList.rows[row]);
 	if (!hadRows)
 		return;
 	ioList.selectedIndex = -1;
@@ -108,6 +127,15 @@ void UiTree::serialize(const core::Serializer& iOut) const {
 		emitter << core::yaml::Key << "text" << core::yaml::Value << node.text;
 		emitter << core::yaml::Key << "depth" << core::yaml::Value << node.depth;
 		emitter << core::yaml::Key << "expanded" << core::yaml::Value << node.expanded;
+		if (!node.detail.empty())
+			emitter << core::yaml::Key << "detail" << core::yaml::Value << node.detail;
+		if (!node.icon.empty())
+			emitter << core::yaml::Key << "icon" << core::yaml::Value << node.icon;
+		if (node.color) {
+			const auto& color = *node.color;
+			emitter << core::yaml::Key << "color" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+					<< color.x() << color.y() << color.z() << color.w() << core::yaml::EndSeq;
+		}
 		emitter << core::yaml::EndMap;
 	}
 	emitter << core::yaml::EndSeq;
@@ -136,6 +164,10 @@ void UiTree::deserialize(const core::Serializer& iNode) {
 			readValue(item, "text", entry.text);
 			readValue(item, "depth", entry.depth);
 			readValue(item, "expanded", entry.expanded);
+			readValue(item, "detail", entry.detail);
+			readValue(item, "icon", entry.icon);
+			if (const auto color = item["color"]; color && color.isSequence())
+				entry.color = color.as<math::vec4>();
 			nodes.push_back(std::move(entry));
 		}
 	}

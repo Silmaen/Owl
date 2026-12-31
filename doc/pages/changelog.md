@@ -324,6 +324,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The script time of each mounted pack is measured per frame and read from Lua with `mods.get(i).time_ms` and `mods.get_times()`, and the mod screen shows it.
 - `ui.set_rotation` and the `UiRect` `rotation` field turn a HUD widget and its children about its pivot, clicks included, and the Engine Demo voxel minimap gains a north needle.
 - A render test checks that a camera render target shown by a `UiImage` is upright on OpenGL and Vulkan.
+- `ui.open_menu` rows take a check mark (`checked`), a submenu (`items`), a title (`header`), a name (`id`) and `keep_open`, and its options the colours of the menu; `ui.is_dropdown_open` tells whether the list of a `UiDropdown` is open ([Scripting](scripting.md)).
+- `UiTree` nodes hold a `detail`, an `icon` and a `color` that follow them through the folds, edited in Owl Nest, with Lua `ui.set_tree_node` to change one node in place ([UiTree](scene.md#uitree-component)).
 
 ### Changed
 

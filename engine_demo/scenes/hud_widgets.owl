@@ -114,14 +114,14 @@ Entities:
       onSelectCallback: on_part_picked
     UiTree:
       nodes:
-        - {text: Hull, depth: 0, expanded: true}
-        - {text: Frame, depth: 1, expanded: true}
+        - {text: Hull, depth: 0, expanded: true, icon: "gid:97910e78cf83f623:textures/ui/logo_owl.png"}
+        - {text: Frame, depth: 1, expanded: true, detail: "120 kg"}
         - {text: Ribs, depth: 2, expanded: true}
-        - {text: Plates, depth: 2, expanded: true}
-        - {text: Thrusters, depth: 1, expanded: false}
+        - {text: Plates, depth: 2, expanded: true, detail: "4 of 6", color: [1, 0.7, 0.3, 1]}
+        - {text: Thrusters, depth: 1, expanded: false, detail: "2", color: [0.5, 0.9, 1, 1]}
         - {text: Main, depth: 2, expanded: true}
         - {text: Vernier, depth: 2, expanded: true}
-        - {text: Fuel tank, depth: 0, expanded: true}
+        - {text: Fuel tank, depth: 0, expanded: true, detail: "80 %", color: [0.6, 1, 0.6, 1]}
       onToggleCallback: on_part_toggled
   - Entity: 4500000000000000084
     Tag: {tag: Planet}

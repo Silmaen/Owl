@@ -469,6 +469,20 @@ function on_pick_vehicle()                            -- the list's onSelectCall
 end
 ```
 
+A `UiTree` is a list of nodes with folds: `ui.set_tree` gives the nodes, each with an optional `detail`, `icon` and
+`color`, and `ui.set_tree_node` changes one of them in place:
+
+```lua
+function on_create()
+    local tree = ui.find("Parts")
+    ui.set_tree(tree, {
+        {text = "Hull", depth = 0, detail = "80 %"},
+        {text = "Frame", depth = 1, color = {1, 0.7, 0.3}},
+    })
+    ui.set_tree_node(tree, 2, {detail = "4 of 6"})   -- only the detail changes
+end
+```
+
 A `UiTable` is a list with columns whose rows a script gives at once; a click on a header sorts by the column, and
 the selection and the sort are events:
 
@@ -494,17 +508,38 @@ end
 ```
 
 `ui.open_menu` opens a menu at a point of the viewport, in pixels from the top left, moved to stay inside it. Its items
-are strings or `{text = ..., enabled = ...}` tables; choosing one closes the menu and calls the Lua function named in
-`callback`, in the script that opened the menu when it defines it, which reads `_menu_index` (1-based) and `_menu_text`.
-The optional `options` table holds `width`, `font_size` and `max_visible` (rows shown before the menu scrolls):
+are strings or tables with the fields below; choosing an enabled row closes the menu, unless `keep_open` is set, and
+calls the Lua function named in `callback`, in the script that opened the menu when it defines it. The callback reads
+`_menu_index` (1-based), `_menu_text`, `_menu_id` (empty when the row has none), `_menu_path` (1-based rows from the
+root, `"2.3"` for row 3 of the submenu of row 2) and `_menu_checked`.
+
+| Field       | Meaning                                                                 |
+|-------------|-------------------------------------------------------------------------|
+| `text`      | Text of the row.                                                        |
+| `id`        | Identifier passed as `_menu_id`.                                        |
+| `enabled`   | `false` dims the row; it cannot be chosen.                              |
+| `checked`   | Shows a check mark; choosing the row toggles it.                        |
+| `header`    | A title in the header colour, with a rule under it; never chosen.       |
+| `keep_open` | Choosing the row keeps the menu open.                                   |
+| `items`     | A submenu, opened by a click or the right arrow; nested up to 8 levels. |
+
+The optional `options` table holds `width`, `font_size`, `max_visible` (rows shown before the menu scrolls) and the
+colours `background_color`, `hover_color`, `text_color`, `disabled_color`, `header_color`, `check_color` and
+`border_color`, each `{r, g, b[, a]}`. `ui.close_menu` closes the menu, and `ui.is_menu_open` tells whether it is open;
+`ui.is_dropdown_open([id])` tells whether a drop-down's list is open, or any drop-down's when no id is given.
 
 ```lua
 function on_open_menu()
-    ui.open_menu({"Save", "Load", {text = "Quit", enabled = false}}, 40, 60, "on_menu_choice")
+    ui.open_menu({
+        {text = "Options", header = true},
+        {text = "Sound", checked = true, keep_open = true, id = "sound"},
+        {text = "Quality", items = {"Low", "High"}},
+        {text = "Quit", enabled = false},
+    }, 40, 60, "on_menu_choice")
 end
 
 function on_menu_choice()
-    log.info("menu row " .. _menu_index .. ": " .. _menu_text)
+    log.info("menu row " .. _menu_path .. ": " .. _menu_text .. " " .. tostring(_menu_checked))
 end
 ```
 
