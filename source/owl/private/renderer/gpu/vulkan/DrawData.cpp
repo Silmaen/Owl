@@ -142,6 +142,22 @@ auto DrawData::getPipelineForCurrentFramebuffer() const -> int32_t {
 	return pipelineId;
 }
 
+auto DrawData::replaceRefusedPipeline(const int32_t iId) const -> int32_t {
+	auto& vkh = internal::VulkanHandler::get();
+	auto& shader = mp_variant ? *mp_variant : *mp_shader;
+	auto* const setLayout = vkh.getPipeline(iId).setLayout;
+	int32_t replaced = -1;
+	if (shader.recoverRejectedSpirv("vkCreateGraphicsPipelines failed on a worker"))
+		replaced = createPipeline(setLayout, shader);
+	for (auto& variant: m_variants)
+		if (variant.pipelineId == iId)
+			variant.pipelineId = replaced;
+	if (m_pipelineId == iId)
+		m_pipelineId = replaced;
+	vkh.popPipeline(iId);
+	return replaced;
+}
+
 void DrawData::rebuildPipelines(const Shader& iShader) {
 	auto& vkh = internal::VulkanHandler::get();
 	for (auto* draw: liveDrawData()) {
@@ -170,12 +186,16 @@ void DrawData::setShader(const std::string& iShaderName, const std::string& iRen
 }
 
 void DrawData::bind() const {
+	auto& vkh = internal::VulkanHandler::get();
+	vkh.unbindPipeline();
 	if (m_pipelineId < 0)
 		return;
-	const int32_t pipelineId = getPipelineForCurrentFramebuffer();
+	int32_t pipelineId = getPipelineForCurrentFramebuffer();
+	if (vkh.isPipelineRefused(pipelineId))
+		pipelineId = replaceRefusedPipeline(pipelineId);
 	if (pipelineId < 0)
 		return;
-	internal::VulkanHandler::get().bindPipeline(pipelineId, m_pipelineState);
+	vkh.bindPipeline(pipelineId, m_pipelineState);
 	if (mp_vertexBuffer)
 		mp_vertexBuffer->bind();
 	if (mp_instanceBuffer)

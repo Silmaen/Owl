@@ -418,6 +418,25 @@ public:
 	 */
 	[[nodiscard]] auto get(const std::filesystem::path& iAssetPath) -> shared<MeshResource>;
 
+	/// A mesh file read and reduced, not given to the renderer yet.
+	struct Prepared;
+
+	/**
+	 * @brief
+	 *  Read a mesh file and build its levels of detail; callable from a worker.
+	 * @param[in] iAssetPath The asset path, as `get` takes it.
+	 * @return The prepared mesh, null when the file cannot be read.
+	 */
+	[[nodiscard]] static auto prepare(const std::filesystem::path& iAssetPath) -> shared<const Prepared>;
+
+	/**
+	 * @brief
+	 *  Create the mesh of a prepared file, unless the path is loaded already.
+	 * @param[in] iAssetPath The asset path, as `get` takes it.
+	 * @param[in] iPrepared The prepared mesh; null leaves the path to `get`.
+	 */
+	void adopt(const std::filesystem::path& iAssetPath, const shared<const Prepared>& iPrepared);
+
 	/**
 	 * @brief
 	 *  Get the mesh of an asset path if it is loaded already.

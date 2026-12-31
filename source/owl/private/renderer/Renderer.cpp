@@ -212,6 +212,8 @@ void Renderer::reset() {
 
 void Renderer::setRenderStack(RenderStack iStack) { m_renderStack = std::move(iStack); }
 
+void Renderer::swapRenderStack(RenderStack& ioStack) { std::swap(m_renderStack, ioStack); }
+
 auto Renderer::getRenderStack() const -> const RenderStack& { return m_renderStack; }
 
 auto Renderer::getRenderGraph() -> RenderGraph& { return m_renderGraph; }

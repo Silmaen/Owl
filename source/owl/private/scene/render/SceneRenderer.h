@@ -177,6 +177,15 @@ public:
 
 	/**
 	 * @brief
+	 *  Draw the world and the HUD into a framebuffer nobody shows, the planet images decoded on the workers.
+	 * @param[in] iCamera The camera entity.
+	 * @param[in] iTarget The framebuffer.
+	 * @return True when no planet image is still being decoded.
+	 */
+	auto warmUp(const Entity& iCamera, renderer::gpu::Framebuffer& iTarget) -> bool;
+
+	/**
+	 * @brief
 	 *  Shadow maps drawn and kept by the last frame, render targets included.
 	 * @return The counters.
 	 */
@@ -1202,6 +1211,8 @@ private:
 	const renderer::RenderLayer* mp_currentLayer = nullptr;
 	/// Whether `renderWithStack` draws a render target: no overlay, no HUD.
 	bool m_drawingRenderTarget = false;
+	/// True while `warmUp` draws: nothing is decoded on the calling thread.
+	bool m_warmingUp = false;
 	/// The view drawn sees from far from the floating origin: its draws are placed relative to `m_viewOrigin`.
 	bool m_farView = false;
 	/// World position the far view draws relative to: the eye of its camera.

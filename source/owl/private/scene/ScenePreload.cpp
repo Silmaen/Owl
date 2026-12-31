@@ -9,10 +9,17 @@
 
 #include "scene/ScenePreload.h"
 
+#include "app/EngineContext.h"
 #include "core/Log.h"
 #include "core/task/Scheduler.h"
 #include "core/task/Task.h"
 #include "data/assets/AssetReference.h"
+#include "data/geometry/MeshLoader.h"
+#include "renderer/MeshCache.h"
+#include "renderer/RenderStack.h"
+#include "renderer/Renderer.h"
+#include "renderer/gpu/Framebuffer.h"
+#include "renderer/gpu/RenderDevice.h"
 #include "renderer/gpu/Texture.h"
 #include "scene/Entity.h"
 #include "scene/LevelTransition.h"
@@ -27,6 +34,7 @@
 #include <exception>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -44,11 +52,22 @@ struct ScenePreload::State {
 	size_t planetCount = 0;
 	size_t planetsBuilt = 0;
 	size_t textureCount = 0;
+	size_t meshCount = 0;
+	size_t meshesRead = 0;
+	// Off screen draws of the warm-up: how many, and what they are drawn with.
+	uint32_t warmDraws = 0;
+	bool warm = false;
+	bool settled = false;
+	std::optional<renderer::RenderStack> stack;
+	shared<renderer::gpu::Framebuffer> target;
 	bool cancelled = false;
 	std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
 };
 
 namespace {
+
+// Off screen draws a level may take: a scene that never settles is still switched to.
+constexpr uint32_t g_maxWarmDraws = 16;
 
 // Number of textures of a scene still decoding on the workers, and their total.
 auto countTextures(const Scene& iScene) -> std::pair<size_t, size_t> {
@@ -113,6 +132,7 @@ void ScenePreload::build(const shared<State>& iState) {
 	state.scene = level;
 	state.stage = Stage::Building;
 	state.textureCount = countTextures(*level).second;
+	loadMeshes(iState);
 	struct Job {
 		core::UUID uuid;
 		std::string key;
@@ -158,6 +178,68 @@ void ScenePreload::build(const shared<State>& iState) {
 						++iState->planetsBuilt;
 				}));
 	}
+}
+
+void ScenePreload::loadMeshes(const shared<State>& iState) {
+	auto* const context = iState->scene->getEngineContext();
+	if (iState->scheduler == nullptr || context == nullptr)
+		return;
+	std::set<std::filesystem::path> paths;
+	for (const auto [entity, mesh]: iState->scene->view<const component::MeshRenderer>().each())
+		paths.insert(mesh.meshPath);
+	for (const auto [entity, planet]: iState->scene->view<const component::Planet>().each())
+		for (const auto& rule: planet.settings.scatter) paths.insert(rule.mesh);
+	std::erase_if(paths, [context](const std::filesystem::path& iPath) -> bool {
+		return !data::geometry::MeshLoader::isMeshAsset(iPath) || context->getMeshCache().find(iPath) != nullptr;
+	});
+	iState->meshCount = paths.size();
+	for (const auto& path: paths) {
+		auto prepared = mkShared<shared<const renderer::MeshCache::Prepared>>();
+		iState->scheduler->pushTask(
+				core::task::Task([prepared, path]() -> void { *prepared = renderer::MeshCache::prepare(path); },
+								 [iState, prepared, path, context]() -> void {
+									 if (iState->cancelled)
+										 return;
+									 ++iState->meshesRead;
+									 context->getMeshCache().adopt(path, *prepared);
+								 },
+								 [iState](const std::exception_ptr&) -> void { ++iState->meshesRead; }));
+	}
+}
+
+void ScenePreload::stepWarmUp(renderer::Renderer& ioRenderer, const math::vec2ui& iSize) {
+	if (getStage() != Stage::Warming || iSize.x() == 0 || iSize.y() == 0)
+		return;
+	auto& state = *mp_state;
+	auto& device = ioRenderer.getDevice();
+	if (device.getPendingPipelineCount() > 0)
+		return;
+	if (!state.stack)
+		state.stack.emplace(m_stackFactory(state.scene->getEnabledRenderers()));
+	if (!state.target || state.target->getSpecification().size != iSize) {
+		using Attachment = renderer::gpu::AttachmentSpecification;
+		state.target = renderer::gpu::Framebuffer::create(
+				device,
+				{.size = iSize,
+				 .attachments = {{.format = Attachment::Format::Surface, .tiling = Attachment::Tiling::Optimal},
+								 {.format = Attachment::Format::RedInteger, .tiling = Attachment::Tiling::Optimal},
+								 {.format = Attachment::Format::Depth32F, .tiling = Attachment::Tiling::Optimal}},
+				 .samples = 1,
+				 .swapChainTarget = false,
+				 .debugName = "scene_warm_up"});
+	}
+	ioRenderer.swapRenderStack(*state.stack);
+	device.setPipelineScheduler(state.scheduler);
+	const bool made = state.scene->warmUp(*state.target);
+	device.setPipelineScheduler(nullptr);
+	ioRenderer.swapRenderStack(*state.stack);
+	++state.warmDraws;
+	// A draw that found everything may be the first to reach what the last one skipped: two in a row are needed.
+	const bool settled = made && device.getPendingPipelineCount() == 0;
+	state.warm = (settled && state.settled) || state.warmDraws >= g_maxWarmDraws;
+	state.settled = settled;
+	if (state.warm)
+		state.target.reset();
 }
 
 ScenePreload::ScenePreload() = default;
@@ -207,8 +289,10 @@ auto ScenePreload::getStage() const -> Stage {
 	if (!mp_state)
 		return Stage::Idle;
 	auto& state = *mp_state;
-	if (state.stage == Stage::Building && state.planetsBuilt >= state.planetCount && state.scene &&
-		countTextures(*state.scene).first == 0) {
+	if (state.stage == Stage::Building && state.planetsBuilt >= state.planetCount &&
+		state.meshesRead >= state.meshCount && state.scene && countTextures(*state.scene).first == 0)
+		state.stage = Stage::Warming;
+	if (state.stage == Stage::Warming && (state.warm || !m_stackFactory)) {
 		state.stage = Stage::Ready;
 		OWL_CORE_DEBUG(
 				"ScenePreload: Level '{}' ready in {:.1f} ms.", state.sourceName,
@@ -225,17 +309,19 @@ auto ScenePreload::getProgress() const -> float {
 			return 0.f;
 		case Stage::Ready:
 			return 1.f;
+		case Stage::Warming:
+			return 0.9f;
 		case Stage::Building:
 			break;
 	}
 	const auto& state = *mp_state;
-	// Reading and parsing count for half, the planets and the textures share the other half.
+	// Reading and parsing count for half, the resources share the rest up to the warm-up.
 	const auto [pending, total] = countTextures(*state.scene);
-	const size_t steps = state.planetCount + total;
+	const size_t steps = state.planetCount + state.meshCount + total;
 	if (steps == 0)
 		return 0.5f;
-	const size_t done = std::min(state.planetsBuilt, state.planetCount) + (total - pending);
-	return std::min(0.5f + 0.5f * static_cast<float>(done) / static_cast<float>(steps), 0.99f);
+	const size_t done = std::min(state.planetsBuilt, state.planetCount) + state.meshesRead + (total - pending);
+	return 0.5f + 0.4f * std::min(1.f, static_cast<float>(done) / static_cast<float>(steps));
 }
 
 auto ScenePreload::isOf(const std::string& iLevelName) const -> bool {

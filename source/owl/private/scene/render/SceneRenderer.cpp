@@ -274,7 +274,7 @@ void buildAtlasesOnWorker(renderer::Renderer& ioRenderer, component::PlanetRunti
 // The albedo and normal atlases of a layered planet with textured layers, made again when a layer image changes.
 void preparePlanetAtlases(renderer::Renderer& ioRenderer, component::Planet& ioPlanet,
 						  const renderer::PlanetSettings& iSettings, renderer::PlanetDrawParams& ioParams,
-						  PlanetResidency& ioBody, core::task::Scheduler* ioScheduler) {
+						  PlanetResidency& ioBody, core::task::Scheduler* ioScheduler, const bool iOnWorker) {
 	auto& runtime = ioPlanet.m_runtime;
 	const size_t count = std::min(iSettings.layers.size(), renderer::g_planetMaxLayers);
 	const auto layers = std::span{iSettings.layers}.first(count);
@@ -290,7 +290,7 @@ void preparePlanetAtlases(renderer::Renderer& ioRenderer, component::Planet& ioP
 	}
 	std::string key;
 	for (const auto& layer: layers) key += layer.texture + "|" + layer.normal + "|";
-	if (key != runtime.atlasKey && ioBody.atlasesReleased) {
+	if (key != runtime.atlasKey && (iOnWorker || ioBody.atlasesReleased || ioBody.atlasBuild)) {
 		buildAtlasesOnWorker(ioRenderer, runtime, ioBody, layers, key, ioScheduler);
 	} else if (key != runtime.atlasKey) {
 		OWL_PROFILE_SCOPE("Planet layer atlases")
@@ -997,6 +997,33 @@ void SceneRenderer::renderTargets() {
 		previous->bind();
 }
 
+auto SceneRenderer::warmUp(const Entity& iCamera, renderer::gpu::Framebuffer& iTarget) -> bool {
+	OWL_PROFILE_FUNCTION()
+
+	auto* const previous = renderer::gpu::Framebuffer::getBound();
+	auto& camera = iCamera.getComponent<component::Camera>().camera;
+	camera.setTransform(getCameraTransform(iCamera)());
+	iTarget.bind();
+	rendering().getDevice().setClearColor({0.f, 0.f, 0.f, 1.f});
+	rendering().getDevice().clear();
+	iTarget.clearAttachment(1, -1);
+	math::mat4 viewRotation = camera.getView();
+	for (uint8_t row = 0; row < 3; ++row) viewRotation(row, 3) = 0.f;
+	m_inverseViewRotation = inverse(
+			renderer::toDeviceClipSpace(rendering().getDevice(), camera, camera.getProjection() * viewRotation));
+	// As a render target: neither the temporal history nor the frame time control of the shown scene moves.
+	m_drawingRenderTarget = true;
+	m_warmingUp = true;
+	renderWithStack(camera);
+	m_warmingUp = false;
+	m_drawingRenderTarget = false;
+	ui::HudPass::render(m_scene, m_scene.m_viewportSize, false);
+	iTarget.unbind();
+	if (previous != nullptr)
+		previous->bind();
+	return std::ranges::none_of(m_bodies, [](const auto& iBody) -> bool { return iBody.second.atlasBuild != nullptr; });
+}
+
 void SceneRenderer::prepareParticleRenderData() {
 	OWL_PROFILE_FUNCTION()
 
@@ -1301,7 +1328,7 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 			planet.m_runtime.normalAtlas.reset();
 			planet.m_runtime.atlasKey.clear();
 		} else {
-			preparePlanetAtlases(rendering(), planet, settings, params, body, m_scene.mp_taskScheduler);
+			preparePlanetAtlases(rendering(), planet, settings, params, body, m_scene.mp_taskScheduler, m_warmingUp);
 		}
 		const auto suns = getPlanetSuns(entity, frame.centre, iEditorMode);
 		rendering().getPlanet().setSun(suns[0].value_or(fallback));

@@ -10,10 +10,13 @@
 
 #include "core/Core.h"
 #include "core/UUID.h"
+#include "math/vectors.h"
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace owl::core::task {
@@ -22,6 +25,9 @@ class Scheduler;
 
 namespace owl::renderer {
 class PlanetSurface;
+class Renderer;
+class RenderStack;
+struct EnabledRenderersConfig;
 }// namespace owl::renderer
 
 namespace owl::scene {
@@ -39,6 +45,10 @@ class Scene;
  * preload of the level it is asked for instead of loading it again, so `scene.load_scene` and `scene.transition_to`
  * switch to it at once.
  *
+ * A host that draws (`setWarmUp`, the game runner) adds a last step: `stepWarmUp`, called in each of its frames, draws
+ * the next level off screen until its graphics pipelines are created by the workers and its images are uploaded, so
+ * that the first frames after the switch find them.
+ *
  * Without a scheduler every step runs at once in `start`. One preload at a time: a new `start` drops the previous one.
  */
 class OWL_API ScenePreload final {
@@ -50,7 +60,8 @@ public:
 	enum struct Stage : uint8_t {
 		Idle,///< No preload.
 		Reading,///< The file is read and parsed on a worker.
-		Building,///< The entities are created; textures and planet height maps are built on the workers.
+		Building,///< The entities are created; textures, meshes and planet height maps are built on the workers.
+		Warming,///< The level is drawn off screen by `stepWarmUp`, its pipelines created on the workers.
 		Ready,///< The level can be switched to.
 		Failed,///< The level could not be read or loaded (the reason is logged).
 	};
@@ -80,10 +91,29 @@ public:
 	 */
 	auto start(const std::string& iLevelName, core::task::Scheduler* iScheduler) -> bool;
 
+	/// Makes the renderer stack a level is drawn with, from the renderers the level enables.
+	using StackFactory = std::function<renderer::RenderStack(const renderer::EnabledRenderersConfig&)>;
+
+	/**
+	 * @brief
+	 *  Add the `Warming` stage to the next preloads: the caller then calls `stepWarmUp` in each frame.
+	 * @param[in] iFactory Makes the renderer stack of the level; empty to leave the stage out.
+	 */
+	void setWarmUp(StackFactory iFactory) { m_stackFactory = std::move(iFactory); }
+
+	/**
+	 * @brief
+	 *  Draw the level off screen once when it is in the `Warming` stage and the workers are done with the last draw.
+	 *  Call it inside a frame, after the current scene is drawn.
+	 * @param[in,out] ioRenderer The renderer; its stack and its framebuffer are given back as they were.
+	 * @param[in] iSize Size of the frame, in pixels.
+	 */
+	void stepWarmUp(renderer::Renderer& ioRenderer, const math::vec2ui& iSize);
+
 	/**
 	 * @brief
 	 *  Get the step of the preload.
-	 * @return The stage (`Ready` once the textures and the planet height maps are built).
+	 * @return The stage (`Ready` once every step before the switch is done).
 	 */
 	[[nodiscard]] auto getStage() const -> Stage;
 
@@ -174,6 +204,15 @@ private:
 	static void finishPlanet(State& ioState, core::UUID iUuid, const shared<const renderer::PlanetSurface>& iSurface,
 							 const std::string& iKey);
 
+	/**
+	 * @brief
+	 *  Read the mesh files of the level on the workers (main thread).
+	 * @param[in] iState The state of the preload.
+	 */
+	static void loadMeshes(const shared<State>& iState);
+
+	/// Makes the renderer stack of a level to warm up, empty without that stage.
+	StackFactory m_stackFactory;
 	/// The preload in flight.
 	shared<State> mp_state;
 };

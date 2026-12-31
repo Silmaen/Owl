@@ -355,6 +355,25 @@ public:
 
 	/**
 	 * @brief
+	 *  Create the next pipelines on workers (see `RenderAPI::setPipelineScheduler`).
+	 * @param[in] iScheduler The scheduler, null to create them at once.
+	 */
+	void setPipelineScheduler(core::task::Scheduler* iScheduler) {
+		if (m_renderAPI)
+			m_renderAPI->setPipelineScheduler(iScheduler);
+	}
+
+	/**
+	 * @brief
+	 *  Count the pipelines the workers have not created yet.
+	 * @return The number of pipelines.
+	 */
+	[[nodiscard]] auto getPendingPipelineCount() const -> size_t {
+		return m_renderAPI ? m_renderAPI->getPendingPipelineCount() : 0;
+	}
+
+	/**
+	 * @brief
 	 *  Record the vertical synchronisation request (see `RenderAPI::setVSync`).
 	 * @param[in] iEnabled True to synchronise presentation with the display.
 	 */

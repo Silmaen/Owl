@@ -219,6 +219,20 @@ public:
 
 	/**
 	 * @brief
+	 *  Create the next pipelines on the workers of a scheduler, their draws skipped until they are ready.
+	 * @param[in] iScheduler The scheduler, null to create them at once.
+	 */
+	void setPipelineScheduler(core::task::Scheduler* iScheduler) override;
+
+	/**
+	 * @brief
+	 *  Count the pipelines the workers have not created yet.
+	 * @return The number of pipelines.
+	 */
+	[[nodiscard]] auto getPendingPipelineCount() const -> size_t override;
+
+	/**
+	 * @brief
 	 *  Get the submission and drain counters.
 	 * @return The counters since start-up.
 	 */

@@ -299,6 +299,21 @@ void Framebuffer::resize(const math::vec2ui iSize) {
 	invalidate();
 }
 
+namespace {
+// Destroys a render pass once the frames using it are done and no worker creates a pipeline with it.
+// NOLINTNEXTLINE(misc-no-recursion): put off to a later frame, never nested.
+void releaseRenderPass(VkRenderPass iRenderPass) {
+	if (iRenderPass == nullptr)
+		return;
+	internal::VulkanHandler::get().deferRelease([iRenderPass]() -> void {
+		if (internal::VulkanHandler::get().isRenderPassPending(iRenderPass))
+			releaseRenderPass(iRenderPass);
+		else
+			vkDestroyRenderPass(internal::VulkanCore::get().getLogicalDevice(), iRenderPass, nullptr);
+	});
+}
+}// namespace
+
 void Framebuffer::deepCleanup() {
 	cleanup();
 	releaseSyncObjects();
@@ -307,13 +322,8 @@ void Framebuffer::deepCleanup() {
 		return;
 	if (m_pickBuffer.buffer != nullptr)
 		internal::releaseBuffer(m_pickBuffer);
-	internal::VulkanHandler::get().deferRelease(
-			[device = vkc.getLogicalDevice(), first = m_firstRenderPass, load = m_renderPass]() -> void {
-				if (first != nullptr)
-					vkDestroyRenderPass(device, first, nullptr);
-				if (load != nullptr)
-					vkDestroyRenderPass(device, load, nullptr);
-			});
+	releaseRenderPass(m_firstRenderPass);
+	releaseRenderPass(m_renderPass);
 	m_firstRenderPass = nullptr;
 	m_renderPass = nullptr;
 }

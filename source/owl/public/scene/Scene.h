@@ -495,6 +495,17 @@ public:
 
 	/**
 	 * @brief
+	 *  Draw a scene that is not started off screen, HUD included, so that its GPU resources exist at its first frame.
+	 *
+	 * The images of the layered planets are decoded on the workers: the scene is warm once two draws in a row find
+	 * nothing left to make.
+	 * @param[in] iTarget The framebuffer drawn into, with the attachments of a `RenderTarget`.
+	 * @return True when nothing of the scene is still being made on a worker.
+	 */
+	auto warmUp(renderer::gpu::Framebuffer& iTarget) -> bool;
+
+	/**
+	 * @brief
 	 *  Update actions in the editor, external camera, no gameplay.
 	 * @param[in] iTimeStep The time step.
 	 * @param[in] iCamera The editor camera.

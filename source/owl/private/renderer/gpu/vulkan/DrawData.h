@@ -167,6 +167,14 @@ private:
 	 */
 	[[nodiscard]] auto getPipelineForCurrentFramebuffer() const -> int32_t;
 
+	/**
+	 * @brief
+	 *  Replace a pipeline a worker could not create by one from the shader compiled again.
+	 * @param[in] iId The refused pipeline.
+	 * @return The new pipeline id, -1 when the shader cannot be recovered.
+	 */
+	auto replaceRefusedPipeline(int32_t iId) const -> int32_t;
+
 	/// A pipeline built for another attachment layout (`Framebuffer::getPipelineFamily`) or another shader.
 	struct PipelineVariant {
 		/// Attachment layout of the render pass the pipeline is compatible with.
@@ -178,7 +186,7 @@ private:
 	};
 
 	/// index of the pipeline.
-	int32_t m_pipelineId = -1;
+	mutable int32_t m_pipelineId = -1;
 	/// Attachment layout `m_pipelineId` was built for.
 	uint64_t m_pipelineFamily = 0;
 	/// Pipelines of the other attachment layouts the draw was bound with.

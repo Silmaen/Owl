@@ -29,6 +29,7 @@
 #include <scene/Accessibility.h>
 #include <scene/LevelTransition.h>
 #include <scene/SaveManager.h>
+#include <scene/ScenePreload.h>
 #include <scene/SceneSerializer.h>
 #include <scene/ScreenTransition.h>
 #include <scene/Screenshot.h>
@@ -761,9 +762,11 @@ void RunnerLayer::updateSceneRuntime(const core::Timestep& iTimeStep) {
 void RunnerLayer::installRenderStack() {
 	if (!m_activeScene)
 		return;
-	auto stack = app::Application::get().getExtensions().buildRenderStack(m_config.rendererStack,
-																		  m_activeScene->getEnabledRenderers());
-	appRenderer().setRenderStack(std::move(stack));
+	const auto makeStack = [stack = m_config.rendererStack](const renderer::EnabledRenderersConfig& iScene) {
+		return app::Application::get().getExtensions().buildRenderStack(stack, iScene);
+	};
+	appRenderer().setRenderStack(makeStack(m_activeScene->getEnabledRenderers()));
+	app::Application::get().getEngineContext().getScenePreload().setWarmUp(makeStack);
 }
 
 auto RunnerLayer::setReplayOptions(const ReplayOptions& iOptions) -> bool {
@@ -869,14 +872,20 @@ void RunnerLayer::updateActiveScene(const core::Timestep& iTimeStep) {
 
 void RunnerLayer::updateStartedScene(const core::Timestep& iTimeStep) {
 	auto& transition = app::Application::get().getEngineContext().getScreenTransition();
+	// The next level is drawn off screen once the frame of the current one is.
+	const auto warmUp = [this]() -> void {
+		app::Application::get().getEngineContext().getScenePreload().stepWarmUp(appRenderer(), m_viewportSize);
+	};
 	if (!m_levelLoader.isLoading()) {
 		updateGameFrame(iTimeStep);
+		warmUp();
 		m_loadingScreen.update(transition, iTimeStep, m_viewportSize);
 		return;
 	}
 	transition.update(iTimeStep.getSeconds());
 	m_loadingScreen.update(transition, iTimeStep, m_viewportSize);
 	transition.render(appRenderer(), static_cast<float>(m_viewportSize.x()), static_cast<float>(m_viewportSize.y()));
+	warmUp();
 	handleTeleportRequest();
 }
 

@@ -236,6 +236,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Exchange the active renderer stack with another, to draw a scene that has a stack of its own.
+	 * @param[in,out] ioStack The stack to activate; receives the one that was active.
+	 */
+	void swapRenderStack(RenderStack& ioStack);
+
+	/**
+	 * @brief
 	 *  Access the active renderer stack (may be empty).
 	 * @return The active stack.
 	 */

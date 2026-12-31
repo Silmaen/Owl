@@ -11,6 +11,8 @@
 #include <app/Application.h>
 #include <app/EngineContext.h>
 #include <core/Timestep.h>
+#include <renderer/RenderStack.h>
+#include <renderer/Renderer.h>
 #include <scene/Entity.h>
 #include <scene/GameState.h>
 #include <scene/LevelLoader.h>
@@ -132,6 +134,31 @@ TEST_F(ScenePreloadTest, WithoutSchedulerEveryStepRunsAtOnce) {
 	EXPECT_TRUE(preload.start("scenes/next.owl", nullptr));
 	EXPECT_TRUE(preload.isReady());
 	EXPECT_NE(preload.take(), nullptr);
+}
+
+TEST_F(ScenePreloadTest, AWarmedLevelIsReadyOnceDrawnOffScreen) {
+	auto& renderer = mp_app->getEngineContext().getRenderer();
+	const auto shownLayers = renderer.getRenderStack().getLayers().size();
+	uint32_t stacksMade = 0;
+	ScenePreload preload;
+	preload.setWarmUp([&stacksMade](const renderer::EnabledRenderersConfig& iScene) -> renderer::RenderStack {
+		++stacksMade;
+		return renderer::RenderStack::buildFromConfig(renderer::RendererStackConfig::makeDefault(), iScene);
+	});
+	ASSERT_TRUE(preload.start("scenes/next", &mp_app->getTaskScheduler()));
+	preload.stepWarmUp(renderer, {64, 64});
+	EXPECT_EQ(stacksMade, 0u);
+	std::ignore = runFrames(preload);
+	ASSERT_EQ(preload.getStage(), ScenePreload::Stage::Warming);
+	EXPECT_FALSE(preload.isReady());
+	EXPECT_LT(preload.getProgress(), 1.f);
+	for (uint32_t frame = 0; frame < 20 && !preload.isReady(); ++frame) preload.stepWarmUp(renderer, {64, 64});
+	EXPECT_TRUE(preload.isReady());
+	EXPECT_EQ(stacksMade, 1u);
+	EXPECT_EQ(renderer.getRenderStack().getLayers().size(), shownLayers);
+	const auto level = preload.take();
+	ASSERT_TRUE(level);
+	EXPECT_EQ(level->status, Scene::Status::Editing);
 }
 
 TEST_F(ScenePreloadTest, AMissingLevelFails) {

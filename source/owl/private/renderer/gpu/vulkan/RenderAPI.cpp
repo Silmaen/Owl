@@ -163,6 +163,8 @@ void RenderAPI::drawIndexedIndirect(const shared<DrawData>& iData, const shared<
 	if (commands.buffer == nullptr || count.buffer == nullptr)
 		return;
 	iData->bind();
+	if (!vkh.isPipelineBound())
+		return;
 	if (!vkh.inBatch)
 		vkh.beginBatch();
 	auto* const cmd = vkh.getRenderPassCommandBuffer();
@@ -186,6 +188,8 @@ void RenderAPI::drawIndexedIndirectAt(const shared<DrawData>& iData, const share
 		return;
 	auto& vkh = internal::VulkanHandler::get();
 	iData->bind();
+	if (!vkh.isPipelineBound())
+		return;
 	if (!vkh.inBatch)
 		vkh.beginBatch();
 	auto* const cmd = vkh.getRenderPassCommandBuffer();
@@ -215,6 +219,14 @@ auto RenderAPI::getLastGpuFrameTiming() const -> std::optional<GpuFrameTiming> {
 
 auto RenderAPI::popGpuFrameTimings() -> std::vector<GpuFrameTiming> {
 	return internal::FrameProfiler::get().popTimings();
+}
+
+void RenderAPI::setPipelineScheduler(core::task::Scheduler* iScheduler) {
+	internal::VulkanHandler::get().setPipelineScheduler(iScheduler);
+}
+
+auto RenderAPI::getPendingPipelineCount() const -> size_t {
+	return internal::VulkanHandler::get().getPendingPipelineCount();
 }
 
 auto RenderAPI::getRenderCounters() const -> RenderCounters { return internal::FrameProfiler::get().getCounters(); }

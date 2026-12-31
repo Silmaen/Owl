@@ -14,6 +14,7 @@
 #include "GpuProfiler.h"
 #include "RendererDescriptors.h"
 #include "app/Application.h"
+#include "core/task/Scheduler.h"
 #include "renderer/ClipSpace.h"
 #include "renderer/gpu/GraphContext.h"
 #include "renderer/gpu/RendererDescriptors.h"
@@ -23,6 +24,8 @@
 #include <array>
 #include <bit>
 #include <chrono>
+#include <span>
+#include <tuple>
 
 namespace owl::renderer::gpu::vulkan::internal {
 
@@ -68,6 +71,11 @@ void VulkanHandler::release() {
 		return;
 	}
 	vkDeviceWaitIdle(core.getLogicalDevice());
+	// The workers are done with the render passes before any of them is destroyed.
+	mp_pipelineScheduler = nullptr;
+	for (const auto& [id, pipeLine]: m_pipeLines)
+		if (pipeLine.build)
+			pipeLine.build->abandon();
 	m_releasing = true;
 	m_completedSerial = m_frameSerial;
 	runReleases();
@@ -77,6 +85,7 @@ void VulkanHandler::release() {
 	GpuProfiler::release();
 
 	for (auto&& [id, pipeLine]: m_pipeLines) {
+		std::ignore = adoptPipeline(pipeLine);
 		if (pipeLine.pipeLine != nullptr)
 			vkDestroyPipeline(core.getLogicalDevice(), pipeLine.pipeLine, nullptr);
 		if (pipeLine.layout != nullptr)
@@ -115,28 +124,6 @@ namespace {
 void func(const VkResult iResult) {
 	if (iResult != VK_SUCCESS)
 		OWL_CORE_ERROR_ONCE("Vulkan: ImGui reports an error ({}).", resultString(iResult))
-}
-
-constexpr auto toVkTopology(const gpu::PrimitiveTopology iTopology) -> VkPrimitiveTopology {
-	switch (iTopology) {
-		case gpu::PrimitiveTopology::Triangles:
-			return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-		case gpu::PrimitiveTopology::Lines:
-			return VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
-	}
-	return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-}
-
-constexpr auto toVkCullMode(const gpu::CullMode iMode) -> VkCullModeFlags {
-	switch (iMode) {
-		case gpu::CullMode::None:
-			return VK_CULL_MODE_NONE;
-		case gpu::CullMode::Back:
-			return VK_CULL_MODE_BACK_BIT;
-		case gpu::CullMode::Front:
-			return VK_CULL_MODE_FRONT_BIT;
-	}
-	return VK_CULL_MODE_NONE;
 }
 }// namespace
 
@@ -266,7 +253,7 @@ auto VulkanHandler::pushPipeline(const std::string& iPipeLineName,
 		hashCombine(key, static_cast<size_t>(attr.format));
 		hashCombine(key, attr.offset);
 	}
-	if (const auto it = m_pipelineCache.find(key); it != m_pipelineCache.end()) {
+	if (const auto it = m_pipelineCache.find(key); it != m_pipelineCache.end() && !isPipelineRefused(it->second)) {
 		++m_pipeLines[it->second].refCount;
 		return it->second;
 	}
@@ -289,152 +276,73 @@ auto VulkanHandler::pushPipeline(const std::string& iPipeLineName,
 		m_state = State::ErrorCreatingPipelineLayout;
 		return -1;
 	}
-	const VkPipelineInputAssemblyStateCreateInfo inputAssembly{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
-			.pNext = nullptr,
-			.flags = {},
-			.topology = toVkTopology(iState.topology),
-			.primitiveRestartEnable = VK_FALSE};
-	constexpr VkPipelineViewportStateCreateInfo viewportState{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
-			.pNext = nullptr,
-			.flags = {},
-			.viewportCount = 1,
-			.pViewports = nullptr,
-			.scissorCount = 1,
-			.pScissors = nullptr};
-	const VkCullModeFlags cullMode = toVkCullMode(iState.cullMode);
-	const VkPipelineRasterizationStateCreateInfo rasterizer{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
-			.pNext = nullptr,
-			.flags = {},
-			.depthClampEnable = VK_FALSE,
-			.rasterizerDiscardEnable = VK_FALSE,
-			.polygonMode = VK_POLYGON_MODE_FILL,
-			.cullMode = cullMode,
-			.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
-			.depthBiasEnable = VK_FALSE,
-			.depthBiasConstantFactor = 0.0f,
-			.depthBiasClamp = 0.0,
-			.depthBiasSlopeFactor = 0.0f,
-			.lineWidth = 2.0f};
-	const VkPipelineMultisampleStateCreateInfo multisampling{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-			.pNext = nullptr,
-			.flags = {},
-			.rasterizationSamples = m_currentFramebuffer->getSampleCount(),
-			.sampleShadingEnable = VK_FALSE,
-			.minSampleShading = 0.0f,
-			.pSampleMask = nullptr,
-			.alphaToCoverageEnable = VK_FALSE,
-			.alphaToOneEnable = VK_FALSE};
 	// A colour attachment whose format cannot blend (the `RedFloat` shadow maps) gets an opaque pipeline.
 	const auto colorFormats = m_currentFramebuffer->getColorAttachmentFormats();
 	VkFormatProperties formatProperties{};
 	if (!colorFormats.empty())
 		vkGetPhysicalDeviceFormatProperties(core.getPhysicalDevice(), colorFormats.front(), &formatProperties);
-	const bool canBlend = (formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT) != 0;
-	const bool additive = iState.blendMode == gpu::BlendMode::Additive;
-	const bool premultiplied = iState.blendMode == gpu::BlendMode::Premultiplied;
-	const VkColorComponentFlags colorMask =
-			iState.colorWrite ? VkColorComponentFlags{VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-													  VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT}
-							  : VkColorComponentFlags{0};
-	std::vector<VkPipelineColorBlendAttachmentState> att = {
-			{.blendEnable = iState.blendMode != gpu::BlendMode::Opaque && canBlend ? VK_TRUE : VK_FALSE,
-			 .srcColorBlendFactor = premultiplied ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_SRC_ALPHA,
-			 .dstColorBlendFactor = additive ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-			 .colorBlendOp = VK_BLEND_OP_ADD,
-			 .srcAlphaBlendFactor = additive ? VK_BLEND_FACTOR_ZERO : VK_BLEND_FACTOR_ONE,
-			 .dstAlphaBlendFactor = premultiplied ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ONE,
-			 .alphaBlendOp = VK_BLEND_OP_ADD,
-			 .colorWriteMask = colorMask},
-			{.blendEnable = VK_FALSE,
-			 .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
-			 .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-			 .colorBlendOp = VK_BLEND_OP_ADD,
-			 .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
-			 .dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
-			 .alphaBlendOp = VK_BLEND_OP_ADD,
-			 .colorWriteMask = colorMask}};
-	const VkPipelineColorBlendStateCreateInfo colorBlending{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
-			.pNext = nullptr,
-			.flags = {},
-			.logicOpEnable = VK_FALSE,
-			.logicOp = VK_LOGIC_OP_COPY,
-			.attachmentCount = static_cast<uint32_t>(att.size()),
-			.pAttachments = att.data(),
-			.blendConstants = {0.f, 0.f, 0.f, 0.f}};
-	constexpr VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
-												VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE,
-												VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE};
-	const VkPipelineDynamicStateCreateInfo dynamicState{.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-														.pNext = nullptr,
-														.flags = {},
-														.dynamicStateCount =
-																static_cast<uint32_t>(std::size(dynamicStates)),
-														.pDynamicStates = dynamicStates};
-	constexpr VkPipelineDepthStencilStateCreateInfo depthStencil{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
-			.pNext = nullptr,
-			.flags = {},
-			.depthTestEnable = VK_TRUE,
-			.depthWriteEnable = VK_TRUE,
-			.depthCompareOp = VK_COMPARE_OP_GREATER,
-			.depthBoundsTestEnable = VK_FALSE,
-			.stencilTestEnable = VK_FALSE,
-			.front = {.failOp = VK_STENCIL_OP_KEEP,
-					  .passOp = VK_STENCIL_OP_KEEP,
-					  .depthFailOp = VK_STENCIL_OP_KEEP,
-					  .compareOp = VK_COMPARE_OP_ALWAYS,
-					  .compareMask = 0,
-					  .writeMask = 0,
-					  .reference = 0},
-			.back = {.failOp = VK_STENCIL_OP_KEEP,
-					 .passOp = VK_STENCIL_OP_KEEP,
-					 .depthFailOp = VK_STENCIL_OP_KEEP,
-					 .compareOp = VK_COMPARE_OP_ALWAYS,
-					 .compareMask = 0,
-					 .writeMask = 0,
-					 .reference = 0},
-			.minDepthBounds = 0.0f,
-			.maxDepthBounds = 1.0f};
-	const VkGraphicsPipelineCreateInfo pipelineInfo{.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-													.pNext = nullptr,
-													.flags = {},
-													.stageCount = static_cast<uint32_t>(iShaderStages.size()),
-													.pStages = iShaderStages.data(),
-													.pVertexInputState = &iVertexInputInfo,
-													.pInputAssemblyState = &inputAssembly,
-													.pTessellationState = nullptr,
-													.pViewportState = &viewportState,
-													.pRasterizationState = &rasterizer,
-													.pMultisampleState = &multisampling,
-													.pDepthStencilState = &depthStencil,
-													.pColorBlendState = &colorBlending,
-													.pDynamicState = &dynamicState,
-													.layout = pData.layout,
-													.renderPass = m_currentFramebuffer->getRenderPass(),
-													.subpass = 0,
-													.basePipelineHandle = VK_NULL_HANDLE,
-													.basePipelineIndex = 0};
-
-	OWL_CORE_TRACE("Vulkan: Creating a graphics pipeline.")
-	if (const VkResult result = vkCreateGraphicsPipelines(core.getLogicalDevice(), core.getPipelineCache(), 1,
-														  &pipelineInfo, nullptr, &pData.pipeLine);
-		result != VK_SUCCESS) {
-		OWL_CORE_ERROR("Vulkan: Cannot create the graphics pipeline '{}' ({}).", iPipeLineName, resultString(result))
-		m_state = State::ErrorCreatingPipeline;
-		return -1;
+	const std::span bindings{iVertexInputInfo.pVertexBindingDescriptions,
+							 iVertexInputInfo.vertexBindingDescriptionCount};
+	const std::span attributes{iVertexInputInfo.pVertexAttributeDescriptions,
+							   iVertexInputInfo.vertexAttributeDescriptionCount};
+	pData.build = mkShared<PipelineBuild>(PipelineRecipe{
+			.name = iPipeLineName,
+			.stages = std::exchange(iShaderStages, {}),
+			.bindings = {bindings.begin(), bindings.end()},
+			.attributes = {attributes.begin(), attributes.end()},
+			.state = iState,
+			.samples = m_currentFramebuffer->getSampleCount(),
+			.canBlend = (formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT) != 0,
+			.layout = pData.layout,
+			.renderPass = m_currentFramebuffer->getRenderPass()});
+	if (mp_pipelineScheduler != nullptr) {
+		mp_pipelineScheduler->pushTask(core::task::Task{[build = pData.build]() -> void { build->run(); }});
+	} else {
+		pData.build->finish();
+		if (!adoptPipeline(pData)) {
+			vkDestroyPipelineLayout(core.getLogicalDevice(), pData.layout, nullptr);
+			m_state = State::ErrorCreatingPipeline;
+			return -1;
+		}
 	}
 
 	const auto id = m_pipeLines.empty() ? 0 : static_cast<int32_t>(m_pipeLines.rbegin()->first) + 1;
 	m_pipeLines.emplace(id, pData);
-	m_pipelineCache.emplace(key, id);
+	m_pipelineCache.insert_or_assign(key, id);
 
-	OWL_CORE_TRACE("Vulkan: Pipeline '{}' loaded.", iPipeLineName)
+	OWL_CORE_TRACE("Vulkan: Pipeline '{}' registered.", iPipeLineName)
 	return id;
+}
+
+auto VulkanHandler::adoptPipeline(PipeLineData& ioPipeline) -> bool {
+	if (!ioPipeline.build)
+		return ioPipeline.pipeLine != nullptr;
+	if (!ioPipeline.build->isDone())
+		return false;
+	ioPipeline.pipeLine = ioPipeline.build->getPipeline();
+	ioPipeline.build.reset();
+	return ioPipeline.pipeLine != nullptr;
+}
+
+auto VulkanHandler::isPipelineRefused(const int32_t iId) const -> bool {
+	const auto it = m_pipeLines.find(iId);
+	if (it == m_pipeLines.end())
+		return false;
+	const auto& data = it->second;
+	return data.build ? data.build->isDone() && data.build->getPipeline() == nullptr : data.pipeLine == nullptr;
+}
+
+auto VulkanHandler::getPendingPipelineCount() const -> size_t {
+	return static_cast<size_t>(std::ranges::count_if(m_pipeLines, [](const auto& iEntry) -> bool {
+		return iEntry.second.build && !iEntry.second.build->isDone();
+	}));
+}
+
+auto VulkanHandler::isRenderPassPending(VkRenderPass iRenderPass) const -> bool {
+	return std::ranges::any_of(m_pipeLines, [iRenderPass](const auto& iEntry) -> bool {
+		return iEntry.second.build && !iEntry.second.build->isDone() &&
+			   iEntry.second.build->getRenderPass() == iRenderPass;
+	});
 }
 
 void VulkanHandler::popPipeline(const int32_t iId) {
@@ -446,14 +354,19 @@ void VulkanHandler::popPipeline(const int32_t iId) {
 		--it->second.refCount;
 		return;
 	}
-	deferRelease(
-			[device = core.getLogicalDevice(), pipeline = it->second.pipeLine, layout = it->second.layout]() -> void {
-				if (pipeline != nullptr)
-					vkDestroyPipeline(device, pipeline, nullptr);
-				if (layout != nullptr)
-					vkDestroyPipelineLayout(device, layout, nullptr);
-			});
-	m_pipelineCache.erase(it->second.key);
+	deferRelease([device = core.getLogicalDevice(), data = it->second]() -> void {
+		if (data.build)
+			data.build->abandon();
+		auto* const pipeline = data.build ? data.build->getPipeline() : data.pipeLine;
+		auto* const layout = data.layout;
+		if (pipeline != nullptr)
+			vkDestroyPipeline(device, pipeline, nullptr);
+		if (layout != nullptr)
+			vkDestroyPipelineLayout(device, layout, nullptr);
+	});
+	if (const auto cached = m_pipelineCache.find(it->second.key);
+		cached != m_pipelineCache.end() && cached->second == iId)
+		m_pipelineCache.erase(cached);
 	m_pipeLines.erase(it);
 }
 
@@ -488,7 +401,7 @@ void VulkanHandler::clear() {
 }
 
 void VulkanHandler::drawData(const uint32_t iVertexCount, const bool iIndexed, const uint32_t iInstanceCount) {
-	if (m_state != State::Running)
+	if (m_state != State::Running || !m_pipelineBound)
 		return;
 	if (iInstanceCount == 0)
 		return;
@@ -1040,17 +953,25 @@ void VulkanHandler::swapFrame() {
 }
 
 void VulkanHandler::bindPipeline(const int32_t iId, const gpu::PipelineState& iState) {
+	m_pipelineBound = false;
 	if (m_state != State::Running)
 		return;
-	if (!m_pipeLines.contains(iId)) {
+	const auto it = m_pipeLines.find(iId);
+	if (it == m_pipeLines.end()) {
 		OWL_CORE_WARN_ONCE("Vulkan: No pipeline with id {} to bind.", iId)
 		return;
 	}
+	// A draw outside the deferred creation needs its pipeline now, even one a worker was given.
+	if (it->second.build && mp_pipelineScheduler == nullptr)
+		it->second.build->finish();
+	if (!adoptPipeline(it->second))
+		return;
 	auto* const cmd = getCurrentCommandBuffer();
 	if (cmd == nullptr)
 		return;
 	m_passCleared = false;
-	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeLines[iId].pipeLine);
+	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it->second.pipeLine);
+	m_pipelineBound = true;
 	vkCmdSetDepthTestEnable(cmd, iState.depthTest ? VK_TRUE : VK_FALSE);
 	vkCmdSetDepthWriteEnable(cmd, iState.depthTest && iState.depthWrite ? VK_TRUE : VK_FALSE);
 	const VkDescriptorSet* set = nullptr;
@@ -1060,7 +981,7 @@ void VulkanHandler::bindPipeline(const int32_t iId, const gpu::PipelineState& iS
 	if (set == nullptr || *set == nullptr) {
 		set = Descriptors::get().getDescriptorSet(getCurrentFrameIndex());
 	}
-	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeLines[iId].layout, 0, 1, set, 0, nullptr);
+	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it->second.layout, 0, 1, set, 0, nullptr);
 }
 
 void VulkanHandler::setResize() {

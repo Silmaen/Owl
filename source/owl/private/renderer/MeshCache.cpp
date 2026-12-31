@@ -621,6 +621,12 @@ auto MeshResource::selectLod(const float iScreenSize) const -> size_t {
 	return lod;
 }
 
+struct MeshCache::Prepared {
+	std::filesystem::path file;
+	data::geometry::LoadedMesh loaded;
+	data::geometry::LodSettings lods;
+};
+
 MeshCache::MeshCache(Renderer& ioRenderer) : mp_renderer{&ioRenderer} {}
 
 MeshCache::~MeshCache() = default;
@@ -632,10 +638,29 @@ auto MeshCache::get(const std::filesystem::path& iAssetPath) -> shared<MeshResou
 	if (const auto found = m_entries.find(key); found != m_entries.end())
 		return found->second.resource;
 	auto& entry = m_entries[key];
-	if (auto loaded = loadAsset(iAssetPath); loaded)
-		entry.resource =
-				mkShared<MeshResource>(*mp_renderer, loaded->first, loaded->second, lodSettingsOf(loaded->first));
+	if (const auto prepared = prepare(iAssetPath); prepared)
+		entry.resource = mkShared<MeshResource>(*mp_renderer, prepared->file, prepared->loaded, prepared->lods);
 	return entry.resource;
+}
+
+auto MeshCache::prepare(const std::filesystem::path& iAssetPath) -> shared<const Prepared> {
+	auto loaded = loadAsset(iAssetPath);
+	if (!loaded)
+		return nullptr;
+	auto prepared = mkShared<Prepared>();
+	prepared->file = std::move(loaded->first);
+	prepared->loaded = std::move(loaded->second);
+	prepared->lods = lodSettingsOf(prepared->file);
+	if (prepared->loaded.mesh && prepared->loaded.lods.empty())
+		prepared->loaded.lods = data::geometry::buildMeshLods(prepared->loaded, prepared->lods);
+	return prepared;
+}
+
+void MeshCache::adopt(const std::filesystem::path& iAssetPath, const shared<const Prepared>& iPrepared) {
+	if (!iPrepared || iAssetPath.empty())
+		return;
+	if (auto& entry = m_entries[iAssetPath.generic_string()]; !entry.resource)
+		entry.resource = mkShared<MeshResource>(*mp_renderer, iPrepared->file, iPrepared->loaded, iPrepared->lods);
 }
 
 auto MeshCache::runtimePath(const std::string& iName) -> std::filesystem::path { return "runtime://" + iName; }

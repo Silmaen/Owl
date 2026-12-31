@@ -20,6 +20,10 @@
 #include <string>
 #include <vector>
 
+namespace owl::core::task {
+class Scheduler;
+}// namespace owl::core::task
+
 namespace owl::renderer::gpu {
 class StorageBuffer;
 class Texture2D;
@@ -356,6 +360,21 @@ public:
 	 * @return The counters since start-up; `drawCalls` is filled by `RenderCommand`.
 	 */
 	[[nodiscard]] virtual auto getRenderCounters() const -> RenderCounters { return {}; }
+
+	/**
+	 * @brief
+	 *  Create the next pipelines on the workers of a scheduler; the draws whose pipeline is not ready are skipped.
+	 *  Only Vulkan does it, the other backends create them at once.
+	 * @param[in] iScheduler The scheduler, null to create them at once.
+	 */
+	virtual void setPipelineScheduler([[maybe_unused]] core::task::Scheduler* iScheduler) {}
+
+	/**
+	 * @brief
+	 *  Count the pipelines the workers have not created yet.
+	 * @return The number of pipelines, 0 on a backend that creates them at once.
+	 */
+	[[nodiscard]] virtual auto getPendingPipelineCount() const -> size_t { return 0; }
 
 	/**
 	 * @brief

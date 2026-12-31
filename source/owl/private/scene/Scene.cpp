@@ -841,6 +841,25 @@ void Scene::renderRuntimeFrame(const core::Timestep& iTimeStep) {
 	transition.render(rendering(), static_cast<float>(m_viewportSize.x()), static_cast<float>(m_viewportSize.y()));
 }
 
+auto Scene::warmUp(renderer::gpu::Framebuffer& iTarget) -> bool {
+	OWL_PROFILE_FUNCTION()
+
+	const auto size = iTarget.getSpecification().size;
+	onViewportResize(size);
+	const auto camera = getPrimaryCamera();
+	if (!camera)
+		return true;
+	m_worldTransformCacheActive = true;
+	prepareWorldTransforms();
+	// Drawn as in Play: what only the editor shows is left out.
+	const auto previous = std::exchange(status, Status::Playing);
+	mp_sceneRenderer->renderTargets();
+	const bool settled = mp_sceneRenderer->warmUp(camera, iTarget);
+	status = previous;
+	m_worldTransformCacheActive = false;
+	return settled;
+}
+
 void Scene::onRenderRuntime() {
 	OWL_PROFILE_FUNCTION()
 

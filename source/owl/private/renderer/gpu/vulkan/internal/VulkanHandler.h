@@ -9,6 +9,7 @@
 #pragma once
 
 #include "FrameRing.h"
+#include "PipelineBuild.h"
 #include "VulkanCore.h"
 
 #if OWL_WITH_GUI
@@ -28,6 +29,10 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+namespace owl::core::task {
+class Scheduler;
+}// namespace owl::core::task
 
 /**
  * @brief
@@ -192,6 +197,8 @@ public:
 		uint32_t refCount = 0;
 		/// Descriptor set layout the pipeline was built with, reused when a shader reload rebuilds it.
 		VkDescriptorSetLayout setLayout = nullptr;
+		/// Creation of the pipeline not taken into `pipeLine` yet, null once it is.
+		shared<PipelineBuild> build;
 	};
 
 	/**
@@ -206,7 +213,8 @@ public:
 	 * @brief
 	 *  Build a graphics pipeline and store it under a stable id.
 	 * @param[in] iPipeLineName Name of the pipeline.
-	 * @param[in] iShaderStages Shader stage create-infos to bind into the pipeline.
+	 * @param[in,out] iShaderStages Shader stage create-infos to bind into the pipeline; emptied when the pipeline
+	 *  takes their modules, left to the caller otherwise.
 	 * @param[in] iVertexInputInfo Vertex input layout description.
 	 * @param[in] iState Fixed-function state: topology, culling and blending are baked in, depth stays dynamic.
 	 * @param[in] iSetLayout Descriptor set layout to build with; null takes the active renderer block's (or the
@@ -216,6 +224,49 @@ public:
 	auto pushPipeline(const std::string& iPipeLineName, std::vector<VkPipelineShaderStageCreateInfo>& iShaderStages,
 					  VkPipelineVertexInputStateCreateInfo iVertexInputInfo, const gpu::PipelineState& iState,
 					  VkDescriptorSetLayout iSetLayout = nullptr) -> int32_t;
+
+	/**
+	 * @brief
+	 *  Create the next pipelines on the workers of a scheduler; the draws whose pipeline is not ready are skipped.
+	 * @param[in] iScheduler The scheduler, null to create them at once.
+	 */
+	void setPipelineScheduler(core::task::Scheduler* iScheduler) { mp_pipelineScheduler = iScheduler; }
+
+	/**
+	 * @brief
+	 *  Count the pipelines the workers have not created yet.
+	 * @return The number of pipelines.
+	 */
+	[[nodiscard]] auto getPendingPipelineCount() const -> size_t;
+
+	/**
+	 * @brief
+	 *  Whether the creation of a pipeline ended with an error of the driver.
+	 * @param[in] iId Pipeline identifier returned by `pushPipeline`.
+	 * @return True when the pipeline will never be drawn with.
+	 */
+	[[nodiscard]] auto isPipelineRefused(int32_t iId) const -> bool;
+
+	/**
+	 * @brief
+	 *  Whether a worker may still read a render pass.
+	 * @param[in] iRenderPass The render pass.
+	 * @return True while a pipeline is created with it.
+	 */
+	[[nodiscard]] auto isRenderPassPending(VkRenderPass iRenderPass) const -> bool;
+
+	/**
+	 * @brief
+	 *  Whether the last `bindPipeline` bound its pipeline.
+	 * @return False when the next draw must be skipped.
+	 */
+	[[nodiscard]] auto isPipelineBound() const -> bool { return m_pipelineBound; }
+
+	/**
+	 * @brief
+	 *  Forget the bound pipeline: the draws are skipped until the next `bindPipeline`.
+	 */
+	void unbindPipeline() { m_pipelineBound = false; }
 
 	// Command buffer data
 	/// True while a render pass (batch) is open in the frame command buffer.
@@ -601,6 +652,18 @@ private:
 	/// The open pass cleared the swapchain on load and nothing was recorded in it since.
 	bool m_passCleared = false;
 
+	/**
+	 * @brief
+	 *  Take the pipeline of a creation that ended.
+	 * @param[in,out] ioPipeline The registered pipeline.
+	 * @return True when the pipeline can be bound.
+	 */
+	static auto adoptPipeline(PipeLineData& ioPipeline) -> bool;
+
+	/// Scheduler creating the pipelines, null to create them at once.
+	core::task::Scheduler* mp_pipelineScheduler = nullptr;
+	/// Whether the last bind had a pipeline ready.
+	bool m_pipelineBound = true;
 	/// List of pipelines.
 	std::map<int32_t, PipeLineData> m_pipeLines;
 	/// Signature key -> pipeline id, so identical pipelines (e.g. every voxel chunk) are built once and shared.
