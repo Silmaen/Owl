@@ -5,7 +5,8 @@
 //
 // Layout contract (must match `renderer::utils::PolylinePass`):
 //   binding 0 : UBO  - PolylineParams
-//   binding 2 : SSBO - points of every polyline of the frame (xyz camera-relative position)
+//   binding 2 : SSBO - points of every polyline of the frame (xyz camera-relative position,
+//               w distance along a dashed line, in periods of a dash and its gap)
 
 struct PolylineParams {
 	column_major float4x4 viewProjection;// projection * view rotation: camera-relative positions.
@@ -13,14 +14,15 @@ struct PolylineParams {
 	float4 forward; // xyz view direction, w 1 for a perspective camera.
 	float4 params;  // x width, y world size of a pixel at unit depth (0: unknown, hard edges), z pre-exposed emissive,
 	                // w 1 when the target stores linear colour.
-	int4 ids;       // x first point of the line in gPoints, y entity id, z 1 when the width is in pixels.
+	int4 ids;       // x first point of the line in gPoints, y entity id, z 1 when the width is in pixels,
+	                // w share of a dash in its period, in 65536ths (0: solid line).
 };
 
 [[vk::binding(0)]]
 ConstantBuffer<PolylineParams> gParams;
 
 struct PolylinePoint {
-	float4 position;// xyz camera-relative position.
+	float4 position;// xyz camera-relative position, w distance along the line in dash periods.
 };
 
 [[vk::binding(2)]]
@@ -34,6 +36,9 @@ struct FragmentInput {
 	[[vk::location(0)]] float4 color : COLOR;
 	// Across the ribbon: 0 on the line, 1 on its edge, beyond it on the antialiased margin.
 	[[vk::location(1)]] float edge : TEXCOORD0;
+	// Distance along the line in dash periods times a weight, and that weight: their ratio is linear on screen for a
+	// weight of the clip w, linear in the world for a weight of 1.
+	[[vk::location(2)]] float2 dash : TEXCOORD1;
 };
 
 struct VertexOutput {
@@ -82,8 +87,24 @@ VertexOutput vertexMain(VertexInput input, uint segment : SV_InstanceID) {
 	float reach = halfWidth + pixel;
 	output.svPosition = mul(gParams.viewProjection, float4(position + side * (reach * sideSign), 1.0f));
 	output.frag.color = float4(gParams.color.rgb, gParams.color.a * coverage);
+	// Dashes in pixels follow the screen, unless the segment goes behind the eye.
+	uint start = uint(gParams.ids.x) + 1u + segment;
+	float nearest = perspective ? min(dot(gPoints[start].position.xyz, gParams.forward.xyz),
+									  dot(gPoints[start + 1u].position.xyz, gParams.forward.xyz))
+								: 0.0f;
+	float weight = gParams.ids.z != 0 && nearest > 0.0f ? output.svPosition.w : 1.0f;
+	output.frag.dash = float2(gPoints[index].position.w * weight, weight);
 	output.frag.edge = sideSign * (halfWidth > 0.0f ? reach / halfWidth : 1.0f);
 	return output;
+}
+
+// Coverage of a pixel by the dashes, `along` in periods: soft over a pixel, their average once they are too fine to see.
+float dashCoverage(float along, float share) {
+	float footprint = max(fwidth(along), 1e-6f);
+	float phase = frac(along);
+	float inside = 0.5f * share - min(abs(phase - 0.5f * share), abs(phase - 1.0f - 0.5f * share));
+	float sharp = saturate(inside / footprint + 0.5f);
+	return lerp(sharp, share, saturate(footprint * 2.0f - 0.5f));
 }
 
 [shader("fragment")]
@@ -94,6 +115,8 @@ FragmentOutput fragmentMain(FragmentInput input) {
 	float distance = abs(input.edge);
 	float ramp = max(fwidth(input.edge), 1e-6f);
 	color.a *= saturate((1.0f - distance) / ramp + 0.5f);
+	if (gParams.ids.w != 0)
+		color.a *= dashCoverage(input.dash.x / input.dash.y, float(gParams.ids.w) / 65536.0f);
 	if (color.a <= 0.0f)
 		discard;
 	if (gParams.params.w != 0.0f)

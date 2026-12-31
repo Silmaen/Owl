@@ -656,3 +656,23 @@ TEST_F(HudWindowsPassTest, theToolCursorAndTheTooltipDrawOverTheHud) {
 	scene::ui::HudPass::render(scn, g_viewport, false);
 	EXPECT_EQ(app::Application::get().getRenderer().get2D().getStats().quadCount, withTooltip + 1u);
 }
+
+TEST_F(HudWindowsTest, theTitleButtonUnderTheMouseIsHovered) {
+	using TitleButton = UiWindow::TitleButton;
+	scene::Scene scn;
+	scn.status = scene::Scene::Status::Playing;
+	const auto canvas = makeCanvas(scn);
+	auto window = makeWindow(scn, canvas, {100.f, 100.f}, {200.f, 150.f}, 20.f);
+	auto& data = window.getComponent<UiWindow>();
+	data.collapsible = true;
+	hover(scn, {290.f, 110.f});
+	EXPECT_EQ(data.hoveredButton, TitleButton::Close);
+	hover(scn, {270.f, 110.f});
+	EXPECT_EQ(data.hoveredButton, TitleButton::Fold);
+	hover(scn, {150.f, 110.f});
+	EXPECT_EQ(data.hoveredButton, TitleButton::None);
+	// A window over the button takes the mouse.
+	makeWindow(scn, canvas, {250.f, 90.f}, {100.f, 80.f}, 20.f);
+	hover(scn, {290.f, 105.f});
+	EXPECT_EQ(data.hoveredButton, TitleButton::None);
+}

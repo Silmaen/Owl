@@ -716,20 +716,22 @@ YAML key: `BackgroundTexture`. Only the first entity with this component is rend
 
 A line through points drawn in the world: a path, a route, a range ring, a measured distance.
 
-| Field         | Type            | Default        | Description                                                                 |
-|---------------|-----------------|----------------|-----------------------------------------------------------------------------|
-| `enabled`     | `bool`          | `true`         | Whether the line is drawn                                                   |
-| `points`      | `vector<vec3d>` | `[]`           | The points, double precision, at most 65 536                                |
-| `space`       | `Space`         | `World`        | `World`: world positions, the transform ignored; `Local`: follow the entity |
-| `closed`      | `bool`          | `false`        | The last point joins the first one                                          |
-| `color`       | `vec4`          | `{1, 1, 1, 1}` | Colour, sRGB as authored; its alpha blends the line                         |
-| `width`       | `float`         | `0.1`          | World units, or pixels with `screenWidth`                                   |
-| `screenWidth` | `bool`          | `false`        | Keep the width on screen whatever the distance                              |
-| `emissive`    | `float`         | `0`            | Luminance added to the colour, in nits (the bloom makes it glow)            |
+| Field         | Type            | Default        | Description                                                                                                |
+|---------------|-----------------|----------------|------------------------------------------------------------------------------------------------------------|
+| `enabled`     | `bool`          | `true`         | Whether the line is drawn                                                                                  |
+| `points`      | `vector<vec3d>` | `[]`           | The points, double precision, at most 65 536                                                               |
+| `space`       | `Space`         | `World`        | `World`: world positions, the transform ignored; `Local`: follow the entity                                |
+| `closed`      | `bool`          | `false`        | The last point joins the first one                                                                         |
+| `color`       | `vec4`          | `{1, 1, 1, 1}` | Colour, sRGB as authored; its alpha blends the line                                                        |
+| `width`       | `float`         | `0.1`          | World units, or pixels with `screenWidth`                                                                  |
+| `screenWidth` | `bool`          | `false`        | Keep the width on screen whatever the distance                                                             |
+| `dashLength`  | `float`         | `0`            | Length of a dash, in the unit of `width`; 0 draws a solid line                                             |
+| `gapLength`   | `float`         | `4`            | Length of the gap between two dashes, in the unit of `width`; a closed line holds a whole number of dashes |
+| `emissive`    | `float`         | `0`            | Luminance added to the colour, in nits (the bloom makes it glow)                                           |
 
 YAML key: `Polyline`. A `RendererMesh` layer draws it as a ribbon facing the camera, its points made relative to the
 camera in double precision, so a line of world points a hundred million kilometres from the world's zero keeps its
-shape with the floating origin ([Renderer](renderer.md#renderer-meshes)); a 2D layer draws it one pixel wide. Scripts
+shape with the floating origin ([Renderer](renderer.md#renderer-meshes)); a 2D layer draws it one pixel wide and solid. Scripts
 rewrite the points with the `polyline` table ([Lua reference](lua-api-data.md)): `polyline.set_points` from a flat
 list of coordinates, `polyline.set_point` one at a time; neither allocates once the line has its length. In Owl Nest
 the inspector lists the points (select several with Ctrl+click), moves or deletes the selected ones, clears the list
@@ -1868,25 +1870,32 @@ with its title bar and hides itself with the close button (`Visibility`; `ui.set
 window is a dialog: while it is shown, the focus stays in it and the mouse reaches nothing outside it, the other
 windows included.
 
-| Field             | Type     | Description                                      |
-|-------------------|----------|--------------------------------------------------|
-| `title`           | `string` | Text of the title bar                            |
-| `titleBarHeight`  | `float`  | Height of the bar, in reference pixels           |
-| `titleFontSize`   | `float`  | Font size of the title                           |
-| `bodyColor`       | `vec4`   | Colour of the body                               |
-| `titleColor`      | `vec4`   | Colour of the title bar                          |
-| `titleTextColor`  | `vec4`   | Colour of the title and of the close mark        |
-| `draggable`       | `bool`   | The title bar drags the window                   |
-| `closable`        | `bool`   | Show the close button                            |
-| `resizable`       | `bool`   | A grip in the bottom-right corner resizes the window, its top-left corner in place |
-| `minSize`         | `vec2`   | Smallest size the grip gives, in reference pixels |
-| `collapsible`     | `bool`   | Show the button folding the window to its bar    |
-| `collapsed`       | `bool`   | Folded: only the bar shows (the editor shows the window open) |
-| `modal`           | `bool`   | While shown, keep the focus and the mouse in it  |
-| `onCloseCallback` | `string` | Lua function called when the close button is hit |
-| `onMoveCallback`  | `string` | Lua function called when a drag of the bar ends  |
-| `onResizeCallback` | `string` | Lua function called when a drag of the grip ends |
-| `onCollapseCallback` | `string` | Lua function called when the fold button is hit |
+| Field                | Type        | Description                                                                                    |
+|----------------------|-------------|------------------------------------------------------------------------------------------------|
+| `title`              | `string`    | Text of the title bar                                                                          |
+| `titleBarHeight`     | `float`     | Height of the bar, in reference pixels                                                         |
+| `titleFontSize`      | `float`     | Font size of the title                                                                         |
+| `bodyColor`          | `vec4`      | Colour of the body                                                                             |
+| `titleColor`         | `vec4`      | Colour of the title bar                                                                        |
+| `titleTextColor`     | `vec4`      | Colour of the title and of the close mark                                                      |
+| `closeColor`         | `vec4`      | Colour behind the close mark; transparent for the mark alone                                   |
+| `closeHoverColor`    | `vec4`      | Colour behind the close mark while the mouse is over it                                        |
+| `closeIcon`          | `Texture2D` | Texture drawn on the close button in `titleTextColor`; empty for a cross                       |
+| `foldColor`          | `vec4`      | Colour behind the fold mark; transparent for the mark alone                                    |
+| `foldHoverColor`     | `vec4`      | Colour behind the fold mark while the mouse is over it                                         |
+| `foldIcon`           | `Texture2D` | Texture drawn on the fold button of an open window in `titleTextColor`; empty for a minus sign |
+| `unfoldIcon`         | `Texture2D` | Texture drawn on the fold button of a folded window in `titleTextColor`; empty for a plus sign |
+| `draggable`          | `bool`      | The title bar drags the window                                                                 |
+| `closable`           | `bool`      | Show the close button                                                                          |
+| `resizable`          | `bool`      | A grip in the bottom-right corner resizes the window, its top-left corner in place             |
+| `minSize`            | `vec2`      | Smallest size the grip gives, in reference pixels                                              |
+| `collapsible`        | `bool`      | Show the button folding the window to its bar                                                  |
+| `collapsed`          | `bool`      | Folded: only the bar shows (the editor shows the window open)                                  |
+| `modal`              | `bool`      | While shown, keep the focus and the mouse in it                                                |
+| `onCloseCallback`    | `string`    | Lua function called when the close button is hit                                               |
+| `onMoveCallback`     | `string`    | Lua function called when a drag of the bar ends                                                |
+| `onResizeCallback`   | `string`    | Lua function called when a drag of the grip ends                                               |
+| `onCollapseCallback` | `string`    | Lua function called when the fold button is hit                                                |
 
 The move, resize and collapse callbacks read `_window_entity`, `_window_x`, `_window_y`, `_window_width`,
 `_window_height` (as `ui.set_offset` and `ui.set_size` take them, so a script saves them and puts the window back) and

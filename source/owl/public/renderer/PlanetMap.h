@@ -16,6 +16,10 @@
 #include <string_view>
 #include <vector>
 
+namespace owl::core::task {
+class Scheduler;
+}// namespace owl::core::task
+
 namespace owl::renderer {
 class PlanetSurface;
 
@@ -45,6 +49,36 @@ struct OWL_API PlanetMapImage {
 	/// RGBA8 pixels, the top row (north pole) first, `size.x() * size.y() * 4` bytes.
 	std::vector<uint8_t> pixels;
 };
+
+/**
+ * @brief
+ *  What a planet map shows and how it is coloured.
+ */
+struct OWL_API PlanetMapOptions {
+	/// What to write.
+	PlanetMapType type = PlanetMapType::Colors;
+	/// Width in pixels, from 2 to `g_planetMapMaxWidth`; the height is half of it.
+	uint32_t width = 1024;
+	/// Longitude in the middle of the picture, in degrees: 0 is +Z, 90 is +X.
+	double centerLongitude = 0.0;
+	/// Whether a `Heights` map runs from the lowest to the highest land of the planet instead of the raw 0 to 1.
+	bool stretch = false;
+	/// sRGB colours: a ramp over the heights (`Heights`), one per ground layer (`Layers`); empty for the raw data.
+	std::vector<math::vec4> palette;
+	/// Colour of the sea of a `Heights` or `Layers` map that has a palette.
+	math::vec4 seaColor{0.f, 0.f, 0.f, 0.f};
+};
+
+/**
+ * @brief
+ *  Bake a planet into an equirectangular picture, coloured by a palette if one is given.
+ * @param[in] iSurface The surface of the planet (`scene::component::Planet::getSurface`).
+ * @param[in] iOptions What to write and how.
+ * @param[in,out] ioScheduler Scheduler whose workers share the rows, null to bake on the calling thread alone.
+ * @return The picture.
+ */
+[[nodiscard]] OWL_API auto bakePlanetMap(const PlanetSurface& iSurface, const PlanetMapOptions& iOptions,
+										 core::task::Scheduler* ioScheduler = nullptr) -> PlanetMapImage;
 
 /**
  * @brief

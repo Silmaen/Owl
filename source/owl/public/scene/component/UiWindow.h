@@ -10,8 +10,10 @@
 
 #include "core/Serializer.h"
 #include "math/vectors.h"
+#include "renderer/gpu/Texture.h"
 #include "scene/component/UiStyle.h"
 
+#include <cstdint>
 #include <string>
 
 namespace owl::scene::component {
@@ -26,6 +28,12 @@ namespace owl::scene::component {
  * outside it, the other windows included.
  */
 struct OWL_API UiWindow {
+	/// Buttons of the title bar.
+	enum struct TitleButton : uint8_t {
+		None,///< No button.
+		Close,///< The button closing the window.
+		Fold///< The button folding the window to its bar.
+	};
 	/// Text of the title bar.
 	std::string title = "Window";
 	/// Height of the title bar, in reference pixels.
@@ -38,6 +46,20 @@ struct OWL_API UiWindow {
 	math::vec4 titleColor{0.20f, 0.30f, 0.50f, 1.f};
 	/// Colour of the title text and of the close mark.
 	math::vec4 titleTextColor{1.f, 1.f, 1.f, 1.f};
+	/// Colour behind the close mark; transparent for a mark alone.
+	math::vec4 closeColor{0.65f, 0.18f, 0.18f, 1.f};
+	/// Colour behind the close mark while the mouse is over it.
+	math::vec4 closeHoverColor{0.82f, 0.25f, 0.25f, 1.f};
+	/// Colour behind the fold mark; transparent for a mark alone.
+	math::vec4 foldColor{0.f, 0.f, 0.f, 0.f};
+	/// Colour behind the fold mark while the mouse is over it.
+	math::vec4 foldHoverColor{1.f, 1.f, 1.f, 0.15f};
+	/// Texture drawn on the close button in the colour of the title; empty for a cross.
+	shared<renderer::gpu::Texture2D> closeIcon;
+	/// Texture drawn on the fold button of an open window; empty for a minus sign.
+	shared<renderer::gpu::Texture2D> foldIcon;
+	/// Texture drawn on the fold button of a folded window; empty for a plus sign.
+	shared<renderer::gpu::Texture2D> unfoldIcon;
 	/// Look of the box: rounded corners, gradient, border, shadow, nine-slice texture.
 	UiBox box;
 	/// Style of the HUD theme the widget follows.
@@ -64,6 +86,8 @@ struct OWL_API UiWindow {
 	std::string onResizeCallback;
 	/// Lua function called when the fold button is pressed, with the new state in `_window_collapsed`.
 	std::string onCollapseCallback;
+	/// Button of the title bar under the mouse in Play (not saved).
+	TitleButton hoveredButton = TitleButton::None;
 
 	/**
 	 * @brief

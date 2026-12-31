@@ -33,6 +33,8 @@ void Polyline::serialize(const core::Serializer& iOut) const {
 	out << core::yaml::Key << "color" << core::yaml::Value << color;
 	out << core::yaml::Key << "width" << core::yaml::Value << width;
 	out << core::yaml::Key << "screenWidth" << core::yaml::Value << screenWidth;
+	out << core::yaml::Key << "dashLength" << core::yaml::Value << dashLength;
+	out << core::yaml::Key << "gapLength" << core::yaml::Value << gapLength;
 	out << core::yaml::Key << "emissive" << core::yaml::Value << emissive;
 	out << core::yaml::Key << "points" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& point: points)
@@ -57,6 +59,10 @@ void Polyline::deserialize(const core::Serializer& iNode) {
 		width = std::max(node["width"].as<float>(), 0.f);
 	if (node["screenWidth"])
 		screenWidth = node["screenWidth"].as<bool>();
+	if (node["dashLength"])
+		dashLength = std::max(node["dashLength"].as<float>(), 0.f);
+	if (node["gapLength"])
+		gapLength = std::max(node["gapLength"].as<float>(), 0.f);
 	if (node["emissive"])
 		emissive = std::max(node["emissive"].as<float>(), 0.f);
 	points.clear();

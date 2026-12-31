@@ -140,6 +140,28 @@ TEST_F(LuaRender, aPlanetMapNeedsBothEntitiesAndARenderer) {
 	EXPECT_FALSE(instance->getPropertyBool("c").value_or(true));
 }
 
+TEST_F(LuaRender, aRequestedPlanetMapIsASharedRuntimeTexture) {
+	app::EngineContext context;
+	m_scene->setEngineContext(&context);
+	m_entity.addComponent<scene::component::Planet>();
+	const auto instance =
+			run("before = planetmap.is_ready('map')\n"
+				"ref = planetmap.request(ent, 'map', {type = 'heights', width = 32, longitude = 90, stretch = true,\n"
+				"  palette = {{0, 0, 0}, {1, 1, 1}}, sea = {0, 0, 1}})\n"
+				"ready = planetmap.is_ready('map')\n"
+				"unknown = planetmap.request(ent, 'map', {type = 'clouds'}) == nil\n"
+				"none = planetmap.request(other, 'map') == nil");
+	EXPECT_FALSE(instance->getPropertyBool("before").value_or(true));
+	EXPECT_EQ(instance->getPropertyString("ref").value_or(""), "runtime://map");
+	EXPECT_TRUE(instance->getPropertyBool("ready").value_or(false)) << "no scheduler: baked at once";
+	EXPECT_TRUE(instance->getPropertyBool("unknown").value_or(false));
+	EXPECT_TRUE(instance->getPropertyBool("none").value_or(false));
+	const auto texture = context.getRenderer().getTexture("runtime://map");
+	ASSERT_NE(texture, nullptr);
+	EXPECT_EQ(texture->getSize(), (math::vec2ui{32, 16}));
+	m_scene->setEngineContext(nullptr);
+}
+
 TEST_F(LuaRender, aRuntimeMeshNeedsAnEngineContext) {
 	const auto instance = run("path = mesh.create('x', {0,0,0, 1,0,0, 0,1,0}, {1,2,3})\n"
 							  "ok = mesh.update('x', {0,0,0}, {})");

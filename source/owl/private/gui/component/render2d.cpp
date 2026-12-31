@@ -784,6 +784,12 @@ void renderProps(Polyline& ioComponent) {
 				 "the line one pixel wide.");
 	resetCheckbox("Screen Width", ioComponent.screenWidth, defaults.screenWidth);
 	fieldTooltip("Keep the width on screen, in pixels, whatever the distance of the line.");
+	resetFloat("Dash Length", ioComponent.dashLength, defaults.dashLength, 0.1f, 0.f, 1.e9f);
+	fieldTooltip("Length of a dash, in the unit of the width; 0 draws a solid line. A 2D layer draws it solid.");
+	if (ioComponent.dashLength > 0.f) {
+		resetFloat("Gap Length", ioComponent.gapLength, defaults.gapLength, 0.1f, 0.f, 1.e9f);
+		fieldTooltip("Length of the gap between two dashes, in the unit of the width.");
+	}
 	resetFloat("Emissive", ioComponent.emissive, defaults.emissive, 1.f, 0.f, 1000000.f, "%.0f nits");
 	fieldTooltip("Luminance added to the colour: with the bloom of the camera the line glows.");
 	auto& selection = polylineSelection();

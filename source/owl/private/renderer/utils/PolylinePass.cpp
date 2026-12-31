@@ -81,6 +81,7 @@ void PolylinePass::begin(const math::mat4& iProjection, const math::mat4& iView,
 	m_forward = math::vec3{-toWorld(0, 2), -toWorld(1, 2), -toWorld(2, 2)};
 	m_perspective = std::abs(iProjection(3, 2)) > 1e-6f;
 	m_projectionScale = std::max(std::abs(iProjection(1, 1)), 1e-12f);
+	m_aspect = m_projectionScale / std::max(std::abs(iProjection(0, 0)), 1e-12f);
 }
 
 auto PolylinePass::push(const std::span<const math::vec3d> iPoints, const PolylineDrawSettings& iSettings) -> bool {
@@ -110,17 +111,69 @@ auto PolylinePass::push(const std::span<const math::vec3d> iPoints, const Polyli
 	} else {
 		m_points.push_back(relative(iPoints[count - 1]));
 	}
+	const uint32_t segments = closed ? count : count - 1;
+	const float dash = std::max(iSettings.dashLength, 0.f);
+	const float period = dash + std::max(iSettings.gapLength, 0.f);
+	const bool dashed = dash > 0.f && period > dash;
+	if (dashed) {
+		measureDashes(first, segments + 1, period, iSettings.screenWidth ? iSettings.viewportHeight : 0.f);
+		// A closed line holds a whole number of periods, so its last dash meets the first one cleanly.
+		if (const float total = m_points[size_t{first} + 1 + segments].w(); closed && total > 0.f)
+			for (auto& point: std::span{m_points}.subspan(size_t{first} + 1, size_t{segments} + 1))
+				point.w() *= std::max(std::round(total), 1.f) / total;
+	}
 	const float pixelScale =
 			iSettings.viewportHeight > 0.f ? 2.f / (m_projectionScale * iSettings.viewportHeight) : 0.f;
 	m_lines.push_back({.first = first,
-					   .segments = closed ? count : count - 1,
+					   .segments = segments,
 					   .color = iSettings.color,
 					   .width = std::max(iSettings.width, 0.f),
 					   .pixelScale = pixelScale,
 					   .screenWidth = iSettings.screenWidth && pixelScale > 0.f,
 					   .emissive = std::max(iSettings.emissive, 0.f),
+					   .dashShare = dashed ? dash / period : 1.f,
 					   .entityId = iSettings.entityId});
 	return true;
+}
+
+void PolylinePass::measureDashes(const uint32_t iFirst, const uint32_t iCount, const float iPeriod,
+								 const float iViewportHeight) {
+	const math::vec2 half{0.5f * iViewportHeight * m_aspect, 0.5f * iViewportHeight};
+	const auto toClip = [this](const math::vec4& iPoint) -> math::vec4 {
+		return m_viewProjection * math::vec4{iPoint.x(), iPoint.y(), iPoint.z(), 1.f};
+	};
+	const auto pixelLength = [&half](const math::vec4& iFrom, const math::vec4& iTo) -> double {
+		const math::vec2 across{(iTo.x() / iTo.w() - iFrom.x() / iFrom.w()) * half.x(),
+								(iTo.y() / iTo.w() - iFrom.y() / iFrom.w()) * half.y()};
+		return static_cast<double>(across.norm());
+	};
+	// The length of a segment that goes behind the eye: its visible part measured, the rest in proportion.
+	const auto partialLength = [&pixelLength](const math::vec4& iFront, const math::vec4& iBehind) -> double {
+		constexpr float nearShare = 0.05f;
+		if (iFront.w() <= 0.f)
+			return 0.0;
+		const float seen = iFront.w() * (1.f - nearShare) / (iFront.w() - iBehind.w());
+		return pixelLength(iFront, iFront + (iBehind - iFront) * seen) / static_cast<double>(seen);
+	};
+	// The segments join the points after the leading neighbour.
+	const auto line = std::span{m_points}.subspan(size_t{iFirst} + 1, iCount);
+	double along = 0.0;
+	math::vec4 previousClip = toClip(line[0]);
+	line[0].w() = 0.f;
+	for (uint32_t index = 1; index < iCount; ++index) {
+		auto& point = line[index];
+		const math::vec4 clip = toClip(point);
+		if (iViewportHeight <= 0.f) {
+			const math::vec4 step = point - line[index - 1];
+			along += static_cast<double>(math::vec3{step.x(), step.y(), step.z()}.norm());
+		} else if (clip.w() > 0.f && previousClip.w() > 0.f) {
+			along += pixelLength(previousClip, clip);
+		} else {
+			along += clip.w() > 0.f ? partialLength(clip, previousClip) : partialLength(previousClip, clip);
+		}
+		point.w() = static_cast<float>(along / static_cast<double>(iPeriod));
+		previousClip = clip;
+	}
 }
 
 void PolylinePass::flush(const float iExposure) {
@@ -141,11 +194,12 @@ void PolylinePass::flush(const float iExposure) {
 	const gpu::RendererDescriptors::ScopedActive scoped{*mp_device, blockId()};
 	const float linear = gpu::Framebuffer::isLinearTargetBound() ? 1.f : 0.f;
 	for (const auto& line: m_lines) {
+		const int32_t dash = line.dashShare < 1.f ? std::max(static_cast<int32_t>(line.dashShare * 65536.f), 1) : 0;
 		Params params{.viewProjection = m_viewProjection,
 					  .color = line.color,
 					  .forward = math::vec4{m_forward.x(), m_forward.y(), m_forward.z(), m_perspective ? 1.f : 0.f},
 					  .params = math::vec4{line.width, line.pixelScale, line.emissive * iExposure, linear},
-					  .ids = {static_cast<int32_t>(line.first), line.entityId, line.screenWidth ? 1 : 0, 0}};
+					  .ids = {static_cast<int32_t>(line.first), line.entityId, line.screenWidth ? 1 : 0, dash}};
 		m_uniforms->setData(&params, static_cast<uint32_t>(sizeof(Params)), 0);
 		m_uniforms->bind();
 		m_pointBuffer->bind(g_pointBinding);

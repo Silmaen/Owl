@@ -922,16 +922,17 @@ The `RendererMesh` layer reads these keys (editable in the Owl Nest Scene Settin
 - **Packs**: `AssetScanner` adds the mesh file of every `MeshRenderer`, the buffers and images a `.gltf` names, the
   texture override and the materials of the slots.
 - **Polylines** (`scene::component::Polyline`, [Scene components](scene.md#polyline-component)):
-  `RendererMesh::drawPolyline` queues a line; at `endScene` they are drawn after the opaque meshes and before the
-  blended ones, depth tested without writing the depth (`renderer::utils::PolylinePass`, shader
-  `engine_assets/shaders/polyline/polyline.slang`). Each point is made relative to the camera in double precision on the CPU (world points
-  minus `PolylineDrawSettings::origin`, the world origin of the scene, minus the eye), and the shader projects them with
-  the projection times the view rotation only: a line far from the world origin keeps its shape. Each segment is one
-  instance of a quad facing the camera; the points of a line are padded with their neighbours, so two segments share
-  their corner vertices. A width in pixels (`screenWidth`) is scaled by the depth of each corner. The side of a corner is
-the cross product of the unit tangent and the unit direction to the eye, so a line 1e12 m away keeps its width. Every point of the frame
-  goes into one storage buffer uploaded once; the staging keeps its capacity from a frame to the next. Shadow passes skip
-  the lines; `RendererMesh::Statistics::polylineCount` counts them. A 2D layer draws the same component one pixel wide
+  `RendererMesh::drawPolyline` queues a line, dashed when `dashLength` is above 0; at `endScene` they are drawn after
+  the opaque meshes and before the blended ones, depth tested without writing the depth
+  (`renderer::utils::PolylinePass`, shader `engine_assets/shaders/polyline/polyline.slang`). Each point is made
+  relative to the camera in double precision on the CPU (world points minus `PolylineDrawSettings::origin`, the world
+  origin of the scene, minus the eye), and the shader projects them with the projection times the view rotation only:
+  a line far from the world origin keeps its shape. Each segment is one instance of a quad facing the camera; the
+  points of a line are padded with their neighbours, so two segments share their corner vertices. A width in pixels
+  (`screenWidth`) is scaled by the depth of each corner. The side of a corner is the cross product of the unit tangent
+  and the unit direction to the eye, so a line 1e12 m away keeps its width. Every point of the frame goes into one
+  storage buffer uploaded once; the staging keeps its capacity from a frame to the next. Shadow passes skip the lines;
+  `RendererMesh::Statistics::polylineCount` counts them. A 2D layer draws the same component one pixel wide and solid
   through `Renderer2D::drawLine`.
 
 ## Materials {#renderer-materials}
@@ -1104,8 +1105,11 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
   grey height values, `Layers` the weights of the land layers (red sand, green grass, blue rock, alpha snow; all zero
   is sea), `Colors` the planet seen from afar (the sea, the layers or the colour ramp, sRGB as authored).
   `RendererPlanet::bakeMap` makes a texture of it for a `UiImage`; Lua `planetmap.bake(planet, image, type, width)`
-  gives it to the `UiImage` of an entity. The bake runs on the CPU with the height map and the detail noise the terrain
-  uses (the regional noise of the layers aside): a few hundred milliseconds at 1024 pixels across.
+  gives it to the `UiImage` of an entity. `RendererPlanet::requestMap` bakes a `PlanetMapOptions` (type, width, centre
+  longitude, stretch, palette, sea colour) on the workers into the runtime texture `runtime://<name>`, shown at once
+  by any number of images and materials; `isMapReady` tells when it holds its picture. Lua `planetmap.request` and
+  `planetmap.is_ready` expose both. The bake runs on the CPU with the height map and the detail noise the terrain uses
+  (the regional noise of the layers aside): a few hundred milliseconds at 1024 pixels across.
 - **Config.** The layer reads `SunDirection`, `Ambient`, `SunIlluminance` and `AmbientLuminance` like `RendererMesh`.
 - **Cost.** The benches `planet/*` of `test/bench/cases/LargeWorldBench.cpp` measure the selection, the builds and the
   frame; the image tests `planet_orbit` and `planet_surface` cover both backends.

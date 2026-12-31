@@ -346,6 +346,78 @@ auto luaPlanetBakeMap(lua_State* iState) -> int {
 	return 1;
 }
 
+// The options of a planet map: a table with `type`, `width`, `longitude`, `stretch`, `palette` and `sea`.
+auto readPlanetMapOptions(lua_State* iState, const int iIndex) -> std::optional<renderer::PlanetMapOptions> {
+	renderer::PlanetMapOptions options;
+	if (lua_isnoneornil(iState, iIndex))
+		return options;
+	luaL_checktype(iState, iIndex, LUA_TTABLE);
+	bool known = true;
+	if (lua_getfield(iState, iIndex, "type") == LUA_TSTRING) {
+		const auto type = renderer::parsePlanetMapType(lua_tostring(iState, -1));
+		known = type.has_value();
+		options.type = type.value_or(options.type);
+	}
+	lua_pop(iState, 1);
+	if (lua_getfield(iState, iIndex, "width") == LUA_TNUMBER)
+		options.width = static_cast<uint32_t>(std::clamp(lua_tonumber(iState, -1), 2.0, 4096.0));
+	lua_pop(iState, 1);
+	if (lua_getfield(iState, iIndex, "longitude") == LUA_TNUMBER)
+		options.centerLongitude = lua_tonumber(iState, -1);
+	lua_pop(iState, 1);
+	lua_getfield(iState, iIndex, "stretch");
+	options.stretch = lua_toboolean(iState, -1) != 0;
+	lua_pop(iState, 1);
+	const auto readColor = [iState]() -> math::vec4 {
+		math::vec4 color{0.f, 0.f, 0.f, 1.f};
+		for (int channel = 0; channel < 4; ++channel) {
+			if (lua_rawgeti(iState, -1, channel + 1) == LUA_TNUMBER)
+				color[static_cast<size_t>(channel)] = static_cast<float>(lua_tonumber(iState, -1));
+			lua_pop(iState, 1);
+		}
+		return color;
+	};
+	if (lua_getfield(iState, iIndex, "sea") == LUA_TTABLE)
+		options.seaColor = readColor();
+	lua_pop(iState, 1);
+	if (lua_getfield(iState, iIndex, "palette") == LUA_TTABLE) {
+		constexpr int maxColors = 256;
+		const int count = std::min(static_cast<int>(lua_objlen(iState, -1)), maxColors);
+		for (int index = 1; index <= count; ++index) {
+			if (lua_rawgeti(iState, -1, index) == LUA_TTABLE)
+				options.palette.push_back(readColor());
+			lua_pop(iState, 1);
+		}
+	}
+	lua_pop(iState, 1);
+	return known ? std::optional{std::move(options)} : std::nullopt;
+}
+
+auto luaPlanetRequestMap(lua_State* iState) -> int {
+	const auto planet = entityAt(iState, 1);
+	const std::string name = luaL_checkstring(iState, 2);
+	auto options = readPlanetMapOptions(iState, 3);
+	auto* activeScene = getBoundScene(iState);
+	auto* renderer = rendererOf(iState);
+	if (activeScene == nullptr || renderer == nullptr || !options || !planet ||
+		!planet->hasComponent<scene::component::Planet>())
+		return 0;
+	const auto reference =
+			renderer->getPlanet().requestMap(name, planet->getComponent<scene::component::Planet>().getSurface(),
+											 *options, activeScene->getTaskScheduler());
+	if (reference.empty())
+		return 0;
+	lua_pushstring(iState, reference.c_str());
+	return 1;
+}
+
+auto luaPlanetIsMapReady(lua_State* iState) -> int {
+	auto* renderer = rendererOf(iState);
+	const std::string name = luaL_checkstring(iState, 1);
+	lua_pushboolean(iState, renderer != nullptr && renderer->getPlanet().isMapReady(name) ? 1 : 0);
+	return 1;
+}
+
 auto luaSceneRenderPreview(lua_State* iState) -> int {
 	auto* activeScene = getBoundScene(iState);
 	const std::string name = luaL_checkstring(iState, 1);
@@ -1290,6 +1362,20 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 						"milliseconds at 1024. False when either entity lacks its component or the type is unknown.",
 		 .params = {{"planet_id", Entity}, {"image_id", Entity}, {"type", String}, {"width", Integer, true}},
 		 .returns = {{"done", Boolean}}},
+		{.table = "planetmap", .name = "request", .function = guarded<luaPlanetRequestMap>,
+		 .description = "Bake the ground of the entity's `Planet` on the workers into the runtime texture `name`, which "
+						"any number of images, materials and overlays may show at once: transparent, or with its "
+						"previous picture, until the bake lands. Options: `type` as in `planetmap.bake` (`colors` by "
+						"default), `width` (1024), `longitude` in degrees in the middle of the picture (0: +Z, 90: "
+						"+X), `stretch` to run `heights` from the lowest to the highest land, `palette`, a list of "
+						"sRGB colours `{r, g, b, [a]}` from 0 to 1 (a ramp over the heights, one per ground layer), and "
+						"`sea`, the colour of the sea with a palette. Returns its reference (`runtime://<name>`), "
+						"nothing when the entity has no built `Planet` or the type is unknown.",
+		 .params = {{"planet_id", Entity}, {"name", String}, {"options", Table, true}},
+		 .returns = {{"reference", String}}},
+		{.table = "planetmap", .name = "is_ready", .function = guarded<luaPlanetIsMapReady>,
+		 .description = "Whether the last map requested under that name holds its picture.",
+		 .params = {{"name", String}}, .returns = {{"ready", Boolean}}},
 		{.table = "scene", .name = "destroy_entity", .function = guarded<luaSceneDestroyEntity>,
 		 .description = "Destroy an entity and its children at the end of the frame.", .params = {entityId}},
 		{.table = "scene", .name = "spawn_prefab", .function = blocking<luaSceneSpawnPrefab>,

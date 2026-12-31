@@ -214,7 +214,6 @@ void drawBoxedText(renderer::Renderer& ioRenderer, const component::UiRect::Boun
 
 void drawWindow(renderer::Renderer& ioRenderer, const component::UiWindow& iWindow, const HudNode& iNode,
 				const float iHeight, const int iEntityId, const float iRank, ShapeOrder& ioOrder) {
-	static constexpr math::vec4 closeColor{0.65f, 0.18f, 0.18f, 1.f};
 	const auto parts = getWindowParts(iWindow, iNode);
 	const auto drawBox = [&](const component::UiRect::Bounds& iBounds, const math::vec4& iColor,
 							 const BoxPart iPart) -> void {
@@ -233,13 +232,31 @@ void drawWindow(renderer::Renderer& ioRenderer, const component::UiWindow& iWind
 		drawBoxedText(ioRenderer, iButton, iNode.scale, iHeight, iMark, iWindow.titleTextColor,
 					  iWindow.titleFontSize * 1.3f, data::fonts::HorizontalAlignment::Center, iEntityId, iRank);
 	};
+	const auto drawButton = [&](const component::UiRect::Bounds& iButton, const math::vec4& iColor,
+								const shared<renderer::gpu::Texture2D>& iIcon, const std::string& iMark) -> void {
+		if (iColor.w() > 0.f)
+			drawBox(iButton, iColor, BoxPart::Inner);
+		if (!iIcon) {
+			drawMark(iButton, iMark);
+			return;
+		}
+		// The icon leaves a margin of a fifth of the button on each side.
+		ioOrder.drawShape({.transform = pixelTransform({.position = iButton.position + iButton.size * 0.2f,
+														.size = iButton.size * 0.6f},
+													   iHeight),
+						   .color = iWindow.titleTextColor,
+						   .texture = iIcon,
+						   .entityId = iEntityId},
+						  iRank);
+	};
+	using enum component::UiWindow::TitleButton;
 	if (iWindow.collapsible)
-		drawMark(parts.foldButton, iWindow.collapsed ? "+" : "-");
-	if (iWindow.closable) {
-		drawBox(parts.closeButton, closeColor, BoxPart::Inner);
-		// U+00D7 MULTIPLICATION SIGN, in the Latin-1 range of the default charset.
-		drawMark(parts.closeButton, "\xC3\x97");
-	}
+		drawButton(parts.foldButton, iWindow.hoveredButton == Fold ? iWindow.foldHoverColor : iWindow.foldColor,
+				   iWindow.collapsed ? iWindow.unfoldIcon : iWindow.foldIcon, iWindow.collapsed ? "+" : "-");
+	// U+00D7 MULTIPLICATION SIGN, in the Latin-1 range of the default charset.
+	if (iWindow.closable)
+		drawButton(parts.closeButton, iWindow.hoveredButton == Close ? iWindow.closeHoverColor : iWindow.closeColor,
+				   iWindow.closeIcon, "\xC3\x97");
 }
 
 // The grip of a resizable window: three dots in its corner, over the content.

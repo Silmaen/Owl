@@ -1498,6 +1498,8 @@ TEST(ComponentRoundTrip, Polyline) {
 				line.color = {0.2f, 0.4f, 1.f, 0.5f};
 				line.width = 3.f;
 				line.screenWidth = true;
+				line.dashLength = 12.f;
+				line.gapLength = 6.f;
 				line.emissive = 200.f;
 				line.points = {{1.0e7 + 0.125, -2.0, 3.0}, {4.0, 5.0, 6.0}, {7.0, 8.0, 9.0}};
 			},
@@ -1510,6 +1512,8 @@ TEST(ComponentRoundTrip, Polyline) {
 				EXPECT_FLOAT_EQ(line.color.w(), 0.5f);
 				EXPECT_FLOAT_EQ(line.width, 3.f);
 				EXPECT_TRUE(line.screenWidth);
+				EXPECT_FLOAT_EQ(line.dashLength, 12.f);
+				EXPECT_FLOAT_EQ(line.gapLength, 6.f);
 				EXPECT_FLOAT_EQ(line.emissive, 200.f);
 				ASSERT_EQ(line.points.size(), 3u);
 				EXPECT_DOUBLE_EQ(line.points[0].x(), 1.0e7 + 0.125);

@@ -876,7 +876,9 @@ void scanEntityTextures(const core::YamlNode& iEntity, const std::string& iScene
 	if (auto bg = iEntity["BackgroundTexture"]; bg)
 		addTextureField(bg);
 	for (const auto& [component, field]: {std::pair{"UiImage", "texture"}, std::pair{"UiToolCursor", "texture"},
-										  std::pair{"HudMarker", "icon"}, std::pair{"HudMarker", "arrow"}})
+										  std::pair{"HudMarker", "icon"}, std::pair{"HudMarker", "arrow"},
+										  std::pair{"UiWindow", "closeIcon"}, std::pair{"UiWindow", "foldIcon"},
+										  std::pair{"UiWindow", "unfoldIcon"}})
 		if (auto node = iEntity[component]; node)
 			addTextureField(node, field);
 	if (const auto text = iEntity["UiText"]; text && text["markup"] && text["markup"].as<bool>() && text["text"])

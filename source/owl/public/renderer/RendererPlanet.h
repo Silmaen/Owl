@@ -206,6 +206,40 @@ public:
 
 	/**
 	 * @brief
+	 *  Bake a planet into an equirectangular texture, coloured and centred as asked.
+	 * @param[in] iSurface The surface of the planet.
+	 * @param[in] iOptions What to write and how.
+	 * @return The texture, null without a device.
+	 */
+	[[nodiscard]] auto bakeMap(const PlanetSurface& iSurface, const PlanetMapOptions& iOptions)
+			-> shared<gpu::Texture2D>;
+
+	/**
+	 * @brief
+	 *  Bake a planet on the workers into a runtime texture any number of widgets and materials may show.
+	 *
+	 * The texture exists at once, transparent, or with its previous picture when a texture of that name and size was
+	 * requested before; the picture lands in it on the main thread once baked. A new request of the same name replaces
+	 * the one in flight.
+	 * @param[in] iName Name of the runtime texture.
+	 * @param[in] iSurface The surface of the planet, kept until the bake ends.
+	 * @param[in] iOptions What to write and how.
+	 * @param[in,out] ioScheduler Scheduler running the bake, null to bake now.
+	 * @return Its reference (`runtime://<name>`), empty without a name, a surface or a texture.
+	 */
+	auto requestMap(const std::string& iName, const shared<const PlanetSurface>& iSurface,
+					const PlanetMapOptions& iOptions, core::task::Scheduler* ioScheduler) -> std::string;
+
+	/**
+	 * @brief
+	 *  Whether the last map requested under a name holds its picture.
+	 * @param[in] iName Name given to `requestMap`.
+	 * @return True once baked, false while it is or for a name never requested.
+	 */
+	[[nodiscard]] auto isMapReady(const std::string& iName) const -> bool;
+
+	/**
+	 * @brief
 	 *  Bake a map of the surface a terrain draws.
 	 * @param[in] iTerrain The terrain of the planet.
 	 * @param[in] iType What to write.

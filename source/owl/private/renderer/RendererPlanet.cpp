@@ -9,6 +9,8 @@
 
 #include "renderer/RendererPlanet.h"
 
+#include "core/task/Scheduler.h"
+#include "core/task/Task.h"
 #include "renderer/ClipSpace.h"
 #include "renderer/MaterialGraph.h"
 #include "renderer/PlanetMap.h"
@@ -35,6 +37,7 @@
 #include <numbers>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -186,7 +189,29 @@ struct QueuedLiquid {
 	size_t textureCount = 0;
 };
 
+// The maps requested by name; the termination of a bake finds it gone when the renderer is.
+struct MapRequests {
+	struct Request {
+		uint64_t serial = 0;
+		bool ready = false;
+		shared<gpu::Texture2D> texture;
+	};
+	std::unordered_map<std::string, Request> byName;
+	uint64_t lastSerial = 0;
+};
+
+// Write a picture into a texture: the textures take the bottom row first.
+static void uploadMap(gpu::Texture2D& ioTexture, const PlanetMapImage& iImage) {
+	std::vector<uint8_t> flipped(iImage.pixels.size());
+	const size_t rowBytes = size_t{iImage.size.x()} * 4;
+	for (size_t row = 0; row < iImage.size.y(); ++row)
+		std::copy_n(iImage.pixels.begin() + static_cast<std::ptrdiff_t>(row * rowBytes), rowBytes,
+					flipped.begin() + static_cast<std::ptrdiff_t>((iImage.size.y() - 1 - row) * rowBytes));
+	ioTexture.setData(flipped.data(), static_cast<uint32_t>(flipped.size()));
+}
+
 struct FrameData {
+	shared<MapRequests> maps = mkShared<MapRequests>();
 	math::mat4 relativeViewProjection = math::identity<float, 4>();
 	PlanetSun sun;
 	// The second sun of the planet drawn (a binary star), black without one.
@@ -671,22 +696,74 @@ RendererPlanet::~RendererPlanet() = default;
 
 auto RendererPlanet::bakeMap(const PlanetSurface& iSurface, const PlanetMapType iType, const uint32_t iResolution)
 		-> shared<gpu::Texture2D> {
+	PlanetMapOptions options;
+	options.type = iType;
+	options.width = iResolution;
+	return bakeMap(iSurface, options);
+}
+
+auto RendererPlanet::bakeMap(const PlanetSurface& iSurface, const PlanetMapOptions& iOptions)
+		-> shared<gpu::Texture2D> {
 	OWL_PROFILE_FUNCTION()
 
-	const auto image = bakePlanetMap(iSurface, iType, iResolution);
+	const auto image = bakePlanetMap(iSurface, iOptions);
 	auto texture = gpu::Texture2D::create(
 			m_renderer.getDevice(),
 			gpu::Texture2D::Specification{.size = image.size, .format = gpu::ImageFormat::Rgba8});
 	if (!texture)
 		return nullptr;
-	// The textures take the bottom row first.
-	std::vector<uint8_t> flipped(image.pixels.size());
-	const size_t rowBytes = size_t{image.size.x()} * 4;
-	for (size_t row = 0; row < image.size.y(); ++row)
-		std::copy_n(image.pixels.begin() + static_cast<std::ptrdiff_t>(row * rowBytes), rowBytes,
-					flipped.begin() + static_cast<std::ptrdiff_t>((image.size.y() - 1 - row) * rowBytes));
-	texture->setData(flipped.data(), static_cast<uint32_t>(flipped.size()));
+	uploadMap(*texture, image);
 	return texture;
+}
+
+auto RendererPlanet::requestMap(const std::string& iName, const shared<const PlanetSurface>& iSurface,
+								const PlanetMapOptions& iOptions, core::task::Scheduler* ioScheduler) -> std::string {
+	if (iName.empty() || !iSurface)
+		return {};
+	const uint32_t width = std::clamp(iOptions.width, 2u, g_planetMapMaxWidth) & ~1u;
+	const math::vec2ui size{width, width / 2};
+	const auto& maps = mp_frame->maps;
+	auto& request = maps->byName[iName];
+	if (!request.texture || request.texture->getSize() != size) {
+		request.texture = gpu::Texture2D::create(
+				m_renderer.getDevice(),
+				gpu::Texture2D::Specification{.size = size, .format = gpu::ImageFormat::Rgba8});
+		if (!request.texture) {
+			maps->byName.erase(iName);
+			return {};
+		}
+		std::vector<uint8_t> empty(size_t{size.x()} * size.y() * 4, 0);
+		request.texture->setData(empty.data(), static_cast<uint32_t>(empty.size()));
+		m_renderer.setRuntimeTexture(iName, request.texture);
+	}
+	request.serial = ++maps->lastSerial;
+	request.ready = false;
+	if (ioScheduler == nullptr) {
+		uploadMap(*request.texture, bakePlanetMap(*iSurface, iOptions));
+		request.ready = true;
+		return Renderer::getRuntimeTextureReference(iName);
+	}
+	auto image = mkShared<PlanetMapImage>();
+	ioScheduler->pushTask(core::task::Task(
+			[image, iSurface, iOptions, ioScheduler]() -> void {
+				*image = bakePlanetMap(*iSurface, iOptions, ioScheduler);
+			},
+			[image, name = iName, serial = request.serial, owner = weak<MapRequests>{maps}]() -> void {
+				const auto alive = owner.lock();
+				if (!alive)
+					return;
+				const auto found = alive->byName.find(name);
+				if (found == alive->byName.end() || found->second.serial != serial)
+					return;
+				uploadMap(*found->second.texture, *image);
+				found->second.ready = true;
+			}));
+	return Renderer::getRuntimeTextureReference(iName);
+}
+
+auto RendererPlanet::isMapReady(const std::string& iName) const -> bool {
+	const auto found = mp_frame->maps->byName.find(iName);
+	return found != mp_frame->maps->byName.end() && found->second.ready;
 }
 
 auto RendererPlanet::bakeMap(const PlanetTerrain& iTerrain, const PlanetMapType iType, const uint32_t iResolution)
@@ -758,6 +835,7 @@ void RendererPlanet::init() {
 }
 
 void RendererPlanet::shutdown() {
+	mp_frame->maps = mkShared<MapRequests>();
 	auto& frame = *mp_frame;
 	frame.atmospheres.clear();
 	frame.shells.clear();

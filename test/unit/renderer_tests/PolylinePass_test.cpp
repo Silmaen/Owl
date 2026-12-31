@@ -99,3 +99,52 @@ TEST(PolylinePass, TheMatrixFollowsTheClipSpaceOfTheDevice) {
 	EXPECT_FLOAT_EQ(openGl(0, 3), 0.f);
 	EXPECT_FLOAT_EQ(openGl(1, 3), 0.f);
 }
+
+TEST(PolylinePass, DashesInWorldUnitsFollowTheLengthOfTheLine) {
+	utils::PolylinePass pass;
+	pass.begin(math::perspectiveReversedZ(1.f, 1.5f, 0.1f, 1000.f), math::identity<float, 4>());
+	const std::vector<math::vec3d> points{{0.0, 0.0, -5.0}, {3.0, 0.0, -5.0}, {3.0, 4.0, -5.0}};
+	PolylineDrawSettings settings;
+	settings.dashLength = 1.5f;
+	settings.gapLength = 0.5f;
+	ASSERT_TRUE(pass.push(points, settings));
+	const auto staged = pass.getStagedPoints();
+	EXPECT_FLOAT_EQ(staged[1].w(), 0.f);
+	EXPECT_FLOAT_EQ(staged[2].w(), 1.5f);
+	EXPECT_FLOAT_EQ(staged[3].w(), 3.5f);
+}
+
+TEST(PolylinePass, DashesInPixelsFollowTheScreen) {
+	utils::PolylinePass pass;
+	pass.begin(math::perspectiveReversedZ(1.57079632679f, 1.f, 0.1f, 1000.f), math::identity<float, 4>());
+	PolylineDrawSettings settings;
+	settings.screenWidth = true;
+	settings.viewportHeight = 200.f;
+	settings.dashLength = 6.f;
+	settings.gapLength = 4.f;
+	// Half the height of the view at two depths: a hundred pixels each.
+	const std::vector<math::vec3d> close{{0.0, 0.0, -1.0}, {0.0, 1.0, -1.0}};
+	const std::vector<math::vec3d> far{{0.0, 0.0, -50.0}, {0.0, 50.0, -50.0}};
+	// The far end lies behind the eye: the length stays finite.
+	const std::vector<math::vec3d> behind{{0.0, 1.0, -5.0}, {0.0, 1.0, 5.0}};
+	ASSERT_TRUE(pass.push(close, settings));
+	ASSERT_TRUE(pass.push(far, settings));
+	ASSERT_TRUE(pass.push(behind, settings));
+	const auto staged = pass.getStagedPoints();
+	EXPECT_NEAR(staged[2].w(), 10.f, 1e-3f);
+	EXPECT_NEAR(staged[6].w(), 10.f, 1e-3f);
+	EXPECT_GT(staged[10].w(), 0.f);
+	EXPECT_LT(staged[10].w(), 1000.f);
+}
+
+TEST(PolylinePass, AClosedDashedLineHoldsWholePeriods) {
+	utils::PolylinePass pass;
+	pass.begin(math::identity<float, 4>(), math::identity<float, 4>());
+	const std::vector<math::vec3d> square{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 1.0, 0.0}, {0.0, 1.0, 0.0}};
+	PolylineDrawSettings settings;
+	settings.closed = true;
+	settings.dashLength = 0.4f;
+	settings.gapLength = 0.3f;
+	ASSERT_TRUE(pass.push(square, settings));
+	EXPECT_FLOAT_EQ(pass.getStagedPoints()[5].w(), 6.f);
+}

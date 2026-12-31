@@ -1319,11 +1319,30 @@ void wheelAndFocus(const PointerFrame& iFrame) {
 	}
 }
 
+// The title bar button under the mouse of each window of a surface, none for the windows the mouse does not reach.
+void hoverTitleButtons(Scene& ioSurface, const Probe& iProbe, const math::vec2& iMousePos, const bool iDragging) {
+	using enum component::UiWindow::TitleButton;
+	for (const auto view = ioSurface.view<component::UiWindow>(); const auto entity: view) {
+		auto& window = view.get<component::UiWindow>(entity);
+		window.hoveredButton = None;
+		if (iDragging || iProbe.interactive != nullptr || iProbe.window == nullptr || iProbe.window->entity != entity)
+			continue;
+		const auto parts = ui::getWindowParts(window, *iProbe.window);
+		if (window.closable && parts.closeButton.contains(iMousePos))
+			window.hoveredButton = Close;
+		else if (window.collapsible && parts.foldButton.contains(iMousePos))
+			window.hoveredButton = Fold;
+	}
+}
+
 void updateSurfaceWidgets(const PointerFrame& iFrame, const Scene::UiInputState& iState) {
 	const auto& pointer = *iFrame.pointer;
 	const auto shownFocus = [&iState](const bool iInHud) -> entt::entity {
 		return iState.focusVisible && iState.focusInHud == iInHud ? iState.focus : entt::null;
 	};
+	hoverTitleButtons(*iFrame.scene, iFrame.sceneProbe, pointer.position, iFrame.dragging);
+	if (iFrame.hud != nullptr)
+		hoverTitleButtons(*iFrame.hud, iFrame.hudProbe, pointer.position, iFrame.dragging);
 	updateWidgets(*iFrame.scene, iFrame.scene, *iFrame.layout, iFrame.sceneProbe.interactive, shownFocus(false),
 				  pointer.position, pointer.pressed, iFrame.clicked);
 	if (iFrame.hud != nullptr)

@@ -627,6 +627,14 @@ void renderProps(UiWindow& ioComponent) {
 	fieldTooltip("The title bar drags the window; it stays inside the screen.");
 	prop::Checkbox("Closable", &ioComponent.closable);
 	fieldTooltip("Show a close button that hides the window (ui.set_visible shows it again).");
+	if (ioComponent.closable) {
+		prop::ColorEdit4("Close Color", colorData(ioComponent.closeColor));
+		fieldTooltip("Colour behind the close mark; transparent for a mark alone.");
+		prop::ColorEdit4("Close Hover Color", colorData(ioComponent.closeHoverColor));
+		fieldTooltip("Colour behind the close mark while the mouse is over it.");
+		widgets::textureField("Close Icon", ioComponent.closeIcon);
+		fieldTooltip("Texture drawn in the colour of the title; empty for a cross.");
+	}
 	prop::Checkbox("Resizable", &ioComponent.resizable);
 	fieldTooltip("A grip in the bottom-right corner resizes the window in Play.");
 	if (ioComponent.resizable) {
@@ -635,6 +643,16 @@ void renderProps(UiWindow& ioComponent) {
 	}
 	prop::Checkbox("Collapsible", &ioComponent.collapsible);
 	fieldTooltip("Show a button that folds the window to its title bar.");
+	if (ioComponent.collapsible) {
+		prop::ColorEdit4("Fold Color", colorData(ioComponent.foldColor));
+		fieldTooltip("Colour behind the fold mark; transparent for a mark alone.");
+		prop::ColorEdit4("Fold Hover Color", colorData(ioComponent.foldHoverColor));
+		fieldTooltip("Colour behind the fold mark while the mouse is over it.");
+		widgets::textureField("Fold Icon", ioComponent.foldIcon);
+		fieldTooltip("Texture of the button of an open window; empty for a minus sign.");
+		widgets::textureField("Unfold Icon", ioComponent.unfoldIcon);
+		fieldTooltip("Texture of the button of a folded window; empty for a plus sign.");
+	}
 	prop::Checkbox("Collapsed", &ioComponent.collapsed);
 	fieldTooltip("Start folded in Play; the editor always shows the window open.");
 	prop::Checkbox("Modal", &ioComponent.modal);

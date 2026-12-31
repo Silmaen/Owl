@@ -61,6 +61,10 @@ struct OWL_API PolylineDrawSettings {
 	bool screenWidth = false;
 	/// Height of the target in pixels, for a width in pixels.
 	float viewportHeight = 0.f;
+	/// Length of a dash, in the unit of `width`; 0 draws a solid line.
+	float dashLength = 0.f;
+	/// Length of the gap between two dashes, in the unit of `width`.
+	float gapLength = 0.f;
 	/// Luminance added to the colour, in nits.
 	float emissive = 0.f;
 	/// Whether the last point joins the first one.

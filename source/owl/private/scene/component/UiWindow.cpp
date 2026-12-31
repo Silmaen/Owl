@@ -26,6 +26,14 @@ void UiWindow::serialize(const core::Serializer& iOut) const {
 	emitter << core::yaml::Key << "bodyColor" << core::yaml::Value << bodyColor;
 	emitter << core::yaml::Key << "titleColor" << core::yaml::Value << titleColor;
 	emitter << core::yaml::Key << "titleTextColor" << core::yaml::Value << titleTextColor;
+	emitter << core::yaml::Key << "closeColor" << core::yaml::Value << closeColor;
+	emitter << core::yaml::Key << "closeHoverColor" << core::yaml::Value << closeHoverColor;
+	emitter << core::yaml::Key << "foldColor" << core::yaml::Value << foldColor;
+	emitter << core::yaml::Key << "foldHoverColor" << core::yaml::Value << foldHoverColor;
+	for (const auto& [name, icon]: {std::pair{"closeIcon", &closeIcon}, std::pair{"foldIcon", &foldIcon},
+									std::pair{"unfoldIcon", &unfoldIcon}})
+		if (*icon)
+			emitter << core::yaml::Key << name << core::yaml::Value << (*icon)->getSerializeString();
 	emitter << core::yaml::Key << "draggable" << core::yaml::Value << draggable;
 	emitter << core::yaml::Key << "closable" << core::yaml::Value << closable;
 	emitter << core::yaml::Key << "resizable" << core::yaml::Value << resizable;
@@ -56,6 +64,14 @@ void UiWindow::deserialize(const core::Serializer& iNode) {
 		titleColor = node["titleColor"].as<math::vec4>();
 	if (node["titleTextColor"])
 		titleTextColor = node["titleTextColor"].as<math::vec4>();
+	for (const auto& [name, color]: {std::pair{"closeColor", &closeColor}, std::pair{"closeHoverColor", &closeHoverColor},
+									 std::pair{"foldColor", &foldColor}, std::pair{"foldHoverColor", &foldHoverColor}})
+		if (node[name])
+			*color = node[name].as<math::vec4>();
+	for (const auto& [name, icon]: {std::pair{"closeIcon", &closeIcon}, std::pair{"foldIcon", &foldIcon},
+									std::pair{"unfoldIcon", &unfoldIcon}})
+		if (node[name])
+			*icon = renderer::gpu::Texture2D::createFromSerializedForDeserialize(iNode, node[name].as<std::string>());
 	if (node["draggable"])
 		draggable = node["draggable"].as<bool>();
 	if (node["closable"])

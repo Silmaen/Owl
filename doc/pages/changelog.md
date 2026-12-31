@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `UiWindow` close and fold buttons take their own colours (`closeColor`, `closeHoverColor`, `foldColor`, `foldHoverColor`) and icon textures (`closeIcon`, `foldIcon`, `unfoldIcon`), with a cross, a minus and a plus by default ([UiWindow](scene.md#uiwindow)).
+- `Polyline` dashes: `dashLength` and `gapLength` draw the line dashed in its width unit, a closed line holding a whole number of dashes ([Polyline](scene.md#polyline-component)).
+- Planet maps baked on the workers into named runtime textures: `RendererPlanet::requestMap` and `isMapReady`, Lua `planetmap.request` and `planetmap.is_ready` ([Planets](renderer.md#renderer-planets)).
 - Planet `referenceResolution`: the sizes of the height graph read against a side of its own, so a finer `heightResolution` only adds detail and keeps the relief, the sites and the rivers in place, edited in Owl Nest; Pebble of the far orbit uses it ([Heights](planets.md#planets-heights-from-a-pcg-graph)).
 - Lua `scene.world_position_to_viewport` and `scene.world_positions_to_viewport` (`Scene::worldPositionToViewport`): world positions projected in double precision, however far from the zero of the world.
 - Planet `distinctSides`: each of the six sides has a relief of its own instead of one repeated as in a mirror, edited in Owl Nest; Cinder of the far orbit uses it ([Heights](planets.md#planets-heights-from-a-pcg-graph)).

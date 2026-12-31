@@ -3315,6 +3315,8 @@ void SceneRenderer::renderPolylines(const bool iEditorMode) {
 												.width = line.width,
 												.screenWidth = line.screenWidth,
 												.viewportHeight = viewportHeight,
+												.dashLength = line.dashLength,
+												.gapLength = line.gapLength,
 												.emissive = line.emissive,
 												.closed = line.closed,
 												.model = std::nullopt,

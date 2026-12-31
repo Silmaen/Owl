@@ -67,6 +67,8 @@ auto countTextures(const Scene& iScene) -> std::pair<size_t, size_t> {
 	for (const auto [entity, background]: iScene.view<const component::BackgroundTexture>().each())
 		countOne(background.texture);
 	for (const auto [entity, image]: iScene.view<const component::UiImage>().each()) countOne(image.texture);
+	for (const auto [entity, window]: iScene.view<const component::UiWindow>().each())
+		for (const auto& icon: {window.closeIcon, window.foldIcon, window.unfoldIcon}) countOne(icon);
 	return {pending, total};
 }
 

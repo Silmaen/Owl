@@ -9,6 +9,7 @@
 #include "testHelper.h"
 
 #include <core/Log.h>
+#include <core/task/Scheduler.h>
 #include <renderer/PlanetMap.h>
 #include <renderer/PlanetTerrain.h>
 #include <renderer/Renderer.h>
@@ -17,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 #include <vector>
 
 using namespace owl;
@@ -106,4 +108,38 @@ TEST(PlanetMap, TheRendererMakesATextureOfTheMap) {
 		EXPECT_EQ(renderer.getPlanet().bakeMap(terrain, PlanetMapType::Heights, 32), nullptr);
 	}
 	core::Log::invalidate();
+}
+
+TEST(PlanetMap, APaletteColoursTheHeightsAndTheSea) {
+	PlanetMapOptions options;
+	options.type = PlanetMapType::Heights;
+	options.width = 16;
+	options.palette = {{0.f, 0.f, 0.f, 1.f}, {1.f, 0.f, 0.f, 1.f}};
+	options.seaColor = {0.f, 0.f, 1.f, 1.f};
+	const auto land = bakePlanetMap(PlanetSurface{settings(), uniformMap(0.6f), 1}, options);
+	EXPECT_EQ(pixelAt(land, 3, 2)[0], 153);
+	EXPECT_EQ(pixelAt(land, 3, 2)[2], 0);
+	const auto sea = bakePlanetMap(PlanetSurface{settings(), uniformMap(0.1f), 1}, options);
+	EXPECT_EQ(pixelAt(sea, 3, 2)[0], 0);
+	EXPECT_EQ(pixelAt(sea, 3, 2)[2], 255);
+}
+
+TEST(PlanetMap, TheMiddleLongitudeTurnsTheMapAndTheWorkersChangeNothing) {
+	PlanetHeightMap map{.size = {8, 8}, .values = {}, .packed = {}};
+	for (uint32_t index = 0; index < 64; ++index) map.values.push_back(0.4f + 0.5f * static_cast<float>(index % 8) / 7.f);
+	const PlanetSurface surface{settings(), map, 1};
+	PlanetMapOptions options;
+	options.type = PlanetMapType::Heights;
+	options.width = 64;
+	options.stretch = true;
+	const auto centred = bakePlanetMap(surface, options);
+	core::task::Scheduler scheduler;
+	EXPECT_EQ(bakePlanetMap(surface, options, &scheduler).pixels, centred.pixels);
+	const auto [low, high] = std::ranges::minmax(centred.pixels);
+	EXPECT_EQ(low, 0);
+	EXPECT_EQ(high, 255);
+	options.centerLongitude = 90.0;
+	const auto turned = bakePlanetMap(surface, options);
+	for (uint32_t column = 0; column < 48; ++column)
+		EXPECT_NEAR(pixelAt(turned, column, 16)[0], pixelAt(centred, column + 16, 16)[0], 1) << column;
 }

@@ -107,6 +107,16 @@ public:
 	[[nodiscard]] auto getViewProjection() const -> const math::mat4& { return m_viewProjection; }
 
 private:
+	/**
+	 * @brief
+	 *  Write the distance along a line, in periods of its dashes, in the `w` of its staged points.
+	 * @param[in] iFirst First padded point of the line.
+	 * @param[in] iCount Number of points its segments join.
+	 * @param[in] iPeriod Length of a dash and its gap: world units, or pixels.
+	 * @param[in] iViewportHeight Height of the target when the period is in pixels, 0 for world units.
+	 */
+	void measureDashes(uint32_t iFirst, uint32_t iCount, float iPeriod, float iViewportHeight);
+
 	/// A queued line.
 	struct Line {
 		/// First padded point in `m_points`.
@@ -123,6 +133,8 @@ private:
 		bool screenWidth = false;
 		/// Emissive luminance, in nits.
 		float emissive = 0.f;
+		/// Share of a dash in a period of dash and gap; 1 for a solid line.
+		float dashShare = 1.f;
 		/// Entity id written for the picking.
 		int32_t entityId = -1;
 	};
@@ -136,7 +148,7 @@ private:
 		math::vec4 forward{0.f, 0.f, -1.f, 1.f};
 		/// Width, pixel size, pre-exposed emissive, linear target flag.
 		math::vec4 params{0.f, 0.f, 0.f, 0.f};
-		/// First point, entity id, width in pixels flag.
+		/// First point, entity id, width in pixels flag, dash share in 65536ths (0: solid).
 		std::array<int32_t, 4> ids{0, -1, 0, 0};
 	};
 	/// The device, null before `init`.
@@ -161,6 +173,8 @@ private:
 	math::vec3 m_forward{0.f, 0.f, -1.f};
 	/// Vertical scale of the projection (`|proj(1, 1)|`).
 	float m_projectionScale = 1.f;
+	/// Width of the target over its height, read from the projection.
+	float m_aspect = 1.f;
 	/// Whether the camera has a perspective projection.
 	bool m_perspective = true;
 	/// Lines drawn by the last flush.
