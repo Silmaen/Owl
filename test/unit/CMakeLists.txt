@@ -106,6 +106,10 @@ foreach (child ${children})
             target_link_libraries(${PROJECT_PREFIX_LOWER}_${child}_unit_test ${ENGINE_NAME})
             target_link_libraries(${PROJECT_PREFIX_LOWER}_${child}_unit_test ${ENGINE_NAME}Private)
             target_link_libraries(${PROJECT_PREFIX_LOWER}_${child}_unit_test Owl_BaseTest)
+            # Most files of these binaries include the scene and its components.
+            if (${child} MATCHES "^(scene|script|physics|owlnest)_tests$" AND NOT ${PROJECT_PREFIX}_ENABLE_CLANG_TIDY)
+                target_precompile_headers(${PROJECT_PREFIX_LOWER}_${child}_unit_test PRIVATE test_helper/scenetestpch.h)
+            endif ()
             # Under Node, the tests read the repository and write their temporary files on the real file system.
             if (${PROJECT_PREFIX}_PLATFORM_WEB)
                 target_link_options(${PROJECT_PREFIX_LOWER}_${child}_unit_test PRIVATE "SHELL:-s NODERAWFS=1")
