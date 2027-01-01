@@ -34,9 +34,8 @@ namespace owl::physics {
 
 namespace {
 
-// Rows drawn together by a worker, and the number of such bands.
-constexpr uint32_t g_BandRows = 16;
-constexpr size_t g_Bands = ExposureRaster::resolution / g_BandRows;
+// Triangles a worker prepares at once.
+constexpr size_t g_ChunkTriangles = 8192;
 constexpr uint32_t g_NoPart = std::numeric_limits<uint32_t>::max();
 // Steps of the grid of directions along half a side of its cube: 2.5 degrees at most to the nearest one.
 constexpr double g_DirectionSteps = 16.0;
@@ -155,20 +154,29 @@ void ExposureRaster::measure(const std::span<const math::vec3f> iVertices,
 	m_depth.assign(size_t{resolution} * resolution, infinity);
 	m_owner.assign(size_t{resolution} * resolution, g_NoPart);
 	m_stamp.assign(size_t{resolution} * resolution, g_NoPart);
-	m_counts.assign(g_Bands * iPartCount, {0, 0});
-	prepare(iTriangles);
+	m_counts.assign(bandCount * iPartCount, {0, 0});
+	m_chunks.resize((iTriangles.size() + g_ChunkTriangles - 1) / g_ChunkTriangles);
+	const auto sort = [&](const size_t iBegin, const size_t iEnd) -> void {
+		for (size_t chunk = iBegin; chunk < iEnd; ++chunk) {
+			const size_t first = chunk * g_ChunkTriangles;
+			prepare(iTriangles.subspan(first, std::min(g_ChunkTriangles, iTriangles.size() - first)), m_chunks[chunk]);
+		}
+	};
 	const auto draw = [&](const size_t iBegin, const size_t iEnd) -> void {
 		for (size_t band = iBegin; band < iEnd; ++band) drawBand(band, iPartCount);
 	};
-	if (ioScheduler != nullptr && iTriangles.size() >= workerTriangles)
-		ioScheduler->parallelFor(g_Bands, 1, draw);
-	else
-		draw(0, g_Bands);
+	if (ioScheduler != nullptr && iTriangles.size() >= workerTriangles) {
+		ioScheduler->parallelFor(m_chunks.size(), 1, sort);
+		ioScheduler->parallelFor(bandCount, 1, draw);
+	} else {
+		sort(0, m_chunks.size());
+		draw(0, bandCount);
+	}
 	const double pixelArea = size.x() * size.y() / (pixels * pixels);
 	for (size_t part = 0; part < iPartCount; ++part) {
 		uint64_t seen = 0;
 		uint64_t covered = 0;
-		for (size_t band = 0; band < g_Bands; ++band) {
+		for (size_t band = 0; band < bandCount; ++band) {
 			seen += m_counts[band * iPartCount + part][0];
 			covered += m_counts[band * iPartCount + part][1];
 		}
@@ -177,13 +185,12 @@ void ExposureRaster::measure(const std::span<const math::vec3f> iVertices,
 	}
 }
 
-void ExposureRaster::prepare(const std::span<const ExposureTriangle> iTriangles) {
+void ExposureRaster::prepare(const std::span<const ExposureTriangle> iTriangles, Chunk& oChunk) const {
 	constexpr int32_t lastRow = static_cast<int32_t>(resolution) - 1;
 	constexpr int32_t lastColumn = static_cast<int32_t>(resolution) - 1;
-	constexpr auto bandRows = static_cast<int32_t>(g_BandRows);
-	m_records.clear();
-	m_bands.resize(g_Bands);
-	for (auto& band: m_bands) band.clear();
+	constexpr auto rows = static_cast<int32_t>(bandRows);
+	oChunk.records.clear();
+	for (auto& band: oChunk.bands) band.clear();
 	for (const auto& triangle: iTriangles) {
 		const auto& a = m_projected[triangle.vertices[0]];
 		auto b = m_projected[triangle.vertices[1]];
@@ -205,69 +212,70 @@ void ExposureRaster::prepare(const std::span<const ExposureTriangle> iTriangles)
 			std::swap(b, c);
 			area = -area;
 		}
-		m_records.push_back({.corners = {a, b, c},
-							 .area = area,
-							 .part = triangle.part,
-							 .row0 = row0,
-							 .row1 = row1,
-							 .column0 = column0,
-							 .column1 = column1});
-		const auto record = static_cast<uint32_t>(m_records.size() - 1);
-		for (int32_t band = row0 / bandRows; band <= row1 / bandRows; ++band)
-			m_bands[static_cast<size_t>(band)].push_back(record);
+		oChunk.records.push_back({.corners = {a, b, c},
+								  .area = area,
+								  .part = triangle.part,
+								  .row0 = row0,
+								  .row1 = row1,
+								  .column0 = column0,
+								  .column1 = column1});
+		const auto record = static_cast<uint32_t>(oChunk.records.size() - 1);
+		for (int32_t band = row0 / rows; band <= row1 / rows; ++band)
+			oChunk.bands[static_cast<size_t>(band)].push_back(record);
 	}
 }
 
 void ExposureRaster::drawBand(const size_t iBand, const size_t iPartCount) {
 	const auto counts = std::span{m_counts}.subspan(iBand * iPartCount, iPartCount);
-	const auto firstRow = static_cast<int32_t>(iBand * g_BandRows);
-	const int32_t lastRow = firstRow + static_cast<int32_t>(g_BandRows) - 1;
-	for (const uint32_t index: m_bands[iBand]) {
-		const Record& record = m_records[index];
-		const auto& a = record.corners[0];
-		const auto& b = record.corners[1];
-		const auto& c = record.corners[2];
-		const double area = record.area;
-		const int32_t rowBegin = std::max(record.row0, firstRow);
-		const int32_t rowEnd = std::min(record.row1, lastRow);
-		for (int32_t row = rowBegin; row <= rowEnd; ++row) {
-			const double y = static_cast<double>(row) + 0.5;
-			// Each weight is constant - slope * (x - vertex.x) along the row.
-			const double constantA = (c.x() - b.x()) * (y - b.y());
-			const double slopeA = c.y() - b.y();
-			const double constantB = (a.x() - c.x()) * (y - c.y());
-			const double slopeB = a.y() - c.y();
-			const double constantC = (b.x() - a.x()) * (y - a.y());
-			const double slopeC = b.y() - a.y();
-			// The weights are monotonic along the row, so the pixels inside a convex triangle are contiguous.
-			bool inside = false;
-			for (int32_t column = record.column0; column <= record.column1; ++column) {
-				const double x = static_cast<double>(column) + 0.5;
-				const double weightA = constantA - slopeA * (x - b.x());
-				const double weightB = constantB - slopeB * (x - c.x());
-				const double weightC = constantC - slopeC * (x - a.x());
-				if (weightA < -g_EdgeTolerance || weightB < -g_EdgeTolerance || weightC < -g_EdgeTolerance) {
-					if (inside)
-						break;
-					continue;
-				}
-				inside = true;
-				const size_t pixel = static_cast<size_t>(row) * resolution + static_cast<size_t>(column);
-				if (m_stamp[pixel] != record.part) {
-					m_stamp[pixel] = record.part;
-					++counts[record.part][1];
-				}
-				// At equal depth the first part keeps the pixel.
-				const double depth = (weightA * a.z() + weightB * b.z() + weightC * c.z()) / area;
-				if (depth < m_depth[pixel]) {
-					m_depth[pixel] = depth;
-					m_owner[pixel] = record.part;
+	const auto firstRow = static_cast<int32_t>(iBand * bandRows);
+	const int32_t lastRow = firstRow + static_cast<int32_t>(bandRows) - 1;
+	for (const auto& chunk: m_chunks)
+		for (const uint32_t index: chunk.bands[iBand]) {
+			const Record& record = chunk.records[index];
+			const auto& a = record.corners[0];
+			const auto& b = record.corners[1];
+			const auto& c = record.corners[2];
+			const double area = record.area;
+			const int32_t rowBegin = std::max(record.row0, firstRow);
+			const int32_t rowEnd = std::min(record.row1, lastRow);
+			for (int32_t row = rowBegin; row <= rowEnd; ++row) {
+				const double y = static_cast<double>(row) + 0.5;
+				// Each weight is constant - slope * (x - vertex.x) along the row.
+				const double constantA = (c.x() - b.x()) * (y - b.y());
+				const double slopeA = c.y() - b.y();
+				const double constantB = (a.x() - c.x()) * (y - c.y());
+				const double slopeB = a.y() - c.y();
+				const double constantC = (b.x() - a.x()) * (y - a.y());
+				const double slopeC = b.y() - a.y();
+				// The weights are monotonic along the row, so the pixels inside a convex triangle are contiguous.
+				bool inside = false;
+				for (int32_t column = record.column0; column <= record.column1; ++column) {
+					const double x = static_cast<double>(column) + 0.5;
+					const double weightA = constantA - slopeA * (x - b.x());
+					const double weightB = constantB - slopeB * (x - c.x());
+					const double weightC = constantC - slopeC * (x - a.x());
+					if (weightA < -g_EdgeTolerance || weightB < -g_EdgeTolerance || weightC < -g_EdgeTolerance) {
+						if (inside)
+							break;
+						continue;
+					}
+					inside = true;
+					const size_t pixel = static_cast<size_t>(row) * resolution + static_cast<size_t>(column);
+					if (m_stamp[pixel] != record.part) {
+						m_stamp[pixel] = record.part;
+						++counts[record.part][1];
+					}
+					// At equal depth the first part keeps the pixel.
+					const double depth = (weightA * a.z() + weightB * b.z() + weightC * c.z()) / area;
+					if (depth < m_depth[pixel]) {
+						m_depth[pixel] = depth;
+						m_owner[pixel] = record.part;
+					}
 				}
 			}
 		}
-	}
 	const size_t begin = static_cast<size_t>(firstRow) * resolution;
-	for (size_t pixel = begin; pixel < begin + size_t{g_BandRows} * resolution; ++pixel)
+	for (size_t pixel = begin; pixel < begin + size_t{bandRows} * resolution; ++pixel)
 		if (m_owner[pixel] != g_NoPart)
 			++counts[m_owner[pixel]][0];
 }

@@ -107,12 +107,26 @@ private:
 		int32_t column1 = 0;
 	};
 
+	/// Rows drawn together by a worker.
+	static constexpr uint32_t bandRows = 16;
+	/// Number of such bands.
+	static constexpr size_t bandCount = resolution / bandRows;
+
+	/// Triangles that follow each other, prepared together by a worker.
+	struct Chunk {
+		/// The triangles that cover at least one pixel centre, in their order.
+		std::vector<Record> records;
+		/// Indices into `records` of those of each band, in increasing order.
+		std::array<std::vector<uint32_t>, bandCount> bands;
+	};
+
 	/**
 	 * @brief
-	 *  Build the records of the triangles and list them by band.
-	 * @param[in] iTriangles The triangles, in their order.
+	 *  Build the records of a chunk of the triangles and list them by band.
+	 * @param[in] iTriangles The triangles of the chunk, in their order.
+	 * @param[out] oChunk The chunk.
 	 */
-	void prepare(std::span<const ExposureTriangle> iTriangles);
+	void prepare(std::span<const ExposureTriangle> iTriangles, Chunk& oChunk) const;
 
 	/**
 	 * @brief
@@ -124,10 +138,8 @@ private:
 
 	/// Vertices in pixels, with their depth along the direction.
 	std::vector<math::vec3d> m_projected;
-	/// Triangles that cover at least one pixel centre, in their order.
-	std::vector<Record> m_records;
-	/// Indices into `m_records` of the records of each band, in increasing order.
-	std::vector<std::vector<uint32_t>> m_bands;
+	/// The chunks of the triangles, in their order.
+	std::vector<Chunk> m_chunks;
 	/// Depth of the nearest part at each pixel.
 	std::vector<double> m_depth;
 	/// Nearest part at each pixel.
