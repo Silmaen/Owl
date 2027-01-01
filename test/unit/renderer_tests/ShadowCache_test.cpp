@@ -214,7 +214,14 @@ TEST(ShadowCache, theStatsCountDrawnAndKeptMaps) {
 	stats.count(ShadowRedraw::Kept, false);
 	stats.count(ShadowRedraw::Missing, true);
 	stats.count(ShadowRedraw::Kept, true);
-	EXPECT_EQ(stats, (ShadowCacheStats{.cascadesDrawn = 1, .cascadesReused = 2, .localDrawn = 1, .localReused = 1}));
+	stats.count(ShadowRedraw::EveryFrame, true, 3);
+	EXPECT_EQ(stats, (ShadowCacheStats{.cascadesDrawn = 1,
+									   .cascadesReused = 2,
+									   .localDrawn = 4,
+									   .localReused = 1,
+									   .reasons = {3, 4, 1, 0, 0, 0, 0, 0}}));
+	EXPECT_STREQ(getShadowRedrawName(ShadowRedraw::Kept), "kept");
+	EXPECT_STREQ(getShadowRedrawName(ShadowRedraw::Expired), "expired");
 }
 
 TEST(ShadowCache, theLowerPresetsKeepTheirMaps) {

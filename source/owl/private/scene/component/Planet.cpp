@@ -38,6 +38,7 @@
 #include <format>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -935,16 +936,48 @@ auto Planet::getTerrain() -> renderer::PlanetTerrain& {
 	return *m_runtime.terrain;
 }
 
-auto Planet::getGround(const math::vec3d& iOffset) -> PlanetGround {
+namespace {
+
+// The ground along the direction of an offset from the centre; the point and the normal only when asked.
+auto groundAlong(const renderer::PlanetSurface* iSurface, const double iRadius, const math::vec3d& iOffset,
+				 const bool iNormals) -> PlanetGround {
 	const double distance = iOffset.norm();
 	const math::vec3d direction = distance > 0.0 ? iOffset * (1.0 / distance) : math::vec3d{0.0, 1.0, 0.0};
-	const auto& built = getSurface();
-	if (!built)
-		return {.point = direction * settings.radius, .normal = direction, .height = 0.0};
-	const auto& surface = *built;
-	return {.point = direction * surface.getSurfaceRadius(direction),
-			.normal = surface.getGroundNormal(direction),
-			.height = surface.getHeightOf(surface.getValue(direction))};
+	if (iSurface == nullptr)
+		return {.point = iNormals ? direction * iRadius : math::vec3d{0.0, 0.0, 0.0},
+				.normal = iNormals ? direction : math::vec3d{0.0, 0.0, 0.0},
+				.height = 0.0};
+	return {.point = iNormals ? direction * iSurface->getSurfaceRadius(direction) : math::vec3d{0.0, 0.0, 0.0},
+			.normal = iNormals ? iSurface->getGroundNormal(direction) : math::vec3d{0.0, 0.0, 0.0},
+			.height = iSurface->getHeightOf(iSurface->getValue(direction))};
+}
+
+}// namespace
+
+auto Planet::getGround(const math::vec3d& iOffset) -> PlanetGround {
+	return groundAlong(getSurface().get(), settings.radius, iOffset, true);
+}
+
+auto getPlanetGrounds(const Entity& iPlanet, const std::span<const math::vec3d> iPositions, const bool iNormals,
+					  std::vector<PlanetGround>& oGrounds) -> bool {
+	oGrounds.assign(iPositions.size(),
+					PlanetGround{.point = {0.0, 0.0, 0.0}, .normal = {0.0, 0.0, 0.0}, .height = 0.0});
+	if (!iPlanet || iPlanet.getScene() == nullptr || !iPlanet.hasComponent<Planet>())
+		return false;
+	const PlanetFrame frame = getPlanetFrame(*iPlanet.getScene(), iPlanet);
+	auto& planet = iPlanet.getComponent<Planet>();
+	const auto* surface = planet.getSurface().get();
+	for (size_t index = 0; index < iPositions.size(); ++index) {
+		const auto ground = groundAlong(surface, planet.settings.radius, frame.toLocal(iPositions[index]), iNormals);
+		if (!iNormals) {
+			oGrounds[index].height = ground.height;
+			continue;
+		}
+		oGrounds[index] = {.point = frame.toWorld(ground.point),
+						   .normal = frame.toWorldDirection(ground.normal),
+						   .height = ground.height};
+	}
+	return true;
 }
 
 auto cloudWindSpins(const Atmosphere& iAir, const renderer::PlanetSettings& iSettings, const math::vec3d& iAxis)

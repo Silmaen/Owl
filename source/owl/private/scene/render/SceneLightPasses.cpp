@@ -626,7 +626,8 @@ void SceneRenderer::recordLocalShadowPasses(renderer::RenderGraph& ioGraph) {
 										 .bias = caster.bias,
 										 .lightSize = caster.lightSize});
 	}
-	m_shadowStatsPending.localDrawn += static_cast<uint32_t>(spots.size() + m_localShadows.points.size());
+	m_shadowStatsPending.count(renderer::ShadowRedraw::EveryFrame, true,
+							   static_cast<uint32_t>(spots.size() + m_localShadows.points.size()));
 	m_pointDrawOrder.clear();
 	for (size_t index = 0; index < m_localShadows.points.size(); ++index) m_pointDrawOrder.push_back(index);
 	addPointFacePasses(ioGraph, m_pointDrawOrder);

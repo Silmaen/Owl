@@ -383,7 +383,8 @@ The 3D layers (`RendererMesh`, `RendererVoxel`) are lit by the `Light` component
   drawn with, carried by its frame to the origin of the view.
   The polylines refresh at the interval only. Each view (the main camera, every render target) keeps its own cascades.
   `Scene::getShadowStatistics` (`renderer::ShadowCacheStats`), Lua `scene.get_shadow_stats()` and the Stats panel of
-  Owl Nest count the cascades and the local maps drawn and reused by the last frame. At 1 (`high`, `ultra`) every map is
+  Owl Nest count the cascades and the local maps drawn and reused by the last frame, and the maps by reason
+  (`ShadowRedraw`: a light that turned, a caster that moved, a map too old). At 1 (`high`, `ultra`) every map is
   drawn every frame through transient targets, as without the cache.
   The gain follows what moves (1920 x 1080, 200 frames, RTX 5000 Ada, Vulkan, four cascades; the cascades are means a
   frame drawn + reused, the draw calls medians):

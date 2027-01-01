@@ -15,6 +15,7 @@
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/component/components.h>
+#include <script/EntityHandle.h>
 
 #include <array>
 #include <cmath>
@@ -450,4 +451,108 @@ end
 	EXPECT_NEAR((physics::PhysicCommand::getAngularVelocity3D(two[0]) - spin).norm(), 0.f, 1e-3f * spin.norm());
 	first.onEndRuntime();
 	second.onEndRuntime();
+}
+
+TEST_F(SceneLuaBodiesTest, ReadWorldMatchesThePerEntityCallsAndShrinks) {
+	const auto path = writeScript("world.lua", R"(
+local out = nil
+function on_tick(dt)
+    local a = gamestate.get("a")
+    out = transform.read_world({a, 424242}, out, true)
+    local x, y, z = transform.get_world_position(a)
+    gamestate.set("gap", math.floor((math.abs(x - out.x[1]) + math.abs(y - out.y[1]) + math.abs(z - out.z[1])) * 1000 + 0.5))
+    gamestate.set("count", out.count)
+    gamestate.set("qw", math.floor(out.qw[1] * 1000 + 0.5))
+    gamestate.set("unknown_x", out.x[2])
+    gamestate.set("unknown_qw", math.floor(out.qw[2] * 1000 + 0.5))
+    out = transform.read_world({a}, out)
+    gamestate.set("short", out.count)
+    gamestate.set("cleared", out.x[2] == nil and 1 or 0)
+    gamestate.set("cleared_qw", out.qw == nil and 1 or 0)
+end
+)");
+	Scene scn;
+	auto entity = scn.createEntity("A");
+	entity.getComponent<component::Transform>().transform.translation() = math::vec3f{1.f, 2.f, 3.f};
+	entity.addComponent<component::LuaScript>().scriptPath = path;
+	scn.onStartRuntime();
+	scn.getGameState().set("a", static_cast<int64_t>(script::getEntityHandle(scn, entity)));
+	scn.onUpdateRuntime(makeStep(17), false);
+	EXPECT_EQ(getInt(scn, "gap"), 0);
+	EXPECT_EQ(getInt(scn, "count"), 2);
+	EXPECT_EQ(getInt(scn, "qw"), 1000);
+	EXPECT_EQ(getInt(scn, "unknown_x"), 0);
+	EXPECT_EQ(getInt(scn, "unknown_qw"), 1000);
+	EXPECT_EQ(getInt(scn, "short"), 1);
+	EXPECT_EQ(getInt(scn, "cleared"), 1);
+	EXPECT_EQ(getInt(scn, "cleared_qw"), 1);
+	scn.onEndRuntime();
+}
+
+TEST_F(SceneLuaBodiesTest, ReadLinesOfSightIsBlockedByTheSphereOfAGravitySource) {
+	const auto path = writeScript("sight.lua", R"(
+local out = nil
+function on_tick(dt)
+    local sphere = gamestate.get("sphere")
+    out = physics.read_lines_of_sight({-200, -150, 100, -300}, {0, 0, 0, 0}, {0, 0, 0, 0},
+                                      {200, -120, 300, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {sphere}, out)
+    gamestate.set("count", out.count)
+    gamestate.set("clear1", out.clear[1])
+    gamestate.set("blocker1", out.blocker[1] == sphere and 1 or 0)
+    gamestate.set("clear2", out.clear[2])
+    gamestate.set("blocker2", out.blocker[2])
+    gamestate.set("clear3", out.clear[3])
+    gamestate.set("clear4", out.clear[4])
+    gamestate.set("blocker4", out.blocker[4] == sphere and 1 or 0)
+end
+)");
+	Scene scn;
+	scn.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	auto sphere = scn.createEntity("sphere");
+	auto& source = sphere.addComponent<component::GravitySource>();
+	source.type = component::GravitySource::Type::Spherical;
+	source.radius = 100.f;
+	scn.createEntity("probe").addComponent<component::LuaScript>().scriptPath = path;
+	scn.onStartRuntime();
+	scn.getGameState().set("sphere", static_cast<int64_t>(script::getEntityHandle(scn, sphere)));
+	scn.onUpdateRuntime(makeStep(17), false);
+	EXPECT_EQ(getInt(scn, "count"), 4);
+	EXPECT_EQ(getInt(scn, "clear1"), 0);
+	EXPECT_EQ(getInt(scn, "blocker1"), 1);
+	EXPECT_EQ(getInt(scn, "clear2"), 1);
+	EXPECT_EQ(getInt(scn, "blocker2"), 0);
+	EXPECT_EQ(getInt(scn, "clear3"), 1);
+	EXPECT_EQ(getInt(scn, "clear4"), 0);
+	EXPECT_EQ(getInt(scn, "blocker4"), 1);
+	scn.onEndRuntime();
+}
+
+TEST_F(SceneLuaBodiesTest, ReadPlanetGroundMatchesThePerPointCall) {
+	const auto path = writeScript("ground.lua", R"(
+local batch = nil
+function on_tick(dt)
+    local planet = gamestate.get("planet")
+    batch = scene.read_planet_ground(planet, {2000, 0}, {0, 1200}, {0, 0}, batch, true)
+    local px, py, pz, nx, ny, nz, h = scene.get_planet_ground(planet, 2000, 0, 0)
+    gamestate.set("count", batch.count)
+    gamestate.set("gap", math.floor((math.abs(px - batch.px[1]) + math.abs(py - batch.py[1]) + math.abs(pz - batch.pz[1])
+        + math.abs(nx - batch.nx[1]) + math.abs(ny - batch.ny[1]) + math.abs(nz - batch.nz[1])
+        + math.abs(h - batch.height[1])) * 1e6 + 0.5))
+    batch = scene.read_planet_ground(planet, {2000}, {0}, {0}, batch, false)
+    gamestate.set("short", batch.count)
+    gamestate.set("cleared", batch.nx == nil and 1 or 0)
+end
+)");
+	Scene scn;
+	auto planet = scn.createEntity("planet");
+	planet.addComponent<component::Planet>().settings.radius = 1000.0;
+	planet.addComponent<component::LuaScript>().scriptPath = path;
+	scn.onStartRuntime();
+	scn.getGameState().set("planet", static_cast<int64_t>(script::getEntityHandle(scn, planet)));
+	scn.onUpdateRuntime(makeStep(17), false);
+	EXPECT_EQ(getInt(scn, "count"), 2);
+	EXPECT_EQ(getInt(scn, "gap"), 0);
+	EXPECT_EQ(getInt(scn, "short"), 1);
+	EXPECT_EQ(getInt(scn, "cleared"), 1);
+	scn.onEndRuntime();
 }

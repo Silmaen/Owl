@@ -673,6 +673,14 @@ function on_tick(dt)
 end
 ```
 
+The orbit and sight queries follow the same shape, one call for a list: `physics.read_rails_orbits(ids, out, time)` gives
+the world position and velocity of each rails orbit of a list at a rails time (`valid` 1 for a known id), the place of
+the reference being the present one; `physics.read_rails_path(id, times, out)` gives one orbit at many times, relative to
+its reference; `physics.read_lines_of_sight(ax, ay, az, bx, by, bz, bodies, out)` tests many segments at once against the
+spheres of the `bodies` (the radius of a planet, or of a central point or ball `GravitySource`) and returns per segment
+`clear` and the handle of the `blocker`. `transform.read_world(ids, out, rotations)` and `scene.read_planet_ground(...)`
+read the world pose and the planet ground of a list the same way.
+
 ### Large assemblies {#large-assemblies}
 
 Measured on a 200-part assembly (`AssemblyScale_test.cpp`, a 3D box of 1 x 0.5 x 0.5 m per part, release build, one

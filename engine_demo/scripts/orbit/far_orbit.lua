@@ -43,6 +43,7 @@
 -- entity.get_field / set_field on the post process of a `Camera` (the flare dimmed on the map), entity.set_camera_enabled
 -- (G: the relay view full screen, the cockpit camera off), a ring on its own clock (`DebrisField` `time`), an outpost
 -- on the turning ground of Cinder drawn and placed in double, a colour written as a list, time.now (script cost),
+-- scene.read_planet_ground (many heights in one call), physics.read_lines_of_sight (a body between two points),
 -- scene.get_shadow_stats (the shadow cascades kept from frame to frame), scene.get_residency (the far bodies).
 
 properties = {
@@ -334,13 +335,17 @@ local function land_on_pebble()
         gamestate.set("orbit_pebble_elongation", tip / side)
     end
     -- Pebble has no sea: its craters keep their relief below its sea level, read as negative heights.
+    local xs, ys, zs = {}, {}, {}
+    for step = 1, 256 do
+        local polar = math.acos(1 - 2 * (step - 0.5) / 256)
+        local around = (step - 1) * 2.399963
+        xs[step] = cx + math.sin(polar) * math.cos(around) * far
+        ys[step] = cy + math.cos(polar) * far
+        zs[step] = cz + math.sin(polar) * math.sin(around) * far
+    end
     local lowest = math.huge
-    for step = 0, 255 do
-        local polar = math.acos(1 - 2 * (step + 0.5) / 256)
-        local around = step * 2.399963
-        local _, _, _, _, _, _, height = scene.get_planet_ground(pebble_id, cx + math.sin(polar) * math.cos(around) * far,
-            cy + math.cos(polar) * far, cz + math.sin(polar) * math.sin(around) * far)
-        lowest = math.min(lowest, height or math.huge)
+    for _, height in ipairs(scene.read_planet_ground(pebble_id, xs, ys, zs, nil, false).height) do
+        lowest = math.min(lowest, height)
     end
     gamestate.set("orbit_pebble_lowest", lowest)
     if land_on(pebble_id, -1, 0, 0) then
@@ -400,8 +405,11 @@ local function set_relay_view(on)
     entity.set_render_target_enabled(relay_camera_id, on)
     ui.set_visible(relay_view_id, on)
     gamestate.set("orbit_relay_view", on and 1 or 0)
-    local x = transform.get_world_position(relay_camera_id)
-    local ox = scene.get_world_origin()
+    local x, y, z = transform.get_world_position(relay_camera_id)
+    local ox, oy, oz = scene.get_world_origin()
+    -- The relay serves the map only while no body stands between it and the station.
+    local sight = physics.read_lines_of_sight({ ox }, { oy }, { oz }, { x }, { y }, { z }, { planet_id, pebble_id })
+    gamestate.set("orbit_relay_sight", sight.clear[1])
     gamestate.set("orbit_relay_view_reach", math.abs(x - ox))
 end
 

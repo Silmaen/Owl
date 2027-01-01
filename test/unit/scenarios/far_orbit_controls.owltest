@@ -37,6 +37,7 @@ steps:
   - frames: 2
   - expect: {gamestate: orbit_relay_view, equals: 1}
   - expect: {gamestate: orbit_relay_view_reach, greater: 300000000}
+  - expect: {gamestate: orbit_relay_sight, equals: 1}
   - input: {key: V, frames: 1}
   - frames: 2
   - expect: {gamestate: orbit_relay_view, equals: 0}

@@ -3332,29 +3332,92 @@ auto PhysicCommand::setRailsOrbit(scene::Scene& ioScene, const uint64_t iId, con
 	return true;
 }
 
+namespace {
+
+// A reference of rails orbits looked up once per read: its mu (0 without a central field), place and velocity now.
+struct RailsReference {
+	core::UUID uuid{0};
+	double mu = 0.0;
+	math::vec3d position{0.0, 0.0, 0.0};
+	math::vec3d velocity{0.0, 0.0, 0.0};
+};
+
+auto lookupRailsReference(const scene::Scene& iScene, const core::UUID iUuid) -> RailsReference {
+	RailsReference found{.uuid = iUuid};
+	const scene::Entity reference = iScene.findEntityByUUID(iUuid);
+	found.mu = railsParameterOf(reference);
+	if (found.mu <= 0.0)
+		return found;
+	found.position = iScene.getEntityWorldPosition(reference);
+	if (reference.hasComponent<scene::component::Orbit>())
+		found.velocity = reference.getComponent<scene::component::Orbit>().m_velocity;
+	else if (const auto* world = iScene.getPhysicsWorld(); world != nullptr)
+		found.velocity = PhysicsWorld::toDouble(world->velocityOf(iScene, iUuid));
+	return found;
+}
+
+// The record carried to a rails time, placed on its looked-up reference.
+auto railsStateAt(const scene::RailsOrbit& iRecord, const RailsReference& iReference, const double iTime)
+		-> PhysicCommand::RailsState {
+	PhysicCommand::RailsState state{.reference = iRecord.reference,
+									.elements =
+											math::advanceOrbit(iRecord.elements, iReference.mu, iTime - iRecord.epoch),
+									.relative = {},
+									.position = iReference.position,
+									.velocity = iReference.velocity};
+	state.relative = math::toOrbitState(state.elements, iReference.mu);
+	state.position = iReference.position + state.relative.position;
+	state.velocity = iReference.velocity + state.relative.velocity;
+	return state;
+}
+
+}// namespace
+
 auto PhysicCommand::getRailsOrbit(const scene::Scene& iScene, const uint64_t iId) -> std::optional<RailsState> {
 	const auto it = iScene.getRailsOrbits().find(iId);
 	if (it == iScene.getRailsOrbits().end())
 		return std::nullopt;
-	const auto& record = it->second;
-	const scene::Entity reference = iScene.findEntityByUUID(record.reference);
-	const double mu = railsParameterOf(reference);
-	if (mu <= 0.0)
+	const auto reference = lookupRailsReference(iScene, it->second.reference);
+	if (reference.mu <= 0.0)
 		return std::nullopt;
-	RailsState state{.reference = record.reference,
-					 .elements = math::advanceOrbit(record.elements, mu, iScene.getRailsTime() - record.epoch),
-					 .relative = {},
-					 .position = {0.0, 0.0, 0.0},
-					 .velocity = {0.0, 0.0, 0.0}};
-	state.relative = math::toOrbitState(state.elements, mu);
-	math::vec3d referenceVelocity{0.0, 0.0, 0.0};
-	if (reference.hasComponent<scene::component::Orbit>())
-		referenceVelocity = reference.getComponent<scene::component::Orbit>().m_velocity;
-	else if (const auto* world = iScene.getPhysicsWorld(); world != nullptr)
-		referenceVelocity = PhysicsWorld::toDouble(world->velocityOf(iScene, record.reference));
-	state.position = iScene.getEntityWorldPosition(reference) + state.relative.position;
-	state.velocity = referenceVelocity + state.relative.velocity;
-	return state;
+	return railsStateAt(it->second, reference, iScene.getRailsTime());
+}
+
+void PhysicCommand::readRailsOrbits(const scene::Scene& iScene, const std::span<const uint64_t> iIds,
+									const std::optional<double> iTime,
+									std::vector<std::optional<RailsState>>& oStates) {
+	thread_local std::vector<RailsReference> references;
+	references.clear();
+	const double time = iTime.value_or(iScene.getRailsTime());
+	oStates.assign(iIds.size(), std::nullopt);
+	for (size_t index = 0; index < iIds.size(); ++index) {
+		const auto it = iScene.getRailsOrbits().find(iIds[index]);
+		if (it == iScene.getRailsOrbits().end())
+			continue;
+		auto found = std::ranges::find(references, it->second.reference, &RailsReference::uuid);
+		if (found == references.end()) {
+			references.push_back(lookupRailsReference(iScene, it->second.reference));
+			found = references.end() - 1;
+		}
+		if (found->mu > 0.0)
+			oStates[index] = railsStateAt(it->second, *found, time);
+	}
+}
+
+auto PhysicCommand::readRailsPath(const scene::Scene& iScene, const uint64_t iId, const std::span<const double> iTimes,
+								  std::vector<math::OrbitState>& oStates) -> bool {
+	oStates.assign(iTimes.size(), math::OrbitState{});
+	const auto it = iScene.getRailsOrbits().find(iId);
+	if (it == iScene.getRailsOrbits().end())
+		return false;
+	const auto reference = lookupRailsReference(iScene, it->second.reference);
+	if (reference.mu <= 0.0)
+		return false;
+	for (size_t index = 0; index < iTimes.size(); ++index) {
+		const auto elements = math::advanceOrbit(it->second.elements, reference.mu, iTimes[index] - it->second.epoch);
+		oStates[index] = math::toOrbitState(elements, reference.mu);
+	}
+	return true;
 }
 
 auto PhysicCommand::removeRailsOrbit(scene::Scene& ioScene, const uint64_t iId) -> bool {

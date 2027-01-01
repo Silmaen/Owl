@@ -219,6 +219,20 @@ auto PhysicCommand::getRailsOrbit([[maybe_unused]] const scene::Scene& iScene, [
 	return std::nullopt;
 }
 
+void PhysicCommand::readRailsOrbits([[maybe_unused]] const scene::Scene& iScene,
+									[[maybe_unused]] const std::span<const uint64_t> iIds,
+									[[maybe_unused]] const std::optional<double> iTime,
+									std::vector<std::optional<RailsState>>& oStates) {
+	oStates.assign(iIds.size(), std::nullopt);
+}
+
+auto PhysicCommand::readRailsPath([[maybe_unused]] const scene::Scene& iScene, [[maybe_unused]] const uint64_t iId,
+								  [[maybe_unused]] const std::span<const double> iTimes,
+								  std::vector<math::OrbitState>& oStates) -> bool {
+	oStates.assign(iTimes.size(), math::OrbitState{});
+	return false;
+}
+
 auto PhysicCommand::removeRailsOrbit([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId)
 		-> bool {
 	return false;

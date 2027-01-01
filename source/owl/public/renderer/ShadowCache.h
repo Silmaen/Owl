@@ -16,6 +16,7 @@
 #include "math/vectors.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -64,6 +65,17 @@ enum struct ShadowRedraw : uint8_t {
 	CastersChanged,///< A caster it covers moved, appeared or went away.
 	Expired///< Older than `refreshFrames`.
 };
+
+/// Number of values of `ShadowRedraw`.
+constexpr size_t g_shadowRedrawCount = 8;
+
+/**
+ * @brief
+ *  Get the name of a reason to draw a shadow map, as the scripts and the Stats panel show it.
+ * @param[in] iRedraw The reason.
+ * @return The name, in snake case.
+ */
+[[nodiscard]] OWL_API auto getShadowRedrawName(ShadowRedraw iRedraw) -> const char*;
 
 /**
  * @brief
@@ -240,14 +252,17 @@ struct OWL_API ShadowCacheStats {
 	uint32_t localDrawn = 0;
 	/// Spot maps and point cubes kept from an earlier frame.
 	uint32_t localReused = 0;
+	/// Maps of every kind by reason, indexed by `ShadowRedraw`.
+	std::array<uint32_t, g_shadowRedrawCount> reasons{};
 
 	/**
 	 * @brief
 	 *  Count a map of a cascade or of a local light.
 	 * @param[in] iRedraw Why it is drawn, or `Kept`.
 	 * @param[in] iLocal Whether it is the map of a spot or point light.
+	 * @param[in] iCount Maps to count.
 	 */
-	void count(ShadowRedraw iRedraw, bool iLocal);
+	void count(ShadowRedraw iRedraw, bool iLocal, uint32_t iCount = 1);
 
 	/**
 	 * @brief

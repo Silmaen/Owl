@@ -515,6 +515,18 @@ OWL_API auto addPlanetStamp(const Entity& iPlanet, renderer::PlanetStamp iStamp,
 
 /**
  * @brief
+ *  The ground of a planet under many world positions, as `getPlanetGround`: the frame and the surface are fetched once.
+ * @param[in] iPlanet The entity holding the `Planet`.
+ * @param[in] iPositions The world positions, in metres.
+ * @param[in] iNormals When false only the heights are computed: the points and the normals are left at zero.
+ * @param[out] oGrounds One entry per position, in order, cleared first.
+ * @return False when the entity has no `Planet`; the entries are then zeros.
+ */
+OWL_API auto getPlanetGrounds(const Entity& iPlanet, std::span<const math::vec3d> iPositions, bool iNormals,
+							  std::vector<PlanetGround>& oGrounds) -> bool;
+
+/**
+ * @brief
  *  Build the surface of a planet away from its component: read the graph through the asset search paths, evaluate it
  *  and make the surface. Safe on a worker thread: it touches no scene and no GPU resource.
  * @param[in] iGraph The `.owlpcg` graph (`Planet::graph`); empty for the detail noise alone.

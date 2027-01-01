@@ -17,12 +17,14 @@
 #include <scene/component/components.h>
 #include <script/EntityHandle.h>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <numbers>
+#include <optional>
 #include <system_error>
 #include <variant>
 #include <vector>
@@ -314,6 +316,91 @@ end
 	// A quarter turn at the epoch -100 s, carried 100 s on: the script runs before the first tick moves the clock.
 	const double period = math::OrbitElements{.semiMajorAxis = 300.0}.getPeriod(m_mu);
 	EXPECT_NEAR(number("anomaly"), std::fmod(90.0 + 100.0 / period * 360.0, 360.0), 0.05);
+	m_scene.onEndRuntime();
+	std::error_code error;
+	std::filesystem::remove_all(dir, error);
+}
+
+TEST_F(RailsOrbitTest, ReadRailsOrbitsMatchesTheSingleReads) {
+	const math::OrbitElements elements{.semiMajorAxis = 500.0,
+									   .eccentricity = 0.3,
+									   .inclination = 0.4,
+									   .meanAnomaly = 0.1};
+	ASSERT_TRUE(PhysicCommand::setRailsOrbit(m_scene, 7,
+											 {.reference = m_planet.getUUID(), .elements = elements, .epoch = 0.0}));
+	m_scene.setRailsTime(1'000.0);
+	const std::array<uint64_t, 3> ids{7, 99, 7};
+	std::vector<std::optional<PhysicCommand::RailsState>> states;
+	PhysicCommand::readRailsOrbits(m_scene, ids, std::nullopt, states);
+	ASSERT_EQ(states.size(), ids.size());
+	const auto single = PhysicCommand::getRailsOrbit(m_scene, 7);
+	ASSERT_TRUE(single.has_value());
+	ASSERT_TRUE(states[0].has_value());
+	ASSERT_TRUE(states[2].has_value());
+	EXPECT_DOUBLE_EQ(states[0]->position.x(), single->position.x());
+	EXPECT_DOUBLE_EQ(states[2]->velocity.z(), single->velocity.z());
+	EXPECT_FALSE(states[1].has_value());
+	// Read 50 s later: the elements are carried on, the reference (the origin here) stays where it is now.
+	std::vector<std::optional<PhysicCommand::RailsState>> later;
+	PhysicCommand::readRailsOrbits(m_scene, ids, 1'050.0, later);
+	const auto expected = math::toOrbitState(math::advanceOrbit(elements, m_mu, 1'050.0), m_mu);
+	ASSERT_TRUE(later[0].has_value());
+	EXPECT_NEAR(later[0]->position.x(), expected.position.x(), 1e-6);
+	EXPECT_NEAR(later[0]->velocity.z(), expected.velocity.z(), 1e-9);
+}
+
+TEST_F(RailsOrbitTest, ReadRailsPathGivesTheStatesRelativeToTheReference) {
+	const math::OrbitElements elements{.semiMajorAxis = 500.0, .eccentricity = 0.3, .meanAnomaly = 0.1};
+	ASSERT_TRUE(PhysicCommand::setRailsOrbit(m_scene, 7,
+											 {.reference = m_planet.getUUID(), .elements = elements, .epoch = 0.0}));
+	const std::array<double, 2> times{100.0, 2'000.0};
+	std::vector<math::OrbitState> path;
+	ASSERT_TRUE(PhysicCommand::readRailsPath(m_scene, 7, times, path));
+	ASSERT_EQ(path.size(), times.size());
+	const auto expected = math::toOrbitState(math::advanceOrbit(elements, m_mu, 2'000.0), m_mu);
+	EXPECT_NEAR(path[1].position.x(), expected.position.x(), 1e-6);
+	EXPECT_NEAR(path[1].velocity.y(), expected.velocity.y(), 1e-9);
+	EXPECT_FALSE(PhysicCommand::readRailsPath(m_scene, 8, times, path));
+	ASSERT_EQ(path.size(), times.size());
+	EXPECT_DOUBLE_EQ(path[1].position.x(), 0.0);
+}
+
+TEST_F(RailsOrbitTest, LuaReadsSeveralRailsOrbitsInOneCall) {
+	const auto dir = std::filesystem::temp_directory_path() / "owl_rails_batch_lua";
+	std::filesystem::create_directories(dir);
+	std::ofstream{dir / "probe.lua"} << R"(
+function on_tick(dt)
+	if gamestate.get('count') ~= nil then return end
+	local planet = gamestate.get('planet')
+	physics.set_rails_orbit(5, planet, 500, 0.2, 10, 20, 30, 40)
+	local out = physics.read_rails_orbits({5, 6}, nil)
+	local orbit = physics.get_rails_orbit(5)
+	gamestate.set('count', out.count)
+	gamestate.set('valid', out.valid[1] * 10 + out.valid[2])
+	gamestate.set('gap', math.floor((math.abs(out.x[1] - orbit.position.x)
+		+ math.abs(out.vz[1] - orbit.velocity.z)) * 1e6 + 0.5))
+	gamestate.set('unknown', out.x[2])
+end
+)";
+	m_scene.createEntity("probe").addComponent<component::LuaScript>().scriptPath =
+			(dir / "probe.lua").generic_string();
+	PhysicCommand::init(m_scene);
+	m_scene.onStartRuntime();
+	m_scene.getGameState().set("planet", static_cast<int64_t>(script::getEntityHandle(m_scene, m_planet)));
+	core::Timestep ts;
+	ts.forceUpdate(std::chrono::microseconds(16'667));
+	m_scene.onUpdateRuntime(ts, false);
+	const auto& state = m_scene.getGameState();
+	const auto number = [&state](const char* iKey) -> double {
+		const auto value = state.get(iKey);
+		if (value && std::holds_alternative<int64_t>(*value))
+			return static_cast<double>(std::get<int64_t>(*value));
+		return value && std::holds_alternative<float>(*value) ? static_cast<double>(std::get<float>(*value)) : -1.0;
+	};
+	EXPECT_DOUBLE_EQ(number("count"), 2.0);
+	EXPECT_DOUBLE_EQ(number("valid"), 10.0);
+	EXPECT_DOUBLE_EQ(number("gap"), 0.0);
+	EXPECT_DOUBLE_EQ(number("unknown"), 0.0);
 	m_scene.onEndRuntime();
 	std::error_code error;
 	std::filesystem::remove_all(dir, error);

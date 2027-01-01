@@ -14,9 +14,12 @@
 #include <scene/Scene.h>
 #include <scene/component/components.h>
 
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
+#include <vector>
 
 using namespace owl;
 using namespace owl::physics;
@@ -229,5 +232,36 @@ TEST_F(PlanetSpinTest, ABodyRestsOnTheGroundOfAnOrbitingPlanet) {
 							   static_cast<double>(velocity.z()) - now.z()};
 	EXPECT_LT(relative.norm(), 0.2);
 	EXPECT_TRUE(PhysicCommand::isTouching(scene, box, planet));
+	scene.onEndRuntime();
+}
+
+TEST_F(PlanetSpinTest, BatchGroundMatchesTheSingleCalls) {
+	Scene scene;
+	auto planet = addPlanet(scene, 300.0);
+	scene.onStartRuntime();
+	runFrames(scene, 60);
+	const std::array<math::vec3d, 3> positions{math::vec3d{2000.0, 0.0, 0.0}, math::vec3d{0.0, 1200.0, 300.0},
+											   math::vec3d{-50.0, -900.0, 10.0}};
+	std::vector<component::PlanetGround> grounds;
+	std::vector<component::PlanetGround> heights;
+	ASSERT_TRUE(component::getPlanetGrounds(planet, positions, true, grounds));
+	ASSERT_TRUE(component::getPlanetGrounds(planet, positions, false, heights));
+	ASSERT_EQ(grounds.size(), positions.size());
+	ASSERT_EQ(heights.size(), positions.size());
+	for (size_t index = 0; index < positions.size(); ++index) {
+		const auto single = component::getPlanetGround(planet, positions[index]);
+		ASSERT_TRUE(single.has_value());
+		EXPECT_DOUBLE_EQ(grounds[index].height, single->height);
+		EXPECT_DOUBLE_EQ(grounds[index].point.x(), single->point.x());
+		EXPECT_DOUBLE_EQ(grounds[index].point.z(), single->point.z());
+		EXPECT_DOUBLE_EQ(grounds[index].normal.x(), single->normal.x());
+		EXPECT_DOUBLE_EQ(grounds[index].normal.y(), single->normal.y());
+		EXPECT_DOUBLE_EQ(heights[index].height, single->height);
+		EXPECT_DOUBLE_EQ(heights[index].normal.norm(), 0.0);
+	}
+	std::vector<component::PlanetGround> none;
+	EXPECT_FALSE(component::getPlanetGrounds(Entity{}, positions, true, none));
+	ASSERT_EQ(none.size(), positions.size());
+	EXPECT_DOUBLE_EQ(none[1].point.norm(), 0.0);
 	scene.onEndRuntime();
 }

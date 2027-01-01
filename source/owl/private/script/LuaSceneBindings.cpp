@@ -11,6 +11,7 @@
 #include "LuaBindingGroups.h"
 
 #include "EntityHandle.h"
+#include "LuaArrays.h"
 #include "LuaBindingHelpers.h"
 #include "LuaModAccess.h"
 #include "LuaNetBindings.h"
@@ -182,19 +183,11 @@ auto luaSceneSetOutlines(lua_State* iState) -> int {
 	return 0;
 }
 
-// Numbers of the array at a stack index, from `iFirst` (1-based) to its length.
+// The numbers of the array at a stack index.
 template<typename T>
-auto readNumberArray(lua_State* iState, const int iIndex) -> std::vector<T> {
+auto getNumberArray(lua_State* iState, const int iIndex) -> std::vector<T> {
 	std::vector<T> values;
-	if (!lua_istable(iState, iIndex))
-		return values;
-	const auto count = static_cast<int>(lua_objlen(iState, iIndex));
-	values.reserve(static_cast<size_t>(count));
-	for (int index = 1; index <= count; ++index) {
-		lua_rawgeti(iState, iIndex, index);
-		values.push_back(static_cast<T>(lua_tonumber(iState, -1)));
-		lua_pop(iState, 1);
-	}
+	readNumberArray(iState, iIndex, values);
 	return values;
 }
 
@@ -204,17 +197,17 @@ auto readOptionArray(lua_State* iState, const int iIndex, const char* iKey) -> s
 	if (lua_istable(iState, iIndex) == 0)
 		return {};
 	lua_getfield(iState, iIndex, iKey);
-	auto values = lua_istable(iState, -1) != 0 ? readNumberArray<T>(iState, lua_gettop(iState)) : std::vector<T>{};
+	auto values = lua_istable(iState, -1) != 0 ? getNumberArray<T>(iState, lua_gettop(iState)) : std::vector<T>{};
 	lua_pop(iState, 1);
 	return values;
 }
 
 // The geometry of `mesh.create` / `mesh.update` and the index counts of its submeshes.
 auto readMeshGeometry(lua_State* iState, const int iFirst) -> std::pair<renderer::MeshGeometry, std::vector<uint32_t>> {
-	const auto positions = readNumberArray<float>(iState, iFirst);
-	auto indices = readNumberArray<uint32_t>(iState, iFirst + 1);
+	const auto positions = getNumberArray<float>(iState, iFirst);
+	auto indices = getNumberArray<uint32_t>(iState, iFirst + 1);
 	for (auto& index: indices) index = index > 0 ? index - 1 : std::numeric_limits<uint32_t>::max();
-	const auto uvs = readNumberArray<float>(iState, iFirst + 2);
+	const auto uvs = getNumberArray<float>(iState, iFirst + 2);
 	const auto normals = readOptionArray<float>(iState, iFirst + 3, "normals");
 	return {renderer::MeshGeometry::fromArrays(positions, uvs, indices, normals),
 			readOptionArray<uint32_t>(iState, iFirst + 3, "submeshes")};
@@ -540,7 +533,7 @@ auto luaSceneGetLoadedWorldCells(lua_State* iState) -> int {
 auto luaSceneGetShadowStats(lua_State* iState) -> int {
 	const auto* activeScene = getBoundScene(iState);
 	const auto stats = activeScene != nullptr ? activeScene->getShadowStatistics() : renderer::ShadowCacheStats{};
-	lua_createtable(iState, 0, 4);
+	lua_createtable(iState, 0, 5);
 	const std::array<std::pair<const char*, uint32_t>, 4> fields{
 			std::pair{"cascades_drawn", stats.cascadesDrawn}, std::pair{"cascades_reused", stats.cascadesReused},
 			std::pair{"local_drawn", stats.localDrawn}, std::pair{"local_reused", stats.localReused}};
@@ -548,6 +541,12 @@ auto luaSceneGetShadowStats(lua_State* iState) -> int {
 		pushInteger(iState, static_cast<int64_t>(value));
 		lua_setfield(iState, -2, key);
 	}
+	lua_createtable(iState, 0, static_cast<int>(renderer::g_shadowRedrawCount));
+	for (size_t reason = 0; reason < stats.reasons.size(); ++reason) {
+		pushInteger(iState, static_cast<int64_t>(stats.reasons[reason]));
+		lua_setfield(iState, -2, renderer::getShadowRedrawName(static_cast<renderer::ShadowRedraw>(reason)));
+	}
+	lua_setfield(iState, -2, "reasons");
 	return 1;
 }
 
@@ -633,6 +632,46 @@ auto luaSceneGetPlanetGround(lua_State* iState) -> int {
 							  ground->normal.y(), ground->normal.z(), ground->height})
 		lua_pushnumber(iState, static_cast<lua_Number>(value));
 	return 7;
+}
+
+auto luaSceneReadPlanetGround(lua_State* iState) -> int {
+	thread_local std::vector<double> xs;
+	thread_local std::vector<double> ys;
+	thread_local std::vector<double> zs;
+	thread_local std::vector<math::vec3d> positions;
+	thread_local std::vector<scene::component::PlanetGround> grounds;
+	const auto planet = entityAt(iState, 1).value_or(scene::Entity{});
+	readNumberArray(iState, 2, xs);
+	readNumberArray(iState, 3, ys);
+	readNumberArray(iState, 4, zs);
+	const bool normals = lua_toboolean(iState, 6) != 0;
+	positions.assign(xs.size(), math::vec3d{0.0, 0.0, 0.0});
+	for (size_t index = 0; index < xs.size(); ++index)
+		positions[index] = math::vec3d{xs[index], valueAt(ys, index), valueAt(zs, index)};
+	scene::component::getPlanetGrounds(planet, positions, normals, grounds);
+	const int table = prepareOutTable(iState, 5, 8);
+	lua_pushstring(iState, "count");
+	lua_pushnumber(iState, static_cast<lua_Number>(grounds.size()));
+	lua_rawset(iState, table);
+	fillArray(iState, table, "height", grounds,
+			  [](const scene::component::PlanetGround& iGround) -> double { return iGround.height; });
+	if (!normals) {
+		for (const char* field: {"px", "py", "pz", "nx", "ny", "nz"}) clearField(iState, table, field);
+		return 1;
+	}
+	fillArray(iState, table, "px", grounds,
+			  [](const scene::component::PlanetGround& iGround) -> double { return iGround.point.x(); });
+	fillArray(iState, table, "py", grounds,
+			  [](const scene::component::PlanetGround& iGround) -> double { return iGround.point.y(); });
+	fillArray(iState, table, "pz", grounds,
+			  [](const scene::component::PlanetGround& iGround) -> double { return iGround.point.z(); });
+	fillArray(iState, table, "nx", grounds,
+			  [](const scene::component::PlanetGround& iGround) -> double { return iGround.normal.x(); });
+	fillArray(iState, table, "ny", grounds,
+			  [](const scene::component::PlanetGround& iGround) -> double { return iGround.normal.y(); });
+	fillArray(iState, table, "nz", grounds,
+			  [](const scene::component::PlanetGround& iGround) -> double { return iGround.normal.z(); });
+	return 1;
 }
 
 auto luaScenePlanetStamp(lua_State* iState) -> int {
@@ -1415,9 +1454,11 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Number of world partition cells merged into the scene.",
 		 .returns = {{"count", Integer}}},
 		{.table = "scene", .name = "get_shadow_stats", .function = guarded<luaSceneGetShadowStats>,
-		 .description = "Shadow maps of the last frame: `{cascades_drawn, cascades_reused, local_drawn, local_reused}`, "
-						"the far cascades and the still lights keeping their map for `quality_shadow_cache_frames` "
-						"frames while nothing they cover moves.",
+		 .description = "Shadow maps of the last frame: `{cascades_drawn, cascades_reused, local_drawn, local_reused, "
+						"reasons}`, the far cascades and the still lights keeping their map for "
+						"`quality_shadow_cache_frames` frames while nothing they cover moves; `reasons` counts the maps by "
+						"`kept`, `every_frame`, `missing`, `settings`, `light_turned`, `fit_moved`, `casters_changed` and "
+						"`expired`.",
 		 .returns = {{"stats", Table}}},
 		{.table = "scene", .name = "get_residency", .function = guarded<luaSceneGetResidency>,
 		 .description = "Residency of the planets (`quality_far_body_pixels`, `quality_body_memory_mb`): without an "
@@ -1458,6 +1499,16 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {{"planet_id", Entity}, {"x", Number}, {"y", Number}, {"z", Number}},
 		 .returns = {{"x", Number}, {"y", Number}, {"z", Number}, {"nx", Number}, {"ny", Number}, {"nz", Number},
 					 {"height", Number}}},
+		{.table = "scene", .name = "read_planet_ground", .function = guarded<luaSceneReadPlanetGround>,
+		 .description = "Ground of a planet under many world positions in one call, the values of "
+						"`scene.get_planet_ground`: flat arrays `count` and `height` in the order of `xs`, `ys`, `zs` (a "
+						"missing `ys` or `zs` entry is zero; every height is zero for an entity that is not a planet). "
+						"With `normals`, also the ground points `px` `py` `pz` and their unit normals `nx` `ny` `nz`, "
+						"else those arrays are cleared; the normals are not computed without it. Pass the table of the "
+						"last call as `out` to reuse its arrays.",
+		 .params = {{"planet_id", Entity}, {"xs", Table}, {"ys", Table}, {"zs", Table}, {"out", Table, true},
+					{"normals", Boolean, true}},
+		 .returns = {{"out", Table}}},
 		{.table = "scene", .name = "get_planet_objects", .function = guarded<luaSceneGetPlanetObjects>,
 		 .description = "Surface objects of a planet (its `scatter` rules) standing within a distance of a world "
 						"position, drawn or not: a list of `{x, y, z, ux, uy, uz, radius, scale, rule}`, the place and the "

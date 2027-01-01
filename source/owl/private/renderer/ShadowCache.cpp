@@ -77,12 +77,19 @@ auto distanceToBox(const math::vec3& iPoint, const math::box3f& iBox) -> float {
 
 }// namespace
 
-void ShadowCacheStats::count(const ShadowRedraw iRedraw, const bool iLocal) {
+auto getShadowRedrawName(const ShadowRedraw iRedraw) -> const char* {
+	static constexpr std::array<const char*, g_shadowRedrawCount> names{
+			"kept", "every_frame", "missing", "settings", "light_turned", "fit_moved", "casters_changed", "expired"};
+	return names[static_cast<size_t>(iRedraw)];
+}
+
+void ShadowCacheStats::count(const ShadowRedraw iRedraw, const bool iLocal, const uint32_t iCount) {
 	const bool kept = iRedraw == ShadowRedraw::Kept;
 	if (iLocal)
-		++(kept ? localReused : localDrawn);
+		(kept ? localReused : localDrawn) += iCount;
 	else
-		++(kept ? cascadesReused : cascadesDrawn);
+		(kept ? cascadesReused : cascadesDrawn) += iCount;
+	reasons[static_cast<size_t>(iRedraw)] += iCount;
 }
 
 auto ShadowPose::toLocal(const math::vec3d& iPoint) const -> math::vec3d {

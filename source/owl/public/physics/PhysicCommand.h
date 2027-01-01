@@ -875,6 +875,34 @@ public:
 
 	/**
 	 * @brief
+	 *  Read several rails orbits in one pass, each at a time of the rails clock; a reference shared by several records
+	 *  is looked up once.
+	 *
+	 * The elements are carried to the time read. The place and the velocity of the reference are those of the present
+	 * time of the scene whatever the time read: the orbit is read at that time, around the reference as it is now.
+	 * @param[in] iScene The scene.
+	 * @param[in] iIds The ids of the records.
+	 * @param[in] iTime The rails time to read at, `Scene::getRailsTime()` when none.
+	 * @param[out] oStates One entry per id, in order, cleared first: the state, none for an unknown id or a reference
+	 *  without an enabled central field.
+	 */
+	static void readRailsOrbits(const scene::Scene& iScene, std::span<const uint64_t> iIds, std::optional<double> iTime,
+								std::vector<std::optional<RailsState>>& oStates);
+
+	/**
+	 * @brief
+	 *  Read one rails orbit at many times of the rails clock, relative to its reference.
+	 * @param[in] iScene The scene.
+	 * @param[in] iId The id of the record.
+	 * @param[in] iTimes The rails times to read at.
+	 * @param[out] oStates One state per time, in order, relative to the reference; zeros when the read fails.
+	 * @return False for an unknown id or a reference without an enabled central field.
+	 */
+	static auto readRailsPath(const scene::Scene& iScene, uint64_t iId, std::span<const double> iTimes,
+							  std::vector<math::OrbitState>& oStates) -> bool;
+
+	/**
+	 * @brief
 	 *  Forget a rails orbit.
 	 * @param[in,out] ioScene The scene.
 	 * @param[in] iId The id of the record.

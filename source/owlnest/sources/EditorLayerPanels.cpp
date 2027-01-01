@@ -45,6 +45,7 @@
 #include <physics/PhysicCommand.h>
 #include <platform/AtomicFile.h>
 #include <platform/UserDirectory.h>
+#include <renderer/ShadowCache.h>
 #include <renderer/gpu/RenderDevice.h>
 #include <scene/component/components.h>
 #include <sound/SoundSystem.h>
@@ -312,6 +313,12 @@ void EditorLayer::renderStats(const core::Timestep& iTimeStep) {
 		gui::widgets::itemTooltip("Local shadows", nullptr,
 								  "Shadow maps of the last frame: a far cascade or a still light keeps its map for "
 								  "quality_shadow_cache_frames frames while nothing it covers moves.");
+		std::string reasons;
+		for (size_t reason = 1; reason < shadows.reasons.size(); ++reason)
+			if (shadows.reasons[reason] > 0)
+				reasons += std::format("{}{} {}", reasons.empty() ? "" : ", ", shadows.reasons[reason],
+									   renderer::getShadowRedrawName(static_cast<renderer::ShadowRedraw>(reason)));
+		ImGui::Text("%s", std::format("Shadows drawn for: {}", reasons.empty() ? "none" : reasons).c_str());
 		if (const auto bodies = scene->getResidencyStatistics(); bodies.resources > 0) {
 			ImGui::Text("%s", std::format("Bodies: {} resident, {} far, {} held, {} released", bodies.full, bodies.far,
 										  core::utils::sizeToString(bodies.residentBytes),

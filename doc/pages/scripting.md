@@ -292,6 +292,16 @@ Every script sees the tables below. The full list of functions, with their typed
 is the [Lua API reference](lua-api.md), generated from the binding registry; this section only adds what a
 function table cannot say.
 
+### Batch reads {#scripting-batch-reads}
+
+A single-value read costs one Lua call per value, so a script reading many entities each frame batches them:
+`transform.read_world(ids, out, rotations)`, `physics.read_parts(id, out, air)`, `physics.read_rails_orbits(ids, out, time)`,
+`physics.read_rails_path(id, times, out)`, `physics.read_lines_of_sight(ax, ay, az, bx, by, bz, bodies, out)` and
+`scene.read_planet_ground(planet_id, xs, ys, zs, out, normals)`. Each returns flat arrays by name, indexed from 1, with
+`count` the length of the list; every value equals the single call it batches. The table given as `out` is refilled in
+place, so a script reusing the table of its last call allocates nothing, and the entries past a shorter list are cleared.
+The arguments of each read are in the [Lua API reference](lua-api.md).
+
 ### `input`
 
 **Actions** are the way to read the player: `input.is_action_pressed(action)`, `is_action_just_pressed`,

@@ -11,6 +11,7 @@
 #include "LuaBindingGroups.h"
 
 #include "EntityHandle.h"
+#include "LuaArrays.h"
 #include "LuaBindingHelpers.h"
 #include "LuaNetBindings.h"
 #include "app/Application.h"
@@ -30,7 +31,9 @@
 #include "input/Input.h"
 #include "input/InputFrame.h"
 #include "math/RandomStream.h"
+#include "math/Segment.h"
 #include "math/elementaryFunctions.h"
+#include "math/quaternion.h"
 #include "physics/PhysicCommand.h"
 #include "renderer/MeshCache.h"
 #include "renderer/Renderer.h"
@@ -117,18 +120,80 @@ auto luaTransformSetPosition(lua_State* iState) -> int {
 	return 0;
 }
 
+// World position in double, `WorldPosition` of a root, else carried by the parents; zeros without a transform.
+auto worldPositionOf(const scene::Entity& iEntity) -> math::vec3d {
+	if (!iEntity || !iEntity.hasComponent<scene::component::Transform>())
+		return {0.0, 0.0, 0.0};
+	const bool child = iEntity.hasComponent<scene::component::Hierarchy>() &&
+					   iEntity.getComponent<scene::component::Hierarchy>().parentId != core::UUID{0};
+	// The `WorldPosition` of a child is not kept up to date: its root carries it.
+	if (!child && iEntity.hasComponent<scene::component::WorldPosition>())
+		return iEntity.getComponent<scene::component::WorldPosition>().position;
+	return iEntity.getScene()->getEntityWorldPosition(iEntity);
+}
+
+// World rotation of an entity as a quaternion, the identity without a transform.
+auto worldRotationOf(const scene::Entity& iEntity) -> math::quat {
+	if (!iEntity || !iEntity.hasComponent<scene::component::Transform>())
+		return {1.f, 0.f, 0.f, 0.f};
+	return math::quat{iEntity.getScene()->getWorldTransform(iEntity).rotation()};
+}
+
 auto luaTransformGetWorldPosition(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	if (!entity || !entity->hasComponent<scene::component::Transform>())
 		return pushVector(iState, {0.0, 0.0, 0.0});
-	auto& activeScene = *entity->getScene();
-	activeScene.syncWorldPositions();
-	const bool child = entity->hasComponent<scene::component::Hierarchy>() &&
-					   entity->getComponent<scene::component::Hierarchy>().parentId != core::UUID{0};
-	// The `WorldPosition` of a child is not kept up to date: its root carries it.
-	if (!child && entity->hasComponent<scene::component::WorldPosition>())
-		return pushVector(iState, entity->getComponent<scene::component::WorldPosition>().position);
-	return pushVector(iState, activeScene.getEntityWorldPosition(*entity));
+	entity->getScene()->syncWorldPositions();
+	return pushVector(iState, worldPositionOf(*entity));
+}
+
+// An entity of a handle of the bound scene, nothing for a handle that is not a whole number or names no entity.
+auto entityOfHandle(scene::Scene& iScene, const double iHandle) -> std::optional<scene::Entity> {
+	if (iHandle < 1.0 || std::floor(iHandle) < iHandle)
+		return std::nullopt;
+	return resolveEntityHandle(iScene, static_cast<uint64_t>(iHandle));
+}
+
+// Pose of one entity of a batch read: its world position and its world rotation.
+struct WorldPose {
+	math::vec3d position{0.0, 0.0, 0.0};
+	math::quat rotation{1.f, 0.f, 0.f, 0.f};
+};
+
+auto luaTransformReadWorld(lua_State* iState) -> int {
+	thread_local std::vector<double> handles;
+	thread_local std::vector<WorldPose> poses;
+	readNumberArray(iState, 1, handles);
+	const bool rotations = lua_toboolean(iState, 3) != 0;
+	auto* boundScene = getBoundScene(iState);
+	poses.assign(handles.size(), WorldPose{});
+	if (boundScene != nullptr) {
+		boundScene->syncWorldPositions();
+		for (size_t index = 0; index < handles.size(); ++index) {
+			const auto entity = entityOfHandle(*boundScene, handles[index]);
+			if (!entity)
+				continue;
+			poses[index].position = worldPositionOf(*entity);
+			if (rotations)
+				poses[index].rotation = worldRotationOf(*entity);
+		}
+	}
+	const int table = prepareOutTable(iState, 2, rotations ? 7 : 3);
+	lua_pushstring(iState, "count");
+	lua_pushnumber(iState, static_cast<lua_Number>(poses.size()));
+	lua_rawset(iState, table);
+	fillArray(iState, table, "x", poses, [](const WorldPose& iPose) -> double { return iPose.position.x(); });
+	fillArray(iState, table, "y", poses, [](const WorldPose& iPose) -> double { return iPose.position.y(); });
+	fillArray(iState, table, "z", poses, [](const WorldPose& iPose) -> double { return iPose.position.z(); });
+	if (!rotations) {
+		for (const char* field: {"qx", "qy", "qz", "qw"}) clearField(iState, table, field);
+		return 1;
+	}
+	fillArray(iState, table, "qx", poses, [](const WorldPose& iPose) -> float { return iPose.rotation.x(); });
+	fillArray(iState, table, "qy", poses, [](const WorldPose& iPose) -> float { return iPose.rotation.y(); });
+	fillArray(iState, table, "qz", poses, [](const WorldPose& iPose) -> float { return iPose.rotation.z(); });
+	fillArray(iState, table, "qw", poses, [](const WorldPose& iPose) -> float { return iPose.rotation.w(); });
+	return 1;
 }
 
 auto luaTransformGetFrame(lua_State* iState) -> int {
@@ -1468,36 +1533,6 @@ auto luaPhysicsGetWorldCenterOfMass(lua_State* iState) -> int {
 					  entity ? physics::PhysicCommand::getWorldCenterOfMass(*entity) : math::vec3d{0.0, 0.0, 0.0});
 }
 
-// The array at a field of the table at a stack index, created when it is missing; left on the stack.
-void pushArrayField(lua_State* iState, const int iTable, const char* iField, const int iCount) {
-	lua_pushstring(iState, iField);
-	lua_rawget(iState, iTable);
-	if (lua_istable(iState, -1) != 0)
-		return;
-	lua_pop(iState, 1);
-	lua_createtable(iState, iCount, 0);
-	lua_pushstring(iState, iField);
-	lua_pushvalue(iState, -2);
-	lua_rawset(iState, iTable);
-}
-
-// Writes one value per part into the array of a field (the entries past the last part cleared).
-template<typename Read>
-void fillPartArray(lua_State* iState, const int iTable, const char* iField,
-				   const std::span<const physics::PhysicCommand::PartState> iStates, Read&& iRead) {
-	const auto count = static_cast<int>(iStates.size());
-	pushArrayField(iState, iTable, iField, count);
-	for (int index = 0; index < count; ++index) {
-		lua_pushnumber(iState, static_cast<lua_Number>(iRead(iStates[static_cast<size_t>(index)])));
-		lua_rawseti(iState, -2, index + 1);
-	}
-	for (int index = static_cast<int>(lua_objlen(iState, -1)); index > count; --index) {
-		lua_pushnil(iState);
-		lua_rawseti(iState, -2, index);
-	}
-	lua_pop(iState, 1);
-}
-
 auto luaPhysicsGetParts(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	const auto parts = entity ? physics::PhysicCommand::getAssemblyParts(*entity) : std::vector<scene::Entity>{};
@@ -1518,36 +1553,181 @@ auto luaPhysicsReadParts(lua_State* iState) -> int {
 		physics::PhysicCommand::readAssembly(*entity, air, states);
 	else
 		states.clear();
-	if (lua_istable(iState, 2) == 0) {
-		lua_settop(iState, 1);
-		lua_createtable(iState, 0, air ? 16 : 12);
-	} else {
-		lua_settop(iState, 2);
-	}
-	constexpr int table = 2;
+	const int table = prepareOutTable(iState, 2, air ? 16 : 12);
 	lua_pushstring(iState, "count");
 	lua_pushnumber(iState, static_cast<lua_Number>(states.size()));
 	lua_rawset(iState, table);
 	const auto* boundScene = getBoundScene(iState);
-	fillPartArray(iState, table, "part", states, [boundScene](const State& iPart) -> double {
+	fillArray(iState, table, "part", states, [boundScene](const State& iPart) -> double {
 		return boundScene != nullptr ? static_cast<double>(getEntityHandle(*boundScene, iPart.part)) : 0.0;
 	});
-	fillPartArray(iState, table, "x", states, [](const State& iPart) -> double { return iPart.position.x(); });
-	fillPartArray(iState, table, "y", states, [](const State& iPart) -> double { return iPart.position.y(); });
-	fillPartArray(iState, table, "z", states, [](const State& iPart) -> double { return iPart.position.z(); });
-	fillPartArray(iState, table, "qx", states, [](const State& iPart) -> float { return iPart.orientation.x(); });
-	fillPartArray(iState, table, "qy", states, [](const State& iPart) -> float { return iPart.orientation.y(); });
-	fillPartArray(iState, table, "qz", states, [](const State& iPart) -> float { return iPart.orientation.z(); });
-	fillPartArray(iState, table, "qw", states, [](const State& iPart) -> float { return iPart.orientation.w(); });
-	fillPartArray(iState, table, "vx", states, [](const State& iPart) -> float { return iPart.velocity.x(); });
-	fillPartArray(iState, table, "vy", states, [](const State& iPart) -> float { return iPart.velocity.y(); });
-	fillPartArray(iState, table, "vz", states, [](const State& iPart) -> float { return iPart.velocity.z(); });
+	fillArray(iState, table, "x", states, [](const State& iPart) -> double { return iPart.position.x(); });
+	fillArray(iState, table, "y", states, [](const State& iPart) -> double { return iPart.position.y(); });
+	fillArray(iState, table, "z", states, [](const State& iPart) -> double { return iPart.position.z(); });
+	fillArray(iState, table, "qx", states, [](const State& iPart) -> float { return iPart.orientation.x(); });
+	fillArray(iState, table, "qy", states, [](const State& iPart) -> float { return iPart.orientation.y(); });
+	fillArray(iState, table, "qz", states, [](const State& iPart) -> float { return iPart.orientation.z(); });
+	fillArray(iState, table, "qw", states, [](const State& iPart) -> float { return iPart.orientation.w(); });
+	fillArray(iState, table, "vx", states, [](const State& iPart) -> float { return iPart.velocity.x(); });
+	fillArray(iState, table, "vy", states, [](const State& iPart) -> float { return iPart.velocity.y(); });
+	fillArray(iState, table, "vz", states, [](const State& iPart) -> float { return iPart.velocity.z(); });
 	if (air) {
-		fillPartArray(iState, table, "density", states, [](const State& iPart) -> double { return iPart.airDensity; });
-		fillPartArray(iState, table, "wind_x", states, [](const State& iPart) -> double { return iPart.wind.x(); });
-		fillPartArray(iState, table, "wind_y", states, [](const State& iPart) -> double { return iPart.wind.y(); });
-		fillPartArray(iState, table, "wind_z", states, [](const State& iPart) -> double { return iPart.wind.z(); });
+		fillArray(iState, table, "density", states, [](const State& iPart) -> double { return iPart.airDensity; });
+		fillArray(iState, table, "wind_x", states, [](const State& iPart) -> double { return iPart.wind.x(); });
+		fillArray(iState, table, "wind_y", states, [](const State& iPart) -> double { return iPart.wind.y(); });
+		fillArray(iState, table, "wind_z", states, [](const State& iPart) -> double { return iPart.wind.z(); });
 	}
+	return 1;
+}
+
+// One orbit of a batch read, none for an unknown id.
+using RailsEntry = std::optional<physics::PhysicCommand::RailsState>;
+
+// Whole numbers of an array table, each entry checked (a missing or fractional entry is a Lua error).
+void readIdArray(lua_State* iState, const int iIndex, std::vector<uint64_t>& oIds) {
+	oIds.clear();
+	if (lua_istable(iState, iIndex) == 0)
+		return;
+	const auto count = static_cast<int>(lua_objlen(iState, iIndex));
+	for (int index = 1; index <= count; ++index) {
+		lua_rawgeti(iState, iIndex, index);
+		oIds.push_back(static_cast<uint64_t>(checkInteger(iState, -1)));
+		lua_pop(iState, 1);
+	}
+}
+
+auto luaPhysicsReadRailsOrbits(lua_State* iState) -> int {
+	thread_local std::vector<uint64_t> ids;
+	thread_local std::vector<RailsEntry> states;
+	readIdArray(iState, 1, ids);
+	const std::optional<double> time =
+			lua_isnoneornil(iState, 3) ? std::nullopt : std::optional<double>{luaL_checknumber(iState, 3)};
+	if (const auto* boundScene = getBoundScene(iState); boundScene != nullptr)
+		physics::PhysicCommand::readRailsOrbits(*boundScene, ids, time, states);
+	else
+		states.assign(ids.size(), std::nullopt);
+	const int table = prepareOutTable(iState, 2, 8);
+	lua_pushstring(iState, "count");
+	lua_pushnumber(iState, static_cast<lua_Number>(states.size()));
+	lua_rawset(iState, table);
+	fillArray(iState, table, "x", states,
+			  [](const RailsEntry& iEntry) -> double { return iEntry ? iEntry->position.x() : 0.0; });
+	fillArray(iState, table, "y", states,
+			  [](const RailsEntry& iEntry) -> double { return iEntry ? iEntry->position.y() : 0.0; });
+	fillArray(iState, table, "z", states,
+			  [](const RailsEntry& iEntry) -> double { return iEntry ? iEntry->position.z() : 0.0; });
+	fillArray(iState, table, "vx", states,
+			  [](const RailsEntry& iEntry) -> double { return iEntry ? iEntry->velocity.x() : 0.0; });
+	fillArray(iState, table, "vy", states,
+			  [](const RailsEntry& iEntry) -> double { return iEntry ? iEntry->velocity.y() : 0.0; });
+	fillArray(iState, table, "vz", states,
+			  [](const RailsEntry& iEntry) -> double { return iEntry ? iEntry->velocity.z() : 0.0; });
+	fillArray(iState, table, "valid", states, [](const RailsEntry& iEntry) -> double { return iEntry ? 1.0 : 0.0; });
+	return 1;
+}
+
+auto luaPhysicsReadRailsPath(lua_State* iState) -> int {
+	thread_local std::vector<double> times;
+	thread_local std::vector<math::OrbitState> states;
+	const auto id = static_cast<uint64_t>(checkInteger(iState, 1));
+	readNumberArray(iState, 2, times);
+	if (const auto* boundScene = getBoundScene(iState); boundScene != nullptr)
+		physics::PhysicCommand::readRailsPath(*boundScene, id, times, states);
+	else
+		states.assign(times.size(), math::OrbitState{});
+	const int table = prepareOutTable(iState, 3, 7);
+	lua_pushstring(iState, "count");
+	lua_pushnumber(iState, static_cast<lua_Number>(states.size()));
+	lua_rawset(iState, table);
+	fillArray(iState, table, "x", states, [](const math::OrbitState& iOrbit) -> double { return iOrbit.position.x(); });
+	fillArray(iState, table, "y", states, [](const math::OrbitState& iOrbit) -> double { return iOrbit.position.y(); });
+	fillArray(iState, table, "z", states, [](const math::OrbitState& iOrbit) -> double { return iOrbit.position.z(); });
+	fillArray(iState, table, "vx", states,
+			  [](const math::OrbitState& iOrbit) -> double { return iOrbit.velocity.x(); });
+	fillArray(iState, table, "vy", states,
+			  [](const math::OrbitState& iOrbit) -> double { return iOrbit.velocity.y(); });
+	fillArray(iState, table, "vz", states,
+			  [](const math::OrbitState& iOrbit) -> double { return iOrbit.velocity.z(); });
+	return 1;
+}
+
+// A sphere of the line-of-sight test: the handle of its entity, its centre and its radius.
+struct SightSphere {
+	double handle = 0.0;
+	math::vec3d centre{0.0, 0.0, 0.0};
+	double radius = 0.0;
+};
+
+// Radius of the sight sphere: the planet's, else that of a central gravity field pulling to a point or a ball.
+auto sightRadiusOf(const scene::Entity& iEntity) -> std::optional<double> {
+	if (iEntity.hasComponent<scene::component::Planet>())
+		return static_cast<double>(iEntity.getComponent<scene::component::Planet>().settings.clamped().radius);
+	if (iEntity.hasComponent<scene::component::GravitySource>()) {
+		const auto& gravity = iEntity.getComponent<scene::component::GravitySource>();
+		if (gravity.type == scene::component::GravitySource::Type::Point ||
+			gravity.type == scene::component::GravitySource::Type::Spherical)
+			return static_cast<double>(gravity.radius);
+	}
+	return std::nullopt;
+}
+
+// Outcome of one segment of the line-of-sight test.
+struct SightResult {
+	bool clear = true;
+	double blocker = 0.0;
+};
+
+auto luaPhysicsReadLinesOfSight(lua_State* iState) -> int {
+	thread_local std::vector<double> ax;
+	thread_local std::vector<double> ay;
+	thread_local std::vector<double> az;
+	thread_local std::vector<double> bx;
+	thread_local std::vector<double> by;
+	thread_local std::vector<double> bz;
+	thread_local std::vector<double> handles;
+	thread_local std::vector<SightSphere> spheres;
+	thread_local std::vector<SightResult> results;
+	readNumberArray(iState, 1, ax);
+	readNumberArray(iState, 2, ay);
+	readNumberArray(iState, 3, az);
+	readNumberArray(iState, 4, bx);
+	readNumberArray(iState, 5, by);
+	readNumberArray(iState, 6, bz);
+	readNumberArray(iState, 7, handles);
+	auto* boundScene = getBoundScene(iState);
+	spheres.clear();
+	if (boundScene != nullptr) {
+		boundScene->syncWorldPositions();
+		for (const double handle: handles) {
+			const auto entity = entityOfHandle(*boundScene, handle);
+			const auto radius = entity ? sightRadiusOf(*entity) : std::nullopt;
+			if (!radius)
+				continue;
+			spheres.push_back({.handle = static_cast<double>(getEntityHandle(*boundScene, *entity)),
+							   .centre = worldPositionOf(*entity),
+							   .radius = *radius});
+		}
+	}
+	results.assign(ax.size(), SightResult{});
+	for (size_t index = 0; index < results.size(); ++index) {
+		const math::vec3d start{valueAt(ax, index), valueAt(ay, index), valueAt(az, index)};
+		const math::vec3d finish{valueAt(bx, index), valueAt(by, index), valueAt(bz, index)};
+		std::optional<double> nearest;
+		for (const auto& sphere: spheres) {
+			const auto entry = math::segmentSphereEntry(start, finish, sphere.centre, sphere.radius);
+			if (entry && (!nearest || *entry < *nearest)) {
+				nearest = entry;
+				results[index] = {.clear = false, .blocker = sphere.handle};
+			}
+		}
+	}
+	const int table = prepareOutTable(iState, 8, 3);
+	lua_pushstring(iState, "count");
+	lua_pushnumber(iState, static_cast<lua_Number>(results.size()));
+	lua_rawset(iState, table);
+	fillArray(iState, table, "clear", results,
+			  [](const SightResult& iResult) -> double { return iResult.clear ? 1.0 : 0.0; });
+	fillArray(iState, table, "blocker", results, [](const SightResult& iResult) -> double { return iResult.blocker; });
 	return 1;
 }
 
@@ -1627,6 +1807,13 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Position of the entity in the world, in double precision: its `WorldPosition` for a root "
 						"that has one, else its place in the world, carried by its parents for a child.",
 		 .params = {entityId}, .returns = {{"x", Number}, {"y", Number}, {"z", Number}}},
+		{.table = "transform", .name = "read_world", .function = guarded<luaTransformReadWorld>,
+		 .description = "World position of each entity of the list `ids` in one call, the values of "
+						"`transform.get_world_position`: flat arrays `count`, `x` `y` `z` in the order of `ids`; with "
+						"`rotations`, also the world rotation as quaternions `qx` `qy` `qz` `qw` "
+						"(the identity when not set). An unknown entity gives zeros and the identity. Pass the table "
+						"of the last call as `out` to reuse its arrays.",
+		 .params = {{"ids", Table}, {"out", Table, true}, {"rotations", Boolean, true}}, .returns = {{"out", Table}}},
 		{.table = "transform", .name = "set_world_position", .function = guarded<luaTransformSetWorldPosition>,
 		 .description = "Place a root entity in the world, in double precision (adds a `WorldPosition` when it has "
 						"none); its local position is written around the world origin. A dynamic physics body is teleported "
@@ -1726,6 +1913,32 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"ascending_node, periapsis_argument, mean_anomaly, position, velocity}`, angles in degrees, "
 						"`position` (world coordinates) and `velocity` `{x, y, z}`; nil for an unknown id.",
 		 .params = {{"id", Integer}}, .returns = {{"orbit", Table, true}}},
+		{.table = "physics", .name = "read_rails_orbits", .function = guarded<luaPhysicsReadRailsOrbits>,
+		 .description = "Several rails orbits in one call: for each id of `ids`, the position `x` `y` `z` and the "
+						"velocity `vx` `vy` `vz` in world coordinates (as `get_rails_orbit`), and `valid` 1 when the "
+						"orbit is read, else 0 with zeros (unknown id, or reference without a central field); flat "
+						"arrays with `count`. `time` is the rails time to read at, the "
+						"present time of the scene by default: the orbit is carried to it, but the place and the "
+						"velocity of its reference stay those of the present time. Pass the table of the last call as "
+						"`out` to reuse its arrays.",
+		 .params = {{"ids", Table}, {"out", Table, true}, {"time", Number, true}}, .returns = {{"out", Table}}},
+		{.table = "physics", .name = "read_rails_path", .function = guarded<luaPhysicsReadRailsPath>,
+		 .description = "One rails orbit at many rails times in one call: flat arrays `count`, `x` `y` `z` and "
+						"`vx` `vy` `vz` in the order of `times`, relative to the reference of the orbit (not world "
+						"coordinates); zeros for an unknown id. Pass the table of the last call as `out` to reuse its "
+						"arrays.",
+		 .params = {{"id", Integer}, {"times", Table}, {"out", Table, true}}, .returns = {{"out", Table}}},
+		{.table = "physics", .name = "read_lines_of_sight", .function = guarded<luaPhysicsReadLinesOfSight>,
+		 .description = "Line of sight between many pairs of world points in one call: the segment from `ax` `ay` `az` "
+						"to `bx` `by` `bz`, index by index (`count` is the length of `ax`, a missing entry is zero), "
+						"against the spheres of the entities of `bodies`: centre at their world position, radius of "
+						"their `Planet`, else the radius of their central `GravitySource` when it pulls toward a point "
+						"or a ball. Flat arrays `clear` (1 when the segment crosses no sphere, else 0) and `blocker` "
+						"(the handle of the first sphere met, 0 for none). An end standing on a sphere does not block "
+						"it. Pass the table of the last call as `out` to reuse its arrays.",
+		 .params = {{"ax", Table}, {"ay", Table}, {"az", Table}, {"bx", Table}, {"by", Table}, {"bz", Table},
+					{"bodies", Table}, {"out", Table, true}},
+		 .returns = {{"out", Table}}},
 		{.table = "physics", .name = "remove_rails_orbit", .function = guarded<luaPhysicsRemoveRailsOrbit>,
 		 .description = "Forget a rails orbit; false when the id is unknown.",
 		 .params = {{"id", Integer}}, .returns = {{"done", Boolean}}},
