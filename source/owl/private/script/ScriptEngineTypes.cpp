@@ -86,12 +86,13 @@ auto ScriptEngine::defaultValueFor(const ScriptPropertyType iType) -> ScriptValu
 
 auto ScriptEngine::getHookNames() -> const std::vector<std::string>& {
 	static const std::vector<std::string> names{
-			"on_create",       "on_update",         "on_late_update",     "on_tick",          "on_destroy",
-			"on_collision",    "on_collision_exit", "on_trigger_enter",   "on_trigger_exit",  "on_triggered",
-			"on_interact",     "on_timer",          "on_demoted",         "on_promoted",      "on_coarse_tick",
-			"on_joint_break",  "on_player_join",    "on_player_leave",    "on_lobby_changed", "on_match_start",
-			"on_desync",       "on_disconnected",   "on_scene_load",      "on_entity_spawn",  "on_entity_destroy",
-			"on_block_broken", "on_block_placed",   "on_subspace_change", "on_text_link",     "on_physics_invalid"};
+			"on_create",         "on_update",       "on_late_update",    "on_slow_update",     "on_tick",
+			"on_destroy",        "on_collision",    "on_collision_exit", "on_trigger_enter",   "on_trigger_exit",
+			"on_triggered",      "on_interact",     "on_timer",          "on_demoted",         "on_promoted",
+			"on_coarse_tick",    "on_joint_break",  "on_player_join",    "on_player_leave",    "on_lobby_changed",
+			"on_match_start",    "on_desync",       "on_disconnected",   "on_scene_load",      "on_entity_spawn",
+			"on_entity_destroy", "on_block_broken", "on_block_placed",   "on_subspace_change", "on_text_link",
+			"on_physics_invalid"};
 	return names;
 }
 

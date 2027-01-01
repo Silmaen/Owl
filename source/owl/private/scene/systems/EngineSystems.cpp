@@ -155,6 +155,7 @@ void registerEngineSystems(SystemSchedule& ioSchedule) {
 	add("owl.orbit_poses", SystemPhase::Scripts, &restoreOrbitPoses);
 	add("owl.simulation_lod", SystemPhase::Scripts, nullptr, &tickSimulationLod);
 	add("owl.scripts", SystemPhase::Scripts, &updateScripts, &tickScripts, true);
+	add("owl.scripts_slow", SystemPhase::Scripts, &updateSlowScripts);
 	add("owl.behaviour_trees", SystemPhase::Scripts, nullptr, &tickBehaviourTrees);
 	add("owl.orbits", SystemPhase::PrePhysics, nullptr, &tickOrbits, true);
 	add("owl.oscillators", SystemPhase::PrePhysics, &updateOscillators, &tickOscillators);
@@ -273,6 +274,27 @@ void lateUpdateScripts(Scene& ioScene, const SystemContext& iContext) {
 		if (const auto& luaScript = view.get<component::LuaScript>(entity);
 			luaScript.instance && luaScript.instance->isValid())
 			luaScript.instance->onLateUpdate(seconds);
+	}
+}
+
+void updateSlowScripts(Scene& ioScene, const SystemContext& iContext) {
+	OWL_PROFILE_FUNCTION()
+
+	const float seconds = iContext.timeStep.getSeconds();
+	for (const auto* script: {&std::as_const(ioScene).getSceneScript(), &ioScene.getHudScript()})
+		if (script->instance && script->instance->isValid())
+			script->instance->onSlowUpdate(seconds);
+	for (const auto& script: ioScene.getModScripts())
+		if (script.instance && script.instance->isValid())
+			script.instance->onSlowUpdate(seconds);
+	for (const auto view = ioScene.view<component::LuaScript>(); const auto entity: view) {
+		const auto& luaScript = view.get<component::LuaScript>(entity);
+		if (!luaScript.instance || !luaScript.instance->isValid() || !luaScript.instance->hasSlowUpdate())
+			continue;
+		if (isSimulationDemoted(ioScene, entity) ||
+			!ioScene.isEffectivelyVisible(Entity{entity, &ioScene}, /*iEditorMode=*/false))
+			continue;
+		luaScript.instance->onSlowUpdate(seconds);
 	}
 }
 

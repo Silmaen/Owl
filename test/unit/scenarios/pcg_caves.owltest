@@ -1,5 +1,6 @@
 # The generated caves: a graph (`pcg/caves.owlpcg`) fills the tilemap from a seed when the scene starts, and the
 # regenerate action draws the next seed, a different cave; going back to the seed of the first one gives its cave again.
+# A job searches the longest way of each cave, which the walker then follows.
 scene: ../../../engine_demo/scenes/pcg_caves.owl
 steps:
   - frames: 10
@@ -7,8 +8,13 @@ steps:
   - expect: {gamestate: pcg_cells, equals: 1536}
   - expect: {gamestate: pcg_walls, greater: 100}
   - expect: {gamestate: pcg_walls, less: 1400}
+  - expect: {gamestate: pcg_way, greater: 10}
+  - frames: 30
+  - expect: {gamestate: pcg_walked, greater: 2}
   - input: {key: Space, frames: 2}
   - frames: 3
   - expect: {gamestate: pcg_seed, equals: 8}
   - expect: {gamestate: pcg_walls, greater: 100}
   - expect: {gamestate: pcg_walls, less: 1400}
+  - frames: 10
+  - expect: {gamestate: pcg_way, greater: 10}

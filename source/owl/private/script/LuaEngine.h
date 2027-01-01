@@ -14,6 +14,7 @@
 #include "script/ScriptDebugger.h"
 #include "script/ScriptEngine.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -34,7 +35,9 @@ struct luaL_Reg;
 
 namespace owl::script {
 
+class BoundFields;
 class EventBus;
+class LuaJobs;
 struct EventValue;
 
 /// Global table of the functions a script declared remote (`net.remote`): name to true.
@@ -176,6 +179,21 @@ public:
 	 * @param[in] iReader The reader of the module files; empty to leave `require` raising an error.
 	 */
 	void setModuleReader(const ModuleReader& iReader) const;
+
+	/**
+	 * @brief
+	 *  The reader of the module files of this state.
+	 * @return The reader, empty when the scripts can read none.
+	 */
+	[[nodiscard]] auto getModuleReader() const -> const ModuleReader&;
+
+	/**
+	 * @brief
+	 *  Let another thread stop the calls into this state: once the flag is set, the watchdog makes the running call
+	 *  raise an error at its next safepoint, and at every one after it.
+	 * @param[in] iFlag The flag, which outlives every call into the state; null for none.
+	 */
+	void setCancelFlag(const std::atomic<bool>* iFlag) const;
 
 	/**
 	 * @brief
@@ -327,6 +345,22 @@ public:
 	 * @return The history.
 	 */
 	[[nodiscard]] static auto getEditHistory(lua_State* iState) -> scene::EditHistory&;
+
+	/**
+	 * @brief
+	 *  The fields bound by `entity.bind_field` in the scene of this state, emptied when the scene is bound again.
+	 * @param[in] iState The Lua state, or any of its coroutines.
+	 * @return The bound fields.
+	 */
+	[[nodiscard]] static auto getBoundFields(lua_State* iState) -> BoundFields&;
+
+	/**
+	 * @brief
+	 *  The jobs the scripts of this state started (`jobs.start`), created at the first use; they stop with the state.
+	 * @param[in] iState The Lua state, or any of its coroutines.
+	 * @return The jobs.
+	 */
+	[[nodiscard]] static auto getJobs(lua_State* iState) -> LuaJobs&;
 
 	/**
 	 * @brief
@@ -560,6 +594,17 @@ public:
 	 * @return The outcome.
 	 */
 	[[nodiscard]] auto runChunk(std::string_view iSource, const std::string& iName) const -> ChunkResult;
+
+	/**
+	 * @brief
+	 *  Call a C function in protected mode under the quotas, keeping its error instead of logging it.
+	 * @param[in] iFunction The function, which may raise Lua errors.
+	 * @param[in] iData Given to the function as its only argument, a light userdata.
+	 * @param[in] iWhat Description of the call.
+	 * @return The outcome.
+	 */
+	[[nodiscard]] auto callNative(int (*iFunction)(lua_State*), void* iData, std::string_view iWhat) const
+			-> ChunkResult;
 
 	/**
 	 * @brief

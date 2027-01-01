@@ -51,7 +51,7 @@ TEST(LuaBindingRegistry, EveryBindingIsDeclaredOnceAndDocumented) {
 										[&](const LuaTable& iTable) -> bool { return iTable.name == binding.table; }))
 				<< "table " << binding.table << " is not declared";
 	}
-	EXPECT_EQ(getLuaTables().size(), 42u);
+	EXPECT_EQ(getLuaTables().size(), 43u);
 }
 
 TEST(LuaBindingRegistry, RegistersEveryDeclaredFunction) {

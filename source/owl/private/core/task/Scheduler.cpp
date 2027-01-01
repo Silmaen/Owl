@@ -36,6 +36,7 @@ void ProfiledWorker::scheduler_epilogue([[maybe_unused]] tf::Worker& ioWorker,
 Scheduler::Scheduler() : mp_impl{mkUniq<SchedulerImpl>()} {}
 
 Scheduler::~Scheduler() {
+	mp_impl->shutdown.request_stop();
 	mp_impl->tasksQueue.clear();
 	waitRunning();
 }

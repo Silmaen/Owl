@@ -202,6 +202,21 @@ public:
 
 	/**
 	 * @brief
+	 *  Call the script's `on_slow_update` callback when one of its calls is due on this frame (no-op when the script has
+	 *  none, or when the frame is not one of its calls).
+	 * @param[in] iDeltaTime Frame delta time in seconds; the callback gets the frames since its previous call.
+	 */
+	void onSlowUpdate(float iDeltaTime) const;
+
+	/**
+	 * @brief
+	 *  Check whether the script defines `on_slow_update`, read once when the script loads.
+	 * @return True when the script has the callback.
+	 */
+	[[nodiscard]] auto hasSlowUpdate() const -> bool;
+
+	/**
+	 * @brief
 	 *  Call the script's `on_coarse_tick` callback, the slow tick of an entity demoted by its `SimulationLod`.
 	 * @param[in] iSeconds Duration since the previous coarse tick, in seconds (also what `time.delta()` returns).
 	 */

@@ -55,3 +55,17 @@ Entities:
       properties:
         - {name: graph, type: string, value: pcg/caves.owlpcg}
         - {name: label, type: string, value: CaveText}
+        - {name: walker, type: string, value: CaveWalker}
+        - {name: walk_speed, type: float, value: 12}
+  - Entity: 9300000000000000004
+    Tag:
+      tag: CaveWalker
+    Transform:
+      translation: [0, 0, 0.5]
+      rotation: [0, 0, 0]
+      scale: [0.9, 0.9, 1]
+    Visibility:
+      gameVisible: true
+    Hierarchy: {}
+    SpriteRenderer:
+      color: [1, 0.75, 0.25, 1]

@@ -10,9 +10,12 @@
 
 #include "core/Core.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -22,11 +25,87 @@ namespace owl::script {
 
 /**
  * @brief
- *  A value passed between a ScriptConsole and its host functions: nil, a boolean, an integer, a number, a string, a
- *  list of numbers (a vector, a colour) or a list of strings (names, ids).
+ *  A Luau `buffer` given to a host function: a view over its memory, not a copy. The memory is valid only during the
+ *  call that receives it; the host reads and writes it in place, and a result that returns it is copied.
  */
-using HostValue =
-		std::variant<std::monostate, bool, int64_t, double, std::string, std::vector<double>, std::vector<std::string>>;
+struct HostBuffer {
+	/// Address of the first byte of the buffer.
+	void* data{nullptr};
+	/// Size in bytes.
+	size_t size{0};
+};
+
+/**
+ * @brief
+ *  A value passed between a ScriptConsole and its host functions: nil, a boolean, an integer, a number, a string, a
+ *  list of numbers (a vector, a colour), a list of strings (names, ids) or a buffer (`HostBuffer`).
+ */
+using HostValue = std::variant<std::monostate, bool, int64_t, double, std::string, std::vector<double>,
+							   std::vector<std::string>, HostBuffer>;
+
+/**
+ * @brief
+ *  View a buffer argument as elements of `T`, in place.
+ * @tparam T Element type: `std::byte`, `uint8_t`, `float` or `double`.
+ * @param[in] iValue The value the script passed.
+ * @return The elements, or nothing when the value is not a buffer, its size is not a whole number of `T`, or its
+ *  address is not aligned for `T`.
+ */
+template<typename T>
+[[nodiscard]] auto asBufferSpan(const HostValue& iValue) -> std::optional<std::span<T>> {
+	const auto* buffer = std::get_if<HostBuffer>(&iValue);
+	if (buffer == nullptr || buffer->size % sizeof(T) != 0)
+		return std::nullopt;
+	if (buffer->size > 0 && reinterpret_cast<std::uintptr_t>(buffer->data) % alignof(T) != 0)
+		return std::nullopt;
+	return std::span<T>{static_cast<T*>(buffer->data), buffer->size / sizeof(T)};
+}
+
+/**
+ * @brief
+ *  Type of a parameter or of a returned value of a declared host function, written as in the Lua reference.
+ */
+enum struct HostType : uint8_t {
+	Boolean,///< `true` / `false`.
+	Integer,///< Whole number.
+	Number,///< Number; a whole number is accepted.
+	String,///< String.
+	Table,///< List of numbers or of strings.
+	Entity,///< Entity handle, a whole number.
+	Any,///< Any value but nil.
+	Buffer,///< Buffer of bytes, of any size.
+	FloatBuffer,///< Buffer of `float` values: its size is a multiple of 4 bytes.
+	DoubleBuffer///< Buffer of `double` values: its size is a multiple of 8 bytes.
+};
+
+/**
+ * @brief
+ *  A parameter or a returned field of a declared host function.
+ */
+struct HostParam {
+	/// Name: the field the script passes, or the field the function returns.
+	std::string name;
+	/// Expected type.
+	HostType type{HostType::Any};
+	/// Whether the script may leave a parameter out; ignored for a returned field.
+	bool optional{false};
+	/// One sentence for the reference; empty for none.
+	std::string description;
+};
+
+/**
+ * @brief
+ *  The declared signature of a host function: what the script passes and what the function returns. A declared
+ *  function has its arguments checked before it runs.
+ */
+struct HostSignature {
+	/// One sentence for the reference.
+	std::string description;
+	/// Parameters, in the order of the reference.
+	std::vector<HostParam> params;
+	/// Returned fields, in the order of the reference.
+	std::vector<HostParam> returns;
+};
 
 /**
  * @brief

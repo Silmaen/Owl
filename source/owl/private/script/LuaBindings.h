@@ -11,6 +11,7 @@
 #include "core/Core.h"
 #include "data/assets/pack/ExtensionPermission.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -83,6 +84,8 @@ struct LuaBinding {
 	bool experimental{false};
 	/// Why the binding is deprecated and what replaces it; empty for a binding that is not.
 	std::string_view deprecated{};// NOLINT(readability-redundant-member-init): designated inits omit it
+	/// Also bound in the state of a script job: it reads no scene and may run on any thread.
+	bool inJobs{false};
 };
 
 /**
@@ -150,6 +153,44 @@ OWL_API auto generateLuaReference() -> std::vector<LuaReferenceFile>;
 
 /**
  * @brief
+ *  A parameter or a returned value as the reference writes it.
+ */
+struct ReferenceParam {
+	/// Name shown in the reference.
+	std::string_view name;
+	/// Type as written (`integer`).
+	std::string_view type;
+	/// Whether it may be left out; written in brackets.
+	bool optional{false};
+};
+
+/**
+ * @brief
+ *  The signature of a function in backticks: `qualified.name(a: integer, [b: string])`.
+ * @param[in] iName Qualified name of the function.
+ * @param[in] iParams Parameters, in order.
+ * @return The Markdown text.
+ */
+auto referenceSignature(std::string_view iName, const std::vector<ReferenceParam>& iParams) -> std::string;
+
+/**
+ * @brief
+ *  The returned values in backticks: `total: integer`, `label: string`.
+ * @param[in] iValues Returned values, in order.
+ * @return The Markdown text, empty when there is none.
+ */
+auto referenceReturns(const std::vector<ReferenceParam>& iValues) -> std::string;
+
+/**
+ * @brief
+ *  Align a Markdown table of three columns, its first row being the header.
+ * @param[in] iRows The rows.
+ * @return The Markdown table.
+ */
+auto markdownTable(const std::vector<std::array<std::string, 3>>& iRows) -> std::string;
+
+/**
+ * @brief
  *  The deprecated bindings a Lua source calls (`table.name`, outside a longer name).
  * @param[in] iSource The Lua source.
  * @param[in] iBindings The bindings to look for, deprecated ones only counted.
@@ -198,6 +239,14 @@ OWL_API auto getBindingPermission(std::string_view iTable, std::string_view iNam
  * @param[in] iState The Lua state to register bindings into.
  */
 OWL_API void registerBindings(lua_State* iState);
+
+/**
+ * @brief
+ *  Register in the state of a script job the bindings declared `inJobs`; reading any other engine table or function
+ *  there raises an error that says so.
+ * @param[in] iState The Lua state.
+ */
+void registerJobBindings(lua_State* iState);
 
 /**
  * @brief

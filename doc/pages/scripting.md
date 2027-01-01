@@ -137,6 +137,7 @@ end
 | `on_update(dt)`                        | Every frame during Play mode                                                                                         | `dt`: delta time (seconds)    |
 | `on_tick(dt)`                          | Every fixed simulation tick (60 Hz)                                                                                  | `dt`: tick duration (seconds) |
 | `on_late_update(dt)`                   | Every frame after the physics, the transforms holding the poses the frame draws                                      | `dt`: frame time (seconds)    |
+| `on_slow_update(dt)`                   | Up to `slow_update_rate` times a second (10 by default, 1 to 60), at most once a frame, spread across the scripts    | `dt`: seconds since last call |
 | `on_destroy()`                         | Entity destroyed, or Play mode ends                                                                                  | None                          |
 | `on_collision(other_id)`               | Body starts touching another entity's body                                                                           | `other_id`: handle            |
 | `on_collision_exit(other_id)`          | Last contact with another entity's body ends                                                                         | `other_id`: handle            |
@@ -161,6 +162,13 @@ end
 | `on_text_link(id, key)`                | A link of a rich text (`UiText` with `markup`) is clicked                                                            | `id`: text handle, `key`      |
 
 All callbacks are optional — missing callbacks are silently skipped.
+
+`on_slow_update` is for what changes more slowly than the frame (a gauge, a link, a window's text): a script sets its
+rate with `slow_update_rate = 5` at the top of the chunk, and the engine spreads the calls of the scripts of one rate so
+they do not all run on the same frame. A frame runs at most one call of a script; after a long frame the missed calls
+are dropped, and the next call's `dt` covers them. A script without the callback gets no call per frame. Its calls stop
+while its entity is hidden or demoted by a `SimulationLod`, so the first call after that covers only the frames it was
+offered.
 
 `on_update` follows the frame rate; `on_tick` runs at the project's fixed rate (`simulation.tickRate`, 60 Hz by
 default, see [Fixed simulation tick](scene.md#fixed-tick)), zero, one or several times per frame, right before each
@@ -701,6 +709,26 @@ its keys (`{x = 0, y = 0, z = 1}`) or as a list in order (`{0, 0, 1}`); `set_fie
 written (an unknown field, a value of another type, an empty table). A field of a HUD widget set this way stays over
 its theme style, as with `ui.set_color`. A `texture` also takes a runtime texture (`runtime://<name>`). A field the
 component holds in double precision (the `angle` of a `Spin`, the `radius` of a `Planet`) keeps every digit.
+
+`entity.bind_field(id, component, path)` finds a field once and returns a handle (a number): `entity.read_bound(handle)`
+and `entity.write_bound(handle, value)` then read and write it with the values and side effects of `get_field` and
+`set_field`, without the lookup. A `Planet`, `GravitySource`, `Environment`, `Light`, `Spin` or `Camera` post-process
+field goes straight to its member; other fields take the same path as `get_field` and `set_field`, so they gain
+nothing. Keep the handle from `on_create`:
+
+```lua
+local strength = nil
+function on_create()
+  strength = entity.bind_field(entity_id, "GravitySource", "strength")
+end
+function on_update(dt)
+  entity.write_bound(strength, entity.read_bound(strength) + dt)
+end
+```
+
+A bind with no such component, field or path returns nil and logs a warning. A handle resolves to nothing once its
+entity, its component or its scene is gone: a read returns nil and a write returns false. A handle of an earlier scene
+binding is refused the same way.
 
 ### `tilemap`
 
@@ -1259,6 +1287,71 @@ registering a path again replaces the function; `clearHostFunctions` forgets the
 the first scene loads; a state already created keeps what it had.
 The scripts of an extension pack get an error from them instead, unless the pack holds the `hostFunctions` permission
 ([What a mod can reach](mods.md#mods-sandbox)).
+
+### Buffers
+
+A Luau `buffer` crosses as a view over its memory, not as a copy: the function receives a `script::HostBuffer`, the
+address and the size in bytes. It reads and writes the memory in place, so a host function works on thousands of
+values without copying them. `script::asBufferSpan<T>(value)` gives the elements as a `std::span<T>`, for `T` being
+`std::byte`, `uint8_t`, `float` or `double`; it returns nothing when the value is not a buffer, when its size is not a
+whole number of `T`, or when its address is not aligned for `T`, and the function then returns an error, which raises a
+Lua error.
+
+The span is valid only during the call that receives it: the host does not keep the pointer after the function returns.
+The script keeps its buffer and may read it again afterwards. A buffer in a returned field is copied into a new buffer.
+
+```c++
+script::ScriptEngine::registerHostFunction(
+        "game.physics.damp", [](const std::map<std::string, script::HostValue>& iArgs) -> script::HostResult {
+            const auto speeds = script::asBufferSpan<double>(iArgs.at("speeds"));
+            if (!speeds)
+                return {.ok = false, .error = "speeds: a buffer of doubles expected", .fields = {}};
+            for (auto& speed: *speeds) speed *= 0.99;
+            return {.ok = true, .error = {}, .fields = {}};
+        });
+```
+
+```lua
+local speeds = buffer.create(10000 * 8)
+for i = 0, 9999 do buffer.writef64(speeds, i * 8, 1.0) end
+game.physics.damp{speeds = speeds}   -- the 10 000 values are damped in place, nothing is copied
+```
+
+### Declared signatures
+
+`registerHostFunction` also takes a `script::HostSignature`: the description of the function, its parameters and its
+returned fields, each with a name, a `script::HostType`, whether it is optional, and a description. A declared function
+has its arguments checked before it runs. A missing required parameter, a value of another type, or a name the
+signature does not declare raises a Lua error that names the function and the parameter:
+
+```c++
+script::ScriptEngine::registerHostFunction(
+        "game.economy.price",
+        [](const std::map<std::string, script::HostValue>& iArgs) -> script::HostResult {
+            return {.ok = true, .error = {}, .fields = {{"total", std::get<int64_t>(iArgs.at("count")) * 3}}};
+        },
+        {.description = "Price of some items.",
+         .params = {{.name = "count",
+                     .type = script::HostType::Integer,
+                     .optional = false,
+                     .description = "How many."}},
+         .returns = {{.name = "total",
+                      .type = script::HostType::Integer,
+                      .optional = false,
+                      .description = "The price."}}});
+```
+
+```lua
+local price = game.economy.price{count = 4}   -- {total = 12}
+local ok, err = pcall(game.economy.price, {count = "4"})
+-- err: game.economy.price: parameter 'count' has type string, expected integer
+```
+
+The types are `boolean`, `integer`, `number`, `string`, `table` (a list of numbers or of strings), `entity`, `any` (any
+value but nil), `buffer`, `buffer<float>` and `buffer<double>` (a buffer whose size is a whole number of the elements).
+`ScriptEngine::generateHostReference()` returns the Markdown table of the declared functions, in the format of the Lua
+reference: the signature, the returned fields, and the description with the parameter descriptions. An undeclared
+function is not checked and is not in that table; its arguments are passed as before.
 
 ## Storefront {#scripting-storefront}
 

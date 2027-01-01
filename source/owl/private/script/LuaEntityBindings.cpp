@@ -10,6 +10,7 @@
 
 #include "LuaBindingGroups.h"
 
+#include "BoundFields.h"
 #include "ComponentYamlFields.h"
 #include "EngineFields.h"
 #include "EntityHandle.h"
@@ -226,36 +227,36 @@ constexpr std::array<const char*, 3> g_vec3Keys{"x", "y", "z"};
 
 constexpr std::array<const char*, 4> g_colorKeys{"r", "g", "b", "a"};
 
-void pushFieldValue(lua_State* iState, const script::ScriptProperty& iField) {
+void pushScriptValue(lua_State* iState, const script::ScriptPropertyType iType, const script::ScriptValue& iValue) {
 	using Type = script::ScriptPropertyType;
-	switch (iField.type) {
+	switch (iType) {
 		case Type::Float:
-			lua_pushnumber(iState, static_cast<double>(std::get<float>(iField.value)));
+			lua_pushnumber(iState, static_cast<double>(std::get<float>(iValue)));
 			return;
 		case Type::Int:
-			pushInteger(iState, std::get<int64_t>(iField.value));
+			pushInteger(iState, std::get<int64_t>(iValue));
 			return;
 		case Type::String:
-			lua_pushstring(iState, std::get<std::string>(iField.value).c_str());
+			lua_pushstring(iState, std::get<std::string>(iValue).c_str());
 			return;
 		case Type::Bool:
-			lua_pushboolean(iState, std::get<bool>(iField.value) ? 1 : 0);
+			lua_pushboolean(iState, std::get<bool>(iValue) ? 1 : 0);
 			return;
 		case Type::Color:
-			pushNamedNumbers(iState, std::get<std::array<float, 4>>(iField.value), g_colorKeys);
+			pushNamedNumbers(iState, std::get<std::array<float, 4>>(iValue), g_colorKeys);
 			return;
 		case Type::Vec2:
-			pushNamedNumbers(iState, std::get<std::array<float, 2>>(iField.value), g_vec2Keys);
+			pushNamedNumbers(iState, std::get<std::array<float, 2>>(iValue), g_vec2Keys);
 			return;
 		case Type::Vec3:
-			pushNamedNumbers(iState, std::get<std::array<float, 3>>(iField.value), g_vec3Keys);
+			pushNamedNumbers(iState, std::get<std::array<float, 3>>(iValue), g_vec3Keys);
 			return;
 		case Type::Entity:
-			pushEntity(iState, core::UUID{std::get<uint64_t>(iField.value)});
+			pushEntity(iState, core::UUID{std::get<uint64_t>(iValue)});
 			return;
 		case Type::Numbers:
 			{
-				const auto& numbers = std::get<std::vector<double>>(iField.value);
+				const auto& numbers = std::get<std::vector<double>>(iValue);
 				lua_createtable(iState, static_cast<int>(numbers.size()), 0);
 				for (size_t index = 0; index < numbers.size(); ++index) {
 					lua_pushnumber(iState, numbers[index]);
@@ -265,7 +266,7 @@ void pushFieldValue(lua_State* iState, const script::ScriptProperty& iField) {
 			}
 		case Type::Strings:
 			{
-				const auto& strings = std::get<std::vector<std::string>>(iField.value);
+				const auto& strings = std::get<std::vector<std::string>>(iValue);
 				lua_createtable(iState, static_cast<int>(strings.size()), 0);
 				for (size_t index = 0; index < strings.size(); ++index) {
 					lua_pushstring(iState, strings[index].c_str());
@@ -274,6 +275,10 @@ void pushFieldValue(lua_State* iState, const script::ScriptProperty& iField) {
 				return;
 			}
 	}
+}
+
+void pushFieldValue(lua_State* iState, const script::ScriptProperty& iField) {
+	pushScriptValue(iState, iField.type, iField.value);
 }
 
 // The value at a stack index as the type of a field; false when it is of another type.
@@ -384,6 +389,147 @@ auto luaEntitySetField(lua_State* iState) -> int {
 		return 1;
 	}
 	lua_pushboolean(iState, entity && setComponentYamlField(iState, 4, *entity, key, name) ? 1 : 0);
+	return 1;
+}
+
+// The field a `bind_field` names, from the first source `get_field` reads it from; none with a warning.
+auto bindableField(const scene::Entity& iEntity, const std::string& iComponent, const std::string& iField)
+		-> std::optional<BoundField> {
+	const auto* desc = scene::ComponentRegistry::find(iComponent);
+	if (desc == nullptr || desc->key != iComponent || !desc->has(iEntity)) {
+		OWL_CORE_WARN("Lua: entity.bind_field refused for '{}': the entity has no component '{}'.", iField, iComponent)
+		return std::nullopt;
+	}
+	BoundField field;
+	field.component = iComponent;
+	field.path = iField;
+	if (auto* values = scene::ScriptedComponents::get(iEntity, iComponent); values != nullptr) {
+		if (const auto* property = values->find(iField); property != nullptr) {
+			field.kind = BoundFieldKind::Scripted;
+			field.index = static_cast<size_t>(property - values->fields.data());
+			return field;
+		}
+	}
+	if (const auto engine = resolveEngineField(iComponent, iField); engine) {
+		field.kind = BoundFieldKind::Engine;
+		field.engine = *engine;
+		return field;
+	}
+	if (componentYamlPathExists(iEntity, iComponent, iField)) {
+		field.kind = BoundFieldKind::Yaml;
+		return field;
+	}
+	OWL_CORE_WARN("Lua: entity.bind_field refused for '{}' of '{}': no such field.", iField, iComponent)
+	return std::nullopt;
+}
+
+// The property of a scripted field, found at its bound position when that still names it.
+auto boundProperty(scene::component::ScriptedComponent& iValues, const BoundField& iField) -> ScriptProperty* {
+	if (iField.index < iValues.fields.size() && iValues.fields[iField.index].name == iField.path)
+		return &iValues.fields[iField.index];
+	return iValues.find(iField.path);
+}
+
+// The bound field of a handle at iIndex and its entity; none when the handle, its entity or its scene is gone.
+auto resolveBound(lua_State* iState, const int iIndex) -> std::optional<std::pair<const BoundField*, scene::Entity>> {
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr || lua_type(iState, iIndex) != LUA_TNUMBER)
+		return std::nullopt;
+	const auto* field = LuaEngine::getBoundFields(iState).find(lua_tonumber(iState, iIndex));
+	if (field == nullptr)
+		return std::nullopt;
+	auto entity = resolveEntityHandle(*activeScene, field->entity);
+	if (!entity)
+		return std::nullopt;
+	return std::pair{field, *entity};
+}
+
+auto luaEntityBindField(lua_State* iState) -> int {
+	const std::string key = luaL_checkstring(iState, 2);
+	const std::string name = luaL_checkstring(iState, 3);
+	const auto entity = findEntity(iState);
+	const auto* activeScene = getBoundScene(iState);
+	if (!entity || activeScene == nullptr) {
+		OWL_CORE_WARN("Lua: entity.bind_field refused for '{}' of '{}': no such entity.", name, key)
+		lua_pushnil(iState);
+		return 1;
+	}
+	auto field = bindableField(*entity, key, name);
+	if (!field) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	field->entity = getEntityHandle(*activeScene, *entity);
+	const auto handle = LuaEngine::getBoundFields(iState).add(std::move(*field));
+	if (!handle) {
+		OWL_CORE_WARN("Lua: entity.bind_field refused for '{}' of '{}': the scene binds too many fields.", name, key)
+		lua_pushnil(iState);
+		return 1;
+	}
+	pushInteger(iState, *handle);
+	return 1;
+}
+
+auto luaEntityReadBound(lua_State* iState) -> int {
+	if (const auto bound = resolveBound(iState, 1)) {
+		const auto& [field, entity] = *bound;
+		switch (field->kind) {
+			case BoundFieldKind::Engine:
+				if (const auto number = readEngineNumber(entity, field->engine)) {
+					lua_pushnumber(iState, *number);
+					return 1;
+				}
+				if (const auto value = readEngineValue(entity, field->engine)) {
+					pushScriptValue(iState, field->engine.type, *value);
+					return 1;
+				}
+				break;
+			case BoundFieldKind::Scripted:
+				if (auto* values = scene::ScriptedComponents::get(entity, field->component)) {
+					if (const auto* property = boundProperty(*values, *field)) {
+						pushFieldValue(iState, *property);
+						return 1;
+					}
+				}
+				break;
+			case BoundFieldKind::Yaml:
+				if (pushComponentYamlField(iState, entity, field->component, field->path))
+					return 1;
+				break;
+		}
+	}
+	lua_pushnil(iState);
+	return 1;
+}
+
+auto luaEntityWriteBound(lua_State* iState) -> int {
+	luaL_checkany(iState, 2);
+	bool written = false;
+	if (const auto bound = resolveBound(iState, 1)) {
+		const auto& [field, entity] = *bound;
+		switch (field->kind) {
+			case BoundFieldKind::Engine:
+				written = lua_type(iState, 2) == LUA_TNUMBER &&
+						  writeEngineNumber(entity, field->engine, lua_tonumber(iState, 2));
+				if (!written) {
+					ScriptProperty value;
+					value.type = field->engine.type;
+					value.value = defaultValueOf(field->engine.type);
+					written = readFieldValue(iState, 2, value) && writeEngineValue(entity, field->engine, value.value);
+				}
+				break;
+			case BoundFieldKind::Scripted:
+				if (auto* values = scene::ScriptedComponents::get(entity, field->component)) {
+					if (auto* property = boundProperty(*values, *field))
+						written = readFieldValue(iState, 2, *property);
+				}
+				break;
+			case BoundFieldKind::Yaml:
+				written = setComponentYamlField(iState, 2, entity, field->component, field->path);
+				break;
+		}
+	}
+	lua_pushboolean(iState, written ? 1 : 0);
 	return 1;
 }
 
@@ -1252,6 +1398,22 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 						"the value is not of the type of the field, or nothing was written.",
 		 .params = {entityId, {"component", String}, {"field", String}, {"value", Any}},
 		 .returns = {{"set", Boolean}}},
+		{.table = "entity", .name = "bind_field", .function = guarded<luaEntityBindField>,
+		 .description = "Bind a field of a component of an entity and return its handle, for reads and writes that skip "
+						"the lookup of `get_field` and `set_field`: keep the handle (in `on_create`) and pass it to "
+						"`read_bound` and `write_bound`. The field is found as `get_field` finds it, once: a component "
+						"the entity lacks, a field no source holds, or a dotted path the scene file does not write is "
+						"refused with a warning and nil. A handle resolves to nothing once its entity, its component "
+						"or its scene is gone, and a handle of a previous scene is refused.",
+		 .params = {entityId, {"component", String}, {"field", String}}, .returns = {{"handle", Integer}}},
+		{.table = "entity", .name = "read_bound", .function = guarded<luaEntityReadBound>,
+		 .description = "Value of a field bound by `entity.bind_field`, as `get_field` returns it; nil when the entity, "
+						"its component or its scene is gone, or the handle is of a previous scene.",
+		 .params = {{"handle", Integer}}, .returns = {{"value", Any}}},
+		{.table = "entity", .name = "write_bound", .function = guarded<luaEntityWriteBound>,
+		 .description = "Set a field bound by `entity.bind_field`, as `set_field` sets it; false when nothing was written, "
+						"including when the entity, its component or its scene is gone.",
+		 .params = {{"handle", Integer}, {"value", Any}}, .returns = {{"set", Boolean}}},
 		{.table = "entity", .name = "sound_play", .function = guarded<luaEntitySoundPlay>,
 		 .description = "Start the `SoundSource` of the entity (restarting it when it plays); the handle of the sound, "
 						"for `sound.set_pitch` and the others, invalid when the entity has none or sound is off.",

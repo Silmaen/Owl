@@ -84,6 +84,10 @@ void ScriptInstance::onTick([[maybe_unused]] const float iTickTime) const {}
 
 void ScriptInstance::onLateUpdate([[maybe_unused]] const float iDeltaTime) const {}
 
+void ScriptInstance::onSlowUpdate([[maybe_unused]] const float iDeltaTime) const {}
+
+auto ScriptInstance::hasSlowUpdate() const -> bool { return false; }
+
 void ScriptInstance::onCoarseTick([[maybe_unused]] const float iSeconds) const {}
 
 void ScriptInstance::onDestroy() const {}

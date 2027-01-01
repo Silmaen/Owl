@@ -9,9 +9,11 @@
 #pragma once
 #include "core/external/taskflow.h"
 #include "core/task/Scheduler.h"
+#include <algorithm>
 #include <cstddef>
 #include <deque>
 #include <exception>
+#include <stop_token>
 #include <thread>
 #include <vector>
 
@@ -58,15 +60,19 @@ public:
 struct SchedulerImpl {
 	/**
 	 * @brief
-	 *  The Taskflow executor (thread pool) — declared first so it is destroyed last.
+	 *  The Taskflow executor (thread pool) — declared first so it is destroyed last. Two workers at least: a long
+	 *  task leaves one to the others.
 	 */
-	tf::Executor executor{std::thread::hardware_concurrency(), tf::make_worker_interface<ProfiledWorker>()};
+	tf::Executor executor{std::max(std::thread::hardware_concurrency(), 2U),
+						  tf::make_worker_interface<ProfiledWorker>()};
 	/// Tasks waiting to be submitted.
 	std::deque<shared<Task>> tasksQueue;
 	/// Currently running tasks.
 	std::vector<shared<Task>> runningTasks;
 	/// Maximum number of concurrent tasks (adapts to hardware).
-	size_t maxRunningTasks = std::thread::hardware_concurrency();
+	size_t maxRunningTasks = std::max(std::thread::hardware_concurrency(), 2U);
+	/// Asks the tasks that run as long as they find work to stop, when the scheduler is destroyed.
+	std::stop_source shutdown;
 	/// Next task ID counter.
 	size_t nextTaskId = 1;
 	/// Active timers.

@@ -19,6 +19,7 @@
 #include "data/geometry/MeshLoader.h"
 #include "data/localisation/Localisation.h"
 #include "data/table/DataTable.h"
+#include "script/ModuleNames.h"
 #include "script/visual/VisualScript.h"
 
 #include <algorithm>
@@ -478,12 +479,9 @@ void scanLuaScript(const std::filesystem::path& iScriptPath,// NOLINT(misc-no-re
 	static const std::regex graphPattern(R"(["']([^"'\s]+\.owlpcg)["'])");
 	for (auto it = std::sregex_iterator(scriptContent.begin(), scriptContent.end(), graphPattern); it != end; ++it)
 		scanDataFile((*it)[1].str(), "PCG graph", source, ioAssets, ioWarnings);
-	// The modules it requires (`require("scripts.game.towers")` reads `scripts/game/towers.lua`), scanned in turn.
-	static const std::regex requirePattern(R"(\brequire\s*\(?\s*["']([A-Za-z0-9_.]+)["'])");
-	for (auto it = std::sregex_iterator(scriptContent.begin(), scriptContent.end(), requirePattern); it != end; ++it) {
-		std::string modulePath = (*it)[1].str();
-		std::ranges::replace(modulePath, '.', '/');
-		modulePath += ".lua";
+	// The modules it requires or starts as jobs, scanned in turn.
+	for (const auto& name: script::findModuleNames(scriptContent)) {
+		const auto modulePath = script::getModuleFile(name);
 		if (auto ref = resolveModule(modulePath, iScriptPath); ref) {
 			if (hasAsset(ioAssets, ref->packPath))
 				continue;

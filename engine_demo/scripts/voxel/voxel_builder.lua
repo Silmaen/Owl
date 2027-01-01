@@ -2,7 +2,8 @@
 -- Demonstrates: the `voxel` table (`voxel.get_target`, `voxel.get_block`, `voxel.get_block_name`, `voxel.find_block`,
 --               `voxel.set_place_block`), the `on_block_broken` / `on_block_placed` hooks of the `VoxelPlayer` edits
 --               (mouse or gamepad triggers, with or without a captured cursor) and a save keeping the edited chunks of
---               a procedural world (`save.save_game` / `save.load_game` on `quick_save` / `quick_load`).
+--               a procedural world (`save.save_game` / `save.load_game` on `quick_save` / `quick_load`), and
+--               `on_slow_update`, which writes the HUD line a few times a second instead of every frame.
 --
 -- The `voxel_next_block` action walks the hotbar. The gamestate mirrors the building for the HUD and the scenario
 -- tests: `voxel_broken` and `voxel_placed` count the edits, `voxel_hotbar` is the block the player places,
@@ -12,6 +13,8 @@ properties = {
     { name = "player", type = "string", default = "TerrainPlayer" },
     { name = "label", type = "string", default = "BuildText" },
 }
+
+slow_update_rate = 15
 
 local HOTBAR = { "stone", "grass", "dirt", "sand", "snow" }
 local SAVE_SLOT = 3
@@ -74,6 +77,9 @@ function on_update(dt)
             gamestate.get("voxel_last_z", 0))
         gamestate.set("voxel_last_block", block)
     end
+end
+
+function on_slow_update(dt)
     if label_id == 0 then
         return
     end

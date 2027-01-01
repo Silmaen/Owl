@@ -336,3 +336,109 @@ pit = scene.planet_stamp({0}, 10, 20, 4, "dig", 3, 1)
 	EXPECT_NEAR(stamps[0].direction.y(), std::sin(10.0 * std::numbers::pi / 180.0), 1e-5);
 	EXPECT_FLOAT_EQ(stamps[0].falloff, 15.f);
 }
+
+TEST_F(SceneLuaEngineFields, boundFieldsReadAndWriteLikeTheLookupDoes) {
+	auto body = m_scene->createEntity("Body");
+	body.addComponent<component::GravitySource>().strength = 2.f;
+	body.addComponent<component::ParticleEmitter>().playOnStart = true;
+	const auto instance = run(std::format(R"(
+strength = entity.bind_field({0}, "GravitySource", "strength")
+radius = entity.bind_field({0}, "GravitySource", "radius")
+play = entity.bind_field({0}, "ParticleEmitter", "playOnStart")
+read_strength = entity.read_bound(strength)
+plain_strength = entity.get_field({0}, "GravitySource", "strength")
+written = entity.write_bound(strength, 3.5)
+radius_set = entity.write_bound(radius, 120)
+wrong_type = entity.write_bound(radius, "far")
+play_set = entity.write_bound(play, false)
+read_play = entity.read_bound(play)
+plain_play = entity.get_field({0}, "ParticleEmitter", "playOnStart")
+refused_entity = entity.bind_field(0, "GravitySource", "strength") == nil
+refused_component = entity.bind_field({0}, "Nope", "strength") == nil
+refused_field = entity.bind_field({0}, "GravitySource", "mass") == nil
+refused_path = entity.bind_field({0}, "ParticleEmitter", "playOnStart.x") == nil
+nil_read = entity.read_bound(nil) == nil
+nil_write = entity.write_bound(nil, 1)
+)",
+										  luaId(body)));
+	EXPECT_NEAR(instance->getPropertyFloat("read_strength").value_or(0.f), 2.f, 1e-6f);
+	EXPECT_NEAR(instance->getPropertyFloat("plain_strength").value_or(0.f), 2.f, 1e-6f);
+	EXPECT_TRUE(instance->getPropertyBool("written").value_or(false));
+	EXPECT_TRUE(instance->getPropertyBool("radius_set").value_or(false));
+	EXPECT_FALSE(instance->getPropertyBool("wrong_type").value_or(true));
+	EXPECT_TRUE(instance->getPropertyBool("play_set").value_or(false));
+	EXPECT_FALSE(instance->getPropertyBool("read_play").value_or(true));
+	EXPECT_EQ(instance->getPropertyBool("read_play"), instance->getPropertyBool("plain_play"));
+	for (const auto* name: {"refused_entity", "refused_component", "refused_field", "refused_path", "nil_read"})
+		EXPECT_TRUE(instance->getPropertyBool(name).value_or(false)) << name;
+	EXPECT_FALSE(instance->getPropertyBool("nil_write").value_or(true));
+	const auto& source = body.getComponent<component::GravitySource>();
+	EXPECT_NEAR(source.strength, 3.5f, 1e-6f);
+	EXPECT_NEAR(source.radius, 120.f, 1e-6f);
+	EXPECT_FALSE(body.getComponent<component::ParticleEmitter>().playOnStart);
+}
+
+TEST_F(SceneLuaEngineFields, aBoundFieldResolvesToNothingOnceItsEntityComponentOrSceneIsGone) {
+	auto body = m_scene->createEntity("Body");
+	body.addComponent<component::GravitySource>().strength = 2.f;
+	const auto strengthOf = [&body]() -> float { return body.getComponent<component::GravitySource>().strength; };
+	const std::string text = std::format(R"(
+handle = nil
+function on_create()
+  handle = entity.bind_field({0}, "GravitySource", "strength")
+end
+function on_update(dt)
+  read = entity.read_bound(handle)
+  wrote = entity.write_bound(handle, 9)
+  read_nil = read == nil
+end
+)",
+										 luaId(body));
+	const std::vector<uint8_t> data(text.begin(), text.end());
+	const auto instance = mkShared<script::ScriptInstance>();
+	instance->setScene(m_scene.get());
+	ASSERT_TRUE(instance->createFromBuffer(data, "bound_fields_lifetime_test", 0));
+	instance->onCreate();
+
+	instance->onUpdate(0.f);
+	EXPECT_NEAR(instance->getPropertyFloat("read").value_or(0.f), 2.f, 1e-6f);
+	EXPECT_TRUE(instance->getPropertyBool("wrote").value_or(false));
+	EXPECT_NEAR(strengthOf(), 9.f, 1e-6f);
+
+	body.removeComponent<component::GravitySource>();
+	instance->onUpdate(0.f);
+	EXPECT_TRUE(instance->getPropertyBool("read_nil").value_or(false));
+	EXPECT_FALSE(instance->getPropertyBool("wrote").value_or(true));
+
+	// The component comes back, and the crowd of components after it moves the storage in memory.
+	body.addComponent<component::GravitySource>().strength = 5.f;
+	for (int index = 0; index < 300; ++index) m_scene->createEntity("Filler").addComponent<component::GravitySource>();
+	instance->onUpdate(0.f);
+	EXPECT_NEAR(instance->getPropertyFloat("read").value_or(0.f), 5.f, 1e-6f);
+	EXPECT_NEAR(strengthOf(), 9.f, 1e-6f);
+
+	m_scene->destroyEntity(body);
+	instance->onUpdate(0.f);
+	EXPECT_TRUE(instance->getPropertyBool("read_nil").value_or(false));
+	EXPECT_FALSE(instance->getPropertyBool("wrote").value_or(true));
+
+	// A new entity may take the slot of the destroyed one: the handle still names nothing, the new entity is kept.
+	auto fresh = m_scene->createEntity("Fresh");
+	fresh.addComponent<component::GravitySource>().strength = 42.f;
+	instance->onUpdate(0.f);
+	EXPECT_TRUE(instance->getPropertyBool("read_nil").value_or(false));
+	EXPECT_FALSE(instance->getPropertyBool("wrote").value_or(true));
+	EXPECT_NEAR(fresh.getComponent<component::GravitySource>().strength, 42.f, 1e-6f);
+
+	instance->setScene(nullptr);
+	instance->onUpdate(0.f);
+	EXPECT_TRUE(instance->getPropertyBool("read_nil").value_or(false));
+	EXPECT_FALSE(instance->getPropertyBool("wrote").value_or(true));
+
+	// Binding the scene again starts a new generation: a handle of the previous one still resolves to nothing.
+	instance->setScene(m_scene.get());
+	instance->onUpdate(0.f);
+	EXPECT_TRUE(instance->getPropertyBool("read_nil").value_or(false));
+	EXPECT_FALSE(instance->getPropertyBool("wrote").value_or(true));
+	instance->onDestroy();
+}

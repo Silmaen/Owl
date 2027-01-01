@@ -17,9 +17,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <map>
 #include <string>
 #include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace owl::bench {
@@ -188,6 +190,111 @@ void runAssemblyScripts(Runner& ioRunner) {
 	physics::PhysicCommand::destroy(*scn);
 }
 
+// An engine field and a YAML field, read and written each frame by the plain calls, then by a handle bound once.
+const std::string g_EnginePlainScript = R"(function on_update(dt)
+  local s = entity.get_field(entity_id, "GravitySource", "strength")
+  entity.set_field(entity_id, "GravitySource", "strength", s + dt)
+end
+)";
+const std::string g_EngineBoundScript = R"(local h = nil
+function on_create()
+  h = entity.bind_field(entity_id, "GravitySource", "strength")
+end
+function on_update(dt)
+  entity.write_bound(h, entity.read_bound(h) + dt)
+end
+)";
+const std::string g_YamlPlainScript = R"(function on_update(dt)
+  local b = entity.get_field(entity_id, "ParticleEmitter", "playOnStart")
+  entity.set_field(entity_id, "ParticleEmitter", "playOnStart", not b)
+end
+)";
+const std::string g_YamlBoundScript = R"(local h = nil
+function on_create()
+  h = entity.bind_field(entity_id, "ParticleEmitter", "playOnStart")
+end
+function on_update(dt)
+  entity.write_bound(h, not entity.read_bound(h))
+end
+)";
+
+void runBoundFieldBenches(Runner& ioRunner) {
+	if (!ioRunner.wants("script/bound_field"))
+		return;
+	auto scn = mkShared<scene::Scene>();
+	auto body = scn->createEntity("body");
+	body.addComponent<scene::component::GravitySource>();
+	body.addComponent<scene::component::ParticleEmitter>();
+	const auto uuid = static_cast<uint64_t>(body.getUUID());
+	for (const auto& [label, source]:
+		 {std::pair{"engine_plain", &g_EnginePlainScript}, std::pair{"engine_bound", &g_EngineBoundScript},
+		  std::pair{"yaml_plain", &g_YamlPlainScript}, std::pair{"yaml_bound", &g_YamlBoundScript}}) {
+		const auto name = std::format("script/bound_field/{}", label);
+		if (!ioRunner.wants(name))
+			continue;
+		const script::ScriptInstance inst;
+		inst.setScene(scn.get());
+		inst.setQuotas({.memoryBytes = 0, .timePerCallMs = 0});
+		std::ignore = inst.createFromBuffer(toBuffer(*source), label, uuid);
+		inst.onCreate();
+		ioRunner.measure(name, 1, [&]() -> void { inst.onUpdate(0.016f); });
+	}
+}
+
+// 10 000 doubles handed to a host function and back each frame, copied as a list or written in place as a buffer.
+constexpr uint32_t g_HostArrayLength = 10000;
+const std::string g_HostListScript = "local values = nil\n"
+									 "function on_create()\n"
+									 "  values = {}\n"
+									 "  for i = 1, 10000 do values[i] = i * 0.5 end\n"
+									 "end\n"
+									 "function on_update(dt)\n"
+									 "  values = bench_host.scale_list{values = values}.values\n"
+									 "end\n";
+const std::string g_HostBufferScript = "local values = nil\n"
+									   "function on_create()\n"
+									   "  values = buffer.create(10000 * 8)\n"
+									   "  for i = 0, 9999 do buffer.writef64(values, i * 8, (i + 1) * 0.5) end\n"
+									   "end\n"
+									   "function on_update(dt)\n"
+									   "  bench_host.scale_buffer{values = values}\n"
+									   "end\n";
+
+void runHostArrayBenches(Runner& ioRunner) {
+	if (!ioRunner.wants("script/host_array"))
+		return;
+	script::ScriptEngine::registerHostFunction(
+			"bench_host.scale_list", [](const std::map<std::string, script::HostValue>& iArgs) -> script::HostResult {
+				auto values = std::get<std::vector<double>>(iArgs.at("values"));
+				for (auto& value: values) value = value * 0.5 + 1.0;
+				return {.ok = true, .error = {}, .fields = {{"values", values}}};
+			});
+	script::ScriptEngine::registerHostFunction(
+			"bench_host.scale_buffer", [](const std::map<std::string, script::HostValue>& iArgs) -> script::HostResult {
+				const auto values = script::asBufferSpan<double>(iArgs.at("values"));
+				if (!values)
+					return {.ok = false, .error = "values: not a buffer of doubles", .fields = {}};
+				for (auto& value: *values) value = value * 0.5 + 1.0;
+				return {.ok = true, .error = {}, .fields = {}};
+			});
+	auto scn = mkShared<scene::Scene>();
+	const auto uuid = static_cast<uint64_t>(scn->createEntity("host_array").getUUID());
+	const auto variants = {std::pair{"list", &g_HostListScript}, std::pair{"buffer", &g_HostBufferScript}};
+	for (const auto& [label, source]: variants) {
+		const auto name = std::format("script/host_array/{}_{}", label, g_HostArrayLength);
+		if (!ioRunner.wants(name))
+			continue;
+		const script::ScriptInstance inst;
+		inst.setScene(scn.get());
+		inst.setQuotas({.memoryBytes = 0, .timePerCallMs = 0});
+		std::ignore = inst.createFromBuffer(toBuffer(*source), label, uuid);
+		inst.onCreate();
+		ioRunner.measure(name, g_HostArrayLength, [&]() -> void { inst.onUpdate(0.016f); });
+	}
+	script::ScriptEngine::unregisterHostFunction("bench_host.scale_list");
+	script::ScriptEngine::unregisterHostFunction("bench_host.scale_buffer");
+}
+
 }// namespace
 
 void runScriptBenches(Runner& ioRunner) {
@@ -196,6 +303,8 @@ void runScriptBenches(Runner& ioRunner) {
 	const auto scn = makeSpriteScene(10000, Shape::Flat);
 	runInstances(ioRunner, scn);
 	runAssemblyScripts(ioRunner);
+	runBoundFieldBenches(ioRunner);
+	runHostArrayBenches(ioRunner);
 }
 
 }// namespace owl::bench

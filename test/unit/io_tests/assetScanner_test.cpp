@@ -369,7 +369,8 @@ TEST_F(AssetScannerTest, ScanLuaScriptFollowsItsRequiredModules) {
 	writeDummyBinary(soundPath);
 	writeFile(m_tempDir / "scripts" / "game" / "rules.lua",
 			  "local td = require('scripts.game.towers')\nlocal again = require \"scripts.game.towers\"\n"
-			  "local gone = require('scripts.game.gone')\n");
+			  "local gone = require('scripts.game.gone')\nlocal plan = jobs.start('scripts.game.plan', {})\n");
+	writeFile(m_tempDir / "scripts" / "game" / "plan.lua", "return function(args) return args end\n");
 	writeFile(m_tempDir / "scripts" / "game" / "towers.lua", "local fx = require('scripts.game.fx')\nreturn {}\n");
 	writeFile(m_tempDir / "scripts" / "game" / "fx.lua", "sound.play(\"" + soundPath.generic_string() + "\")\n");
 	const auto scenePath = m_tempDir / "level.owl";
@@ -382,14 +383,17 @@ TEST_F(AssetScannerTest, ScanLuaScriptFollowsItsRequiredModules) {
 	std::vector<std::string> warnings;
 	const auto assets = AssetScanner::scanScene(scenePath, &warnings);
 	size_t towers = 0;
+	bool plan = false;
 	bool fx = false;
 	bool sound = false;
 	for (const auto& ref: assets) {
 		towers += ref.packPath == "scripts/game/towers.lua" ? 1 : 0;
 		fx = fx || (ref.assetType == AssetType::Script && ref.packPath == "scripts/game/fx.lua");
 		sound = sound || ref.diskPath == soundPath;
+		plan = plan || ref.packPath == "scripts/game/plan.lua";
 	}
 	EXPECT_EQ(towers, 1u);
+	EXPECT_TRUE(plan);
 	EXPECT_TRUE(fx);
 	EXPECT_TRUE(sound);
 	bool reported = false;

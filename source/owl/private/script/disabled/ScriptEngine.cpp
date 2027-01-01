@@ -62,6 +62,12 @@ auto ScriptEngine::getDefaultQuotas() -> ScriptQuotas { return defaultQuotas(); 
 void ScriptEngine::registerHostFunction([[maybe_unused]] const std::string_view iPath,
 										[[maybe_unused]] HostFunction iFunction) {}
 
+void ScriptEngine::registerHostFunction([[maybe_unused]] const std::string_view iPath,
+										[[maybe_unused]] HostFunction iFunction,
+										[[maybe_unused]] HostSignature iSignature) {}
+
+auto ScriptEngine::generateHostReference() -> std::string { return {}; }
+
 auto ScriptEngine::unregisterHostFunction([[maybe_unused]] const std::string_view iPath) -> bool { return false; }
 
 void ScriptEngine::clearHostFunctions() {}

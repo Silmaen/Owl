@@ -305,13 +305,33 @@ public:
 	 *  Give the scripts of every Lua state created afterwards a function of the game, `table.name{...}`.
 	 *
 	 * The function takes the fields of the table passed as only argument and returns the fields of a table
-	 * (`HostValue`: booleans, integers, numbers, strings, lists; an entity crosses as its integer handle). A failed
+	 * (`HostValue`: booleans, integers, numbers, strings, lists; an entity crosses as its integer handle). A Luau
+	 * buffer crosses as a `HostBuffer`, a view over its memory valid only during the call. A failed
 	 * `HostResult` raises a Lua error. The tables of a dotted path are created as needed; registering a path again
 	 * replaces its function. States already created keep what they had, so register before the scene loads.
 	 * @param[in] iPath Dotted path of the function (`game.economy.price`).
 	 * @param[in] iFunction The function.
 	 */
 	static void registerHostFunction(std::string_view iPath, HostFunction iFunction);
+
+	/**
+	 * @brief
+	 *  Give the scripts a function with a declared signature: the arguments are checked before the call, a missing
+	 *  required parameter, a wrong type or an unknown name raising a Lua error that names the function and the
+	 *  parameter, and the function appears in `generateHostReference`.
+	 * @param[in] iPath Dotted path of the function (`game.economy.price`).
+	 * @param[in] iFunction The function.
+	 * @param[in] iSignature Parameters and returned fields, with their types and descriptions.
+	 */
+	static void registerHostFunction(std::string_view iPath, HostFunction iFunction, HostSignature iSignature);
+
+	/**
+	 * @brief
+	 *  Markdown reference of the functions registered with a declared signature, one table row each: the signature,
+	 *  the returned fields and the description. Empty when no function is declared.
+	 * @return The Markdown table, without a title.
+	 */
+	[[nodiscard]] static auto generateHostReference() -> std::string;
 
 	/**
 	 * @brief

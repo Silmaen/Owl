@@ -86,6 +86,13 @@ void appendEventBindings(std::vector<LuaBinding>& ioBindings);
 
 /**
  * @brief
+ *  Append the bindings of the jobs table (Lua modules run on worker threads) to the registry.
+ * @param[in,out] ioBindings The registry being declared.
+ */
+void appendJobBindings(std::vector<LuaBinding>& ioBindings);
+
+/**
+ * @brief
  *  Append the bindings of the edit table (edit history, snapping, mesh picking) to the registry.
  * @param[in,out] ioBindings The registry being declared.
  */

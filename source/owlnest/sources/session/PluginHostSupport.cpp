@@ -186,7 +186,7 @@ auto toHostValue(const script::ScriptValue& iValue) -> script::HostValue {
 auto toArgValue(const script::HostValue& iValue) -> std::optional<commands::ArgValue> {
 	return std::visit(
 			[]<typename T>(const T& iItem) -> std::optional<commands::ArgValue> {
-				if constexpr (std::is_same_v<T, std::monostate>)
+				if constexpr (std::is_same_v<T, std::monostate> || std::is_same_v<T, script::HostBuffer>)
 					return std::nullopt;
 				else if constexpr (std::is_same_v<T, std::vector<std::string>>)
 					return join(iItem);

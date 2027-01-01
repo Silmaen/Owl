@@ -66,6 +66,15 @@ void lateUpdateScripts(Scene& ioScene, const SystemContext& iContext);
 
 /**
  * @brief
+ *  Call `on_slow_update` on the scene, HUD, mod and entity scripts that have it, each at its own rate
+ *  (`owl.scripts_slow`).
+ * @param[in,out] ioScene The scene.
+ * @param[in] iContext The frame context.
+ */
+void updateSlowScripts(Scene& ioScene, const SystemContext& iContext);
+
+/**
+ * @brief
  *  Move the entities with an `Oscillator` that are not simulated bodies (`owl.oscillators`).
  * @param[in,out] ioScene The scene.
  * @param[in] iContext The frame context.

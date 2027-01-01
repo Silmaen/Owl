@@ -319,6 +319,20 @@ auto pushComponentYamlField(lua_State* iState, const scene::Entity& iEntity, con
 	} catch (const core::YamlError&) { return false; }
 }
 
+auto componentYamlPathExists(const scene::Entity& iEntity, const std::string_view iComponent,
+							 const std::string_view iPath) -> bool {
+	const auto* desc = descriptorOf(iEntity, iComponent);
+	if (desc == nullptr || iPath.empty())
+		return false;
+	const auto text = scene::SceneSerializer::serializeComponentToString(iEntity, desc->key);
+	if (text.empty())
+		return false;
+	try {
+		const core::YamlDocument document{text};
+		return findNode(document.getRoot()[desc->key], splitPath(iPath)).isDefined();
+	} catch (const core::YamlError&) { return false; }
+}
+
 auto setComponentYamlField(lua_State* iState, const int iValueIndex, const scene::Entity& iEntity,
 						   const std::string_view iComponent, const std::string_view iPath) -> bool {
 	const auto* desc = descriptorOf(iEntity, iComponent);

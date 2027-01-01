@@ -147,13 +147,14 @@ TEST(ScriptEngine, extractFunctionsGivesTheLineOfEachGlobalFunction) {
 
 TEST(ScriptEngine, hookNamesListTheEngineCallbacks) {
 	const auto& hooks = ScriptEngine::getHookNames();
-	EXPECT_EQ(hooks.size(), 30u);
+	EXPECT_EQ(hooks.size(), 31u);
 	EXPECT_EQ(hooks.front(), "on_create");
 	EXPECT_EQ(hooks.back(), "on_physics_invalid");
 	EXPECT_TRUE(std::ranges::contains(hooks, "on_block_placed"));
 	EXPECT_TRUE(std::ranges::contains(hooks, "on_block_broken"));
 	EXPECT_TRUE(std::ranges::contains(hooks, "on_scene_load"));
 	EXPECT_TRUE(std::ranges::contains(hooks, "on_late_update"));
+	EXPECT_TRUE(std::ranges::contains(hooks, "on_slow_update"));
 }
 
 TEST(ScriptEngine, componentsTableDeclaresComponentTypes) {

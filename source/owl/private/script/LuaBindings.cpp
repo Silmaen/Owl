@@ -10,6 +10,7 @@
 
 #include "LuaBindings.h"
 
+#include "BoundFields.h"
 #include "EntityHandle.h"
 #include "LuaBindingGroups.h"
 #include "LuaBindingHelpers.h"
@@ -109,12 +110,16 @@ auto declareBindings() -> std::vector<LuaBinding> {
 	appendGameStateBindings(bindings);
 	appendStoreBindings(bindings);
 	appendEventBindings(bindings);
+	appendJobBindings(bindings);
 	appendEditBindings(bindings);
 	appendWorldBindings(bindings);
 	appendNavigationBindings(bindings);
 	appendAnimationBindings(bindings);
 	appendDataBindings(bindings);
 	appendNetworkBindings(bindings);
+	// These tables read nothing of a scene, but the random stream, which a state without one keeps for itself.
+	constexpr std::array<std::string_view, 3> pureTables{"math", "table", "log"};
+	for (auto& binding: bindings) binding.inJobs = binding.inJobs || std::ranges::contains(pureTables, binding.table);
 	return bindings;
 }
 
@@ -139,30 +144,19 @@ auto typeName(const LuaType iType) -> std::string_view {
 }
 
 auto describeSignature(const LuaBinding& iBinding) -> std::string {
-	std::string params;
-	for (const auto& param: iBinding.params) {
-		if (!params.empty())
-			params += ", ";
-		if (param.name == "...") {
-			params += "...";
-			continue;
-		}
-		const auto text = std::format("{}: {}", param.name, typeName(param.type));
-		params += param.optional ? std::format("[{}]", text) : text;
-	}
-	return std::format("`{}.{}({})`", iBinding.table, iBinding.name, params);
+	std::vector<ReferenceParam> params;
+	params.reserve(iBinding.params.size());
+	for (const auto& param: iBinding.params)
+		params.push_back({.name = param.name, .type = typeName(param.type), .optional = param.optional});
+	return referenceSignature(std::format("{}.{}", iBinding.table, iBinding.name), params);
 }
 
 auto describeReturns(const LuaBinding& iBinding) -> std::string {
-	if (iBinding.returns.empty())
-		return {};
-	std::string returns;
-	for (const auto& value: iBinding.returns) {
-		if (!returns.empty())
-			returns += ", ";
-		returns += std::format("`{}: {}`", value.name, typeName(value.type));
-	}
-	return returns;
+	std::vector<ReferenceParam> values;
+	values.reserve(iBinding.returns.size());
+	for (const auto& value: iBinding.returns)
+		values.push_back({.name = value.name, .type = typeName(value.type), .optional = false});
+	return referenceReturns(values);
 }
 
 auto describeBinding(const LuaBinding& iBinding) -> std::string {
@@ -174,7 +168,36 @@ auto describeBinding(const LuaBinding& iBinding) -> std::string {
 	text += std::string{iBinding.description};
 	if (const auto permission = getBindingPermission(iBinding.table, iBinding.name); permission)
 		text += std::format(" *Mods: `{}` permission.*", data::assets::pack::getPermissionName(*permission));
+	if (iBinding.inJobs)
+		text += " *Also in jobs.*";
 	return text;
+}
+
+}// namespace
+
+auto referenceSignature(const std::string_view iName, const std::vector<ReferenceParam>& iParams) -> std::string {
+	std::string params;
+	for (const auto& param: iParams) {
+		if (!params.empty())
+			params += ", ";
+		if (param.name == "...") {
+			params += "...";
+			continue;
+		}
+		const auto text = std::format("{}: {}", param.name, param.type);
+		params += param.optional ? std::format("[{}]", text) : text;
+	}
+	return std::format("`{}({})`", iName, params);
+}
+
+auto referenceReturns(const std::vector<ReferenceParam>& iValues) -> std::string {
+	std::string returns;
+	for (const auto& value: iValues) {
+		if (!returns.empty())
+			returns += ", ";
+		returns += std::format("`{}: {}`", value.name, value.type);
+	}
+	return returns;
 }
 
 auto markdownTable(const std::vector<std::array<std::string, 3>>& iRows) -> std::string {
@@ -194,8 +217,6 @@ auto markdownTable(const std::vector<std::array<std::string, 3>>& iRows) -> std:
 	for (const auto& row: iRows | std::views::drop(1)) out += line(row);
 	return out;
 }
-
-}// namespace
 
 auto getLuaBindings() -> const std::vector<LuaBinding>& {
 	static const std::vector<LuaBinding> s_bindings = declareBindings();
@@ -220,6 +241,9 @@ auto getLuaTables() -> const std::vector<LuaTable>& {
 			{.name = "events",
 			 .description = "Named messages between the scripts of a scene (scene, HUD, entity and mod scripts), "
 							"their payload copied from one script to the other."},
+			{.name = "jobs",
+			 .description = "Long computations out of the frame: a Lua module run on a worker thread in a state of its "
+							"own, plain data in and out."},
 			{.name = "entity", .description = "Entity queries."},
 			{.name = "ui", .description = "HUD widgets and screen transitions."},
 			{.name = "gamestate", .description = "Values kept across levels and stored in saves."},
@@ -292,7 +316,7 @@ auto getLuaReferencePages() -> const std::vector<LuaReferencePage>& {
 			{.file = "lua-api-entities.md", .title = "Entities and transforms", .tables = {"entity", "transform"}},
 			{.file = "lua-api-scene.md",
 			 .title = "Scene, engine and log",
-			 .tables = {"scene", "engine", "log", "events", "math", "table", "edit"}},
+			 .tables = {"scene", "engine", "log", "events", "jobs", "math", "table", "edit"}},
 			{.file = "lua-api-input.md", .title = "Input", .tables = {"input"}},
 			{.file = "lua-api-physics.md", .title = "Physics", .tables = {"physics"}},
 			{.file = "lua-api-sound.md", .title = "Sound", .tables = {"sound"}},
@@ -391,7 +415,10 @@ auto generateLuaReference() -> std::vector<LuaReferenceFile> {
 	return files;
 }
 
-void setBoundScene(lua_State* iState, scene::Scene* iScene) { LuaEngine::setHostPointer(iState, iScene); }
+void setBoundScene(lua_State* iState, scene::Scene* iScene) {
+	LuaEngine::setHostPointer(iState, iScene);
+	LuaEngine::getBoundFields(iState).reset();
+}
 
 auto getBoundScene(lua_State* iState) -> scene::Scene* {
 	return static_cast<scene::Scene*>(LuaEngine::getHostPointer(iState));
@@ -406,23 +433,31 @@ struct Registration {
 	std::vector<luaL_Reg> functions;
 };
 
-auto getRegistrations() -> const std::vector<Registration>& {
-	static const auto s_registrations = []() -> std::vector<Registration> {
-		std::vector<Registration> tables;
-		// No reallocation: the registered names point into each deque.
-		tables.reserve(getLuaTables().size());
-		for (const auto& table: getLuaTables()) {
-			auto& registration =
-					tables.emplace_back(Registration{.table = std::string{table.name}, .names = {}, .functions = {}});
-			for (const auto& binding: getLuaBindings()) {
-				if (binding.table == table.name)
-					registration.functions.push_back(
-							{registration.names.emplace_back(binding.name).c_str(), binding.function});
-			}
-			registration.functions.push_back({nullptr, nullptr});
+// The registrations of every binding, or of those a job may call.
+auto makeRegistrations(const bool iJobsOnly) -> std::vector<Registration> {
+	std::vector<Registration> tables;
+	// No reallocation: the registered names point into each deque.
+	tables.reserve(getLuaTables().size());
+	for (const auto& table: getLuaTables()) {
+		auto& registration =
+				tables.emplace_back(Registration{.table = std::string{table.name}, .names = {}, .functions = {}});
+		for (const auto& binding: getLuaBindings()) {
+			if (binding.table == table.name && (binding.inJobs || !iJobsOnly))
+				registration.functions.push_back(
+						{registration.names.emplace_back(binding.name).c_str(), binding.function});
 		}
-		return tables;
-	}();
+		registration.functions.push_back({nullptr, nullptr});
+	}
+	return tables;
+}
+
+auto getRegistrations() -> const std::vector<Registration>& {
+	static const auto s_registrations = makeRegistrations(false);
+	return s_registrations;
+}
+
+auto getJobRegistrations() -> const std::vector<Registration>& {
+	static const auto s_registrations = makeRegistrations(true);
 	return s_registrations;
 }
 
@@ -454,7 +489,51 @@ auto loadEngineTable(lua_State* iState) -> int {
 	return 1;
 }
 
+// `__index` of the globals of a job: an engine table it does not have is an error, any other name is nil.
+auto missingJobTable(lua_State* iState) -> int {
+	if (lua_type(iState, 2) == LUA_TSTRING) {
+		const char* name = lua_tostring(iState, 2);
+		if (std::string_view{name} == "tr" ||
+			std::ranges::contains(getLuaTables(), std::string_view{name}, &LuaTable::name))
+			luaL_error(iState, "'%s' does not exist in a job: give the job its data as arguments", name);
+	}
+	lua_pushnil(iState);
+	return 1;
+}
+
+// `__index` of an engine table of a job, named by the upvalue.
+auto missingJobFunction(lua_State* iState) -> int {
+	luaL_error(iState, "'%s.%s' does not exist in a job", lua_tostring(iState, lua_upvalueindex(1)),
+			   luaL_tolstring(iState, 2, nullptr));
+}
+
 }// namespace
+
+void registerJobBindings(lua_State* iState) {
+	lua_pushglobaltable(iState);
+	for (const auto& registration: getJobRegistrations()) {
+		// The list ends with a null entry.
+		if (registration.functions.size() < 2)
+			continue;
+		const bool isStandard = lua_rawgetfield(iState, -1, registration.table.c_str()) == LUA_TTABLE;
+		lua_pop(iState, 1);
+		registerTable(iState, registration);
+		if (isStandard)
+			continue;
+		lua_rawgetfield(iState, -1, registration.table.c_str());
+		lua_createtable(iState, 0, 1);
+		lua_pushstring(iState, registration.table.c_str());
+		lua_pushcclosure(iState, missingJobFunction, 1);
+		lua_setfield(iState, -2, "__index");
+		lua_setmetatable(iState, -2);
+		lua_pop(iState, 1);
+	}
+	lua_createtable(iState, 0, 1);
+	lua_pushcfunction(iState, missingJobTable);
+	lua_setfield(iState, -2, "__index");
+	lua_setmetatable(iState, -2);
+	lua_pop(iState, 1);
+}
 
 void registerBindings(lua_State* iState) {
 	OWL_PROFILE_FUNCTION()

@@ -11,6 +11,8 @@
 #include "core/Core.h"
 #include "script/ScriptConsole.h"
 
+#include <string_view>
+
 struct lua_State;
 
 namespace owl::script {
@@ -40,6 +42,18 @@ void pushHostValue(lua_State* iState, const HostValue& iValue);
  * @return True when it succeeded; false leaves the error message on the stack.
  */
 auto invokeHostFunction(lua_State* iState, const HostFunction& iFunction) -> bool;
+
+/**
+ * @brief
+ *  Check the arguments of a declared host function against its signature, then run it as `invokeHostFunction` does.
+ * @param[in] iState The Lua state.
+ * @param[in] iPath Dotted path of the function, named in the error messages.
+ * @param[in] iSignature The declared parameters and returned fields.
+ * @param[in] iFunction The function.
+ * @return True when it succeeded; false leaves the error message on the stack.
+ */
+auto invokeDeclaredHostFunction(lua_State* iState, std::string_view iPath, const HostSignature& iSignature,
+								const HostFunction& iFunction) -> bool;
 
 /**
  * @brief

@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -32,16 +33,36 @@ constexpr std::string_view g_OnUpdate = "on_update";
 constexpr std::string_view g_OnTick = "on_tick";
 constexpr std::string_view g_OnCoarseTick = "on_coarse_tick";
 constexpr std::string_view g_OnLateUpdate = "on_late_update";
+constexpr std::string_view g_OnSlowUpdate = "on_slow_update";
+constexpr std::string_view g_SlowUpdateRate = "slow_update_rate";
 constexpr std::string_view g_OnDestroy = "on_destroy";
 constexpr std::string_view g_OnCollision = "on_collision";
 constexpr std::array<std::string_view, 9> g_hiddenGlobals{"_G",    "_VERSION", "coroutine",  "math",        "string",
 														  "table", "utf8",     "properties", "__owl_probes"};
+
+// Calls per second of `on_slow_update` without `slow_update_rate`, and the bounds of that rate.
+constexpr float g_DefaultSlowRate = 10.f;
+constexpr float g_MinSlowRate = 1.f;
+constexpr float g_MaxSlowRate = 60.f;
+
+// Golden ratio: the fractional part of seed times it spreads the phases of the scripts over one period.
+constexpr double g_GoldenRatio = 0.6180339887498949;
 
 auto isScriptVariable(const std::string_view iName) -> bool {
 	if (iName.starts_with("__") || std::ranges::contains(g_hiddenGlobals, iName))
 		return false;
 	return std::ranges::none_of(getLuaTables(),
 								[iName](const LuaTable& iTable) -> bool { return iTable.name == iName; });
+}
+
+// FNV-1a: a name gives the same value in every run, unlike a pointer or a random number.
+auto hashName(const std::string_view iName) -> uint64_t {
+	uint64_t hash = 14695981039346656037ULL;
+	for (const char c: iName) {
+		hash ^= static_cast<uint8_t>(c);
+		hash *= 1099511628211ULL;
+	}
+	return hash;
 }
 }// namespace
 
@@ -62,6 +83,14 @@ struct ScriptInstance::Impl {
 	scene::Scene* boundScene = nullptr;
 	// What the script may reach when it comes from an extension pack; nothing for a script of the game.
 	std::optional<ModAccess> modAccess;
+	// Whether the script defines `on_slow_update`, read when it loads.
+	bool hasSlowUpdate = false;
+	// Seconds between two calls of `on_slow_update`.
+	double slowPeriod = 0.;
+	// Seconds left before the next call of `on_slow_update`, counted down by the frames.
+	double slowUntil = 0.;
+	// Seconds of frames since the previous call of `on_slow_update`.
+	double slowSince = 0.;
 
 	[[nodiscard]] auto owner() const -> std::string {
 		if (entityId == 0)
@@ -90,6 +119,38 @@ struct ScriptInstance::Impl {
 		if (const auto handle = handleOf(iEntityId); handle != 0)
 			engine.setGlobal("entity_id", static_cast<int64_t>(handle));
 		bind(iName, iEntityId);
+	}
+
+	// Reads whether `on_slow_update` exists and its rate, and sets the phase of the script from a stable seed.
+	void initSlowUpdate() {
+		hasSlowUpdate = engine.hasFunction(std::string{g_OnSlowUpdate});
+		if (!hasSlowUpdate)
+			return;
+		const float requested = engine.getGlobalFloat(std::string{g_SlowUpdateRate}).value_or(g_DefaultSlowRate);
+		const float rate = std::clamp(requested, g_MinSlowRate, g_MaxSlowRate);
+		if (requested < g_MinSlowRate || requested > g_MaxSlowRate) {
+			OWL_CORE_WARN("ScriptInstance: slow_update_rate {} of '{}' is outside {} to {}, used as {}.", requested,
+						  name, g_MinSlowRate, g_MaxSlowRate, rate)
+		}
+		slowPeriod = 1. / static_cast<double>(rate);
+		// The entity handle numbers the entities of a scene; a script without entity (scene, HUD) uses its name.
+		const uint64_t handle = handleOf(entityId);
+		const uint64_t seed = handle != 0 ? handle : hashName(name);
+		slowUntil = std::fmod(static_cast<double>(seed % 1000000ULL) * g_GoldenRatio, 1.) * slowPeriod;
+		slowSince = 0.;
+	}
+
+	// Advance the schedule by one frame of `iSeconds`; true when a call is due on it.
+	auto slowDue(const double iSeconds) -> bool {
+		slowSince += iSeconds;
+		slowUntil -= iSeconds;
+		if (slowUntil > 0.)
+			return false;
+		slowUntil += slowPeriod;
+		// Calls missed by a frame longer than a period are dropped: the next one comes a period later.
+		if (slowUntil <= 0.)
+			slowUntil = slowPeriod;
+		return true;
 	}
 
 	void checkQuota(const std::string_view iFunction, const bool iCalled) {
@@ -166,6 +227,7 @@ auto ScriptInstance::create(const std::string& iScriptPath, const uint64_t iEnti
 		return false;
 	}
 	mp_impl->loaded = true;
+	mp_impl->initSlowUpdate();
 	return true;
 }
 
@@ -181,6 +243,7 @@ auto ScriptInstance::createFromBuffer(const std::vector<uint8_t>& iData, const s
 		return false;
 	}
 	mp_impl->loaded = true;
+	mp_impl->initSlowUpdate();
 	return true;
 }
 
@@ -228,6 +291,19 @@ void ScriptInstance::onLateUpdate(const float iDeltaTime) const {
 	mp_impl->engine.setDeltaTime(static_cast<double>(iDeltaTime));
 	mp_impl->checkQuota(g_OnLateUpdate, mp_impl->engine.callFunction(g_OnLateUpdate, iDeltaTime));
 }
+
+void ScriptInstance::onSlowUpdate(const float iDeltaTime) const {
+	if (!isValid() || mp_impl->disabled || !mp_impl->hasSlowUpdate)
+		return;
+	if (!mp_impl->slowDue(static_cast<double>(iDeltaTime)))
+		return;
+	const auto seconds = static_cast<float>(mp_impl->slowSince);
+	mp_impl->slowSince = 0.;
+	mp_impl->engine.setDeltaTime(static_cast<double>(seconds));
+	mp_impl->checkQuota(g_OnSlowUpdate, mp_impl->engine.callFunction(g_OnSlowUpdate, seconds));
+}
+
+auto ScriptInstance::hasSlowUpdate() const -> bool { return mp_impl && mp_impl->hasSlowUpdate; }
 
 void ScriptInstance::onCoarseTick(const float iSeconds) const {
 	if (!isValid() || mp_impl->disabled)

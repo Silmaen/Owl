@@ -32,6 +32,17 @@ auto pushComponentYamlField(lua_State* iState, const scene::Entity& iEntity, std
 
 /**
  * @brief
+ *  Whether a path names a field of a registered component in its scene file form, read now.
+ * @param[in] iEntity The entity.
+ * @param[in] iComponent The YAML key of the component.
+ * @param[in] iPath The path of the field (`pushComponentYamlField`).
+ * @return True when the component is on the entity and the file form holds the path.
+ */
+[[nodiscard]] auto componentYamlPathExists(const scene::Entity& iEntity, std::string_view iComponent,
+										   std::string_view iPath) -> bool;
+
+/**
+ * @brief
  *  Write a field of any registered component through its scene file form, then read the component back from it, as
  *  an edit in Owl Nest during Play does.
  * @param[in] iState The Lua state.

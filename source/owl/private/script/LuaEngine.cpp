@@ -15,16 +15,18 @@
 #include "core/external/luau_codegen.h"
 #include "platform/FileUtils.h"
 #include "scene/EditHistory.h"
+#include "script/BoundFields.h"
 #include "script/EventBus.h"
 #include "script/LuaBindings.h"
+#include "script/LuaJobs.h"
 #include "script/LuaValues.h"
+#include "script/ModuleNames.h"
 #include "script/ScriptDebugger.h"
 #include "script/visual/VisualScript.h"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <cctype>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -78,6 +80,10 @@ struct LuaEngine::Quota {
 	ModuleReader moduleReader;
 	void* hostPointer = nullptr;
 	uniq<scene::EditHistory> editHistory;
+	BoundFields boundFields;
+	uniq<LuaJobs> jobs;
+	// Set by another thread to stop the running call; null when nothing can.
+	const std::atomic<bool>* cancelFlag = nullptr;
 	double deltaTime = 0.0;
 	// Registry references of the interned names of the functions the host calls, to skip hashing them per call.
 	std::vector<std::pair<std::string, int>> nameRefs;
@@ -406,7 +412,9 @@ struct CallSlot {
 	// The sequence of the call the watchdog found overdue; no call has the initial value.
 	std::atomic<uint64_t> targetSequence{~uint64_t{0}};
 	std::atomic<uint32_t> budgetMs{0};
-	// Set while the watchdog installs the interrupt callback: the call keeps its state open until it is done.
+	// The cancel flag of the running state, null without one.
+	std::atomic<const std::atomic<bool>*> cancelFlag{nullptr};
+	// Set while the watchdog reads the cancel flag or installs the interrupt callback: the call waits for it to end.
 	std::atomic<bool> arming{false};
 	uint64_t lastSeen = 0;
 	// Processor time of the thread, and wall clock, when the watchdog first saw the current call.
@@ -426,6 +434,8 @@ void interruptCallback(lua_State* iState, const int iGc) {
 	auto* quota = quotaOf(iState);
 	if (!quota->enforced)
 		return;
+	if (quota->cancelFlag != nullptr && quota->cancelFlag->load(std::memory_order_relaxed))
+		luaL_error(iState, "cancelled");
 	if (!quota->timeExceeded) {
 		const auto* slot = t_slot;
 		if (slot == nullptr ||
@@ -478,8 +488,27 @@ private:
 		}
 	}
 
+	static auto isCancelled(CallSlot& ioSlot) -> bool {
+		ioSlot.arming.store(true);
+		const auto* flag = ioSlot.cancelFlag.load();
+		const bool cancelled = flag != nullptr && flag->load(std::memory_order_relaxed);
+		ioSlot.arming.store(false);
+		return cancelled;
+	}
+
+	static void interrupt(CallSlot& ioSlot, const uint64_t iSequence) {
+		ioSlot.arming.store(true);
+		if (auto* state = ioSlot.state.load(); state != nullptr && ioSlot.sequence.load() == iSequence)
+			lua_callbacks(state)->interrupt = interruptCallback;
+		ioSlot.arming.store(false);
+	}
+
 	static void watch(CallSlot& ioSlot) {
 		const uint64_t sequence = ioSlot.sequence.load(std::memory_order_relaxed);
+		if (isCancelled(ioSlot)) {
+			interrupt(ioSlot, sequence);
+			return;
+		}
 		const uint32_t budget = ioSlot.budgetMs.load(std::memory_order_relaxed);
 		const auto now = ioSlot.clock.now();
 		const auto wall = std::chrono::steady_clock::now();
@@ -497,10 +526,7 @@ private:
 		ioSlot.firedSequence = sequence;
 		// The script reads it at its next safepoint (interruptCallback).
 		ioSlot.targetSequence.store(sequence, std::memory_order_relaxed);
-		ioSlot.arming.store(true);
-		if (auto* state = ioSlot.state.load(); state != nullptr && ioSlot.sequence.load() == sequence)
-			lua_callbacks(state)->interrupt = interruptCallback;
-		ioSlot.arming.store(false);
+		interrupt(ioSlot, sequence);
 	}
 
 	std::mutex m_mutex;
@@ -692,32 +718,11 @@ auto sandboxCollectGarbage(lua_State* iState) -> int {
 
 // Registry key of the table of the modules `require` loaded (a module being loaded is `false`).
 constexpr const char* g_ModulesKey = "owl.modules";
-constexpr size_t g_MaxModuleName = 128;
-
-auto isModuleName(const std::string_view iName) -> bool {
-	if (iName.empty() || iName.size() > g_MaxModuleName)
-		return false;
-	bool afterDot = true;
-	for (const char character: iName) {
-		if (character == '.') {
-			if (afterDot)
-				return false;
-			afterDot = true;
-			continue;
-		}
-		if (std::isalnum(static_cast<unsigned char>(character)) == 0 && character != '_')
-			return false;
-		afterDot = false;
-	}
-	return !afterDot;
-}
 
 // Reads the module named at index 1 and pushes its compiled chunk; runs under the exception trampoline.
 auto loadModule(lua_State* iState) -> int {
 	const std::string name = lua_tostring(iState, 1);
-	std::string path = name;
-	std::ranges::replace(path, '.', '/');
-	path += ".lua";
+	const std::string path = getModuleFile(name);
 	const auto& reader = quotaOf(iState)->moduleReader;
 	if (!reader)
 		throw std::runtime_error(std::format("require: no module can be read by this script ('{}')", name));
@@ -890,6 +895,10 @@ auto LuaEngine::isValid() const -> bool { return mp_state != nullptr; }
 
 void LuaEngine::setModuleReader(const ModuleReader& iReader) const { mp_quota->moduleReader = iReader; }
 
+auto LuaEngine::getModuleReader() const -> const ModuleReader& { return mp_quota->moduleReader; }
+
+void LuaEngine::setCancelFlag(const std::atomic<bool>* iFlag) const { mp_quota->cancelFlag = iFlag; }
+
 auto LuaEngine::fromState(lua_State* iState) -> const LuaEngine* { return quotaOf(iState)->owner; }
 
 void LuaEngine::setEventBus(const shared<EventBus>& iBus) const {
@@ -1011,6 +1020,15 @@ auto LuaEngine::getEditHistory(lua_State* iState) -> scene::EditHistory& {
 	return *history;
 }
 
+auto LuaEngine::getBoundFields(lua_State* iState) -> BoundFields& { return quotaOf(iState)->boundFields; }
+
+auto LuaEngine::getJobs(lua_State* iState) -> LuaJobs& {
+	auto& jobs = quotaOf(iState)->jobs;
+	if (!jobs)
+		jobs = mkUniq<LuaJobs>();
+	return *jobs;
+}
+
 void LuaEngine::setDeltaTime(const double iDeltaTime) const { mp_quota->deltaTime = iDeltaTime; }
 
 auto LuaEngine::getDeltaTime(lua_State* iState) -> double { return quotaOf(iState)->deltaTime; }
@@ -1024,9 +1042,11 @@ auto LuaEngine::protectedCall(const int iHandler, const int iArgCount, const std
 	lua_State* const outerState = slot.state.load(std::memory_order_relaxed);
 	lua_State* const outerRunning = slot.running.load(std::memory_order_relaxed);
 	const uint32_t outerBudget = slot.budgetMs.load(std::memory_order_relaxed);
+	const auto* const outerCancelFlag = slot.cancelFlag.load(std::memory_order_relaxed);
 	slot.budgetMs.store(mp_quota->timeBudgetMs, std::memory_order_relaxed);
 	slot.running.store(nullptr, std::memory_order_relaxed);
 	slot.state.store(mp_state, std::memory_order_relaxed);
+	slot.cancelFlag.store(mp_quota->cancelFlag, std::memory_order_relaxed);
 	slot.sequence.store(slot.sequence.load(std::memory_order_relaxed) + 1, std::memory_order_release);
 	const bool outerEnforced = mp_quota->enforced;
 	mp_quota->enforced = true;
@@ -1034,6 +1054,7 @@ auto LuaEngine::protectedCall(const int iHandler, const int iArgCount, const std
 	const int result = lua_pcall(mp_state, iArgCount, oResult == nullptr ? 0 : LUA_MULTRET, iHandler);
 	mp_quota->enforced = outerEnforced;
 	slot.state.store(outerState);
+	slot.cancelFlag.store(outerCancelFlag);
 	while (slot.arming.load()) std::this_thread::yield();
 	lua_callbacks(mp_state)->interrupt = nullptr;
 	slot.running.store(outerRunning, std::memory_order_relaxed);
@@ -1087,6 +1108,21 @@ auto LuaEngine::runChunk(const std::string_view iSource, const std::string& iNam
 	lua_rawgeti(mp_state, LUA_REGISTRYINDEX, mp_quota->messageHandlerRef);
 	lua_insert(mp_state, -2);
 	result.ok = protectedCall(lua_gettop(mp_state) - 1, 0, iName, &result);
+	return result;
+}
+
+auto LuaEngine::callNative(int (*iFunction)(lua_State*), void* iData, const std::string_view iWhat) const
+		-> ChunkResult {
+	ChunkResult result;
+	if (mp_state == nullptr) {
+		result.message = "the Lua state is invalid";
+		return result;
+	}
+	result.compiled = true;
+	lua_rawgeti(mp_state, LUA_REGISTRYINDEX, mp_quota->messageHandlerRef);
+	lua_pushcfunction(mp_state, iFunction);
+	lua_pushlightuserdata(mp_state, iData);
+	result.ok = protectedCall(lua_gettop(mp_state) - 2, 1, iWhat, &result);
 	return result;
 }
 
