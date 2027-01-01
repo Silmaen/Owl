@@ -1177,6 +1177,26 @@ Entities:
       points: []
     Visibility:
       gameVisible: true
+  - Entity: 4100000000000000302
+    Tag:
+      tag: BurnPath
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Polyline:
+      enabled: true
+      space: World
+      closed: false
+      color: [1, 0.45, 0.2, 0.9]
+      width: 2
+      dashLength: 8
+      gapLength: 5
+      screenWidth: true
+      emissive: 0
+      points: []
+    Visibility:
+      gameVisible: true
   - Entity: 4100000000000000032
     Tag:
       tag: RelayCamera

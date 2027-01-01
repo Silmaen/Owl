@@ -30,10 +30,13 @@
 #include "input/Gamepad.h"
 #include "input/Input.h"
 #include "input/InputFrame.h"
+#include "math/Orbit.h"
+#include "math/OrbitTransfer.h"
 #include "math/RandomStream.h"
 #include "math/Segment.h"
 #include "math/elementaryFunctions.h"
 #include "math/quaternion.h"
+#include "physics/OrbitPlanning.h"
 #include "physics/PhysicCommand.h"
 #include "renderer/MeshCache.h"
 #include "renderer/Renderer.h"
@@ -77,6 +80,7 @@
 #include <deque>
 #include <format>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -590,6 +594,33 @@ auto luaPhysicsGetRailsOrbit(lua_State* iState) -> int {
 	lua_setfield(iState, -2, "position");
 	pushVec3Table(iState, state->velocity);
 	lua_setfield(iState, -2, "velocity");
+	if (const auto& record = boundScene->getRailsOrbits().at(static_cast<uint64_t>(checkInteger(iState, 1)));
+		record.isThrusting() && record.thrustEnd > boundScene->getRailsTime()) {
+		lua_createtable(iState, 0, 4);
+		setNumberField(iState, "prograde", record.thrust.x());
+		setNumberField(iState, "normal", record.thrust.y());
+		setNumberField(iState, "radial", record.thrust.z());
+		setNumberField(iState, "stop", record.thrustEnd);
+		lua_setfield(iState, -2, "thrust");
+	}
+	return 1;
+}
+
+auto luaPhysicsGetRailsTime(lua_State* iState) -> int {
+	const auto* const boundScene = getBoundScene(iState);
+	lua_pushnumber(iState, static_cast<lua_Number>(boundScene != nullptr ? boundScene->getRailsTime() : 0.0));
+	return 1;
+}
+
+auto luaPhysicsSetRailsThrust(lua_State* iState) -> int {
+	auto* const boundScene = getBoundScene(iState);
+	const auto id = static_cast<uint64_t>(checkInteger(iState, 1));
+	const math::vec3d thrust{luaL_checknumber(iState, 2), luaL_optnumber(iState, 3, 0.0),
+							 luaL_optnumber(iState, 4, 0.0)};
+	const std::optional<double> stop =
+			lua_isnoneornil(iState, 5) ? std::nullopt : std::optional<double>{luaL_checknumber(iState, 5)};
+	const bool done = boundScene != nullptr && physics::PhysicCommand::setRailsThrust(*boundScene, id, thrust, stop);
+	lua_pushboolean(iState, done ? 1 : 0);
 	return 1;
 }
 
@@ -1651,6 +1682,315 @@ auto luaPhysicsReadRailsPath(lua_State* iState) -> int {
 	return 1;
 }
 
+// A number field of the table at a positive stack index, none when absent.
+auto numberField(lua_State* iState, const int iTable, const char* iKey) -> std::optional<double> {
+	lua_getfield(iState, iTable, iKey);
+	const auto value = lua_isnumber(iState, -1) != 0 ? std::optional<double>{lua_tonumber(iState, -1)} : std::nullopt;
+	lua_pop(iState, 1);
+	return value;
+}
+
+// The point of the table at a positive stack index: `{x = , y = , z = }` or `{x, y, z}`, a missing part is 0.
+auto readPoint(lua_State* iState, const int iTable) -> math::vec3d {
+	constexpr std::array<const char*, 3> names{"x", "y", "z"};
+	math::vec3d point{0.0, 0.0, 0.0};
+	for (size_t axis = 0; axis < names.size(); ++axis) {
+		const auto named = numberField(iState, iTable, names[axis]);
+		lua_rawgeti(iState, iTable, static_cast<int>(axis) + 1);
+		point[axis] = named.value_or(static_cast<double>(lua_tonumber(iState, -1)));
+		lua_pop(iState, 1);
+	}
+	return point;
+}
+
+// A point field of the table at a positive stack index, none when absent.
+auto pointField(lua_State* iState, const int iTable, const char* iKey) -> std::optional<math::vec3d> {
+	lua_getfield(iState, iTable, iKey);
+	const auto point =
+			lua_istable(iState, -1) != 0 ? std::optional{readPoint(iState, lua_gettop(iState))} : std::nullopt;
+	lua_pop(iState, 1);
+	return point;
+}
+
+// Gravitational parameter of the central field of an entity, 0 without one.
+auto centralParameterOf(const std::optional<scene::Entity>& iEntity) -> double {
+	using Type = scene::component::GravitySource::Type;
+	if (!iEntity || !iEntity->hasComponent<scene::component::GravitySource>())
+		return 0.0;
+	const auto& source = iEntity->getComponent<scene::component::GravitySource>();
+	const bool central = source.type == Type::Point || source.type == Type::Spherical;
+	return source.enabled && central ? source.getGravitationalParameter() : 0.0;
+}
+
+// An orbit given by the table of `physics.get_orbit` or `physics.get_rails_orbit`.
+struct OrbitArgument {
+	double centre = 0.0;
+	double gravitationalParameter = 0.0;
+	math::OrbitState state;
+};
+
+// None without a reference that has a central field, or for elements that make no conic.
+auto readOrbitTable(lua_State* iState, const int iIndex) -> std::optional<OrbitArgument> {
+	luaL_checktype(iState, iIndex, LUA_TTABLE);
+	auto* const boundScene = getBoundScene(iState);
+	const auto centre = numberField(iState, iIndex, "reference").or_else([iState, iIndex]() -> std::optional<double> {
+		return numberField(iState, iIndex, "source");
+	});
+	if (boundScene == nullptr || !centre || *centre < 1.0)
+		return std::nullopt;
+	const double mu = centralParameterOf(resolveEntityHandle(*boundScene, static_cast<uint64_t>(*centre)));
+	constexpr double radians = std::numbers::pi / 180.0;
+	const auto angle = [iState, iIndex](const char* iKey) -> double {
+		return numberField(iState, iIndex, iKey).value_or(0.0) * radians;
+	};
+	const math::OrbitElements elements{.semiMajorAxis = numberField(iState, iIndex, "semi_major_axis").value_or(0.0),
+									   .eccentricity = numberField(iState, iIndex, "eccentricity").value_or(0.0),
+									   .inclination = angle("inclination"),
+									   .ascendingNode = angle("ascending_node"),
+									   .periapsisArgument = angle("periapsis_argument"),
+									   .meanAnomaly = angle("mean_anomaly")};
+	if (mu <= 0.0 || elements.eccentricity < 0.0 || elements.semiMajorAxis * (1.0 - elements.eccentricity) <= 0.0)
+		return std::nullopt;
+	return OrbitArgument{.centre = *centre, .gravitationalParameter = mu, .state = math::toOrbitState(elements, mu)};
+}
+
+// Steps of the search along two orbits, 1000 by default.
+auto readSearchSteps(lua_State* iState, const int iIndex) -> int {
+	return static_cast<int>(std::clamp<int64_t>(optInteger(iState, iIndex, 1000), 2, 1'000'000));
+}
+
+auto luaPhysicsSolveLambert(lua_State* iState) -> int {
+	const double mu = centralParameterOf(entityAt(iState, 1));
+	luaL_checktype(iState, 2, LUA_TTABLE);
+	luaL_checktype(iState, 3, LUA_TTABLE);
+	const double seconds = luaL_checknumber(iState, 4);
+	const auto solution =
+			math::solveLambert(readPoint(iState, 2), readPoint(iState, 3), seconds, mu, lua_toboolean(iState, 5) != 0);
+	if (!solution) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	lua_createtable(iState, 0, 2);
+	pushVec3Table(iState, solution->departureVelocity);
+	lua_setfield(iState, -2, "departure");
+	pushVec3Table(iState, solution->arrivalVelocity);
+	lua_setfield(iState, -2, "arrival");
+	return 1;
+}
+
+auto luaPhysicsFindClosestApproach(lua_State* iState) -> int {
+	const auto first = readOrbitTable(iState, 1);
+	const auto second = readOrbitTable(iState, 2);
+	const double seconds = luaL_checknumber(iState, 3);
+	const int steps = readSearchSteps(iState, 4);
+	if (!first || !second || std::abs(first->centre - second->centre) > 0.0) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	const auto approach =
+			math::findClosestApproach(first->state, second->state, first->gravitationalParameter, seconds, steps);
+	lua_pushnumber(iState, static_cast<lua_Number>(approach.seconds));
+	lua_pushnumber(iState, static_cast<lua_Number>(approach.distance));
+	return 2;
+}
+
+auto luaPhysicsFindSphereCrossing(lua_State* iState) -> int {
+	const auto orbit = readOrbitTable(iState, 1);
+	const auto body = readOrbitTable(iState, 2);
+	const double radius = luaL_checknumber(iState, 3);
+	const double seconds = luaL_checknumber(iState, 4);
+	const int steps = readSearchSteps(iState, 5);
+	const auto crossing = orbit && body && std::abs(orbit->centre - body->centre) <= 0.0
+								  ? math::findSphereCrossing(orbit->state, orbit->gravitationalParameter, body->state,
+															 radius, seconds, steps)
+								  : std::nullopt;
+	if (crossing)
+		lua_pushnumber(iState, static_cast<lua_Number>(*crossing));
+	else
+		lua_pushnil(iState);
+	return 1;
+}
+
+auto luaPhysicsSolveTransferGrid(lua_State* iState) -> int {
+	thread_local std::vector<double> departures;
+	thread_local std::vector<double> durations;
+	const auto from = static_cast<uint64_t>(checkInteger(iState, 1));
+	const auto to = static_cast<uint64_t>(checkInteger(iState, 2));
+	readNumberArray(iState, 3, departures);
+	readNumberArray(iState, 4, durations);
+	const auto* const boundScene = getBoundScene(iState);
+	const auto grid = boundScene != nullptr
+							  ? physics::PhysicCommand::solveTransferGrid(*boundScene, from, to, departures, durations)
+							  : std::nullopt;
+	if (!grid) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	const auto same = [](const auto iValue) -> double { return static_cast<double>(iValue); };
+	const int table = prepareOutTable(iState, 5, 4);
+	setNumberField(iState, "count", static_cast<double>(grid->valid.size()));
+	fillArray(iState, table, "departure_dv", grid->departureSpeed, same);
+	fillArray(iState, table, "arrival_dv", grid->arrivalSpeed, same);
+	fillArray(iState, table, "valid", grid->valid, same);
+	return 1;
+}
+
+// A burn of the options of `physics.request_trajectory`, in the table at the top of the stack.
+auto readThrust(lua_State* iState) -> physics::TrajectoryThrust {
+	const int table = lua_gettop(iState);
+	physics::TrajectoryThrust thrust;
+	thrust.start = numberField(iState, table, "start").value_or(0.0);
+	thrust.end = numberField(iState, table, "stop").value_or(std::numeric_limits<double>::infinity());
+	thrust.direction = pointField(iState, table, "direction").value_or(thrust.direction);
+	thrust.acceleration = numberField(iState, table, "acceleration").value_or(0.0);
+	thrust.force = numberField(iState, table, "force").value_or(0.0);
+	thrust.massFlow = numberField(iState, table, "mass_flow").value_or(0.0);
+	lua_getfield(iState, table, "frame");
+	if (const char* frame = lua_tostring(iState, -1); frame != nullptr && std::string_view{frame} == "inertial")
+		thrust.frame = physics::TrajectoryThrust::Frame::Inertial;
+	lua_pop(iState, 1);
+	return thrust;
+}
+
+// Calls a function with each table of the array field of the table at a stack index, at the top of the stack.
+template<typename Visit>
+void visitTables(lua_State* iState, const int iTable, const char* iKey, Visit&& iVisit) {
+	lua_getfield(iState, iTable, iKey);
+	if (lua_istable(iState, -1) != 0) {
+		const auto count = static_cast<int>(lua_objlen(iState, -1));
+		for (int index = 1; index <= count; ++index) {
+			lua_rawgeti(iState, -1, index);
+			if (lua_istable(iState, -1) != 0)
+				iVisit();
+			lua_pop(iState, 1);
+		}
+	}
+	lua_pop(iState, 1);
+}
+
+// The options of `physics.request_trajectory`, in the table at a stack index.
+auto readTrajectorySettings(lua_State* iState, const int iTable) -> physics::TrajectorySettings {
+	physics::TrajectorySettings settings;
+	settings.duration = numberField(iState, iTable, "duration").value_or(settings.duration);
+	settings.samples = static_cast<uint32_t>(
+			std::clamp(numberField(iState, iTable, "samples").value_or(static_cast<double>(settings.samples)), 2.0,
+					   static_cast<double>(physics::TrajectorySettings::maxSamples)));
+	settings.tolerance = numberField(iState, iTable, "tolerance").value_or(settings.tolerance);
+	settings.mass = numberField(iState, iTable, "mass").value_or(0.0);
+	settings.dragArea = numberField(iState, iTable, "drag_area");
+	if (const auto position = pointField(iState, iTable, "position"); position)
+		settings.start = math::OrbitState{
+				.position = *position,
+				.velocity = pointField(iState, iTable, "velocity").value_or(math::vec3d{0.0, 0.0, 0.0})};
+	visitTables(iState, iTable, "drag_by_mach", [iState, &settings]() -> void {
+		const math::vec3d entry = readPoint(iState, lua_gettop(iState));
+		settings.dragByMach.emplace_back(entry.x(), entry.y());
+	});
+	visitTables(iState, iTable, "thrusts",
+				[iState, &settings]() -> void { settings.thrusts.push_back(readThrust(iState)); });
+	if (auto* const boundScene = getBoundScene(iState); boundScene != nullptr)
+		if (const auto handle = numberField(iState, iTable, "reference"); handle && *handle >= 1.0)
+			settings.reference = getEntityHandleUuid(*boundScene, static_cast<uint64_t>(*handle));
+	return settings;
+}
+
+auto luaPhysicsRequestTrajectory(lua_State* iState) -> int {
+	luaL_checktype(iState, 2, LUA_TTABLE);
+	auto* const boundScene = getBoundScene(iState);
+	const auto entity = entityAt(iState, 1);
+	const auto request =
+			boundScene != nullptr
+					? physics::PhysicCommand::requestTrajectory(*boundScene, entity.value_or(scene::Entity{}),
+																readTrajectorySettings(iState, 2))
+					: 0;
+	if (request == 0)
+		lua_pushnil(iState);
+	else
+		pushInteger(iState, static_cast<int64_t>(request));
+	return 1;
+}
+
+auto eventName(const physics::TrajectoryEvent::Type iType) -> const char* {
+	using Type = physics::TrajectoryEvent::Type;
+	switch (iType) {
+		case Type::Periapsis:
+			return "periapsis";
+		case Type::Apoapsis:
+			return "apoapsis";
+		case Type::EnterInfluence:
+			return "enter_influence";
+		case Type::LeaveInfluence:
+			return "leave_influence";
+		case Type::EnterAir:
+			return "enter_air";
+		case Type::LeaveAir:
+			return "leave_air";
+		case Type::GroundHit:
+			return "ground";
+	}
+	return "";
+}
+
+void pushTrajectoryEvents(lua_State* iState, const std::vector<physics::TrajectoryEvent>& iEvents) {
+	lua_createtable(iState, static_cast<int>(iEvents.size()), 0);
+	for (size_t index = 0; index < iEvents.size(); ++index) {
+		const auto& event = iEvents[index];
+		lua_createtable(iState, 0, 7);
+		lua_pushstring(iState, eventName(event.type));
+		lua_setfield(iState, -2, "type");
+		setNumberField(iState, "time", event.time);
+		pushEntity(iState, event.body);
+		lua_setfield(iState, -2, "body");
+		pushVec3Table(iState, event.state.position);
+		lua_setfield(iState, -2, "position");
+		pushVec3Table(iState, event.state.velocity);
+		lua_setfield(iState, -2, "velocity");
+		setNumberField(iState, "distance", event.state.position.norm());
+		setNumberField(iState, "speed", event.state.velocity.norm());
+		lua_rawseti(iState, -2, static_cast<int>(index) + 1);
+	}
+}
+
+auto luaPhysicsPollTrajectory(lua_State* iState) -> int {
+	const auto request = static_cast<uint64_t>(checkInteger(iState, 1));
+	auto* const boundScene = getBoundScene(iState);
+	physics::Trajectory trajectory;
+	const auto status = boundScene != nullptr ? physics::PhysicCommand::takeTrajectory(*boundScene, request, trajectory)
+											  : physics::TrajectoryStatus::Unknown;
+	if (status != physics::TrajectoryStatus::Ready) {
+		lua_pushstring(iState, status == physics::TrajectoryStatus::Pending ? "pending" : "unknown");
+		lua_pushnil(iState);
+		return 2;
+	}
+	using Sample = physics::TrajectorySample;
+	const auto& samples = trajectory.samples;
+	const int table = prepareOutTable(iState, 2, 11);
+	setNumberField(iState, "count", static_cast<double>(samples.size()));
+	fillArray(iState, table, "time", samples, [](const Sample& iSample) -> double { return iSample.time; });
+	fillArray(iState, table, "x", samples, [](const Sample& iSample) -> double { return iSample.state.position.x(); });
+	fillArray(iState, table, "y", samples, [](const Sample& iSample) -> double { return iSample.state.position.y(); });
+	fillArray(iState, table, "z", samples, [](const Sample& iSample) -> double { return iSample.state.position.z(); });
+	fillArray(iState, table, "vx", samples, [](const Sample& iSample) -> double { return iSample.state.velocity.x(); });
+	fillArray(iState, table, "vy", samples, [](const Sample& iSample) -> double { return iSample.state.velocity.y(); });
+	fillArray(iState, table, "vz", samples, [](const Sample& iSample) -> double { return iSample.state.velocity.z(); });
+	fillArray(iState, table, "mass", samples, [](const Sample& iSample) -> double { return iSample.mass; });
+	pushTrajectoryEvents(iState, trajectory.events);
+	lua_setfield(iState, table, "events");
+	lua_pushboolean(iState, trajectory.complete ? 1 : 0);
+	lua_setfield(iState, table, "complete");
+	lua_pushstring(iState, "ready");
+	lua_pushvalue(iState, table);
+	return 2;
+}
+
+auto luaPhysicsCancelTrajectory(lua_State* iState) -> int {
+	const auto request = static_cast<uint64_t>(checkInteger(iState, 1));
+	auto* const boundScene = getBoundScene(iState);
+	lua_pushboolean(iState,
+					boundScene != nullptr && physics::PhysicCommand::cancelTrajectory(*boundScene, request) ? 1 : 0);
+	return 1;
+}
+
 // A sphere of the line-of-sight test: the handle of its entity, its centre and its radius.
 struct SightSphere {
 	double handle = 0.0;
@@ -1880,6 +2220,63 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Future positions `{x, y}` (with z for a 3D body) of the body under the gravity, in scene "
 						"coordinates (relative to `scene.get_world_origin`), one per fixed step, collisions ignored.",
 		 .params = {entityId, {"steps", Integer}}, .returns = {{"points", Table}}},
+		{.table = "physics", .name = "request_trajectory", .function = guarded<luaPhysicsRequestTrajectory>,
+		 .description = "Predict the trajectory of the entity on a worker, from its present state: the gravity of the "
+						"sources moving along their `Orbit`, burns, the drag of the `Atmosphere`s, and what is met. "
+						"Options: `duration` (s), `samples` (positions given back), `tolerance` (1e-9), `position` and "
+						"`velocity` `{x, y, z}` in world coordinates to start elsewhere (the entity may then be 0), "
+						"`mass` (kg), `drag_area` (m2) or `drag_by_mach` (`{{mach, area}, ...}`), `reference` (a gravity "
+						"source the samples are relative to), `thrusts`: a list of `{start, stop, direction, frame, "
+						"acceleration, force, mass_flow}`, `start` and `stop` times of the rails clock, `direction` "
+						"`{prograde, normal, radial}`, or a world direction with `frame = \"inertial\"`, "
+						"`acceleration` in m/s2, `force` in N with `mass_flow` in kg/s. Gives the id for "
+						"`poll_trajectory`; nil when refused.",
+		 .params = {entityId, {"options", Table}}, .returns = {{"request_id", Integer, true}}},
+		{.table = "physics", .name = "poll_trajectory", .function = guarded<luaPhysicsPollTrajectory>,
+		 .description = "State of a request of `request_trajectory`: `\"pending\"`, `\"ready\"` with the trajectory (the "
+						"request is then forgotten) or `\"unknown\"`. The trajectory holds flat arrays `time` (rails "
+						"clock), `x` `y` `z`, `vx` `vy` `vz` and `mass` with `count`, `complete` (false when its steps "
+						"ran out), and `events`, a list of `{type, time, body, position, velocity, distance, speed}` "
+						"relative to `body`, `type` among `periapsis`, `apoapsis`, `enter_influence`, `leave_influence`, "
+						"`enter_air`, `leave_air` and `ground` (the end). The frame it is ready at depends on the "
+						"machine: show it, do not simulate from it. Pass the table of the last call as `out` to reuse "
+						"its arrays.",
+		 .params = {{"request_id", Integer}, {"out", Table, true}},
+		 .returns = {{"status", String}, {"trajectory", Table, true}}},
+		{.table = "physics", .name = "cancel_trajectory", .function = guarded<luaPhysicsCancelTrajectory>,
+		 .description = "Give up a request of `request_trajectory`; false when it is unknown.",
+		 .params = {{"request_id", Integer}}, .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "solve_lambert", .function = guarded<luaPhysicsSolveLambert>,
+		 .description = "Velocities `{departure, arrival}`, each `{x, y, z}`, of the arc of less than one revolution "
+						"joining two positions in a time around the reference entity (with a central `GravitySource`); "
+						"positions `{x, y, z}` and velocities relative to it. `long_way` takes the arc over 180 degrees. "
+						"nil without a solution.",
+		 .params = {{"reference", Entity}, {"first", Table}, {"second", Table}, {"seconds", Number},
+					{"long_way", Boolean, true}},
+		 .returns = {{"velocities", Table, true}}},
+		{.table = "physics", .name = "find_closest_approach", .function = guarded<luaPhysicsFindClosestApproach>,
+		 .description = "Closest approach of two orbits around the same entity over the next `seconds`: the time from now "
+						"and the distance. The orbits are tables of `get_orbit` or `get_rails_orbit`, read at the same "
+						"time; `steps` samples the span (1000 by default). nil for two references.",
+		 .params = {{"first", Table}, {"second", Table}, {"seconds", Number}, {"steps", Integer, true}},
+		 .returns = {{"time", Number, true}, {"distance", Number, true}}},
+		{.table = "physics", .name = "find_sphere_crossing", .function = guarded<luaPhysicsFindSphereCrossing>,
+		 .description = "First time from now, within `seconds`, at which an orbit enters or leaves a sphere around a "
+						"second orbiting body (its sphere of influence); orbits and `steps` as `find_closest_approach`. "
+						"nil without a crossing.",
+		 .params = {{"orbit", Table}, {"body_orbit", Table}, {"radius", Number}, {"seconds", Number},
+					{"steps", Integer, true}},
+		 .returns = {{"time", Number, true}}},
+		{.table = "physics", .name = "solve_transfer_grid", .function = guarded<luaPhysicsSolveTransferGrid>,
+		 .description = "Transfers from one rails orbit to another around the same reference, for every departure (times "
+						"of the rails clock) and every duration (s), solved on the workers: flat arrays `departure_dv` "
+						"and `arrival_dv`, the changes of speed at both ends, and `valid` (1, or 0 with zeros without a "
+						"transfer), with `count`. The entry of departure `i` and duration `j` is at "
+						"`(i - 1) * #durations + j`. nil for an unknown id or two references. Pass the table of the last "
+						"call as `out` to reuse its arrays.",
+		 .params = {{"from_id", Integer}, {"to_id", Integer}, {"departures", Table}, {"durations", Table},
+					{"out", Table, true}},
+		 .returns = {{"grid", Table, true}}},
 		{.table = "physics", .name = "get_orbit", .function = guarded<luaPhysicsGetOrbit>,
 		 .description = "Orbit of the entity around the source whose sphere of influence holds it (its parent for an "
 						"`Orbit`): `{source, semi_major_axis, eccentricity, inclination, ascending_node, "
@@ -1911,8 +2308,21 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "physics", .name = "get_rails_orbit", .function = guarded<luaPhysicsGetRailsOrbit>,
 		 .description = "A rails orbit at the present time: `{reference, semi_major_axis, eccentricity, inclination, "
 						"ascending_node, periapsis_argument, mean_anomaly, position, velocity}`, angles in degrees, "
-						"`position` (world coordinates) and `velocity` `{x, y, z}`; nil for an unknown id.",
+						"`position` (world coordinates) and `velocity` `{x, y, z}`; with `thrust` `{prograde, normal, "
+						"radial, stop}` while an engine burns; nil for an unknown id.",
 		 .params = {{"id", Integer}}, .returns = {{"orbit", Table, true}}},
+		{.table = "physics", .name = "get_rails_time", .function = guarded<luaPhysicsGetRailsTime>,
+		 .description = "The rails clock of the scene, in seconds: the time its orbits have advanced, time warps "
+						"included, saved with it. The epochs, the burns and the departures of the orbit functions are "
+						"times of this clock.",
+		 .returns = {{"seconds", Number}}},
+		{.table = "physics", .name = "set_rails_thrust", .function = guarded<luaPhysicsSetRailsThrust>,
+		 .description = "Burn an engine on a rails orbit, during the time warps too: a constant acceleration along its "
+						"velocity, along the normal of the orbit and away from the centre, from now until the rails time "
+						"`stop` (until the next call by default); zero stops it. Saved with the orbit.",
+		 .params = {{"id", Integer}, {"prograde", Number}, {"normal", Number, true}, {"radial", Number, true},
+					{"stop", Number, true}},
+		 .returns = {{"done", Boolean}}},
 		{.table = "physics", .name = "read_rails_orbits", .function = guarded<luaPhysicsReadRailsOrbits>,
 		 .description = "Several rails orbits in one call: for each id of `ids`, the position `x` `y` `z` and the "
 						"velocity `vx` `vy` `vz` in world coordinates (as `get_rails_orbit`), and `valid` 1 when the "

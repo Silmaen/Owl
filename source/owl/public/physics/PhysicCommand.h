@@ -11,6 +11,8 @@
 #include "core/Core.h"
 #include "math/Orbit.h"
 #include "math/quaternion.h"
+#include "math/vectors.h"
+#include "physics/OrbitPlanning.h"
 #include "physics/PhysicsSettings.h"
 #include "physics/PlanetCollision.h"
 #include "scene/Entity.h"
@@ -798,6 +800,44 @@ public:
 
 	/**
 	 * @brief
+	 *  Predict a trajectory on a worker: several moving gravity sources, burns by date, the drag of the air and what is
+	 *  met on the way.
+	 *
+	 * Everything is copied from the scene at the call, the state of the entity included: what changes afterwards is not
+	 * seen. The sources move along their `Orbit`, the others straight at their velocity; the spheres of influence keep
+	 * the radius they have at the call. The result waits for `takeTrajectory`, a few frames later: the frame it comes at
+	 * depends on the machine, so the simulation must not depend on it. The requests are cancelled with the physical world
+	 * of the scene. Without a scheduler (`Scene::getTaskScheduler`) the prediction is computed by the call.
+	 * @param[in,out] ioScene The scene, its physical world running.
+	 * @param[in] iEntity The body, or an entity on an `Orbit`; none when `TrajectorySettings::start` is given.
+	 * @param[in] iSettings What is predicted.
+	 * @return The id of the request; 0 when refused, or when 64 results wait to be read.
+	 */
+	[[nodiscard]] static auto requestTrajectory(scene::Scene& ioScene, const scene::Entity& iEntity,
+												const TrajectorySettings& iSettings) -> uint64_t;
+
+	/**
+	 * @brief
+	 *  Take the result of `requestTrajectory` when it is ready; the request is then forgotten.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iRequest The id of the request.
+	 * @param[out] oTrajectory The trajectory, written when ready.
+	 * @return Where the request stands.
+	 */
+	[[nodiscard]] static auto takeTrajectory(scene::Scene& ioScene, uint64_t iRequest, Trajectory& oTrajectory)
+			-> TrajectoryStatus;
+
+	/**
+	 * @brief
+	 *  Give up a request of `requestTrajectory`.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iRequest The id of the request.
+	 * @return False for an unknown id.
+	 */
+	static auto cancelTrajectory(scene::Scene& ioScene, uint64_t iRequest) -> bool;
+
+	/**
+	 * @brief
 	 *  The orbit of a body around the source whose sphere of influence holds it.
 	 */
 	struct OrbitInfo {
@@ -900,6 +940,39 @@ public:
 	 */
 	static auto readRailsPath(const scene::Scene& iScene, uint64_t iId, std::span<const double> iTimes,
 							  std::vector<math::OrbitState>& oStates) -> bool;
+
+	/**
+	 * @brief
+	 *  Burn an engine on a rails orbit: a constant acceleration in the axes of the orbit from now on, during the time
+	 *  warps too, replacing the burn it had.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iId The id of the record.
+	 * @param[in] iAcceleration Acceleration along the velocity, along the normal of the orbit and away from the centre
+	 *  (`scene::RailsOrbit::thrust`), in world units per second squared; zero stops the engine.
+	 * @param[in] iEnd Time of the rails clock the engine stops at; none to burn until the next call.
+	 * @return False for an unknown id, a reference without an enabled central field or an acceleration that is not finite.
+	 */
+	static auto setRailsThrust(scene::Scene& ioScene, uint64_t iId, const math::vec3d& iAcceleration,
+							   std::optional<double> iEnd = std::nullopt) -> bool;
+
+	/**
+	 * @brief
+	 *  Transfers from one rails orbit to another for every departure time and duration, solved on the workers and on the
+	 *  calling thread: arcs of less than one revolution turning the way of the first orbit.
+	 * @param[in] iScene The scene.
+	 * @param[in] iFrom The id of the record left.
+	 * @param[in] iTo The id of the record joined, around the same reference.
+	 * @param[in] iDepartures Departure times, on the rails clock.
+	 * @param[in] iDurations Times of flight, in seconds.
+	 * @return The grid; none for an unknown id, two references, a reference without an enabled central field or more than
+	 *  `maxTransferCells` transfers.
+	 */
+	[[nodiscard]] static auto solveTransferGrid(const scene::Scene& iScene, uint64_t iFrom, uint64_t iTo,
+												std::span<const double> iDepartures, std::span<const double> iDurations)
+			-> std::optional<TransferGrid>;
+
+	/// Most transfers of `solveTransferGrid()`.
+	static constexpr size_t maxTransferCells = 262'144;
 
 	/**
 	 * @brief

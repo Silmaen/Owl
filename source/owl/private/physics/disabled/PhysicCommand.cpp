@@ -233,6 +233,36 @@ auto PhysicCommand::readRailsPath([[maybe_unused]] const scene::Scene& iScene, [
 	return false;
 }
 
+auto PhysicCommand::setRailsThrust([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId,
+								   [[maybe_unused]] const math::vec3d& iAcceleration,
+								   [[maybe_unused]] const std::optional<double> iEnd) -> bool {
+	return false;
+}
+
+auto PhysicCommand::solveTransferGrid([[maybe_unused]] const scene::Scene& iScene,
+									  [[maybe_unused]] const uint64_t iFrom, [[maybe_unused]] const uint64_t iTo,
+									  [[maybe_unused]] const std::span<const double> iDepartures,
+									  [[maybe_unused]] const std::span<const double> iDurations)
+		-> std::optional<TransferGrid> {
+	return std::nullopt;
+}
+
+auto PhysicCommand::requestTrajectory([[maybe_unused]] scene::Scene& ioScene,
+									  [[maybe_unused]] const scene::Entity& iEntity,
+									  [[maybe_unused]] const TrajectorySettings& iSettings) -> uint64_t {
+	return 0;
+}
+
+auto PhysicCommand::takeTrajectory([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iRequest,
+								   [[maybe_unused]] Trajectory& oTrajectory) -> TrajectoryStatus {
+	return TrajectoryStatus::Unknown;
+}
+
+auto PhysicCommand::cancelTrajectory([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iRequest)
+		-> bool {
+	return false;
+}
+
 auto PhysicCommand::removeRailsOrbit([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId)
 		-> bool {
 	return false;

@@ -10,46 +10,19 @@
 
 #include "math/Orbit.h"
 #include "math/elementaryFunctions.h"
+#include "math/stumpff.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numbers>
-#include <optional>
 
 namespace owl::math {
 
 namespace {
 
-// Beyond this argument exp overflows a double: the hyperbola is then out of reach.
-constexpr double g_MaxHyperbolicArgument = 700.0;
 constexpr int g_MaxNewtonIterations = 64;
 constexpr double g_NewtonTolerance = 1e-12;
-
-struct Stumpff {
-	double c;
-	double s;
-};
-
-// Stumpff functions C(z) and S(z) of the universal variable formulation.
-auto stumpff(const double iZ) -> std::optional<Stumpff> {
-	if (iZ > 1e-8) {
-		const double root = std::sqrt(iZ);
-		return Stumpff{.c = (1.0 - math::cos(root)) / iZ, .s = (root - math::sin(root)) / (iZ * root)};
-	}
-	if (iZ < -1e-8) {
-		const double root = std::sqrt(-iZ);
-		if (root > g_MaxHyperbolicArgument)
-			return std::nullopt;
-		const double grow = math::exp(root);
-		const double shrink = 1.0 / grow;
-		const double cosh = 0.5 * (grow + shrink);
-		const double sinh = 0.5 * (grow - shrink);
-		return Stumpff{.c = (cosh - 1.0) / -iZ, .s = (sinh - root) / (-iZ * root)};
-	}
-	// Taylor series near the parabola.
-	return Stumpff{.c = 0.5 - iZ / 24.0 + iZ * iZ / 720.0, .s = 1.0 / 6.0 - iZ / 120.0 + iZ * iZ / 5040.0};
-}
 
 auto straightLine(const OrbitState& iState, const double iSeconds) -> OrbitState {
 	return {.position = iState.position + iState.velocity * iSeconds, .velocity = iState.velocity};

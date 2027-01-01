@@ -30,11 +30,6 @@ namespace owl::physics {
 
 namespace {
 
-auto isCentral(const FieldSource& iSource) -> bool {
-	return iSource.field.type != scene::component::GravitySource::Type::Uniform &&
-		   iSource.field.type != scene::component::GravitySource::Type::Axial;
-}
-
 auto pullOf(const FieldSource& iSource, const math::vec3d& iPoint) -> math::vec3f {
 	return iSource.field.getAcceleration(toFloat(iPoint - iSource.position));
 }
@@ -56,6 +51,11 @@ auto passesPeriapsis(const math::OrbitElements& iElements, const double iGravita
 }
 
 }// namespace
+
+auto isCentral(const FieldSource& iSource) -> bool {
+	return iSource.field.type != scene::component::GravitySource::Type::Uniform &&
+		   iSource.field.type != scene::component::GravitySource::Type::Axial;
+}
 
 void gatherFieldSources(const scene::Scene& iScene, const std::function<math::vec3f(core::UUID)>& iVelocityOf,
 						std::vector<FieldSource>& oSources) {

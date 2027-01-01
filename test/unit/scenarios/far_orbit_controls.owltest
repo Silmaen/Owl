@@ -1,5 +1,5 @@
 # The far orbit, one load for the keys of the cockpit: the path of the moonlet is a closed `Polyline` of 360 points; O puts
-# the satellite half a turn on along its `Orbit`; V shows the relay camera on the HUD, 400 000 km away; N switches the
+# the satellite half a turn on along its `Orbit`; U draws the spiral of the first moonlet under thrust; V shows the relay camera on the HUD, 400 000 km away; N switches the
 # multisampling and H the temporal anti-aliasing, kept in the settings, the debris halo on a layer of its own; M opens the map (dashed orbit, relief picture of Cinder, flare and
 # clouds dimmed, scan grid) and closes it; Period warps the time to 1000, the moonlets on rails, Comma brings it back;
 # J jumps to the relay, which demotes the moonlets, and back; W raises the pitch of the engine with the throttle.
@@ -33,6 +33,11 @@ steps:
   - frames: 2
   - expect: {gamestate: orbit_satellite_anomaly, greater: 179}
   - expect: {gamestate: orbit_satellite_anomaly, less: 190}
+  - input: {key: U, frames: 1}
+  - frames: 30
+  - expect: {gamestate: orbit_burn_points, equals: 256}
+  - expect: {gamestate: orbit_burn_climb, greater: 1.3}
+  - expect: {gamestate: orbit_burn_climb, less: 2.3}
   - input: {key: V, frames: 1}
   - frames: 2
   - expect: {gamestate: orbit_relay_view, equals: 1}

@@ -12,6 +12,8 @@
 #include "JoltWorld.h"
 #include "PlanetColliders.h"
 #include "SolverTaskPool.h"
+#include "TrajectoryIntegrator.h"
+#include "TransferGridSolver.h"
 #include "app/EngineContext.h"
 #include "core/task/SchedulerImpl.h"
 #include "physics/PhysicCommand.h"
@@ -30,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <optional>
@@ -2466,6 +2469,8 @@ public:
 	// Terrain patches of the planets, and the bodies asking for them in the current step.
 	PlanetColliders planetColliders;
 	std::vector<BodyProbe> planetProbes;
+	// Primary: the trajectory predictions, cancelled with the world.
+	TrajectoryQueue trajectories;
 	// Declared before the Jolt world, which runs its jobs on it: destroyed after it.
 	uniq<SolverTaskPool> taskPool;
 	uniq<JoltWorld> jolt;
@@ -3264,6 +3269,67 @@ auto PhysicCommand::predictTrajectory(const scene::Entity& iEntity, const uint32
 	return predictPath(sources, path, position, velocity, std::min(iSteps, maxPredictionSteps));
 }
 
+auto PhysicCommand::requestTrajectory(scene::Scene& ioScene, const scene::Entity& iEntity,
+									  const TrajectorySettings& iSettings) -> uint64_t {
+	auto* const world = ioScene.getPhysicsWorld();
+	if (world == nullptr) {
+		logNotInitialized("requestTrajectory");
+		return 0;
+	}
+	if (!iEntity && !iSettings.start) {
+		OWL_CORE_WARN("Physics: Trajectory refused, neither an entity nor a start is given.")
+		return 0;
+	}
+	std::vector<FieldSource> sources;
+	gatherFieldSources(
+			ioScene,
+			[world, &ioScene](const core::UUID iOwner) -> math::vec3f { return world->velocityOf(ioScene, iOwner); },
+			sources);
+	auto snapshot = captureTrajectory(ioScene, std::move(sources), iSettings);
+	if (!snapshot)
+		return 0;
+	snapshot->worldGravity = PhysicsWorld::toDouble(world->settings.gravity);
+	snapshot->patched = world->settings.gravityModel == scene::PhysicsSettings::GravityModel::Patched;
+	if (iEntity) {
+		snapshot->self = iEntity.getUUID();
+		snapshot->start.position = ioScene.getEntityWorldPosition(iEntity);
+		if (iEntity.hasComponent<scene::component::Orbit>())
+			snapshot->start.velocity = iEntity.getComponent<scene::component::Orbit>().m_velocity;
+		if (iEntity.hasComponent<scene::component::PhysicBody>()) {
+			const auto& sbody = iEntity.getComponent<scene::component::PhysicBody>().body;
+			snapshot->fields = sbody.gravityFields;
+			snapshot->plane = sbody.dimension == scene::SceneBody::Dimension::Plane;
+			snapshot->gravityScale = static_cast<double>(sbody.gravityScale);
+			snapshot->dragArea = static_cast<double>(sbody.dragArea);
+		}
+		if (const auto* const own = worldOf(iEntity); own != nullptr) {
+			if (const auto body = readBody(*own, iEntity); body) {
+				snapshot->start = own->exactState(ioScene, *body);
+				snapshot->mass = static_cast<double>(own->jolt->getMass(*body));
+				snapshot->gravityScale = static_cast<double>(own->jolt->getGravityFactor(*body));
+			}
+		}
+	}
+	if (iSettings.start)
+		snapshot->start = *iSettings.start;
+	if (iSettings.mass > 0.0)
+		snapshot->mass = iSettings.mass;
+	if (iSettings.dragArea)
+		snapshot->dragArea = *iSettings.dragArea;
+	return world->trajectories.push(std::move(*snapshot), ioScene.getTaskScheduler());
+}
+
+auto PhysicCommand::takeTrajectory(scene::Scene& ioScene, const uint64_t iRequest, Trajectory& oTrajectory)
+		-> TrajectoryStatus {
+	auto* const world = ioScene.getPhysicsWorld();
+	return world != nullptr ? world->trajectories.take(iRequest, oTrajectory) : TrajectoryStatus::Unknown;
+}
+
+auto PhysicCommand::cancelTrajectory(scene::Scene& ioScene, const uint64_t iRequest) -> bool {
+	auto* const world = ioScene.getPhysicsWorld();
+	return world != nullptr && world->trajectories.cancel(iRequest);
+}
+
 auto PhysicCommand::getOrbit(const scene::Entity& iEntity) -> std::optional<OrbitInfo> {
 	if (!iEntity)
 		return std::nullopt;
@@ -3360,8 +3426,7 @@ auto lookupRailsReference(const scene::Scene& iScene, const core::UUID iUuid) ->
 auto railsStateAt(const scene::RailsOrbit& iRecord, const RailsReference& iReference, const double iTime)
 		-> PhysicCommand::RailsState {
 	PhysicCommand::RailsState state{.reference = iRecord.reference,
-									.elements =
-											math::advanceOrbit(iRecord.elements, iReference.mu, iTime - iRecord.epoch),
+									.elements = iRecord.getElementsAt(iReference.mu, iTime),
 									.relative = {},
 									.position = iReference.position,
 									.velocity = iReference.velocity};
@@ -3413,11 +3478,51 @@ auto PhysicCommand::readRailsPath(const scene::Scene& iScene, const uint64_t iId
 	const auto reference = lookupRailsReference(iScene, it->second.reference);
 	if (reference.mu <= 0.0)
 		return false;
+	// A burn is integrated once along growing times, from the record again when they go back.
+	scene::RailsOrbit record = it->second;
 	for (size_t index = 0; index < iTimes.size(); ++index) {
-		const auto elements = math::advanceOrbit(it->second.elements, reference.mu, iTimes[index] - it->second.epoch);
-		oStates[index] = math::toOrbitState(elements, reference.mu);
+		if (index > 0 && iTimes[index] < iTimes[index - 1])
+			record = it->second;
+		record.advanceThrust(reference.mu, iTimes[index]);
+		oStates[index] = math::toOrbitState(record.getElementsAt(reference.mu, iTimes[index]), reference.mu);
 	}
 	return true;
+}
+
+auto PhysicCommand::setRailsThrust(scene::Scene& ioScene, const uint64_t iId, const math::vec3d& iAcceleration,
+								   const std::optional<double> iEnd) -> bool {
+	const auto it = ioScene.getRailsOrbits().find(iId);
+	if (it == ioScene.getRailsOrbits().end() || !std::isfinite(iAcceleration.normSq()))
+		return false;
+	auto& record = it->second;
+	const double mu = railsParameterOf(ioScene.findEntityByUUID(record.reference));
+	if (mu <= 0.0)
+		return false;
+	const double now = ioScene.getRailsTime();
+	record.elements = record.getElementsAt(mu, now);
+	record.epoch = now;
+	record.thrust = iAcceleration;
+	record.thrustEnd = iEnd.value_or(std::numeric_limits<double>::infinity());
+	return true;
+}
+
+auto PhysicCommand::solveTransferGrid(const scene::Scene& iScene, const uint64_t iFrom, const uint64_t iTo,
+									  const std::span<const double> iDepartures,
+									  const std::span<const double> iDurations) -> std::optional<TransferGrid> {
+	const auto& records = iScene.getRailsOrbits();
+	const auto from = records.find(iFrom);
+	const auto to = records.find(iTo);
+	if (from == records.end() || to == records.end() || from->second.reference != to->second.reference) {
+		OWL_CORE_WARN("Physics: No transfer from rails orbit {} to {}: unknown, or around two references.", iFrom, iTo)
+		return std::nullopt;
+	}
+	const double mu = railsParameterOf(iScene.findEntityByUUID(from->second.reference));
+	if (mu <= 0.0 || (!iDurations.empty() && iDepartures.size() > maxTransferCells / iDurations.size())) {
+		OWL_CORE_WARN("Physics: Transfer grid refused: no central field, or more than {} transfers.",
+					  size_t{maxTransferCells})
+		return std::nullopt;
+	}
+	return solveTransfers(from->second, to->second, mu, iDepartures, iDurations, iScene.getTaskScheduler());
 }
 
 auto PhysicCommand::removeRailsOrbit(scene::Scene& ioScene, const uint64_t iId) -> bool {
@@ -3479,7 +3584,7 @@ auto PhysicCommand::setOrbit(const scene::Entity& iEntity, const scene::RailsOrb
 		OWL_CORE_WARN("Physics: '{}' is not a root entity, it cannot take an orbit.", iEntity.getName())
 		return false;
 	}
-	const auto elements = math::advanceOrbit(iOrbit.elements, mu, scene.getRailsTime() - iOrbit.epoch);
+	const auto elements = iOrbit.getElementsAt(mu, scene.getRailsTime());
 	scene::Entity entity = iEntity;
 	auto& orbit = entity.hasComponent<scene::component::Orbit>() ? entity.getComponent<scene::component::Orbit>()
 																 : entity.addComponent<scene::component::Orbit>();

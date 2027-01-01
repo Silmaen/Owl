@@ -25,6 +25,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <ranges>
 #include <unordered_map>
 #include <vector>
 
@@ -68,6 +69,16 @@ void tickSpins(Scene& ioScene, const double iSeconds, const uint32_t iSubspace) 
 	}
 }
 
+// Carries the rails orbits with a burning engine to the last step of their burn before the present time.
+void tickRailsThrust(Scene& ioScene) {
+	for (auto& record: ioScene.getRailsOrbits() | std::views::values) {
+		if (!record.isThrusting())
+			continue;
+		if (const Entity reference = ioScene.findEntityByUUID(record.reference); reference)
+			record.advanceThrust(parameterOf(reference), ioScene.getRailsTime());
+	}
+}
+
 }// namespace
 
 void advanceEntityOrbit(Scene& ioScene, const Entity& iTarget, const double iSeconds) {
@@ -103,8 +114,10 @@ void tickOrbits(Scene& ioScene, const SystemContext& iContext) {
 	const bool split = ioScene.usesSubspaces();
 	// The duration of the tick, warped or not, in double: each subspace has its own rails factor.
 	const double seconds = ioScene.getSimulationClock().getStepSeconds() * ioScene.getSubspaceRailsFactor(subspace);
-	if (subspace == 0)
+	if (subspace == 0) {
 		ioScene.setRailsTime(ioScene.getRailsTime() + seconds);
+		tickRailsThrust(ioScene);
+	}
 	tickSpins(ioScene, seconds, subspace);
 	std::vector<OrbitEntry> entries;
 	std::unordered_map<uint64_t, uint64_t> parents;

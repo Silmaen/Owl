@@ -21,6 +21,7 @@
 #include "core/FormatVersionYaml.h"
 #include "core/Serializer.h"
 #include "core/SerializerImpl.h"
+#include "math/YamlSerializers.h"
 #include "platform/AtomicFile.h"
 #include "renderer/RenderStackYaml.h"
 #include "scene/ComponentRegistry.h"
@@ -35,6 +36,7 @@
 
 #include <magic_enum/magic_enum.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <format>
@@ -418,6 +420,11 @@ void serializeRailsOrbits(core::YamlEmitter& ioEmitter, const Scene& iScene) {
 		ioEmitter << core::yaml::Key << "ascendingNode" << core::yaml::Value << elements.ascendingNode;
 		ioEmitter << core::yaml::Key << "periapsisArgument" << core::yaml::Value << elements.periapsisArgument;
 		ioEmitter << core::yaml::Key << "meanAnomaly" << core::yaml::Value << elements.meanAnomaly;
+		if (record.isThrusting()) {
+			ioEmitter << core::yaml::Key << "thrust" << core::yaml::Value << record.thrust;
+			if (std::isfinite(record.thrustEnd))
+				ioEmitter << core::yaml::Key << "thrustEnd" << core::yaml::Value << record.thrustEnd;
+		}
 		ioEmitter << core::yaml::EndMap;
 	}
 	ioEmitter << core::yaml::EndSeq;
@@ -447,6 +454,8 @@ void deserializeRailsOrbits(Scene& ioScene, const core::YamlNode& iNode) {
 						  .ascendingNode = record["ascendingNode"].as<double>(0.0),
 						  .periapsisArgument = record["periapsisArgument"].as<double>(0.0),
 						  .meanAnomaly = record["meanAnomaly"].as<double>(0.0)};
+		orbit.thrust = record["thrust"].as<math::vec3d>(orbit.thrust);
+		orbit.thrustEnd = record["thrustEnd"].as<double>(orbit.thrustEnd);
 		ioScene.getRailsOrbits()[record["id"].as<uint64_t>()] = orbit;
 	}
 }

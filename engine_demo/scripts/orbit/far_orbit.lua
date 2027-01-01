@@ -18,7 +18,8 @@
 -- on the tip of Pebble instead, a small body shaped by three spheres joined smoothly (a `Planet` with a free-form
 -- base shape and airless ground layers): its point gravity, at its centre of mass, pulls them onto its far end.
 -- A satellite circles Cinder on an `Orbit` (elements in the scene); O swings it half a turn on, to the far side of the
--- same orbit (physics.set_orbit, the elements read back by physics.get_orbit). M opens the map: the cockpit
+-- same orbit (physics.set_orbit, the elements read back by physics.get_orbit). U draws the spiral the first moonlet would
+-- climb under a small thrust along its velocity, predicted on a worker and drawn when it is ready. M opens the map: the cockpit
 -- stops steering and the camera stands high over Cinder, whose marker, the satellite's and the satellite's orbit
 -- drawn as a `Polyline` show, the lens flare of the sun dimmed; M again puts the camera back where it was. N switches the multisampling of the graphics
 -- quality between 1 and 4 samples, smoothing the horizon of Cinder and the edges of the station; H switches the
@@ -37,6 +38,7 @@
 -- physics.set_velocity, physics.is_on_rails, time.set_scale, entity.is_demoted, scene.get_planet_ground,
 -- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere (and its air profile),
 -- physics.get_orbit_path, physics.get_orbit, physics.set_orbit, entity.set_hud_marker_enabled,
+-- physics.request_trajectory, physics.poll_trajectory, physics.get_rails_time (a path under thrust),
 -- entity.set_ship_enabled, polyline.set_points, planetmap.request (the map picture), entity.set_render_target_enabled, entity.set_material_param, a `Star`,
 -- settings.get_quality, settings.set_quality, on_joint_break in a scene script, sound.set_pitch (the engine follows the
 -- throttle), sound.set_filter (muffled on the map), sound.set_position (the beacon of the debris, with its Doppler),
@@ -61,6 +63,8 @@ properties = {
     { name = "docked_delay", type = "float", default = 1.5, min = 0 },
     { name = "moon", type = "string", default = "Moon" },
     { name = "moonlet_count", type = "int", default = 3, min = 0 },
+    { name = "burn_acceleration", type = "float", default = 0.006, min = 0 },  -- m/s2, along the velocity of the moonlet
+    { name = "burn_seconds", type = "float", default = 250.0, min = 1 },
     { name = "probe_count", type = "int", default = 3, min = 0 },
     -- Direction of the landing site from the centre of the planet.
     { name = "site_x", type = "float", default = 0.0 },
@@ -80,6 +84,9 @@ local site = nil
 local satellite_id = 0
 local beacon_phase = 0
 local satellite_path_id = 0
+local burn_path_id = 0
+local burn_request = nil
+local burn_path = {}
 local map_on = false
 local cockpit_flare = nil
 local relay_camera_id = 0
@@ -132,6 +139,7 @@ function on_create()
     pebble_id = scene.find_entity(pebble)
     satellite_id = scene.find_entity(satellite)
     satellite_path_id = scene.find_entity("SatellitePath")
+    burn_path_id = scene.find_entity("BurnPath")
     relay_camera_id = scene.find_entity("RelayCamera")
     relay_view_id = ui.find("RelayView")
     map_picture_id = ui.find("MapPicture")
@@ -516,6 +524,47 @@ local function swing_satellite()
         orbit.ascending_node, orbit.periapsis_argument, (orbit.mean_anomaly + 180) % 360)
 end
 
+-- The path of the first moonlet with an engine pushing it along its velocity, asked from a worker.
+local function request_burn()
+    if burn_request ~= nil or moonlets[1] == nil or burn_path_id == 0 then
+        return
+    end
+    local now = physics.get_rails_time()
+    burn_request = physics.request_trajectory(moonlets[1], {
+        duration = burn_seconds,
+        samples = 256,
+        thrusts = { { start = now, stop = now + burn_seconds, acceleration = burn_acceleration } },
+    })
+end
+
+-- Draws the predicted path once it is ready; how far it climbs from the moon for the scenario.
+local function update_burn()
+    if burn_request == nil then
+        return
+    end
+    local status, path = physics.poll_trajectory(burn_request, burn_path)
+    if status == "pending" then
+        return
+    end
+    burn_request = nil
+    if path == nil then
+        return
+    end
+    local coords = {}
+    for index = 1, path.count do
+        coords[index * 3 - 2] = path.x[index]
+        coords[index * 3 - 1] = path.y[index]
+        coords[index * 3] = path.z[index]
+    end
+    polyline.set_points(burn_path_id, coords)
+    local mx, my, mz = transform.get_world_position(moon_id)
+    local function radius(index)
+        return math.sqrt((path.x[index] - mx) ^ 2 + (path.y[index] - my) ^ 2 + (path.z[index] - mz) ^ 2)
+    end
+    gamestate.set("orbit_burn_points", path.count)
+    gamestate.set("orbit_burn_climb", radius(path.count) / radius(1))
+end
+
 -- The time warp and the moonlets: warp level, rails, demoted count and how far the orbits drifted.
 local function update_warp()
     if input.is_action_just_pressed("orbit_warp_up") and warp_index < #warp_levels then
@@ -607,6 +656,10 @@ function on_update(dt)
     if input.is_action_just_pressed("orbit_swing") then
         swing_satellite()
     end
+    if input.is_action_just_pressed("orbit_burn") then
+        request_burn()
+    end
+    update_burn()
     if input.is_action_just_pressed("orbit_relay_view") then
         set_relay_view(not relay_view_on)
     end

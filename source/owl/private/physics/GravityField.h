@@ -56,6 +56,14 @@ struct FieldSource {
 
 /**
  * @brief
+ *  Whether a source pulls toward its centre: a point or a ball, which can be orbited.
+ * @param[in] iSource The source.
+ * @return False for a uniform or an axial field.
+ */
+[[nodiscard]] auto isCentral(const FieldSource& iSource) -> bool;
+
+/**
+ * @brief
  *  The enabled gravity sources of a scene, in UUID order so every sum runs in the same order, their spheres of
  *  influence computed.
  * @param[in] iScene The scene.

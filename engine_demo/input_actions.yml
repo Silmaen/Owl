@@ -75,6 +75,10 @@ actions:
     type: button
     bindings:
       - {key: G}
+  - name: orbit_burn
+    type: button
+    bindings:
+      - {key: U}
   - name: inventory
     type: button
     bindings:
