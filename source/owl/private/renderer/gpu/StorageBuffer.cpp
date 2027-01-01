@@ -56,6 +56,16 @@ auto StorageBuffer::create(const RenderDevice& iDevice, const uint32_t iSize, co
 	return nullptr;
 }
 
+auto StorageBuffer::createPersistent(const RenderDevice& iDevice, const uint32_t iSize, const uint32_t iBinding,
+									 const std::string& iRenderer) -> shared<StorageBuffer> {
+#if OWL_WITH_NATIVE_GPU
+	if (iDevice.getApi() == RenderAPI::Type::Vulkan)
+		return mkShared<vulkan::StorageBuffer>(iSize, iBinding, true);
+#endif
+	// The buffers of the other backends keep their content and take a write in place, ordered with the draws.
+	return create(iDevice, iSize, iBinding, iRenderer);
+}
+
 StorageBuffer::~StorageBuffer() = default;
 
 }// namespace owl::renderer::gpu

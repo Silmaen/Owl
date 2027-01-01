@@ -312,6 +312,12 @@ struct MeshDrawParams {
 	 *  share of stars 0, 1 and 2 the receiver sees past the eclipses (below 0: the eye's share).
 	 */
 	math::vec4 starReceiver{1.f, -1.f, -1.f, -1.f};
+	/**
+	 * @brief
+	 *  Opaque instanced draws: the tile of an atlas the instance shows, its column plus 65536 times its row, counted
+	 *  from the tile rect of the vertices in steps of its size (the card of an impostor).
+	 */
+	int32_t atlasTile = 0;
 };
 
 /**
@@ -326,7 +332,8 @@ struct MeshInstance {
 	/**
 	 * @brief
 	 *  x: entity id written for picking (`-1` for none); y: 1 when flat in depth (`MeshDrawParams::flatDepth`); z: 1
-	 *  when the vertices carry their entity id (`MeshDrawParams::vertexEntityIds`).
+	 *  when the vertices carry their entity id (`MeshDrawParams::vertexEntityIds`); w: tile of the atlas
+	 *  (`MeshDrawParams::atlasTile`).
 	 */
 	std::array<int32_t, 4> ids{-1, 0, 0, 0};
 };

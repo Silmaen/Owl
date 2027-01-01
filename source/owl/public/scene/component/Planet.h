@@ -528,7 +528,9 @@ OWL_API auto getPlanetGrounds(const Entity& iPlanet, std::span<const math::vec3d
 /**
  * @brief
  *  Build the surface of a planet away from its component: read the graph through the asset search paths, evaluate it
- *  and make the surface. Safe on a worker thread: it touches no scene and no GPU resource.
+ *  and make the surface. A surface with the same graph text, seed, resolutions, shape mesh, settings, rivers and
+ *  heights is returned again while it is alive or among the last few made, without being built. Safe on a worker
+ *  thread: it touches no scene and no GPU resource.
  * @param[in] iGraph The `.owlpcg` graph (`Planet::graph`); empty for the detail noise alone.
  * @param[in] iSeed Seed of the graph and of the detail noise.
  * @param[in] iResolution Side of the region the graph is evaluated on, in cells.

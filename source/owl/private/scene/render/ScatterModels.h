@@ -11,8 +11,10 @@
 #include "core/Core.h"
 #include "math/matrices.h"
 #include "math/vectors.h"
+#include "renderer/utils/ScatterCullingPass.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -20,44 +22,32 @@ namespace owl::core::task {
 class Scheduler;
 }// namespace owl::core::task
 
-namespace owl::renderer {
-struct PlanetScatterCell;
-class MeshResource;
-}// namespace owl::renderer
-
 namespace owl::scene::render {
 
-/**
- * @brief
- *  What the matrices of the scattered objects of a rule share in a pass.
- */
-struct OWL_API ScatterView {
-	/// World axes of the planet, in single precision.
-	math::vec3 axisX{1.f, 0.f, 0.f};
-	/// Second axis.
-	math::vec3 axisY{0.f, 1.f, 0.f};
-	/// Third axis.
-	math::vec3 axisZ{0.f, 0.f, 1.f};
-	/// Last row of the view-projection of the levels of detail, giving the depth of a point.
-	math::vec4 depthRow{0.f, 0.f, 0.f, 1.f};
-	/// Screen size of a unit sphere at depth 1, the quality bias included.
-	float sizeScale = 0.f;
-	/// Distance the objects are drawn up to in this pass, in metres.
-	float reach = 0.f;
-	/// Distance of the rule, over the last tenth of which the objects shrink, in metres.
-	float fadeReach = 0.f;
-	/// The mesh of the rule, giving the levels of detail.
-	const renderer::MeshResource* mesh = nullptr;
-};
+/// What the scattered objects of a rule share in a pass.
+using ScatterView = renderer::utils::ScatterView;
 
 /**
  * @brief
- *  The model matrices of the scattered objects of a rule, by level of detail, in the order of the cells.
+ *  The model matrices of the scattered objects of a rule, by level of detail, in the order of the cells: what
+ *  `renderer::utils::ScatterCullingPass` computes on the GPU, for a device without compute and the meshes it leaves.
+ *  The objects past the impostor distance are apart, as cards.
  */
 class OWL_API ScatterModels final {
 public:
 	/// Objects under which the matrices are computed on the calling thread alone.
 	static constexpr size_t g_parallelObjects = 4096;
+
+	/**
+	 * @brief
+	 *  The objects drawn as cards of the impostor atlas of the rule.
+	 */
+	struct Cards {
+		/// Model matrix of each card (`ImpostorAtlas::getCardModel`).
+		std::vector<math::mat4> models;
+		/// Tile of each card (`ImpostorAtlas::getTile`).
+		std::vector<int32_t> tiles;
+	};
 
 	/**
 	 * @brief
@@ -89,6 +79,13 @@ public:
 	 */
 	[[nodiscard]] auto getModels() const -> const std::vector<std::vector<math::mat4>>& { return m_models; }
 
+	/**
+	 * @brief
+	 *  Get the cards.
+	 * @return The cards, none without an impostor atlas.
+	 */
+	[[nodiscard]] auto getCards() const -> const Cards& { return m_cards; }
+
 private:
 	/// Matrices by level of detail.
 	using Levels = std::vector<std::vector<math::mat4>>;
@@ -107,10 +104,14 @@ private:
 	size_t m_objects = 0;
 	/// The matrices.
 	Levels m_models;
+	/// The cards.
+	Cards m_cards;
 	/// Range of cells of each lane.
 	std::vector<std::pair<size_t, size_t>> m_ranges;
 	/// Matrices of each lane, joined in order (kept for their capacity).
 	std::vector<Levels> m_lanes;
+	/// Cards of each lane, joined in order (kept for their capacity).
+	std::vector<Cards> m_laneCards;
 };
 
 }// namespace owl::scene::render

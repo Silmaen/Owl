@@ -534,9 +534,10 @@ auto luaSceneGetShadowStats(lua_State* iState) -> int {
 	const auto* activeScene = getBoundScene(iState);
 	const auto stats = activeScene != nullptr ? activeScene->getShadowStatistics() : renderer::ShadowCacheStats{};
 	lua_createtable(iState, 0, 5);
-	const std::array<std::pair<const char*, uint32_t>, 4> fields{
+	const std::array<std::pair<const char*, uint32_t>, 5> fields{
 			std::pair{"cascades_drawn", stats.cascadesDrawn}, std::pair{"cascades_reused", stats.cascadesReused},
-			std::pair{"local_drawn", stats.localDrawn}, std::pair{"local_reused", stats.localReused}};
+			std::pair{"cascades_composed", stats.cascadesComposed}, std::pair{"local_drawn", stats.localDrawn},
+			std::pair{"local_reused", stats.localReused}};
 	for (const auto& [key, value]: fields) {
 		pushInteger(iState, static_cast<int64_t>(value));
 		lua_setfield(iState, -2, key);
@@ -1454,8 +1455,9 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Number of world partition cells merged into the scene.",
 		 .returns = {{"count", Integer}}},
 		{.table = "scene", .name = "get_shadow_stats", .function = guarded<luaSceneGetShadowStats>,
-		 .description = "Shadow maps of the last frame: `{cascades_drawn, cascades_reused, local_drawn, local_reused, "
-						"reasons}`, the far cascades and the still lights keeping their map for "
+		 .description = "Shadow maps of the last frame: `{cascades_drawn, cascades_reused, cascades_composed, "
+						"local_drawn, local_reused, reasons}`, `cascades_composed` counting the cascades copied to draw "
+						"the moving casters over, the far cascades and the still lights keeping their map for "
 						"`quality_shadow_cache_frames` frames while nothing they cover moves; `reasons` counts the maps by "
 						"`kept`, `every_frame`, `missing`, `settings`, `light_turned`, `fit_moved`, `casters_changed` and "
 						"`expired`.",

@@ -144,6 +144,47 @@ void evaluateVertexMorph(float3 position, float3 parentNormal, float parentValue
 	uv.x = lerp(uv.x, parentValue, morph);
 }
 
+// The three axes of each face of the planet cube: across, along and out of the face (`cubeToSphere`).
+static const float3 PLANET_FACE_RIGHT[6] = {float3(0.0f, 0.0f, -1.0f), float3(0.0f, 0.0f, 1.0f), float3(1.0f, 0.0f, 0.0f),
+											float3(1.0f, 0.0f, 0.0f),  float3(1.0f, 0.0f, 0.0f), float3(-1.0f, 0.0f, 0.0f)};
+static const float3 PLANET_FACE_UP[6] = {float3(0.0f, 1.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 0.0f, -1.0f),
+										 float3(0.0f, 0.0f, 1.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 1.0f, 0.0f)};
+static const float3 PLANET_FACE_NORMAL[6] = {float3(1.0f, 0.0f, 0.0f),  float3(-1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f),
+											 float3(0.0f, -1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f),  float3(0.0f, 0.0f, -1.0f)};
+// Depth, in metres, of an open sea: past the deepest `depth` of a liquid.
+static const float PLANET_OPEN_SEA_DEPTH = 1e8f;
+
+float3 planetFromFace(int face, float3 local) {
+	return PLANET_FACE_RIGHT[face] * local.x + PLANET_FACE_UP[face] * local.y + PLANET_FACE_NORMAL[face] * local.z;
+}
+
+// A vertex of a sea patch (`getPlanetSeaPatch`): `square` holds the centre of its chunk on the face (xy), half its side
+// (z) and its face plus six times the index of the liquid (w); `position.xy` runs from -1 to 1 over the chunk. The result
+// is that of `cubeToSphere` from the centre of the chunk, on a planet of radius 1: each difference of squares is factored,
+// so its precision is that of the size of the chunk.
+#define OWL_MATERIAL_INSTANCE_VERTEX 1
+void evaluateInstanceVertex(float4 square, inout float3 position, inout float3 normal, inout float2 uv) {
+	int code = int(square.w + 0.5f);
+	int face = code % 6;
+	float2 centre = square.xy;
+	float2 offset = position.xy * square.z;
+	float2 at = centre + offset;
+	float2 centreSquared = centre * centre;
+	float2 atSquared = at * at;
+	float2 grown = offset * (2.0f * centre + offset);
+	float2 centreRoots = sqrt(0.5f - centreSquared.yx / 6.0f);
+	float2 atRoots = sqrt(0.5f - atSquared.yx / 6.0f);
+	float centreOut = sqrt(1.0f - 0.5f * (centreSquared.x + centreSquared.y) + centreSquared.x * centreSquared.y / 3.0f);
+	float atOut = sqrt(1.0f - 0.5f * (atSquared.x + atSquared.y) + atSquared.x * atSquared.y / 3.0f);
+	float2 across = offset * atRoots - centre * (grown.yx / (6.0f * (centreRoots + atRoots)));
+	float outward = ((grown.x * atSquared.y + centreSquared.x * grown.y) / 3.0f - 0.5f * (grown.x + grown.y)) /
+					(centreOut + atOut);
+	float3 moved = float3(across, outward);
+	position = planetFromFace(face, moved);
+	normal = planetFromFace(face, float3(centre * centreRoots, centreOut) + moved);
+	uv = float2(PLANET_OPEN_SEA_DEPTH, float(code / 6));
+}
+
 // The colour of the sky the sea reflects: that of the block, or the sunlight times the optical depths over 4 pi with a
 // continuous atmosphere.
 float3 planetSkyColour() {

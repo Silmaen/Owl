@@ -206,9 +206,10 @@ void writeMapped(const AllocatedBuffer& iBuffer, const void* iData, size_t iSize
  *  through a one-shot submission.
  * @param[in] iDestination Device-local buffer (with `TRANSFER_DST` usage).
  * @param[in] iData Source bytes.
- * @param[in] iSize Number of bytes, copied at offset 0.
+ * @param[in] iSize Number of bytes.
+ * @param[in] iOffset Offset in the buffer they are copied at.
  */
-void uploadToDeviceBuffer(VkBuffer iDestination, const void* iData, VkDeviceSize iSize);
+void uploadToDeviceBuffer(VkBuffer iDestination, const void* iData, VkDeviceSize iSize, VkDeviceSize iOffset = 0);
 
 /**
  * @brief

@@ -82,6 +82,27 @@ public:
 		uint32_t baseInstance = 0;
 	};
 
+	/**
+	 * @brief
+	 *  What the culling shaders read of a pass (std430, 240 bytes): its frustum and the occlusion pyramid.
+	 */
+	struct Params {
+		/// Planes of the frustum.
+		std::array<math::vec4, 6> planes{};
+		/// Rows of the view-projection the pyramid was drawn with.
+		std::array<math::vec4, 4> viewProjectionRows{};
+		/// Items to cull.
+		uint32_t itemCount = 0;
+		/// Levels of the pyramid, 0 to leave it out.
+		uint32_t hizLevels = 0;
+		/// Width of its first level.
+		uint32_t hizWidth = 0;
+		/// Height of its first level.
+		uint32_t hizHeight = 0;
+		/// First texel of each level.
+		std::array<uint32_t, 16> levelOffsets{};
+	};
+
 	MeshCullingPass() = default;
 	/**
 	 * @brief
@@ -157,6 +178,24 @@ public:
 	[[nodiscard]] auto hasPyramid(const math::mat4& iViewProjection) const -> bool {
 		return m_pyramidLevels > 0 && m_pyramidViewProjection == iViewProjection;
 	}
+
+	/**
+	 * @brief
+	 *  Get what the culling shaders read of a pass.
+	 * @param[in] iFrustum The frustum of the pass.
+	 * @param[in] iItemCount Items to cull.
+	 * @param[in] iOcclusion True to test them against the pyramid too, when there is one.
+	 * @return The parameters, for the binding 2 of `culling.slangh`.
+	 */
+	[[nodiscard]] OWL_API auto getParams(const math::Frustum& iFrustum, uint32_t iItemCount, bool iOcclusion) const
+			-> Params;
+
+	/**
+	 * @brief
+	 *  Get the occlusion pyramid, for the binding 5 of `culling.slangh`.
+	 * @return The buffer, of one texel before the first pyramid; null without compute.
+	 */
+	[[nodiscard]] auto getPyramidBuffer() const -> const shared<gpu::StorageBuffer>& { return m_pyramid; }
 
 	/**
 	 * @brief

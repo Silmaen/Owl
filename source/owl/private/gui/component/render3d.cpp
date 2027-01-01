@@ -684,6 +684,9 @@ void renderPlanetScatter(renderer::PlanetSettings& ioSettings) {
 		resetFloat("Shadow Distance", rule.shadowDistance, defaults.shadowDistance, 1.f, 0.f, 1e6f, "%.0f m");
 		fieldTooltip("Distance from the camera within which they cast shadows, 0 for the distance of the rule.");
 		ImGui::EndDisabled();
+		resetFloat("Impostor Distance", rule.impostorDistance, defaults.impostorDistance, 1.f, 0.f, 1e6f, "%.0f m");
+		fieldTooltip("Distance from the camera past which each object is one card showing a picture of the mesh, "
+					 "without shadow; 0 for never. For dense rules seen far away, a forest for example.");
 		if (ImGui::Button("Remove"))
 			removed = index;
 		ImGui::PopID();

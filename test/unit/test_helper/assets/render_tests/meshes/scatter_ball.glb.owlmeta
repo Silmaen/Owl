@@ -1,0 +1,7 @@
+FormatVersion: 1
+Guid: 5ca77e2ba1100001
+Importer: Mesh
+Settings:
+  Lods: 2
+  LodReduction: 0.1
+  LodScreenSize: 0.08

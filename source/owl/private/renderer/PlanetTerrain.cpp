@@ -354,6 +354,12 @@ auto PlanetSettings::getSeaLiquid() const -> const PlanetLiquid& {
 	return liquids[static_cast<size_t>(seaLiquidIndex(*this))];
 }
 
+auto getPlanetOpenSeaDepth(const PlanetSettings& iSettings) -> float {
+	// Depth where the bend of `planetSceneThrough` stops growing (planet_effects.slangh).
+	constexpr float bendDepth = 4.f;
+	return std::max({bendDepth, iSettings.getSeaLiquid().depth, iSettings.waves ? iSettings.foamDepth : 0.f});
+}
+
 auto PlanetScatterRule::clamped() const -> PlanetScatterRule {
 	PlanetScatterRule out = *this;
 	const PlanetScatterRule defaults;
@@ -368,6 +374,7 @@ auto PlanetScatterRule::clamped() const -> PlanetScatterRule {
 	out.maxScale = std::max(clampFinite(maxScale, 0.001f, 1000.f, defaults.maxScale), out.minScale);
 	out.collideScale = clampFinite(collideScale, 0.f, 1000.f, defaults.collideScale);
 	out.shadowDistance = clampFinite(shadowDistance, 0.f, 1e6f, defaults.shadowDistance);
+	out.impostorDistance = clampFinite(impostorDistance, 0.f, 1e6f, defaults.impostorDistance);
 	return out;
 }
 
@@ -1379,6 +1386,13 @@ auto extendLiquidToShore(const PlanetSurface& iSurface, const std::vector<Liquid
 	return dry;
 }
 
+// The smallest depth of a grid the sea of a spherical planet covers whole, -1 for any other.
+auto getOpenSeaDepth(const PlanetSettings& iSettings, const std::span<const LiquidPoint> iGrid) -> float {
+	if (!iSettings.shape.isSphere() || !std::ranges::all_of(iGrid, &LiquidPoint::sea))
+		return -1.f;
+	return std::ranges::min(iGrid, {}, &LiquidPoint::depth).depth;
+}
+
 // Liquid surfaces of a chunk grid, the current of the liquid as a tilt of their normals; a dry vertex by the liquid has a negative depth, so the shore is cut at zero.
 void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 						 const std::span<const math::vec3d> iPoints, const std::span<const float> iValues,
@@ -1390,6 +1404,7 @@ void buildLiquidSurfaces(const PlanetSurface& iSurface, PlanetChunkMesh& ioMesh,
 	const uint32_t side = res + 1;
 	if (side == 0)// The largest resolution wraps around: no grid to cut.
 		return;
+	ioMesh.openSeaDepth = getOpenSeaDepth(iSurface.getSettings(), grid);
 	const auto at = [&grid, side](const uint32_t iI, const uint32_t iJ) -> LiquidPoint& {
 		return grid[static_cast<size_t>(iJ) * side + iI];
 	};
@@ -1588,6 +1603,39 @@ auto buildPlanetChunk(const PlanetSurface& iSurface, const PlanetChunkKey& iKey)
 	// The geomorph moves a vertex toward its parent surface by at most the relief the chunk spans.
 	mesh.extent = static_cast<double>(std::sqrt(extent)) + (mesh.radiusRange.y() - mesh.radiusRange.x());
 	return mesh;
+}
+
+auto buildPlanetSeaPatch(const uint32_t iResolution, std::vector<uint32_t>& oIndices) -> std::vector<Mesh3DVertex> {
+	const uint32_t side = iResolution + 1;
+	const auto coordinate = [iResolution](const uint32_t iIndex) -> float {
+		return -1.f + 2.f * static_cast<float>(iIndex) / static_cast<float>(std::max(iResolution, 1u));
+	};
+	std::vector<Mesh3DVertex> vertices;
+	vertices.reserve(size_t{side} * side);
+	oIndices.clear();
+	oIndices.reserve(size_t{6} * iResolution * iResolution);
+	for (uint32_t j = 0; j < side; ++j)
+		for (uint32_t i = 0; i < side; ++i)
+			vertices.push_back({.position = {coordinate(i), coordinate(j), 0.f},
+								.normal = {0.f, 0.f, 1.f},
+								.uv = {0.f, 0.f},
+								.textureIndex = 1,
+								.tileRect = {0.f, 0.f, 1.f, 1.f},
+								.ao = 1.f});
+	for (uint32_t j = 0; j < iResolution; ++j) {
+		for (uint32_t i = 0; i < iResolution; ++i) {
+			const uint32_t a = j * side + i;
+			oIndices.insert(oIndices.end(), {a, a + 1, a + side + 1, a, a + side + 1, a + side});
+		}
+	}
+	return vertices;
+}
+
+auto getPlanetSeaPatch(const PlanetChunkKey& iKey, const uint32_t iLiquid) -> math::vec4 {
+	const auto [u0, v0, u1, v1] = chunkRect(iKey);
+	return {static_cast<float>((u0 + u1) * 0.5), static_cast<float>((v0 + v1) * 0.5),
+			static_cast<float>((u1 - u0) * 0.5),
+			static_cast<float>(uint32_t{iKey.face} + uint32_t{g_planetFaces} * iLiquid)};
 }
 
 auto isPlanetChunkInView(const math::Frustum& iFrustum, const math::vec3d& iCentre, const double iRadius) -> bool {
@@ -2012,6 +2060,7 @@ void PlanetTerrain::setSurface(const shared<const PlanetSurface>& iSurface) {
 	m_colorRamp.reset();
 	m_layerTable.reset();
 	m_layerRules.reset();
+	m_seaPatch.reset();
 	m_relief.reset();
 	m_reliefSide = 0;
 	m_reliefRequested = false;
@@ -2159,7 +2208,8 @@ void PlanetTerrain::update(Renderer& ioRenderer, const math::vec3d& iEye, const 
 							  .liquid = chunk->gpuLiquid,
 							  .center = chunk->mesh.center,
 							  .key = chunk->mesh.key,
-							  .extent = chunk->mesh.extent});
+							  .extent = chunk->mesh.extent,
+							  .openSeaDepth = chunk->mesh.openSeaDepth});
 	}
 	std::erase_if(m_cache, [this](const auto& iEntry) -> bool {
 		return iEntry.second.mesh.key.level > 0 && m_frame - iEntry.second.lastUsed > g_cacheFrames;
@@ -2235,6 +2285,13 @@ void PlanetTerrain::makeShadingTables() {
 		m_layerRules = makeLayerRules(mp_renderer->getDevice(), settings, m_surface->getSeed());
 	if (!settings.layered && !m_colorRamp)
 		m_colorRamp = makeColorRamp(mp_renderer->getDevice(), settings);
+	// WebGPU draws without the terrain shader, which places the patches.
+	if (!m_seaPatch && settings.seabed && settings.ocean && settings.hasSea() && settings.shape.isSphere() &&
+		mp_renderer->getDevice().getApi() != gpu::RenderAPI::Type::WebGpu) {
+		std::vector<uint32_t> indices;
+		const auto vertices = buildPlanetSeaPatch(settings.chunkResolution, indices);
+		m_seaPatch = mp_renderer->get3D().createMesh(vertices, indices);
+	}
 }
 
 namespace {

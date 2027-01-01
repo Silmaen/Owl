@@ -17,6 +17,7 @@
 #include "renderer/Material.h"
 #include "renderer/utils/MeshCullingPass.h"
 #include "renderer/utils/PolylinePass.h"
+#include "renderer/utils/ScatterCullingPass.h"
 
 #include <algorithm>
 #include <array>
@@ -96,6 +97,7 @@ struct FrameData {
 	shared<gpu::StorageBuffer> skinBuffer;
 	uint32_t skinCapacity = 0;
 	utils::MeshCullingPass culling;
+	utils::ScatterCullingPass scatter;
 	utils::PolylinePass polylines;
 	RendererMesh::Statistics stats;
 };
@@ -125,14 +127,14 @@ static void queueOpaque(FrameData& ioData, const Renderer3D::MeshHandle& iMesh, 
 						const math::mat4& iModel, const shared<gpu::Texture2D>& iTexture,
 						const MeshDrawParams& iParams) {
 	auto& data = ioData;
-	data.opaque.push_back(OpaqueDraw{
-			.mesh = iMesh,
-			.material = iParams.material,
-			.texture = iParams.material == nullptr ? iTexture : nullptr,
-			.instance = {.model = iModel,
-						 .tint = iParams.tint,
-						 .ids = {iParams.entityId, iParams.flatDepth ? 1 : 0, iParams.vertexEntityIds ? 1 : 0, 0}},
-			.box = worldBox(iResource, iModel)});
+	data.opaque.push_back(OpaqueDraw{.mesh = iMesh,
+									 .material = iParams.material,
+									 .texture = iParams.material == nullptr ? iTexture : nullptr,
+									 .instance = {.model = iModel,
+												  .tint = iParams.tint,
+												  .ids = {iParams.entityId, iParams.flatDepth ? 1 : 0,
+														  iParams.vertexEntityIds ? 1 : 0, iParams.atlasTile}},
+									 .box = worldBox(iResource, iModel)});
 }
 
 static void pushGroup(FrameData& ioData, DrawGroup iGroup) {
@@ -236,6 +238,30 @@ static void flushOpaque(FrameData& ioData) {
 	data.copyBoxes.clear();
 }
 
+// Chooses the scattered objects on the GPU and draws them, one indirect call per submesh and level of detail.
+static void flushScatter(FrameData& ioData) {
+	OWL_PROFILE_FUNCTION()
+
+	auto& scatter = ioData.scatter;
+	if (!scatter.isGpu() || scatter.getDraws().empty())
+		return;
+	auto& renderer = (*ioData.renderer).get3D();
+	const math::mat4 viewProjection = renderer.getViewProjection();
+	const bool occlusion = !renderer.isShadowPass() && ioData.culling.hasPyramid(viewProjection);
+	if (!scatter.cull(math::Frustum::fromViewProjection(viewProjection), occlusion))
+		return;
+	const auto draws = scatter.getDraws();
+	for (size_t index = 0; index < draws.size(); ++index)
+		renderer.drawMeshIndirect(draws[index].mesh,
+								  {.instances = scatter.getInstanceBuffer(),
+								   .visible = scatter.getVisibleBuffer(),
+								   .visibleBase = draws[index].visibleBase},
+								  scatter.getCommandBuffer(), static_cast<uint32_t>(index), {},
+								  {.material = draws[index].material});
+	ioData.stats.instancedBatchCount += static_cast<uint32_t>(draws.size());
+	ioData.stats.opaqueDrawCount += scatter.getObjectCount();
+}
+
 // Uploads the palettes of the pass in one buffer; false when there is none.
 static auto uploadSkin(FrameData& ioData) -> bool {
 	auto& data = ioData;
@@ -288,11 +314,13 @@ RendererMesh::~RendererMesh() = default;
 
 void RendererMesh::init() {
 	mp_data->culling.init(m_renderer.getDevice());
+	mp_data->scatter.init(m_renderer.getDevice(), mp_data->culling);
 	mp_data->polylines.init(m_renderer.getDevice());
 }
 
 void RendererMesh::shutdown() {
 	auto& data = *mp_data;
+	data.scatter.shutdown();
 	data.culling.shutdown();
 	data.polylines.shutdown();
 	data.instanceBuffer.reset();
@@ -324,6 +352,7 @@ void RendererMesh::beginScene(const Camera& iCamera, const MeshLayerConfig& iCon
 	data.copyBoxes.clear();
 	data.skinned.clear();
 	data.skinMatrices.clear();
+	data.scatter.clear();
 	data.polylines.begin(iCamera.getProjection(), iCamera.getView(),
 						 iCamera.isCubeFace() ? ClipSpace::OpenGl : getClipSpace(m_renderer.getDevice()));
 	data.stats = {};
@@ -333,6 +362,7 @@ void RendererMesh::endScene() {
 	OWL_PROFILE_FUNCTION()
 
 	flushOpaque(*mp_data);
+	flushScatter(*mp_data);
 	auto& data = *mp_data;
 	const bool skin = uploadSkin(*mp_data);
 	if (skin)
@@ -468,6 +498,12 @@ void RendererMesh::drawSubmesh(MeshResource& ioMesh, const size_t iSubmesh, cons
 
 void RendererMesh::drawSubmeshCopies(MeshResource& ioMesh, const size_t iSubmesh, const size_t iLod,
 									 const std::span<const math::mat4> iModels, const MeshDrawParams& iParams) {
+	drawSubmeshCopies(ioMesh, iSubmesh, iLod, iModels, {}, iParams);
+}
+
+void RendererMesh::drawSubmeshCopies(MeshResource& ioMesh, const size_t iSubmesh, const size_t iLod,
+									 const std::span<const math::mat4> iModels, const std::span<const int32_t> iTiles,
+									 const MeshDrawParams& iParams) {
 	if (iModels.empty())
 		return;
 	auto& renderer = m_renderer.get3D();
@@ -486,10 +522,12 @@ void RendererMesh::drawSubmeshCopies(MeshResource& ioMesh, const size_t iSubmesh
 	data.copiesDraws.push_back({.group = {.mesh = mesh, .material = iParams.material, .texture = nullptr},
 								.first = static_cast<uint32_t>(data.copies.size()),
 								.count = count});
-	const std::array<int32_t, 4> ids{iParams.entityId, iParams.flatDepth ? 1 : 0, iParams.vertexEntityIds ? 1 : 0, 0};
-	for (const auto& model: iModels) {
-		data.copies.push_back({.model = model, .tint = iParams.tint, .ids = ids});
-		data.copyBoxes.push_back(worldBox(ioMesh, model));
+	std::array<int32_t, 4> ids{iParams.entityId, iParams.flatDepth ? 1 : 0, iParams.vertexEntityIds ? 1 : 0,
+							   iParams.atlasTile};
+	for (size_t index = 0; index < iModels.size(); ++index) {
+		ids[3] = index < iTiles.size() ? iTiles[index] : iParams.atlasTile;
+		data.copies.push_back({.model = iModels[index], .tint = iParams.tint, .ids = ids});
+		data.copyBoxes.push_back(worldBox(ioMesh, iModels[index]));
 	}
 	if (renderer.isShadowPass())
 		return;
@@ -506,6 +544,8 @@ void RendererMesh::buildOcclusion(const shared<gpu::Texture2D>& iDepth, const ma
 }
 
 void RendererMesh::clearOcclusion() { mp_data->culling.clearPyramid(); }
+
+auto RendererMesh::getScatter() -> utils::ScatterCullingPass& { return mp_data->scatter; }
 
 auto RendererMesh::getStatistics() -> Statistics { return mp_data->stats; }
 

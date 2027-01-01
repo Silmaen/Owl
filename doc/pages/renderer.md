@@ -912,6 +912,16 @@ flowchart LR
   on their own: the culling of a frame runs before its draws, so the depth of the frame does not exist yet.
   `mesh_culling` then drops the instances whose projected box lies behind the farthest occluder depth of the texels it
   covers, at most 2 × 2 at the level picked for its size; boxes crossing the camera plane are kept.
+- **Scattered objects**: the objects of the scatter cells of the planets are uploaded once, in the frame of their
+  planet (`renderer::utils::ScatterCullingPass`, `StorageBuffer::createPersistent`). Each pass sends the pose of the
+  planets and the place of each cell from the view origin; `scatter_culling.slang` tests the reach, the frustum and the
+  occlusion pyramid, picks the level of detail, writes the `MeshInstance` records and fills one indirect command per
+  submesh and level. A cell far enough for its objects to share a level gets it from the CPU (`getScatterLevels`).
+  Past the `impostorDistance` of its rule an object is instead a card of the impostor atlas of the mesh (below), all the
+  cards of a rule in one more command.
+  Without compute, and for the meshes that blend, `scene::render::ScatterModels` computes the same matrices and cards on the
+  CPU.
+  `culling.slangh` holds the tests shared with `mesh_culling`.
 - **Spatial indexes**: `Scene` keeps two `data::geometry::LooseOctree`s (`getMeshSpatialIndex` for `MeshRenderer`
   entities, `getSpriteSpatialIndex` for `SpriteRenderer` and `AnimatedSpriteRenderer`), refiled when the world matrix
   or the mesh changes; the mesh pass and the 2D sprite loop skip entities outside the frustum of the current
@@ -935,10 +945,12 @@ flowchart LR
   on 3 rows of elevation, each an orthographic view of the base colours without light, in a cell of 128 x 128 texels.
   Identical assemblies (the same meshes, materials, tints, places of their parts and layer) share one atlas. Each frame,
   before the passes, the card of each far assembly takes the cell nearest to the direction of the camera in the frame of
-  its root and is laid in that cell's plane, turned with the root; the cards of an atlas form one mesh drawn with an
-  alpha-masked material sampling the atlas, lit by the lights of the scene as a rounded volume (the emissive parts do
-  not glow at that distance), one draw for all of them, each card carrying the entity id of its
-  root for picking. The parts of an impostor are not drawn, in shadow passes neither. `Scene::getCullingStatistics`
+  its root and is laid in that cell's plane, turned with the root; the cards of an atlas are instances of one quad drawn
+  with an alpha-masked material sampling the atlas, lit by the lights of the scene as a rounded volume (the emissive
+  parts do not glow at that distance), one draw for all of them, each instance carrying its cell
+  (`MeshDrawParams::atlasTile`, `MeshInstance::ids.w`) and the entity id of its root for picking. The atlas
+  (`renderer::utils::ImpostorAtlas`) also serves the scattered objects, in cells of 64 x 64 texels, one atlas per mesh
+  (`Scene::getCullingStatistics`, `scatterAtlases`). The parts of an impostor are not drawn, in shadow passes neither. `Scene::getCullingStatistics`
   reports `impostors` and `impostorDraws`. 200 identical assemblies of ten parts 2 km away (`owl_bench`
   `assembly/frame`, Null backend) take 1 instanced draw in place of 600; the frame takes 0.32 ms of CPU against 0.38 ms,
   every part being still checked for a change.

@@ -56,6 +56,24 @@ auto spinningPlanet(const double iAngle) -> ShadowBody {
 			.radius = 1e5};
 }
 
+// No map is drawn for its age within a test.
+const ShadowCachePolicy g_patient{.refreshFrames = 30};
+// A box in front of the camera that only the last cascade covers.
+const math::box3f g_ahead{{-1.f, 0.f, -151.f}, {1.f, 2.f, -149.f}};
+constexpr uint32_t g_rocket = 7;
+
+// A cache whose cascades were drawn, updated with changes a frame at a time under a still camera.
+struct StillView {
+	ShadowCascadeCache cache;
+	ShadowCascades cascades = fit(cameraAt({0.f, 2.f, 0.f}));
+
+	StillView() { std::ignore = update({}); }
+
+	auto update(const ShadowChanges& iChanges) -> ShadowRedraw {
+		return cache.update(cascades, g_down, g_size, {}, iChanges, g_patient)[3];
+	}
+};
+
 }// namespace
 
 TEST(ShadowCache, aDisabledPolicyDrawsEveryCascade) {
@@ -360,4 +378,123 @@ TEST(ShadowCache, aTurnInPlaceIsADrift) {
 	EXPECT_LE(change.shift, 0.25f);
 	// A caster that appeared tells no drift.
 	EXPECT_LT(measureShadowMove({.local = move.local}, {}, {}, {}, {}).shift, 0.f);
+}
+
+TEST(ShadowCache, aMovingCasterIsDrawnOverTheKeptMap) {
+	StillView view;
+	EXPECT_EQ(view.cache.getOverlay(0), ShadowOverlay::Merged);
+	const std::array fast{ShadowChange{.box = g_ahead, .shift = 5.f, .caster = g_rocket}};
+	// It leaves the map once, then the map stands while it moves.
+	EXPECT_EQ(view.update({.boxes = fast}), ShadowRedraw::CastersChanged);
+	EXPECT_EQ(view.cache.getOverlay(3), ShadowOverlay::Drawn);
+	EXPECT_TRUE(view.cache.isDrawnOver(g_rocket, 3));
+	EXPECT_FALSE(view.cache.isDrawnOver(g_rocket + 1, 3));
+	EXPECT_EQ(view.update({.boxes = fast}), ShadowRedraw::Kept);
+	EXPECT_EQ(view.cache.getOverlay(3), ShadowOverlay::Drawn);
+	EXPECT_EQ(view.cache.getOverlay(1), ShadowOverlay::None);
+	// Standing still it costs no copy, then the map takes it back.
+	EXPECT_EQ(view.update({}), ShadowRedraw::Kept);
+	EXPECT_EQ(view.cache.getOverlay(3), ShadowOverlay::Kept);
+	uint32_t rest = 1;
+	while (rest < 29 && view.update({}) == ShadowRedraw::Kept) ++rest;
+	EXPECT_GT(rest, 10u);
+	EXPECT_LT(rest, 29u);
+	EXPECT_EQ(view.cache.getOverlay(3), ShadowOverlay::None);
+	EXPECT_FALSE(view.cache.isDrawnOver(g_rocket, 3));
+}
+
+TEST(ShadowCache, aCasterThatArrivesAndLeavesDrawsNoMapAgain) {
+	StillView view;
+	const std::array arrival{ShadowChange{.box = g_ahead, .caster = g_rocket, .kind = ShadowChangeKind::Arrived}};
+	EXPECT_EQ(view.update({.boxes = arrival}), ShadowRedraw::Kept);
+	EXPECT_EQ(view.cache.getOverlay(3), ShadowOverlay::Drawn);
+	const std::array leaving{ShadowChange{.box = g_ahead, .caster = g_rocket, .kind = ShadowChangeKind::Left}};
+	EXPECT_EQ(view.update({.boxes = leaving}), ShadowRedraw::Kept);
+	EXPECT_EQ(view.cache.getOverlay(3), ShadowOverlay::None);
+	// One the map holds takes its shadow along.
+	EXPECT_EQ(view.update({.boxes = leaving}), ShadowRedraw::CastersChanged);
+	// One that stays gets its place in the map.
+	EXPECT_EQ(view.update({.boxes = arrival}), ShadowRedraw::Kept);
+	EXPECT_EQ(view.update({}), ShadowRedraw::CastersChanged);
+	EXPECT_EQ(view.cache.getOverlay(3), ShadowOverlay::None);
+}
+
+TEST(ShadowCache, aMapIsDrawnWholeWhenNothingRestsOrWhenItDoesNotLast) {
+	StillView moving;
+	const std::array fast{ShadowChange{.box = g_ahead, .shift = 5.f, .caster = g_rocket}};
+	for (int frame = 0; frame < 3; ++frame) {
+		EXPECT_EQ(moving.update({.boxes = fast, .casterCount = 1}), ShadowRedraw::CastersChanged);
+		EXPECT_EQ(moving.cache.getOverlay(3), ShadowOverlay::Merged);
+	}
+	// The ground changes every frame beside the rocket.
+	StillView unstable;
+	const std::array both{fast[0], ShadowChange{.box = g_ahead}};
+	for (int frame = 0; frame < 3; ++frame) {
+		EXPECT_EQ(unstable.update({.boxes = both}), ShadowRedraw::CastersChanged);
+		EXPECT_EQ(unstable.cache.getOverlay(3), ShadowOverlay::Merged);
+	}
+	// The ground rests again: the rocket leaves the map.
+	EXPECT_EQ(unstable.update({.boxes = fast}), ShadowRedraw::CastersChanged);
+	EXPECT_EQ(unstable.cache.getOverlay(3), ShadowOverlay::Drawn);
+}
+
+TEST(ShadowCache, animatedCastersAreDrawnOverTheKeptMap) {
+	StillView view;
+	const std::array smoke{ShadowChange{.box = g_ahead, .kind = ShadowChangeKind::Animated}};
+	for (int frame = 0; frame < 2; ++frame) {
+		EXPECT_EQ(view.update({.boxes = smoke}), ShadowRedraw::Kept);
+		EXPECT_EQ(view.cache.getOverlay(3), ShadowOverlay::Drawn);
+	}
+	EXPECT_EQ(view.update({}), ShadowRedraw::Kept);
+	EXPECT_EQ(view.cache.getOverlay(3), ShadowOverlay::None);
+}
+
+TEST(ShadowCache, aSmallTurnOfTheLightDrawsTheFarCascadesInTurn) {
+	ShadowCascadeCache cache;
+	const auto cascades = fit(cameraAt({0.f, 2.f, 0.f}));
+	std::ignore = cache.update(cascades, g_down, g_size, {}, {}, g_patient);
+	const math::vec3 turned{std::sin(0.006f), -std::cos(0.006f), 0.f};
+	const auto stepped = fit(cameraAt({0.5f, 2.f, 0.f}));
+	for (uint32_t frame = 1; frame < 4; ++frame) {
+		const auto decision = cache.update(stepped, turned, g_size, {}, {}, g_patient);
+		for (uint32_t index = 1; index < 4; ++index) {
+			EXPECT_EQ(decision[index], index == frame ? ShadowRedraw::LightTurned : ShadowRedraw::Kept);
+			// A cascade that waits is sampled with the fit its map was drawn with.
+			const auto& drawn = (index <= frame ? stepped : cascades).cascades[index];
+			EXPECT_LT((cache.getCascade(index, {}).center - drawn.center).norm(), 1e-4f);
+		}
+	}
+}
+
+TEST(ShadowCache, twoFramesKeepOneFarRedrawAFrame) {
+	ShadowCascadeCache cache;
+	const ShadowCachePolicy high{.refreshFrames = 2};
+	const auto cascades = fit(cameraAt({0.f, 2.f, 0.f}));
+	std::ignore = cache.update(cascades, g_down, g_size, {}, {}, high);
+	std::ignore = cache.update(cascades, g_down, g_size, {}, {}, high);
+	std::array<uint32_t, 4> redraws{};
+	for (uint32_t frame = 0; frame < 9; ++frame) {
+		const auto decision = cache.update(cascades, g_down, g_size, {}, {}, high);
+		uint32_t far = 0;
+		for (uint32_t index = 1; index < 4; ++index)
+			if (decision[index] != ShadowRedraw::Kept) {
+				++far;
+				++redraws[index];
+			}
+		EXPECT_EQ(far, 1u);
+	}
+	EXPECT_EQ(redraws, (std::array<uint32_t, 4>{0, 3, 3, 3}));
+}
+
+TEST(ShadowCache, aCasterOfSeveralPartsIsFollowedAsOne) {
+	StillView view;
+	// The far part turns fast out of every map, the near one slowly in the last.
+	const float texel = view.cascades.cascades[3].texelWorldSize;
+	const math::box3f outside{{5000.f, 0.f, 5000.f}, {5001.f, 1.f, 5001.f}};
+	const std::array parts{ShadowChange{.box = g_ahead, .shift = 0.001f * texel, .caster = g_rocket},
+						   ShadowChange{.box = outside, .shift = 5.f, .caster = g_rocket}};
+	EXPECT_EQ(view.update({.boxes = parts}), ShadowRedraw::Kept);
+	// The map holds the near part: it is not drawn over it too.
+	EXPECT_FALSE(view.cache.isDrawnOver(g_rocket, 3));
+	EXPECT_TRUE(view.cache.isDrawnOver(g_rocket, 1));
 }

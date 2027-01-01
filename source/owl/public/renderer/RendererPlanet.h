@@ -129,6 +129,10 @@ public:
 		uint32_t planets = 0;
 		/// Terrain chunks drawn.
 		uint32_t chunks = 0;
+		/// Of those, the chunks of open sea whose liquid surface is an instance of the shared grid.
+		uint32_t seaPatches = 0;
+		/// Instanced draws of those patches.
+		uint32_t seaDraws = 0;
 		/// Terrain chunks left out of the view of their pass (the camera or a shadow cascade).
 		uint32_t culledChunks = 0;
 		/// Atmosphere shells drawn.

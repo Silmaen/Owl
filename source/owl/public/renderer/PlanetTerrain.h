@@ -180,6 +180,12 @@ struct OWL_API PlanetScatterRule {
 	bool castShadows = true;
 	/// Distance from the camera, in metres, within which they cast shadows (0 for `distance`).
 	float shadowDistance = 0.f;
+	/**
+	 * @brief
+	 *  Distance from the camera, in metres, past which an object is drawn as an impostor: one card showing a picture of
+	 *  the mesh, casting no shadow. 0 for never; a mesh that blends never does.
+	 */
+	float impostorDistance = 0.f;
 
 	/**
 	 * @brief
@@ -922,6 +928,15 @@ constexpr uint32_t g_planetLayerTableWidth = g_planetLiquidTableStart + g_planet
 [[nodiscard]] OWL_API auto buildPlanetLiquidTable(const PlanetSettings& iSettings)
 		-> std::array<float, size_t{4} * g_planetLiquidTableWidth>;
 
+/**
+ * @brief
+ *  Depth from which the sea of a planet looks the same whatever its depth: past the one where its liquid takes its deep
+ *  colour, the foam of its shores and the bend of the view through its waves.
+ * @param[in] iSettings The planet settings.
+ * @return The depth, in metres.
+ */
+[[nodiscard]] OWL_API auto getPlanetOpenSeaDepth(const PlanetSettings& iSettings) -> float;
+
 /// Texels the ground layers take in the rules table: colour, altitude, slope, latitude and noise.
 constexpr uint32_t g_planetLayerRuleTexels = 7;
 /// Texels of the rules table the terrain shader reads: two header texels, then those of each layer.
@@ -1501,6 +1516,12 @@ struct OWL_API PlanetChunkMesh {
 	std::vector<Mesh3DVertex> liquidVertices;
 	/// Triangles of the liquid surfaces.
 	std::vector<uint32_t> liquidIndices;
+	/**
+	 * @brief
+	 *  Smallest depth of the sea over the chunk, in metres, when the sea of a spherical planet covers every vertex: its
+	 *  liquid surface is then the grid of `buildPlanetSeaPatch`. Negative otherwise.
+	 */
+	float openSeaDepth = -1.f;
 };
 
 /**
@@ -1513,6 +1534,26 @@ struct OWL_API PlanetChunkMesh {
  */
 [[nodiscard]] OWL_API auto buildPlanetChunk(const PlanetSurface& iSurface, const PlanetChunkKey& iKey)
 		-> PlanetChunkMesh;
+
+/**
+ * @brief
+ *  The grid every chunk of open sea is drawn with, in the triangles of its liquid surface: the vertex stage of the planet
+ *  terrain places it on the sphere from the values of `getPlanetSeaPatch`.
+ * @param[in] iResolution Quads along a side (`PlanetSettings::chunkResolution`).
+ * @param[out] oIndices The triangles, counter-clockwise seen from outside the planet.
+ * @return The vertices, `position.x` and `position.y` from -1 to 1 over the chunk.
+ */
+[[nodiscard]] OWL_API auto buildPlanetSeaPatch(uint32_t iResolution, std::vector<uint32_t>& oIndices)
+		-> std::vector<Mesh3DVertex>;
+
+/**
+ * @brief
+ *  Where the vertex stage places the grid of a chunk of open sea, the values an instance carries in place of its tint.
+ * @param[in] iKey The chunk.
+ * @param[in] iLiquid Index of the liquid of the sea in the liquid table.
+ * @return The centre of the chunk on its face (x, y), half its side there (z), its face plus six times the liquid (w).
+ */
+[[nodiscard]] OWL_API auto getPlanetSeaPatch(const PlanetChunkKey& iKey, uint32_t iLiquid) -> math::vec4;
 
 /**
  * @brief
@@ -1600,6 +1641,8 @@ public:
 		PlanetChunkKey key;
 		/// Radius of the sphere about `center` holding the chunk, in metres (`PlanetChunkMesh::extent`).
 		double extent = 0.0;
+		/// Smallest depth of the sea covering the whole chunk, negative without one (`PlanetChunkMesh::openSeaDepth`).
+		float openSeaDepth = -1.f;
 	};
 
 	/// Counters of the last update.
@@ -1727,6 +1770,15 @@ public:
 	 * @return The texture, or null for a planet drawn by the colour ramp.
 	 */
 	[[nodiscard]] auto getLayerRules() const -> const shared<gpu::Texture2D>& { return m_layerRules; }
+
+	/**
+	 * @brief
+	 *  The grid the chunks of open sea are instances of (`buildPlanetSeaPatch`), created with the other GPU resources on
+	 *  an update.
+	 * @return The mesh, null without a sea over a seabed, on a planet that is no sphere, or where the backend does not
+	 *  run the terrain shader (WebGPU, Null): those draw the liquid mesh of each chunk.
+	 */
+	[[nodiscard]] auto getSeaPatch() const -> const Renderer3D::MeshHandle& { return m_seaPatch; }
 
 	/**
 	 * @brief
@@ -1864,7 +1916,8 @@ private:
 
 	/**
 	 * @brief
-	 *  Make the shading tables the settings need (colour ramp, layer table and rules) on a GPU backend.
+	 *  Make what the chunks share on a GPU backend: the shading tables the settings need (colour ramp, layer table and
+	 *  rules) and the grid of the sea patches.
 	 */
 	void makeShadingTables();
 
@@ -1911,6 +1964,8 @@ private:
 	shared<gpu::Texture2D> m_layerTable;
 	/// Rules table of the ground layers of a layered planet.
 	shared<gpu::Texture2D> m_layerRules;
+	/// Grid the chunks of open sea are instances of.
+	Renderer3D::MeshHandle m_seaPatch;
 	/// Relief map of the ground normals.
 	shared<gpu::Texture2D> m_relief;
 	/// Texels along a face of the relief map.

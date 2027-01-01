@@ -130,11 +130,13 @@ TEST(PlanetScatter, TheRulesAreClamped) {
 								 .maxAltitude = 0.2f,
 								 .layers = {},
 								 .minScale = 3.f,
-								 .maxScale = 1.f};
+								 .maxScale = 1.f,
+								 .impostorDistance = -5.f};
 	const auto clamped = rule.clamped();
 	EXPECT_FLOAT_EQ(clamped.density, 0.f);
 	EXPECT_LE(clamped.minAltitude, clamped.maxAltitude);
 	EXPECT_LE(clamped.minScale, clamped.maxScale);
+	EXPECT_FLOAT_EQ(clamped.impostorDistance, 0.f);
 	PlanetSettings settings;
 	settings.scatter.assign(20, rule);
 	EXPECT_EQ(settings.clamped().scatter.size(), g_planetMaxScatterRules);
@@ -261,6 +263,7 @@ TEST(PlanetScatter, ACellIsPlacedOnceAndSharedByTheRulesPlacingTheSame) {
 	auto solid = rule;
 	solid.collide = true;
 	solid.castShadows = false;
+	solid.impostorDistance = 50.f;
 	EXPECT_EQ(findScatterCell(surface, solid, cells.front()), found.front());
 	auto reseeded = rule;
 	reseeded.seed = 6;

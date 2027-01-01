@@ -23,6 +23,10 @@
 #include <span>
 #include <utility>
 
+namespace owl::renderer::utils {
+class ScatterCullingPass;
+}// namespace owl::renderer::utils
+
 namespace owl::renderer {
 class Renderer;
 
@@ -220,6 +224,19 @@ public:
 
 	/**
 	 * @brief
+	 *  Queue many copies of one submesh, each with its tile of an atlas, in one instanced draw when opaque.
+	 * @param[in,out] ioMesh The mesh resource.
+	 * @param[in] iSubmesh Index of the submesh.
+	 * @param[in] iLod Level of detail (`MeshResource::selectLod`), 0 for the full mesh.
+	 * @param[in] iModels The model (object-to-world) matrix of each copy.
+	 * @param[in] iTiles Tile of each copy (`MeshDrawParams::atlasTile`); a copy without one takes that of `iParams`.
+	 * @param[in] iParams Tint, entity id and material of the copies (the material must live until `endScene`).
+	 */
+	void drawSubmeshCopies(MeshResource& ioMesh, size_t iSubmesh, size_t iLod, std::span<const math::mat4> iModels,
+						   std::span<const int32_t> iTiles, const MeshDrawParams& iParams);
+
+	/**
+	 * @brief
 	 *  Add a palette of skin matrices to the pass, for the skinned draws of one entity.
 	 * @param[in] iMatrices The skin matrices (`data::animation::Skeleton::computeSkinMatrices`).
 	 * @return The first matrix of the palette, given to `drawSkinnedSubmesh`.
@@ -254,6 +271,13 @@ public:
 	 *  Forget the occlusion pyramid (at the start of a frame).
 	 */
 	void clearOcclusion();
+
+	/**
+	 * @brief
+	 *  Get the pass drawing the scattered objects of the planets at `endScene`, the scene queues them in (engine use).
+	 * @return The pass, its queue emptied by `beginScene`.
+	 */
+	[[nodiscard]] auto getScatter() -> utils::ScatterCullingPass&;
 
 	/**
 	 * @brief

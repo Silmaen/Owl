@@ -18,6 +18,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -29,7 +30,7 @@ namespace owl::renderer {
  *
  * A far cascade of a directional light, or the map of a spot or point light, is kept while its light, its fit and the
  * casters it covers stay; it is drawn again when it is older than `refreshFrames`, at most `refreshBudget` maps a
- * frame for their age so the redraws spread over the frames. The first cascade is drawn every frame.
+ * frame so the redraws spread over the frames. The first cascade is drawn every frame.
  */
 struct OWL_API ShadowCachePolicy {
 	/// Frames a kept map lives before it is drawn again; 1 or less draws every map every frame (no cache).
@@ -38,7 +39,7 @@ struct OWL_API ShadowCachePolicy {
 	float maxLightTurn = 0.005f;
 	/// Share the far cascades grow by, so a kept one still covers the slice of a camera that moved a little.
 	float coverageMargin = 0.1f;
-	/// Maps drawn again for their age in one frame at most, per view.
+	/// Maps drawn again in turn (an age, a small turn of the light, a small drift) in one frame at most, per view.
 	uint32_t refreshBudget = 1;
 	/// Texels of a map its casters may drift, added over the frames it is kept, before it is drawn again.
 	float maxDriftTexels = 0.5f;
@@ -177,6 +178,20 @@ struct ShadowAnchor {
 											const ShadowPose& iAnchorDrawn, const ShadowPose& iAnchorNow,
 											const math::vec3d& iCentre, double iRadius) -> double;
 
+/// Key of a change that names no mesh caster.
+constexpr uint32_t g_noShadowCaster = std::numeric_limits<uint32_t>::max();
+
+/**
+ * @brief
+ *  What a change of a caster tells.
+ */
+enum struct ShadowChangeKind : uint8_t {
+	Changed,///< It moved, changed in place, or left the place of the box.
+	Arrived,///< It appeared: no map holds it yet.
+	Left,///< It went away.
+	Animated///< It changes every frame and is drawn over the kept cascades (particles, volumes).
+};
+
 /**
  * @brief
  *  A caster that changed in a frame: the box of its old and new places, and how far it moved.
@@ -186,6 +201,10 @@ struct ShadowChange {
 	math::box3f box;
 	/// Drift from the anchor this frame (`measureShadowMove`), or -1 when it appeared, went away or changed in place.
 	float shift = -1.f;
+	/// The mesh caster, the same from frame to frame, `g_noShadowCaster` for one that cannot be drawn apart.
+	uint32_t caster = g_noShadowCaster;
+	/// What the change tells.
+	ShadowChangeKind kind = ShadowChangeKind::Changed;
 };
 
 /**
@@ -201,6 +220,10 @@ struct ShadowMove {
 	math::box3f local;
 	/// Whether only its matrix changed; false when it appeared, went away or changed in place.
 	bool moved = false;
+	/// The mesh caster, the same from frame to frame.
+	uint32_t caster = g_noShadowCaster;
+	/// What the change tells.
+	ShadowChangeKind kind = ShadowChangeKind::Changed;
 };
 
 /**
@@ -235,8 +258,10 @@ struct ShadowChanges {
 	std::span<const ShadowBody> bodies{};
 	/// The frame the cascades ride this frame (the maps of local lights stay in the world).
 	ShadowAnchor anchor{};
-	/// A caster changed where no box tells (animated particles or volumes, voxel meshes): every kept map is stale.
+	/// A caster changed where no box tells (a visibility, voxel meshes): every kept map is stale.
 	bool everything = false;
+	/// Mesh casters of the scene when nothing else casts, 0 otherwise: once all of them move, no map is kept apart.
+	uint32_t casterCount = 0;
 };
 
 /**
@@ -254,6 +279,8 @@ struct OWL_API ShadowCacheStats {
 	uint32_t localReused = 0;
 	/// Maps of every kind by reason, indexed by `ShadowRedraw`.
 	std::array<uint32_t, g_shadowRedrawCount> reasons{};
+	/// Cascades copied with their moving casters drawn over, drawn or reused in `reasons` for the map they copy.
+	uint32_t cascadesComposed = 0;
 
 	/**
 	 * @brief
@@ -286,8 +313,26 @@ struct OWL_API ShadowCacheStats {
 
 /**
  * @brief
+ *  How a cascade shows the casters that move.
+ */
+enum struct ShadowOverlay : uint8_t {
+	None,///< None drawn apart lies in it: its map is sampled.
+	Kept,///< The copy an earlier frame drew them over is sampled.
+	Drawn,///< Its map is copied and they are drawn over the copy, which is sampled.
+	Merged///< Its map is drawn this frame with every caster, and sampled.
+};
+
+/**
+ * @brief
  *  The cascades of one view kept from frame to frame: which ones a frame draws again, and the light cameras of the
  *  kept ones.
+ *
+ * A far cascade holds the casters at rest. A mesh caster that moves (`ShadowChange::caster`) is left out of the map
+ * when it is drawn again, then drawn over a copy of it (`ShadowOverlay`); once it rested for a while, the next redraw
+ * of each cascade takes it back. A map that does not outlive a frame is drawn whole, as is every map once all the
+ * casters move.
+ * The redraws that may wait go in turn, the oldest map first (`ShadowCachePolicy::refreshBudget`); one that would show
+ * a wrong shadow (no map, a slice left, a caster gone or moved by several texels) is done at once.
  */
 class OWL_API ShadowCascadeCache {
 public:
@@ -296,7 +341,8 @@ public:
 
 	/**
 	 * @brief
-	 *  Decide the cascades of a frame and keep the light cameras of those drawn.
+	 *  Decide the cascades of a frame and keep the light cameras of those drawn; `getOverlay` then tells how each shows
+	 *  the casters that move.
 	 * @param[in] iFresh The cascades fitted to the camera this frame (`computeShadowCascades`).
 	 * @param[in] iLightDirection Direction the light travels.
 	 * @param[in] iResolution Size of the maps, in texels.
@@ -308,6 +354,23 @@ public:
 	auto update(const ShadowCascades& iFresh, const math::vec3& iLightDirection, uint32_t iResolution,
 				const math::vec3d& iOrigin, const ShadowChanges& iChanges, const ShadowCachePolicy& iPolicy)
 			-> Decision;
+
+	/**
+	 * @brief
+	 *  How a cascade of the last `update` shows the casters that move.
+	 * @param[in] iIndex The cascade.
+	 * @return What to draw and to sample.
+	 */
+	[[nodiscard]] auto getOverlay(uint32_t iIndex) const -> ShadowOverlay;
+
+	/**
+	 * @brief
+	 *  Whether a mesh caster is missing from the map of a cascade, hence drawn over it.
+	 * @param[in] iCaster The caster (`ShadowChange::caster`).
+	 * @param[in] iIndex The cascade.
+	 * @return False when the map holds it.
+	 */
+	[[nodiscard]] auto isDrawnOver(uint32_t iCaster, uint32_t iIndex) const -> bool;
 
 	/**
 	 * @brief
@@ -337,15 +400,44 @@ private:
 		uint32_t resolution = 0;
 		/// Frames since it was drawn.
 		uint32_t age = 0;
-		/// Drift of its casters since it was drawn, added up, in metres.
+		/// Drift of the casters it holds since it was drawn, added up, in metres.
 		float drift = 0.f;
+		/// The same over the casters that stay in the map when it is drawn again.
+		float restDrift = 0.f;
+		/// How far the slice of the camera went from it at the last update, in metres.
+		double travelled = 0.0;
 		/// The rigid bodies when it was drawn.
 		std::vector<ShadowBody> bodies;
 		/// The frame it rides, when it was drawn.
 		ShadowPose anchor{};
 		/// Whether a map was drawn.
 		bool valid = false;
+		/// Whether its map holds casters animated every frame.
+		bool animated = false;
+		/// Whether the copy with the moving casters was sampled at the last update.
+		bool composed = false;
 	};
+
+	/// A mesh caster that moves, or that a map does not hold.
+	struct Caster {
+		/// Its key.
+		uint32_t id = g_noShadowCaster;
+		/// Its last box, relative to the origin of the boxes.
+		math::box3f box;
+		/// Updates since it last moved.
+		uint32_t still = 0;
+		/// Cascades whose map does not hold it, one bit each.
+		uint8_t apart = 0;
+		/// Whether it moves, or stopped a moment ago.
+		bool moving = false;
+		/// Whether the changes of the frame name it.
+		bool changed = false;
+		/// Whether it is followed since this frame: the maps that reach it may hold it.
+		bool fresh = false;
+	};
+
+	/// What an update works on.
+	struct Frame;
 
 	/**
 	 * @brief
@@ -358,16 +450,86 @@ private:
 
 	/**
 	 * @brief
-	 *  Add the drift of the frame to a kept cascade, and compare the bodies to where they were when it was drawn.
-	 * @param[in,out] ioKept The cascade.
-	 * @param[in] iPlaced The cascade where its anchor carried it.
-	 * @param[in] iOrigin Origin `iPlaced` is relative to.
-	 * @param[in] iChanges The casters changed since the last frame.
-	 * @param[in] iPolicy The drift allowed.
-	 * @return True when the map no longer shows its casters within the drift allowed.
+	 *  Place the kept cascades this frame and add the drift of the casters they hold.
+	 * @param[in,out] ioFrame The frame.
 	 */
-	[[nodiscard]] auto hasDrifted(Kept& ioKept, const ShadowCascade& iPlaced, const math::vec3d& iOrigin,
-								  const ShadowChanges& iChanges, const ShadowCachePolicy& iPolicy) const -> bool;
+	void addDrifts(Frame& ioFrame);
+
+	/**
+	 * @brief
+	 *  Follow the casters that move, arrive, stop or go away.
+	 * @param[in] iFrame The frame.
+	 */
+	void followCasters(const Frame& iFrame);
+
+	/**
+	 * @brief
+	 *  Follow the caster of a change when it moves or arrives, forget it when it goes away.
+	 * @param[in] iFrame The frame.
+	 * @param[in] iChange The change.
+	 */
+	void followChange(const Frame& iFrame, const ShadowChange& iChange);
+
+	/**
+	 * @brief
+	 *  Decide whether a cascade is drawn again, and whether it may wait.
+	 * @param[in,out] ioFrame The frame.
+	 * @param[in] iIndex The cascade.
+	 */
+	void judge(Frame& ioFrame, uint32_t iIndex);
+
+	/**
+	 * @brief
+	 *  Let the oldest of the cascades that wait be drawn, the others stand.
+	 * @param[in,out] ioFrame The frame.
+	 */
+	void giveTurns(Frame& ioFrame) const;
+
+	/**
+	 * @brief
+	 *  Keep the fresh fit of a cascade and sort its casters between its map and the copy.
+	 * @param[in,out] ioFrame The frame.
+	 * @param[in] iIndex The cascade.
+	 * @param[in] iMerged Whether its map takes every caster.
+	 */
+	void redraw(Frame& ioFrame, uint32_t iIndex, bool iMerged);
+
+	/**
+	 * @brief
+	 *  Decide how a far cascade shows the casters that move.
+	 * @param[in,out] ioFrame The frame.
+	 * @param[in] iIndex The cascade.
+	 */
+	void compose(Frame& ioFrame, uint32_t iIndex);
+
+	/**
+	 * @brief
+	 *  Find a followed caster.
+	 * @param[in] iId Its key.
+	 * @return The caster, null when it is at rest in every map.
+	 */
+	[[nodiscard]] auto findCaster(uint32_t iId) const -> const Caster*;
+
+	/**
+	 * @brief
+	 *  Follow a caster, or find it when it is followed already.
+	 * @param[in] iId Its key.
+	 * @return The caster.
+	 */
+	auto takeCaster(uint32_t iId) -> Caster&;
+
+	/**
+	 * @brief
+	 *  Follow a caster no more.
+	 * @param[in] iPosition Its position in `m_casters`, taken by the last one.
+	 */
+	void dropCaster(size_t iPosition);
+
+	/**
+	 * @brief
+	 *  Follow no caster.
+	 */
+	void clearCasters();
 
 	/// The kept cascades, nearest first.
 	std::array<Kept, g_maxShadowCascades> m_kept{};
@@ -375,6 +537,14 @@ private:
 	ShadowAnchor m_anchor{};
 	/// Cascade count of the last update.
 	uint32_t m_count = 0;
+	/// The casters followed.
+	std::vector<Caster> m_casters;
+	/// Position plus one in `m_casters` of each caster key, 0 when it is not followed.
+	std::vector<uint32_t> m_casterSlots;
+	/// Whether a caster drawn apart changed at the last update.
+	bool m_apartChanged = false;
+	/// How each cascade shows the moving casters.
+	std::array<ShadowOverlay, g_maxShadowCascades> m_overlays{};
 };
 
 /**

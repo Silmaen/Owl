@@ -32,6 +32,8 @@
 #include "renderer/ShadowCascades.h"
 #include "renderer/SunOcclusion.h"
 #include "renderer/TemporalAntiAliasing.h"
+#include "renderer/utils/ImpostorAtlas.h"
+#include "renderer/utils/ScatterCullingPass.h"
 #include "scene/Accessibility.h"
 #include "scene/component/DebrisField.h"
 #include "scene/render/ScatterModels.h"
@@ -173,8 +175,9 @@ public:
 	/**
 	 * @brief
 	 *  Draw every enabled `RenderTarget` camera of the scene into its framebuffer.
+	 * @param[in] iWarmUp True for a warm-up draw, whose pipelines may be missing.
 	 */
-	void renderTargets();
+	void renderTargets(bool iWarmUp = false);
 
 	/**
 	 * @brief
@@ -772,6 +775,51 @@ private:
 	[[nodiscard]] auto getShadowCachePolicy() const -> renderer::ShadowCachePolicy;
 	/// Shadow maps kept for one view.
 	struct ShadowView;
+	/// The casters a shadow pass draws.
+	enum struct ShadowCasters : uint8_t {
+		All,///< Every one.
+		Resting,///< Those the kept map of a cascade holds.
+		Moving///< Those drawn over a copy of it.
+	};
+	/**
+	 * @brief
+	 *  Sample a cascade through a copy of its kept map with the moving casters drawn over, made by a pass when asked.
+	 * @param[in,out] ioGraph The frame graph.
+	 * @param[in,out] ioView The kept cascades.
+	 * @param[in] iIndex The cascade.
+	 * @param[in] iDraw Whether the copy is made this frame rather than kept from an earlier one.
+	 */
+	void composeCascade(renderer::RenderGraph& ioGraph, ShadowView& ioView, uint32_t iIndex, bool iDraw);
+	/**
+	 * @brief
+	 *  Hand the settings of one cascade to the lighting and add the pass drawing its map, when it is drawn.
+	 * @param[in,out] ioGraph The frame graph.
+	 * @param[in] iIndex Index of the cascade.
+	 * @param[in,out] ioKept The maps kept between frames, nullptr without the cache.
+	 * @param[in] iRedraw What the cache decided for the cascade.
+	 */
+	void recordCascadePass(renderer::RenderGraph& ioGraph, uint32_t iIndex, ShadowView* ioKept,
+						   renderer::ShadowRedraw iRedraw);
+	/**
+	 * @brief
+	 *  Draw casters into the bound map of a cascade: meshes, voxel worlds, and but for the resting ones the particles
+	 *  and the volumes.
+	 * @param[in] iIndex The cascade.
+	 * @param[in] iCasters The casters drawn.
+	 */
+	void renderCascade(uint32_t iIndex, ShadowCasters iCasters);
+	/**
+	 * @brief
+	 *  Whether the running shadow pass leaves a mesh to another pass of its cascade.
+	 * @param[in] iHandle The entity.
+	 * @return True when it is not drawn.
+	 */
+	[[nodiscard]] auto isLeftOutOfShadowPass(entt::entity iHandle) const -> bool;
+	/**
+	 * @brief
+	 *  Find the merge drawing each mesh caster, and count the casters drawn.
+	 */
+	void collectShadowRoots();
 	/**
 	 * @brief
 	 *  The kept cascades of the view being drawn, their maps made at a size; the views unused for a while go.
@@ -1351,6 +1399,8 @@ private:
 			renderer::PlanetScatterRule rule;
 			/// Its mesh, from the mesh cache.
 			shared<renderer::MeshResource> mesh;
+			/// Impostor atlas of the mesh, null when the rule draws no card.
+			shared<renderer::utils::ImpostorAtlas> impostor;
 			/// Placed cells, by packed key.
 			std::unordered_map<uint64_t, Cell> cells;
 			/// Cells around `selectedEye`, the nearest first.
@@ -1430,7 +1480,8 @@ private:
 						   PlanetScatterState::Rule& ioRule, const math::vec3d& iEye);
 	/**
 	 * @brief
-	 *  Queue the objects of a rule in view on the mesh renderer.
+	 *  Queue the objects of a rule in view on the mesh renderer: their cells for the GPU to choose the objects, or the
+	 *  objects themselves without compute or for a mesh that blends.
 	 * @param[in] iPlanet The planet.
 	 * @param[in] iRule The rule, its cells up to date.
 	 * @param[in] iFrame The frame of the planet.
@@ -1439,6 +1490,13 @@ private:
 	 */
 	void drawScatterRule(entt::entity iPlanet, const PlanetScatterState::Rule& iRule,
 						 const component::PlanetFrame& iFrame, const math::vec3d& iEye, const math::Frustum& iFrustum);
+	/**
+	 * @brief
+	 *  Distance from the eye the objects of a rule cast shadows up to: its own, cut where they become cards.
+	 * @param[in] iRule The rule.
+	 * @return The distance, in metres.
+	 */
+	[[nodiscard]] static auto getScatterShadowReach(const PlanetScatterState::Rule& iRule) -> float;
 	/// Objects a debris field lays around the camera: its mesh and its placed cells.
 	struct DebrisState {
 		/// The objects of one cell and when they were last drawn.
@@ -1469,8 +1527,10 @@ private:
 	[[nodiscard]] auto getDebrisSeconds(entt::entity iEntity, DebrisState& ioState) const -> double;
 	/// Cells of the field being drawn (kept for its capacity).
 	std::vector<component::DebrisCellKey> m_debrisCells;
-	/// Matrices of the scattered objects being drawn (kept for their capacity).
+	/// Matrices of the scattered objects being drawn on the CPU (kept for their capacity).
 	ScatterModels m_scatterModels;
+	/// Cells of the scattered objects being queued for the GPU (kept for their capacity).
+	std::vector<renderer::utils::ScatterCullingPass::Cell> m_scatterCells;
 	/// Frames the scatter of the planets was drawn in.
 	uint64_t m_scatterFrame = 0;
 	/// Most scatter cells asked for in a frame, over every planet and rule.
@@ -1569,6 +1629,10 @@ private:
 		renderer::ShadowCascadeCache cascades{};
 		/// Kept cascade maps.
 		std::array<shared<renderer::gpu::Framebuffer>, renderer::g_maxShadowCascades> maps{};
+		/// Copies of the kept maps with the moving casters drawn over, made on demand.
+		std::array<shared<renderer::gpu::Framebuffer>, renderer::g_maxShadowCascades> composed{};
+		/// `m_shadowPassCount` when each copy was last sampled.
+		std::array<uint64_t, renderer::g_maxShadowCascades> composedUse{};
 		/// What the maps saw of the casters.
 		ShadowSeen seen{};
 		/// The frame the cascades could ride, when the view was last drawn.
@@ -1582,6 +1646,16 @@ private:
 	};
 	/// Kept cascades of the views.
 	std::vector<ShadowView> m_shadowViews;
+	/// The kept cascades of the view being drawn, null without the cache.
+	const renderer::ShadowCascadeCache* mp_shadowGroups = nullptr;
+	/// Casters the running shadow pass draws.
+	ShadowCasters m_shadowCasters = ShadowCasters::All;
+	/// Cascade the running shadow pass draws into.
+	uint32_t m_shadowCastersCascade = 0;
+	/// Root of the merge drawing each entity, by entity index, `g_noShadowCaster` for one drawn on its own.
+	std::vector<uint32_t> m_shadowRoots;
+	/// Mesh casters of the scene this light pass, a merge counted once.
+	uint32_t m_shadowCasterCount = 0;
 	/// Kept map of a spot or point light.
 	struct LocalShadowState {
 		/// Whether the map is drawn again this frame.
@@ -1607,8 +1681,6 @@ private:
 	std::vector<renderer::ShadowChange> m_shadowChangeBoxes;
 	/// Boxes of the casters animated this frame (skinned meshes, volumes, particles, debris rings).
 	std::vector<renderer::ShadowChange> m_animatedCasterBoxes;
-	/// A caster no box tells about changes this frame (shadow particles, volumes, debris in Play).
-	bool m_animatedCasters = false;
 	/// The mesh changes measured in the world, computed once a light pass.
 	std::vector<renderer::ShadowChange> m_worldMeshChanges;
 	/// The casters moving as rigid bodies this light pass.
@@ -1717,6 +1789,8 @@ private:
 	EnvironmentState m_environment;
 	/// Shadow-map targets of the frame, one per cascade.
 	std::array<renderer::RenderGraph::Resource, renderer::g_maxShadowCascades> m_shadowTargets{};
+	/// Kept maps the targets of the composed cascades are copied from.
+	std::array<renderer::RenderGraph::Resource, renderer::g_maxShadowCascades> m_shadowRestTargets{};
 	/// Token target of the occlusion pyramid pass, read by the 3D passes; invalid without occlusion.
 	renderer::RenderGraph::Resource m_occlusionToken{};
 	/// View-projection of the last main (not shadow) mesh pass, the camera of the level-of-detail pick.
@@ -1786,48 +1860,30 @@ private:
 		/// Whether this frame draws it as an impostor.
 		bool impostor = false;
 	};
-	/// The cards of the identical assemblies of one design: their merge captured from a few directions.
-	struct ImpostorAtlas {
+	/// The identical assemblies of one design drawn as impostors: the atlas of their merge and the cards of the frame.
+	struct AssemblyImpostors {
 		/// One card to draw this frame.
 		struct Card {
-			/// Drawn transform of the root.
+			/// Model matrix of the card.
 			math::mat4 model = math::identity<float, 4>();
-			/// Row of the cell (elevation).
-			uint32_t row = 0;
-			/// Column of the cell (azimuth).
-			uint32_t column = 0;
+			/// Tile of its cell (`ImpostorAtlas::getTile`).
+			int32_t tile = 0;
 			/// Entity id of the root, for picking.
 			int32_t entityId = -1;
 		};
-		/// The merged meshes captured.
-		shared<renderer::MeshResource> source;
-		/// Their batches, with unlit copies of the materials.
-		std::vector<MergedAssembly::Batch> batches;
-		/// Centre of the bounding sphere of the merge, in the root's frame.
-		math::vec3 centre{0.f, 0.f, 0.f};
-		/// Radius of that sphere.
-		float radius = 1.f;
-		/// The atlas: colour, entity id and depth.
-		shared<renderer::gpu::Framebuffer> framebuffer;
-		/// Texture coordinates of the first texel of the atlas (`Framebuffer::getLowerData`).
-		math::vec2 uvLow{0.f, 0.f};
-		/// Texture coordinates of the last texel of the atlas (`Framebuffer::getUpperData`).
-		math::vec2 uvHigh{1.f, 1.f};
-		/// Lit, masked material sampling the colour of the atlas.
-		shared<const renderer::Material> material;
-		/// The cards of the frame, one quad each.
-		shared<renderer::MeshResource> cardMesh;
+		/// The pictures of the merge, null until it is built.
+		uniq<renderer::utils::ImpostorAtlas> atlas;
 		/// Cards of the frame.
 		std::vector<Card> cards;
 		/// Root of one of the cards: all of them are on its renderer layer.
 		entt::entity root = entt::null;
-		/// Whether the atlas is captured.
-		bool captured = false;
 		/// Frame an assembly last used it.
 		uint64_t lastUsed = 0;
 	};
 	/// Impostor atlases, by design and renderer layer.
-	std::unordered_map<size_t, ImpostorAtlas> m_impostorAtlases;
+	std::unordered_map<size_t, AssemblyImpostors> m_impostorAtlases;
+	/// Impostor atlases of the scattered meshes, by mesh, dropped when no rule uses them.
+	std::unordered_map<const renderer::MeshResource*, shared<renderer::utils::ImpostorAtlas>> m_scatterImpostors;
 	/// Frames the impostors were chosen in.
 	uint64_t m_impostorFrame = 0;
 	/// Merged assemblies, by root.
@@ -1888,6 +1944,13 @@ private:
 	[[nodiscard]] auto isMergedPart(entt::entity iHandle) const -> bool;
 	/**
 	 * @brief
+	 *  Whether the running shadow pass leaves a merge to another pass of its cascade.
+	 * @param[in] iAssembly The merge.
+	 * @return True when it is not drawn.
+	 */
+	[[nodiscard]] auto isLeftOutOfShadowPass(const MergedAssembly& iAssembly) const -> bool;
+	/**
+	 * @brief
 	 *  Queue the merged meshes of the assemblies accepted by the current mesh layer.
 	 */
 	void renderMergedAssemblies();
@@ -1908,15 +1971,22 @@ private:
 	void updateImpostorSource(entt::entity iRoot, const MergedAssembly& iState);
 	/**
 	 * @brief
-	 *  Choose the assemblies drawn as impostors for a camera, hide their parts and build the cards of each atlas.
+	 *  Choose the assemblies drawn as impostors for a camera, hide their parts and place their cards.
 	 * @param[in] iCamera The render camera.
 	 */
 	void chooseImpostors(const renderer::Camera& iCamera);
 	/**
 	 * @brief
 	 *  Capture the atlases not captured yet (two a frame at most), before the views of the frame.
+	 * @param[in] iWarmUp True in a warm-up draw, whose missing pipelines are skipped: the atlases stay to capture.
 	 */
-	void captureImpostors();
+	void captureImpostors(bool iWarmUp);
+	/**
+	 * @brief
+	 *  Give a scatter rule the impostor atlas of its mesh, shared with the other rules placing it, or take it back.
+	 * @param[in,out] ioRule The rule, its mesh up to date.
+	 */
+	void updateScatterImpostor(PlanetScatterState::Rule& ioRule);
 	/**
 	 * @brief
 	 *  Queue the cards of the impostors, one draw per atlas.

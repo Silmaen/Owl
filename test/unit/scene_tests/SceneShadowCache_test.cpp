@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <utility>
 
 using namespace owl;
 
@@ -107,23 +108,29 @@ protected:
 		return cube;
 	}
 
-	// Far cascades drawn over twelve frames, `iMove` run before each, once the first maps are drawn.
-	static auto countFarRedraws(scene::Scene& ioScene, const std::function<void()>& iMove = [] -> void {}) -> uint32_t {
+	// Far cascades drawn, then composed, over twelve frames, `iMove` run before each, once the first maps are drawn.
+	static auto countFar(scene::Scene& ioScene, const std::function<void()>& iMove) -> std::pair<uint32_t, uint32_t> {
 		ioScene.onStartRuntime();
 		for (int frame = 0; frame < 4; ++frame) {
 			iMove();
 			runFrame(ioScene);
 		}
 		uint32_t redraws = 0;
+		uint32_t composed = 0;
 		for (int frame = 0; frame < 12; ++frame) {
 			iMove();
 			runFrame(ioScene);
 			const auto stats = ioScene.getShadowStatistics();
 			EXPECT_EQ(stats.cascadesDrawn + stats.cascadesReused, 4u);
 			redraws += stats.cascadesDrawn - 1;
+			composed += stats.cascadesComposed;
 		}
 		ioScene.onEndRuntime();
-		return redraws;
+		return {redraws, composed};
+	}
+
+	static auto countFarRedraws(scene::Scene& ioScene, const std::function<void()>& iMove = [] -> void {}) -> uint32_t {
+		return countFar(ioScene, iMove).first;
 	}
 
 	// A planet of a kilometre with its ground two metres under the eye, turning in five minutes.
@@ -146,20 +153,28 @@ protected:
 TEST_F(SceneShadowCacheTest, AStillWorldKeepsItsFarCascades) {
 	const auto sc = makeScene();
 	addCube(*sc, {0.f, 0.f, -60.f});
-	EXPECT_EQ(countFarRedraws(*sc), 0u);
+	EXPECT_EQ(countFar(*sc, [] -> void {}), std::pair(0u, 0u));
 }
 
-TEST_F(SceneShadowCacheTest, ASlowMeshIsDrawnAgainOncePastHalfATexel) {
+TEST_F(SceneShadowCacheTest, AMovingMeshIsDrawnOverTheKeptMaps) {
 	const auto sc = makeScene();
 	auto cube = addCube(*sc, {0.f, 0.f, -60.f});
-	// Two centimetres a frame against texels of about a decimetre and more: a redraw every few frames, not at each.
-	const uint32_t redraws = countFarRedraws(*sc, [&cube] -> void { placeOf(cube).x() += 0.02f; });
-	EXPECT_GT(redraws, 0u);
-	EXPECT_LT(redraws, 24u);
+	addCube(*sc, {3.f, 0.f, -60.f});
+	const auto [redraws, composed] = countFar(*sc, [&cube] -> void { placeOf(cube).x() += 0.02f; });
+	EXPECT_LE(redraws, 2u);
+	EXPECT_GE(composed, 12u);
+}
+
+TEST_F(SceneShadowCacheTest, AMeshAloneIsDrawnInTheMapsNotOverThem) {
+	const auto sc = makeScene();
+	auto cube = addCube(*sc, {0.f, 0.f, -60.f});
+	const auto [redraws, composed] = countFar(*sc, [&cube] -> void { placeOf(cube).x() += 2.f; });
+	EXPECT_GE(redraws, 12u);
+	EXPECT_EQ(composed, 0u);
 }
 
 TEST_F(SceneShadowCacheTest, ACraftCarryingTheCameraKeepsItsShadowsOnItsOrbit) {
-	const auto fly = [](const bool iStation) -> uint32_t {
+	const auto fly = [](const bool iStation) -> std::pair<uint32_t, uint32_t> {
 		const auto sc = makeScene();
 		auto craft = addCube(*sc, {0.f, 0.f, 0.f});
 		auto wing = addCube(*sc, {2.f, 0.f, -40.f});
@@ -167,11 +182,11 @@ TEST_F(SceneShadowCacheTest, ACraftCarryingTheCameraKeepsItsShadowsOnItsOrbit) {
 		sc->setParent(sc->getPrimaryCamera(), craft);
 		if (iStation)
 			addCube(*sc, {30.f, 0.f, -80.f});
-		return countFarRedraws(*sc, [craft] -> void { placeOf(craft).x() += 1.5f; });
+		return countFar(*sc, [craft] -> void { placeOf(craft).x() += 1.5f; });
 	};
-	EXPECT_EQ(fly(false), 0u);
-	// A station standing still beside the craft: whatever frame the maps ride, one of the two moves in it.
-	EXPECT_GT(fly(true), 12u);
+	EXPECT_EQ(fly(false), std::pair(0u, 0u));
+	// A station standing still beside the craft: the maps stay in the world and the craft is drawn over them.
+	EXPECT_GT(fly(true).second, 0u);
 }
 
 TEST_F(SceneShadowCacheTest, TheGroundOfASpinningPlanetMovesInTheMapsOfAStillWorld) {

@@ -313,6 +313,7 @@ end
 local function land()
     if land_on(planet_id, site_x, site_y, site_z) then
         gamestate.set("orbit_landing", 1)
+        gamestate.set("orbit_impostor_distance", entity.get_field(planet_id, "Planet", "scatter.1.impostorDistance") or 0)
         place_outpost(site.x, site.y, site.z, site.nx, site.ny, site.nz)
     end
 end

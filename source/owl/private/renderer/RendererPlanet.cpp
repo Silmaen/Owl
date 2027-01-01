@@ -23,6 +23,7 @@
 #include "renderer/gpu/RenderDevice.h"
 #include "renderer/gpu/RenderPass.h"
 #include "renderer/gpu/RendererDescriptors.h"
+#include "renderer/gpu/StorageBuffer.h"
 #include "renderer/gpu/UniformBuffer.h"
 #include "renderer/utils/FullScreenPass.h"
 #if OWL_WITH_RENDER
@@ -35,7 +36,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <limits>
 #include <numbers>
+#include <numeric>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -178,6 +181,10 @@ struct InternalData {
 	// The colour-ramp surface block, read on the first planet drawn with geomorphing, aerial perspective, night lights or an ocean.
 	MaterialProgram rampProgram;
 	bool rampProgramRead = false;
+	// The instances of the sea patches drawn last, and the list of all of them in order.
+	shared<gpu::StorageBuffer> seaPatches;
+	shared<gpu::StorageBuffer> seaPatchOrder;
+	uint32_t seaPatchCapacity = 0;
 };
 
 // A liquid surface kept for `drawLiquids`.
@@ -188,6 +195,9 @@ struct QueuedLiquid {
 	std::array<math::vec4, g_materialBlockValueCount> values{};
 	std::array<shared<gpu::Texture2D>, 6> textures;
 	size_t textureCount = 0;
+	// Sea patches: their range in `FrameData::deferredPatches`; none for the mesh of a chunk.
+	uint32_t firstPatch = 0;
+	uint32_t patchCount = 0;
 };
 
 // The maps requested by name; the termination of a bake finds it gone when the renderer is.
@@ -230,6 +240,9 @@ struct FrameData {
 	bool deferLiquids = false;
 	bool hideLiquids = false;
 	std::vector<QueuedLiquid> liquids;
+	// The sea patches of the planet being drawn, and those of the liquids kept.
+	std::vector<MeshInstance> seaPatches;
+	std::vector<MeshInstance> deferredPatches;
 };
 
 
@@ -616,6 +629,152 @@ static auto groundLiquidModes(const PlanetSettings& iSettings, const PlanetPlace
 	return g_liquidFloor | (under ? g_liquidEyeUnder : 0u);
 }
 
+// Whether the near liquids of a planet may wait for the scene: seen from over its clouds, it keeps them under those.
+static auto canDeferLiquids(const PlanetDrawParams& iParams) -> bool {
+	const auto& settings = *iParams.settings;
+	const double distance = iParams.placement.center.norm();
+	return !iParams.placement.scaledSpace &&
+		   std::ranges::none_of(settings.shells, [&](const PlanetShell& iShell) -> bool {
+			   return iShell.kind != PlanetShellKind::Ring && iShell.opacity > 0.f &&
+					  distance > (settings.radius + static_cast<double>(iShell.height)) * iParams.placement.scale;
+		   });
+}
+
+// Open sea chunks drawn together, with the values of the nearest: the waves near the eye keep their precision.
+struct SeaPatchGroup {
+	std::vector<MeshInstance>* patches = nullptr;
+	size_t first = 0;
+	double nearest = std::numeric_limits<double>::max();
+	std::array<math::vec4, g_materialBlockValueCount> values{};
+
+	[[nodiscard]] auto getCount() const -> uint32_t { return static_cast<uint32_t>(patches->size() - first); }
+};
+
+static void pushSeaPatch(SeaPatchGroup& ioGroup, const MeshInstance& iPatch, const double iDistance,
+						 const std::array<math::vec4, g_materialBlockValueCount>& iValues) {
+	ioGroup.patches->push_back(iPatch);
+	if (iDistance >= ioGroup.nearest)
+		return;
+	ioGroup.nearest = iDistance;
+	ioGroup.values = iValues;
+}
+
+// Uploads sea patches for the draws that follow; false when the buffers cannot hold them.
+static auto uploadSeaPatches(InternalData& ioData, const std::span<const MeshInstance> iPatches) -> bool {
+	constexpr uint32_t instanceBinding = 5;
+	constexpr uint32_t visibleBinding = 6;
+	constexpr auto rendererName = "Renderer3D";
+	const auto count = static_cast<uint32_t>(iPatches.size());
+	if (count > ioData.seaPatchCapacity || !ioData.seaPatches || !ioData.seaPatchOrder) {
+		const uint32_t capacity = std::max({count, ioData.seaPatchCapacity * 2, 64u});
+		ioData.seaPatches = gpu::StorageBuffer::create(
+				*ioData.device, capacity * static_cast<uint32_t>(sizeof(MeshInstance)), instanceBinding, rendererName);
+		ioData.seaPatchOrder = gpu::StorageBuffer::create(
+				*ioData.device, capacity * static_cast<uint32_t>(sizeof(uint32_t)), visibleBinding, rendererName);
+		if (!ioData.seaPatches || !ioData.seaPatchOrder) {
+			OWL_CORE_WARN("RendererPlanet: No buffer for {} sea patches, they are not drawn.", count)
+			return false;
+		}
+		ioData.seaPatchCapacity = capacity;
+		std::vector<uint32_t> order(capacity);
+		std::iota(order.begin(), order.end(), 0u);
+		ioData.seaPatchOrder->setData(order.data(), capacity * static_cast<uint32_t>(sizeof(uint32_t)), 0);
+	}
+	ioData.seaPatches->setData(iPatches.data(), count * static_cast<uint32_t>(sizeof(MeshInstance)), 0);
+	return true;
+}
+
+// The liquids of a planet being drawn: what its chunks share, and the open sea patches met so far.
+struct LiquidPass {
+	// The chunks at least this deep in the sea are instances of `seaPatch`: their depth does not show.
+	Renderer3D::MeshHandle seaPatch;
+	float openSeaDepth = std::numeric_limits<float>::infinity();
+	uint32_t seaLiquid = 0;
+	// The liquid modes of a surface, and whether those near the eye wait for the scene.
+	uint32_t modes = g_liquidSurface;
+	bool defers = false;
+	SeaPatchGroup nearPatches;
+	SeaPatchGroup farPatches;
+};
+
+static auto beginLiquids(FrameData& ioFrame, const PlanetTerrain& iTerrain, const PlanetDrawParams& iParams,
+						 const bool iDefers) -> LiquidPass {
+	const auto& settings = *iParams.settings;
+	ioFrame.seaPatches.clear();
+	LiquidPass pass;
+	pass.seaPatch = iTerrain.getSeaPatch();
+	if (pass.seaPatch)
+		pass.openSeaDepth = getPlanetOpenSeaDepth(iTerrain.getSurface()->getSettings());
+	pass.seaLiquid = static_cast<uint32_t>(std::max(settings.findLiquid(settings.seaLiquid), 0));
+	pass.modes = g_liquidSurface | (groundLiquidModes(settings, iParams.placement) & g_liquidEyeUnder);
+	pass.defers = iDefers && canDeferLiquids(iParams);
+	pass.nearPatches = {.patches = &ioFrame.deferredPatches, .first = ioFrame.deferredPatches.size()};
+	pass.farPatches = {.patches = &ioFrame.seaPatches, .first = 0};
+	return pass;
+}
+
+// Draws the liquid surface of a chunk, or keeps it: an open sea for `endLiquids`, one near the eye for `drawLiquids`.
+static void drawLiquid(InternalData& ioData, FrameData& ioFrame, LiquidPass& ioPass, const PlanetDrawParams& iParams,
+					   const PlanetTerrain::DrawChunk& iChunk, const math::vec3d& iPosition,
+					   const PlanetTextures& iTextures, MeshDrawParams iDraw) {
+	const double scale = iParams.placement.scale;
+	// The liquid surfaces do not geomorph: their uv carry the depth and the liquid.
+	std::array<math::vec4, g_materialBlockValueCount> values{};
+	std::ranges::copy(iDraw.programValues, values.begin());
+	values[1].w() = static_cast<float>(ioPass.modes);
+	values[4].w() = 0.f;
+	const bool deferred =
+			ioPass.defers && iPosition.norm() - iChunk.extent * scale < RendererPlanet::g_liquidSceneDistance * scale;
+	if (iChunk.openSeaDepth >= ioPass.openSeaDepth) {
+		const math::vec3 fromEye{values[0].x(), values[0].y(), values[0].z()};
+		pushSeaPatch(deferred ? ioPass.nearPatches : ioPass.farPatches,
+					 {.model = modelOf(iPosition, scale * iParams.settings->radius, iParams),
+					  .tint = getPlanetSeaPatch(iChunk.key, ioPass.seaLiquid),
+					  .ids = {iParams.entityId, 0, 0, 0}},
+					 static_cast<double>(fromEye.norm()), values);
+		return;
+	}
+	const math::mat4 model = modelOf(iPosition, scale, iParams);
+	if (deferred) {
+		ioFrame.liquids.push_back({.mesh = iChunk.liquid,
+								   .model = model,
+								   .params = iDraw,
+								   .values = values,
+								   .textures = iTextures.slots,
+								   .textureCount = iTextures.count});
+		return;
+	}
+	iDraw.programValues = values;
+	ioData.renderer->get3D().drawMesh(iChunk.liquid, model,
+									  std::span<const shared<gpu::Texture2D>>{iTextures.slots}.first(iTextures.count),
+									  iDraw);
+}
+
+// Draws the open sea met by `drawLiquid` in one call, its part near the eye kept for `drawLiquids`.
+static void endLiquids(InternalData& ioData, FrameData& ioFrame, const LiquidPass& iPass,
+					   const PlanetTextures& iTextures, MeshDrawParams iDraw, const bool iCounted) {
+	if (const uint32_t count = iPass.nearPatches.getCount(); count > 0)
+		ioFrame.liquids.push_back({.mesh = iPass.seaPatch,
+								   .model = math::identity<float, 4>(),
+								   .params = iDraw,
+								   .values = iPass.nearPatches.values,
+								   .textures = iTextures.slots,
+								   .textureCount = iTextures.count,
+								   .firstPatch = static_cast<uint32_t>(iPass.nearPatches.first),
+								   .patchCount = count});
+	const uint32_t count = iPass.farPatches.getCount();
+	if (count == 0 || !uploadSeaPatches(ioData, ioFrame.seaPatches))
+		return;
+	iDraw.programValues = iPass.farPatches.values;
+	ioData.renderer->get3D().drawMeshInstanced(
+			iPass.seaPatch, {.instances = ioData.seaPatches, .visible = ioData.seaPatchOrder}, count,
+			std::span<const shared<gpu::Texture2D>>{iTextures.slots}.first(iTextures.count), iDraw);
+	if (!iCounted)
+		return;
+	ioFrame.stats.seaPatches += count;
+	++ioFrame.stats.seaDraws;
+}
+
 static void initClouds(InternalData& ioData) {
 	const std::array<gpu::BindingDecl, 2> bindings{gpu::BindingDecl{.binding = 0,
 																	.type = gpu::BindingType::UniformBuffer,
@@ -931,13 +1090,13 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	// The view of the pass: the camera, or the light camera of a shadow cascade.
 	const bool cull = m_renderer.get3D().isReady();
 	const auto frustum = math::Frustum::fromViewProjection(m_renderer.get3D().getViewProjection());
-	// Seen from over its clouds, a planet keeps its liquids under them.
-	const bool deferLiquids =
-			data.deferLiquids && !depthOnly && !iParams.placement.scaledSpace &&
-			std::ranges::none_of(settings.shells, [&](const PlanetShell& iShell) -> bool {
-				return iShell.kind != PlanetShellKind::Ring && iShell.opacity > 0.f &&
-					   iParams.placement.center.norm() > (settings.radius + static_cast<double>(iShell.height)) * scale;
-			});
+	auto liquids = beginLiquids(data, iTerrain, iParams, data.deferLiquids && !depthOnly);
+	// What the draws of every chunk share.
+	MeshDrawParams params{.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = iParams.entityId};
+	params.starReceiver = {static_cast<float>(1. / scale), iParams.starsSeen.x(), iParams.starsSeen.y(),
+						   iParams.starsSeen.z()};
+	params.program = program;
+	params.programValues = program != nullptr ? std::span<const math::vec4>{values} : std::span<const math::vec4>{};
 	for (const auto& chunk: iTerrain.getDrawList()) {
 		const math::vec3d turned =
 				iParams.axisX * chunk.center.x() + iParams.axisY * chunk.center.y() + iParams.axisZ * chunk.center.z();
@@ -950,34 +1109,14 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 			++data.stats.chunks;
 		if (!chunk.mesh || !m_renderer.get3D().isReady())
 			continue;
-		MeshDrawParams params{.tint = {1.f, 1.f, 1.f, 1.f}, .entityId = iParams.entityId};
-		params.starReceiver = {static_cast<float>(1. / scale), iParams.starsSeen.x(), iParams.starsSeen.y(),
-							   iParams.starsSeen.z()};
-		if (program != nullptr) {
+		if (program != nullptr)
 			setChunkValues(values, iParams, lodFactor, chunk, iParams.placement.center + turned * scale);
-			params.program = program;
-			params.programValues = values;
-		}
-		const math::mat4 model = modelOf(position, scale, iParams);
-		m_renderer.get3D().drawMesh(chunk.mesh, model, textureSpan, params);
-		if (!chunk.liquid || program == nullptr || data.hideLiquids)
-			continue;
-		// The liquid surfaces do not geomorph: their uv carry the depth and the liquid.
-		auto liquidValues = values;
-		liquidValues[1].w() = static_cast<float>(g_liquidSurface | (groundModes & g_liquidEyeUnder));
-		liquidValues[4].w() = 0.f;
-		if (deferLiquids && position.norm() - chunk.extent * scale < RendererPlanet::g_liquidSceneDistance * scale) {
-			data.liquids.push_back({.mesh = chunk.liquid,
-									.model = model,
-									.params = params,
-									.values = liquidValues,
-									.textures = textures.slots,
-									.textureCount = textures.count});
-			continue;
-		}
-		params.programValues = liquidValues;
-		m_renderer.get3D().drawMesh(chunk.liquid, model, textureSpan, params);
+		m_renderer.get3D().drawMesh(chunk.mesh, modelOf(position, scale, iParams), textureSpan, params);
+		if (chunk.liquid && program != nullptr && !data.hideLiquids)
+			drawLiquid(*mp_data, data, liquids, iParams, chunk, position, textures, params);
 	}
+	if (program != nullptr)
+		endLiquids(*mp_data, data, liquids, textures, params, !depthOnly);
 	if (depthOnly) {
 		if (data.capture)
 			queueShells(data, m_renderer.get3D().getExposure(), iParams, data.captured, true);
@@ -1097,8 +1236,10 @@ void RendererPlanet::setCloudComposite(const shared<gpu::Texture2D>& iClouds,
 void RendererPlanet::setLiquidsDeferred(const bool iDeferred) {
 	auto& data = *mp_frame;
 	data.deferLiquids = iDeferred;
-	if (iDeferred)
-		data.liquids.clear();
+	if (!iDeferred)
+		return;
+	data.liquids.clear();
+	data.deferredPatches.clear();
 }
 
 void RendererPlanet::setLiquidsHidden(const bool iHidden) { mp_frame->hideLiquids = iHidden; }
@@ -1111,6 +1252,7 @@ void RendererPlanet::drawLiquids(const shared<gpu::Texture2D>& iColor, const sha
 	auto& data = *mp_frame;
 	const bool overScene = iColor && iDepth;
 	const auto steps = static_cast<float>(m_renderer.getQuality().getLiquidReflectionSteps());
+	const bool patched = !data.deferredPatches.empty() && uploadSeaPatches(*mp_data, data.deferredPatches);
 	for (auto& queued: data.liquids) {
 		if (overScene) {
 			queued.textures[g_sceneColorSlot] = iColor;
@@ -1119,12 +1261,22 @@ void RendererPlanet::drawLiquids(const shared<gpu::Texture2D>& iColor, const sha
 			queued.values[5].w() = steps;
 		}
 		queued.params.programValues = queued.values;
-		m_renderer.get3D().drawMesh(queued.mesh, queued.model,
-									std::span<const shared<gpu::Texture2D>>{queued.textures}.first(
-											std::max<size_t>(queued.textureCount, 2)),
-									queued.params);
+		const auto textures = std::span<const shared<gpu::Texture2D>>{queued.textures}.first(
+				std::max<size_t>(queued.textureCount, 2));
+		if (queued.patchCount == 0) {
+			m_renderer.get3D().drawMesh(queued.mesh, queued.model, textures, queued.params);
+		} else if (patched) {
+			m_renderer.get3D().drawMeshInstanced(queued.mesh,
+												 {.instances = mp_data->seaPatches,
+												  .visible = mp_data->seaPatchOrder,
+												  .visibleBase = queued.firstPatch},
+												 queued.patchCount, textures, queued.params);
+			data.stats.seaPatches += queued.patchCount;
+			++data.stats.seaDraws;
+		}
 	}
 	data.liquids.clear();
+	data.deferredPatches.clear();
 }
 
 auto RendererPlanet::getStats() -> Stats { return (*mp_frame).stats; }

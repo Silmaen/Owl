@@ -306,7 +306,8 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 									   .distance = 250.f,
 									   .seed = 9,
 									   .castShadows = false,
-									   .shadowDistance = 40.f});
+									   .shadowDistance = 40.f,
+									   .impostorDistance = 120.f});
 	planet.settings.nightLights = "nam:textures/city_lights.png";
 	planet.settings.nightIntensity = 120.f;
 	planet.settings.overlay = "runtime://scan";

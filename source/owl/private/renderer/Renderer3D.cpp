@@ -1029,7 +1029,7 @@ void Renderer3D::drawMeshInstanced(const MeshHandle& iMesh, const MeshInstanceBu
 		return;
 	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	bindInstances(*mp_data, iBuffers, iTextures, iParams);
-	const ScopedMaterialShader variant{*mp_data, iMesh, iParams.material};
+	const ScopedMaterialShader variant{*mp_data, iMesh, iParams.material, iParams.program};
 	m_renderer.getDevice().drawDataInstanced(iMesh, iMesh->getIndexCount(), iInstanceCount);
 }
 

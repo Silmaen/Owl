@@ -305,9 +305,9 @@ void EditorLayer::renderStats(const core::Timestep& iTimeStep) {
 	ImGui::Text("Indices: %ud", stats.getTotalIndexCount());
 	if (const auto& scene = getActiveScene(); scene) {
 		const auto shadows = scene->getShadowStatistics();
-		ImGui::Text("%s",
-					std::format("Shadow cascades: {} drawn, {} reused", shadows.cascadesDrawn, shadows.cascadesReused)
-							.c_str());
+		ImGui::Text("%s", std::format("Shadow cascades: {} drawn, {} reused, {} composed", shadows.cascadesDrawn,
+									  shadows.cascadesReused, shadows.cascadesComposed)
+								  .c_str());
 		ImGui::Text("%s",
 					std::format("Local shadows: {} drawn, {} reused", shadows.localDrawn, shadows.localReused).c_str());
 		gui::widgets::itemTooltip("Local shadows", nullptr,

@@ -982,10 +982,10 @@ auto SceneRenderer::isLayerIsolated(const std::string& iLayerName) const -> bool
 	});
 }
 
-void SceneRenderer::renderTargets() {
+void SceneRenderer::renderTargets(const bool iWarmUp) {
 	OWL_PROFILE_FUNCTION()
 
-	captureImpostors();
+	captureImpostors(iWarmUp);
 	auto* const previous = renderer::gpu::Framebuffer::getBound();
 	const math::mat4 mainInverseViewRotation = m_inverseViewRotation;
 	bool drawn = false;
@@ -2922,6 +2922,8 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 			continue;
 		if (m_meshFilterRoot != entt::null && !m_scene.isInSubtree(entity, m_meshFilterRoot))
 			continue;
+		if (isLeftOutOfShadowPass(entity))
+			continue;
 		auto& meshRenderer = view.get<component::MeshRenderer>(entity);
 		if (!meshRenderer.mesh)
 			continue;
@@ -2956,6 +2958,9 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 		if (!rendering().get3D().isShadowPass())
 			renderImpostors();
 	}
+	// The scattered objects and the debris stay in the kept maps.
+	if (m_shadowCasters == ShadowCasters::Moving)
+		return;
 	renderPlanetScatter(iEditorMode);
 	renderDebrisFields(iEditorMode);
 	renderPolylines(iEditorMode);
@@ -3001,6 +3006,7 @@ void SceneRenderer::preparePlanetScatter() {
 				rule.mesh.reset();
 			if (!rule.mesh && !rule.rule.mesh.empty())
 				rule.mesh = cache.get(rule.rule.mesh);
+			updateScatterImpostor(rule);
 			if (!rule.mesh)
 				continue;
 			for (size_t submesh = 0; submesh < rule.mesh->getSubmeshes().size(); ++submesh) {
@@ -3009,6 +3015,9 @@ void SceneRenderer::preparePlanetScatter() {
 			}
 		}
 	}
+	// The map holds the last reference once no rule uses an atlas.
+	std::erase_if(m_scatterImpostors, [](const auto& iEntry) -> bool { return iEntry.second.use_count() == 1; });
+	m_scene.m_cullingStats.scatterAtlases = static_cast<uint32_t>(m_scatterImpostors.size());
 }
 
 void SceneRenderer::updateScatterRule(const entt::entity iPlanet, const shared<const renderer::PlanetSurface>& iSurface,
@@ -3039,6 +3048,10 @@ void SceneRenderer::drawScatterRule(const entt::entity iPlanet, const PlanetScat
 									const component::PlanetFrame& iFrame, const math::vec3d& iEye,
 									const math::Frustum& iFrustum) {
 	const bool shadowPass = rendering().get3D().isShadowPass();
+	auto& scatter = rendering().getMesh().getScatter();
+	const bool gpu = scatter.isGpu() && renderer::utils::ScatterCullingPass::canDraw(*iRule.mesh);
+	if (gpu && shadowPass && rendering().get3D().isBlendedDepthOnly())
+		return;
 	const auto toFloat = [](const math::vec3d& iVector) -> math::vec3 {
 		return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
 	};
@@ -3050,21 +3063,34 @@ void SceneRenderer::drawScatterRule(const entt::entity iPlanet, const PlanetScat
 						 m_lodViewProjection(3, 3)},
 			.sizeScale = rendering().getQuality().biasedScreenSize(
 					math::vec3{m_lodViewProjection(1, 0), m_lodViewProjection(1, 1), m_lodViewProjection(1, 2)}.norm()),
-			.reach = shadowPass && iRule.rule.shadowDistance > 0.f
-							 ? std::min(iRule.rule.shadowDistance, iRule.rule.distance)
-							 : iRule.rule.distance,
+			.reach = shadowPass ? getScatterShadowReach(iRule) : iRule.rule.distance,
 			.fadeReach = iRule.rule.distance,
-			.mesh = iRule.mesh.get()};
+			.minScale = iRule.rule.minScale,
+			.maxScale = iRule.rule.maxScale,
+			.mesh = iRule.mesh.get(),
+			.impostor = !shadowPass && iRule.impostor && iRule.impostor->isCaptured() ? iRule.impostor.get() : nullptr,
+			.impostorDistance = iRule.rule.impostorDistance};
 	const auto meshRadius = static_cast<double>(iRule.mesh->getBoundingRadius() * iRule.rule.maxScale);
 	m_scatterModels.clear();
+	m_scatterCells.clear();
 	for (const auto& key: iRule.selected) {
 		const auto& placed = iRule.cells.at(key.packed()).placed;
 		if (!placed || placed->instances.empty() ||
 			(placed->centre - iEye).norm() - placed->extent > static_cast<double>(view.reach))
 			continue;
 		const math::vec3d centre = iFrame.toWorld(placed->centre) - getViewOrigin();
-		if (renderer::isPlanetChunkInView(iFrustum, centre, placed->extent + meshRadius))
+		if (!renderer::isPlanetChunkInView(iFrustum, centre, placed->extent + meshRadius))
+			continue;
+		if (gpu)
+			m_scatterCells.push_back(
+					{.placed = placed, .centre = toFloat(centre), .eye = toFloat(iEye - placed->centre)});
+		else
 			m_scatterModels.addCell(*placed, toFloat(centre), toFloat(iEye - placed->centre));
+	}
+	if (gpu) {
+		scatter.queue(view, *iRule.mesh, static_cast<int32_t>(iPlanet), m_scatterCells);
+		m_scatterCells.clear();
+		return;
 	}
 	m_scatterModels.compute(view, m_scene.mp_taskScheduler);
 	const auto& models = m_scatterModels.getModels();
@@ -3077,6 +3103,10 @@ void SceneRenderer::drawScatterRule(const entt::entity iPlanet, const PlanetScat
 						*iRule.mesh, submesh, lod, models[lod],
 						{.entityId = static_cast<int>(iPlanet), .material = material.get()});
 	}
+	if (const auto& cards = m_scatterModels.getCards(); !cards.models.empty())
+		rendering().getMesh().drawSubmeshCopies(
+				*iRule.impostor->getCardMesh(), 0, 0, cards.models, cards.tiles,
+				{.entityId = static_cast<int>(iPlanet), .material = iRule.impostor->getMaterial().get()});
 }
 
 void SceneRenderer::renderPlanetScatter(const bool iEditorMode) {
@@ -3126,8 +3156,7 @@ void SceneRenderer::noteScatterArrival(const entt::entity iPlanet, const PlanetS
 									   const math::vec3d& iEye, const renderer::PlanetScatterCell& iCell) {
 	if (!iRule.rule.castShadows || !iRule.mesh || iCell.instances.empty())
 		return;
-	const float reach = iRule.rule.shadowDistance > 0.f ? std::min(iRule.rule.shadowDistance, iRule.rule.distance)
-														: iRule.rule.distance;
+	const float reach = getScatterShadowReach(iRule);
 	const double radius = iCell.extent + static_cast<double>(iRule.mesh->getBoundingRadius() * iRule.rule.maxScale);
 	if ((iCell.centre - iEye).norm() - radius > static_cast<double>(reach))
 		return;

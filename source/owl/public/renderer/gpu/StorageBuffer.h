@@ -92,6 +92,20 @@ public:
 	 */
 	static auto create(const RenderDevice& iDevice, uint32_t iSize, uint32_t iBinding, const std::string& iRenderer)
 			-> shared<StorageBuffer>;
+
+	/**
+	 * @brief
+	 *  Create an SSBO kept in the memory of the device over the frames: one the GPU writes, or one the CPU writes a part
+	 *  at a time and the GPU reads for many frames. `setData` then uploads the bytes given and nothing else, in the order
+	 *  of the commands of the frame; `getData` reads nothing back on Vulkan.
+	 * @param[in] iDevice The device the resource is created for.
+	 * @param[in] iSize Buffer size in bytes.
+	 * @param[in] iBinding Shader binding slot.
+	 * @param[in] iRenderer Owning renderer name (for descriptor namespacing).
+	 * @return New StorageBuffer instance.
+	 */
+	static auto createPersistent(const RenderDevice& iDevice, uint32_t iSize, uint32_t iBinding,
+								 const std::string& iRenderer) -> shared<StorageBuffer>;
 };
 
 }// namespace owl::renderer::gpu

@@ -521,11 +521,15 @@ void Scene::trackFiledMesh(const SpatialJob& iJob, const math::box3f& iBox) {
 	}
 	const auto& world = m_worldNodes[iJob.index].world;
 	if (iJob.moved && iJob.previous.has_value() && m_meshFiledPass[iJob.index] != 0) {
-		trackMeshChange({.before = m_meshWorlds[iJob.index], .after = world, .local = iJob.localBox, .moved = true});
+		trackMeshChange({.before = m_meshWorlds[iJob.index],
+						 .after = world,
+						 .local = iJob.localBox,
+						 .moved = true,
+						 .caster = iJob.index});
 	} else {
 		if (iJob.previous.has_value())
-			trackMeshChange({.local = *iJob.previous});
-		trackMeshChange({.local = iBox});
+			trackMeshChange({.local = *iJob.previous, .caster = iJob.index});
+		trackMeshChange({.local = iBox, .caster = iJob.index, .kind = renderer::ShadowChangeKind::Arrived});
 	}
 	m_meshWorlds[iJob.index] = world;
 	m_meshFiledPass[iJob.index] = m_spatialPass;
@@ -538,7 +542,7 @@ void Scene::sweepSpatialEntries(std::vector<SpatialEntry>& ioEntries, data::geom
 			continue;
 		const auto id = static_cast<uint32_t>(index);
 		if (&ioIndex == &m_meshIndex && ioIndex.contains(id))
-			trackMeshChange({.local = ioIndex.getBox(id)});
+			trackMeshChange({.local = ioIndex.getBox(id), .caster = id, .kind = renderer::ShadowChangeKind::Left});
 		ioIndex.remove(id);
 		entry = {};
 	}

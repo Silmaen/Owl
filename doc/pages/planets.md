@@ -471,9 +471,28 @@ crests (0 draws no foam); a thick liquid, rougher than 0.3, foams less and less.
 With `seabed` on, the ground below `seaLevel` keeps its relief instead of being flattened: the chunks draw the sea
 floor with the land layers, the colliders and the ground queries (`getPlanetGround`, a negative height under the sea)
 follow it, and the sea is drawn over it as a mesh of its own at the sea radius, built with each chunk (the ground cuts
-the shore). A camera under the sea surface sees the floor and the surface from below (the light of the sky through the
+the shore; see [The open sea](#planets-open-sea)). A camera under the sea surface sees the floor and the surface from below (the light of the sky through the
 liquid) fading into the `fogColor` of the liquid by `fogDensity` per metre. The other meshes of the scene keep their
 look. Off by default.
+
+### The open sea {#planets-open-sea}
+
+Where the sea is deep its depth no longer shows, so its chunks differ by their place only: they are drawn as instances of
+one grid, in one draw for those near the camera and one for the others, whatever their number. The vertex stage puts the
+grid on the sphere with the formula of `cubeToSphere`, from the square of each chunk (`renderer::getPlanetSeaPatch`), on
+the vertices its mesh has, so that the patches meet the meshes of their neighbours as those meshes meet each other.
+
+| Liquid surface of a chunk                                                       | Drawn as             |
+|---------------------------------------------------------------------------------|----------------------|
+| Sea everywhere, at least as deep as `getPlanetOpenSeaDepth`, on a sphere        | Instance of the grid |
+| A shore, or sea less deep than that somewhere (`PlanetChunkMesh::openSeaDepth`) | Mesh of the chunk    |
+| Rivers and lakes                                                                | Mesh of the chunk    |
+| Any, on a planet with a free `shape`, or on WebGPU, which has no terrain shader | Mesh of the chunk    |
+
+`getPlanetOpenSeaDepth` is the largest of the `depth` of the liquid of the sea, of `foamDepth` with `waves` on, and of
+4 m, past which the waves do not bend the view more. A liquid whose `depth` is beyond that of the sea floor never takes its
+deep colour, and keeps the mesh of every chunk. `RendererPlanet::Stats` counts the patches (`seaPatches`) and their draws
+(`seaDraws`).
 
 ### Rivers and channels {#planets-rivers}
 
@@ -524,6 +543,7 @@ long or a branching one. Several lakes of a planet have their own levels and liq
 | `collide`, `collideScale`    | Whether the objects collide, and the smallest scale that does.                                   |
 | `castShadows`                | Whether the objects cast shadows (on by default); off for grass and pebbles.                     |
 | `shadowDistance`             | Distance from the camera they cast shadows within; 0 for `distance`.                             |
+| `impostorDistance`           | Distance from the camera past which an object is one card showing the mesh; 0 (default) for never. |
 
 The objects are placed in fixed cells: the quadtree nodes of the level whose side is about half the distance
 (`renderer::getScatterCellLevel`), each filled from the seed of the rule and the key of the cell
@@ -537,6 +557,17 @@ the drawing, the collision and the scripts. The drawing asks the task workers fo
 nearest first; it selects the cells again only once the eye has moved by a twentieth of the distance. Each pass (the
 view, each shadow cascade) skips the cells out of its frustum, picks a level of detail for each object and queues the
 objects of a rule in one instanced draw a submesh and level (`RendererMesh::drawSubmeshCopies`), culled like any mesh.
+
+Past `impostorDistance` an object is an impostor: one quad showing a picture of the mesh, so a forest costs two triangles
+a tree past some distance. The mesh is captured once, without light, from eight directions around its up axis on three
+rows of elevation (cells of 64 x 64 texels), and every rule placing that mesh shares the atlas, released with the last of
+them. The card takes the picture nearest to the direction of the eye, turns with the object and is lit by the scene as a
+rounded volume leaning to the sky, so a forest before the sun keeps its light; the emissive parts do not glow. It still shrinks over the last tenth of `distance`. An impostor casts no
+shadow: the shadows of the rule stop at `impostorDistance` when it is nearer than `shadowDistance`, shrinking before it
+like the objects do. Keep the distance where an object covers less than about 64 pixels, so the change shows no more
+than one of level of detail. A mesh with a blended material is never an impostor, and a picture taken from 40 degrees
+above is the steepest: a forest seen straight from above looks tilted. The distance does not depend on the graphics
+quality.
 
 The objects are drawn by the first mesh layer of the stack (`mesh_world` in the templates), so a scene with scattered
 objects enables one. On a coarse level of detail of the terrain they may seem to float or sink a little, as the
@@ -623,6 +654,11 @@ quadtree walk and one mesh draw per chunk) grows linearly, about 11 µs per far 
 GPU the atmosphere shells, blended over the whole planet disc, dominate: keep the planets in view to a few dozen
 there, or turn the atmosphere of the far ones off. The scenes are generated (a grid of `Planet` entities with no
 graph, `maxLevel` 7); with `scaledSpaceDistance` set, a far planet costs the same seven draws at any distance.
+
+The surface of a planet (its heights, shape, rivers and settings) is shared: planets with the same graph, seed, height
+resolutions, sides, shape mesh, settings and rivers hold the same one, in one scene or in two scenes loaded at once. The
+last four surfaces made are kept, within 64 MiB of heights, so that going back to a scene does not build its planet again;
+a graph or a mesh edited on disk makes a new surface.
 
 ## Far bodies {#planets-residency}
 

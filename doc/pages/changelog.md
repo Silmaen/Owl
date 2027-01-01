@@ -11,6 +11,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Planets asking for the same graph, seed, settings and rivers share one surface, across scenes too, and the last four are kept, so going back to a scene does not build it again.
+- Host functions receive a Luau `buffer` as a view over its memory, read and written in place without a copy ([Scripting](scripting.md#buffers)).
+- Host functions can declare their parameters and returns: a bad call raises a Lua error naming the parameter, and `ScriptEngine::generateHostReference` writes their Markdown reference.
+- Read the force and the torque through each link of an assembly with `PhysicCommand::readLoads` and `physics.read_part_loads`, so a script can break an overloaded one ([Physics](physics.md#assembly-loads)).
+- Freeze a body at rest to the turning ground it stands on with the `freezeAtRest` field of `PhysicBody`, so a landed craft leaves the solver and never slides ([Physics](physics.md#rest)).
+- Keep the pose of joints, motors and servos through a time warp: bodies joined together follow one arc and return to the solver without a pull.
+- Autosaves, and saves asked with Lua `save.write_async`, encode and write their file on a worker, so the disk does not hold the frame; `save.poll_write` tells when a slot is written ([Saves](scene.md)).
+- Scripts bind a field once with `entity.bind_field`, then read and write it with `read_bound` and `write_bound` without looking its component and name up at each call ([Scripting](scripting.md)).
+- Planet surface objects are drawn as impostors past a distance of their rule (`impostorDistance`), one card each from an atlas shared by the rules of the mesh, so a far forest costs two triangles a tree ([Surface objects](planets.md#planets-scatter)).
+- The impostor cards of far assemblies are instances of one quad, without a mesh rebuilt and uploaded each frame.
+- `OwlRunner --frame-bench` reports the CPU time and the draws of each render pass and the CPU time of each script callback, the twenty costliest after the totals ([Building](building.md)).
+- `physics.read_parts` and `PartState` also give the velocity at the place of the root, whose own entry is that of the centre of mass ([Assemblies](physics.md#assemblies)).
+- `physics.read_exposed_areas` measures the area each part of an assembly shows to the wind or the sun, without what another part hides ([Exposed areas](physics.md#exposed-areas)).
+- The `AeroSurface` component gives a part drag and lift by angle and Mach number, computed by the engine on its exposed area ([Forces of the air](physics.md#aero-surfaces)).
+- The `ThermalPart` component simulates the heat of an assembly (conduction, air, radiation, script power), stable under a time warp ([Heat](physics.md#heat)).
+- The large assembly scene of the Engine Demo shows a capsule whose heat shield slows it, warms up and protects its body.
+- Owl Nest lists in *Scene Settings* what a scene pays for nothing: render targets redrawn while nothing moves, overloaded scatter rules, colliders of heavy meshes ([Scene Settings](editor_scene.md#scene-settings)).
+- `OwlRunner --frame-bench --replay <file>` plays a recorded session during the measure, so a bench covers an ascent or a landing rather than a still view ([Building](building.md)).
+- Lua `on_slow_update(dt)`: a callback run `slow_update_rate` times a second (1 to 60, 10 by default), its calls spread over the frames, for the gauges and the texts of a HUD ([Scripting](scripting.md)).
+- Scripts: `jobs.start`, `jobs.poll` and `jobs.cancel` run a Lua module on a worker thread in a state of its own, so a long search does not hold the frame, shown by the generated caves of the Engine Demo ([Scripting](scripting.md#scripting-jobs)).
+- Trajectories under thrust and drag predicted on a worker, with what they meet: `PhysicCommand::requestTrajectory`, Lua `physics.request_trajectory`, `poll_trajectory` and `cancel_trajectory`, drawn in the far orbit of the Engine Demo (U) ([Trajectories](physics.md#trajectories)).
+- Thrust on rails: `PhysicCommand::setRailsThrust`, Lua `physics.set_rails_thrust` burn an engine during a time warp, saved with the orbit ([Thrust on rails](physics.md#rails-thrust)).
+- Transfers between orbits: `math/OrbitTransfer.h`, Lua `physics.solve_lambert`, `find_closest_approach`, `find_sphere_crossing` and `solve_transfer_grid`, a transfer map solved on the workers ([Transfers](physics.md#transfers)).
+- Kept sun shadow maps survive a moving object: a far cascade keeps the casters at rest, the moving ones are drawn over a copy of it, and the far cascades are drawn again in turn (`ShadowOverlay`, `ShadowCacheStats::cascadesComposed`) ([Renderer](renderer.md#renderer-lights)).
+- Planet surface objects are uploaded once per cell and chosen, placed and given their level of detail by a compute pass, so a pass costs the CPU a few records per cell instead of a matrix per object ([Surface objects](planets.md#planets-scatter)).
 - Why shadow maps are drawn again: `ShadowCacheStats::reasons`, `reasons` of Lua `scene.get_shadow_stats` and the Stats panel count the maps of the last frame by reason ([Renderer](renderer.md#renderer-lights)).
 - Scenario steps: `input: {wheel: [x, y]}` holds a mouse wheel offset on every frame of the step, and `capture: <file.png>` writes the picture of the current frame when the run asks for a renderer (`OwlRunner --scenario <file> --backend vulkan|opengl`) ([Scripted headless runs](editor_internals.md#scripted-headless-runs)).
 - `RenderTarget` `update`: an image drawn on request only, then kept, edited in Owl Nest, with Lua `entity.refresh_render_target`; the mesh and prefab previews of `UiImage` use it, so a catalogue of still thumbnails costs nothing once drawn ([RenderTarget](scene.md)).
@@ -335,6 +360,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The open sea of a planet over its seabed is drawn as instances of one shared grid, in one or two draws instead of one per terrain chunk.
 - Documentation: the HUD widgets have their own page with a default for every field ([HUD Components](hud-components.md)), and the design pages of finished work are folded into the user pages.
 - The scene load progress (`ScenePreload::getProgress`) grows evenly and never goes back: a level loaded before is timed by its last load, a first load takes fixed shares per stage ([Scene](scene.md)).
 - `PackWriter` compresses the entries of a pack on the workers and the animators of a crowd are posed on them, with the same pack and the same poses.
@@ -594,27 +620,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Engine Demo: the players of the pigeon loft play the hub as one match and see each other walk (`net_avatars.lua`, a replicated avatar per player); played between a phone and a desktop.
 - Android: the log of each run is copied to `Download/Owl/Owl_<date>_<time>.log` (and the previous run, with the `FATAL: signal` and the call stack of a native crash, to `OwlPrevious_...log`), readable in the Files application without adb; the log level is Debug there ([Building](building.md#android-build)).
 - Touch screen: ten fingers in `InputState::touches` (Android fills them, `Input::injectTouch` drives them anywhere), `input::evaluateGesture` for the pinch and the two-finger pan, Lua `input.get_touch_count` / `get_touch` / `is_touch_active` / `is_touch_just_pressed` / `get_pinch` / `get_pan` ([Windowing and input](design/windowing-input.md#input-touch)).
@@ -752,8 +757,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
-- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - An ENet client joins a host on two interfaces of one network, which answers from another address than the one called.
 - The pigeon loft says when no loft answers its address, instead of staying on "Flying to the loft".
 - A game hosted in Owl Nest announces the version its export carries (the engine's when the project sets none), so its exported clients are no longer refused as another game.
@@ -780,27 +783,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Benchmarks and budgets of the 0.7 hot paths in `owl_bench`: behaviour trees, a steering flock, replay record, playback and rewind, rollback snapshots, gravity fields and prediction, time warp, hinged chains and compound bodies.
 - Steering behaviours: the `SteeringAgent` component and the `owl.steering` system (seek, flee, arrive, pursue, evade, wander, flocking, avoidance of agents and `NavObstacle`s, formations) in 2D, on the ground and in open 3D space, Lua `steer.*` ([AI](ai.md#ai-steering)).
 - Behaviour trees: the `.owlbt` asset, the `BehaviourTreeAgent` component and the `owl.behaviour_trees` system with a blackboard, composites, decorators, conditions, actions and Lua leaves, Lua `bt.*` ([AI](ai.md#ai-trees)).
@@ -983,8 +965,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
-- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - The game export packs what the prefabs named in a data table use (the meshes and textures of the Ring Runner enemies), not only the prefab files.
 - A shift of the floating origin moves the 3D physics bodies in z and the points the AI keeps (navigation meshes, agent goals and paths, steering targets, behaviour tree points).
 - Luau raises its errors as C++ exceptions instead of `longjmp`: a Lua error inside an engine binding runs the destructors of its objects.
@@ -1010,27 +990,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Owl Nest and engine documentation: screenshots of the localisation, visual script, dialogue, material, sequence, data table and sound cue editors in the pages of their editors.
 - Owl Nest Localisation document: a **Languages** panel (an eye per language to show or hide its column, a context menu, a new-language field) and a **Language & Tables** panel (language properties, table filter, rename, create and remove, **Move Selection**).
 - Owl Nest Localisation toolbar: a **Missing only** chip, and a string table that scrolls sideways beyond 3 shown languages.
@@ -1295,8 +1254,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
-- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - Documentation side menu: the expand arrows of the chapters show at all times (the theme hid them until hovered), and the image tables of the sample game pages render.
 - Owl Nest Localisation document: the toolbar buttons are no longer hidden behind the full-width search field.
 - Owl Nest: Slang headers (`.slangh`), `.hlsl` and `.glsl` shaders open in the code editor from the Content Browser.
@@ -1335,27 +1292,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Frame rate cap: `Application::setFrameRateLimit` and `frameRateLimit` in `config.yml`; Owl Nest settings *Frame Rate Limit* and *Background Frame Rate* (15 fps by default while another window has the focus).
 - `lowLatencyPresent` in `config.yml` (*Engine parameters > Backends*): Vulkan MAILBOX for a lower input latency, without display pacing.
 - Stats > **Measure at Full Load**: 3 s without vsync, frame rate limit or idle wait, then the real frame rate and its CPU and GPU cost (`panel::FullLoadProbe`); Vulkan rebuilds its swap chain when the vsync changes at runtime.
@@ -1427,8 +1363,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
-- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - OpenGL on the SPIR-V path no longer draws the scene upside down under an upright HUD: the fragment origin is the OpenGL lower left, as on the GLSL path.
 - F1 opens the help, and F5 to F10 drive Play, while a panel of Owl Nest holds the keyboard focus, not only over the viewport.
 - **Pack Game** and **Pack Scene** no longer do nothing after a progress popup that ImGui closed by itself: the popup lets go once its operation ends, and a refused pack is logged.
@@ -1450,27 +1384,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Sample games in `samples/` (Breakout, Wolfenstein mini, Sokoban), installed with Owl Nest and listed under **Sample
   games** on the File screen.
 - Isometric layer `RendererIsometric` with a 2:1 dimetric `IsometricCamera`, depth-tested billboards, `IsometricObject`
@@ -1537,8 +1450,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
-- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - Vulkan: a driver older than 1.3 no longer crashes (the OpenGL fallback opens its window first),
   `GraphContext::getVersion` reports the minor version and `drawIndexedIndirect` enables its feature.
 - Owl Nest no longer crashes in the Stats panel after Stop, nor when Play is stopped from the viewport or F7, and
@@ -1556,27 +1467,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Owl Nest default layout with Default and Hierarchy Left presets, a status bar, a command palette (`Shift` twice) and
   `OwlNest --project <dir>`.
 - Owl Nest File screen and reorganised ribbon with quick access, duotone SVG icons and the Lucide icon font
@@ -1647,8 +1537,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
-- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - Wayland: GLFW from a local recipe, no freeze after the first frame, framebuffer at window size, no multi-viewports.
 - OpenGL: SPIR-V draws on NVIDIA, picking without stalls, `generateMips`, `R8` and `Rgba32F` uploads.
 - Vulkan: samplers, background quad, descriptor sets and Owl Nest text with ImGui 1.92.9.
@@ -1670,27 +1558,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Voxel data model `owl::data::voxel` (`BlockRegistry`, 16³ `Chunk` with RLE, sparse `VoxelWorld`) and `ChunkMesher`
   with greedy meshing and ambient occlusion.
 - Block metadata (orientation and state per block), transparent and water pass, and a `Renderer3D` depth-tested forward
@@ -1712,8 +1579,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
-- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - `math::Matrix` initializer-list constructor read out of bounds.
 - Vulkan: pipeline storm, device-destruction leak, descriptor update cascade, validation errors, batch-fence deadlock
   and render-pass incompatibility.
@@ -1723,27 +1588,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Renderer stack architecture: composable per-scene `RenderLayer` / `RenderStack` pipeline.
 - Raycasting renderer `RendererRaycast` with textured floors and ceilings, fog, billboard sprites, variable and
   transparent walls.
@@ -1766,8 +1610,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
-- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - Tilemaps and raycast tilesets were missing from packaged games; packaged games ship the engine assets they need.
 - Vulkan `ComputeShader::dispatch` recorded into the wrong command buffer.
 - Raycaster: player rotation, wall drawing and HUD rotating with the camera.
@@ -1779,27 +1621,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Markdown rendering in the in-editor help and live preview: `codeEditor::MarkdownDocument` (md4c, CommonMark + GFM)
   and `codeEditor::MarkdownPreview` draw headings, emphasis, tables, lists, quotes, images and links.
 - Code blocks in the Markdown preview are syntax highlighted, with a new Bash language definition alongside Lua, C,
@@ -1922,8 +1743,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
-- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - The sample project main menu no longer floods the log with `string.format` errors on float mouse coordinates.
 - ARM64 Linux CI works again: `ci.utils.venv` detects a Poetry venv built for another architecture and recreates it.
 - Windows Debug test binaries load again: the Release third-party mapping is applied at directory scope, and tests
@@ -1948,27 +1767,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Lua 5.5 scripting with full engine API (13 tables, 58 functions)
 - In-game Canvas UI system (8 widget types: Text, Image, Button, Slider, ProgressBar, Panel, Rect)
 - Game state and save/load system with multiple slots
@@ -1987,8 +1785,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The planet reference says how to draw blended effects over the ground and sky of a planet: a mesh layer after the planet layer ([Planets](planets.md#planets-set-up-the-layer)).
-- A `Spin` that is off leaves the frame of its `Planet` to the rotation of the `Transform`, as the reference says.
 - Mouse Y inversion in packed runner UI
 - Assets not found in packed game (AssetScanner now scans UIImage, AnimatedSpriteRenderer,
   Death/Victory triggers, sound.play in Lua)
@@ -2002,27 +1798,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Sound effects, music, and spatial audio (OpenAL backend)
 - Animated sprites with spritesheet grid support
 - Mesh loading (OBJ, glTF, GLB, FBX)
@@ -2037,27 +1812,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Backgrounds / skyboxes
 - Slang shader migration
 - Pause / unpause / frame stepping
@@ -2068,25 +1822,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Material graph nodes *Scene Colour*, *Scene Depth* and *Screen UV*: a blended material reads the scene drawn before its layer (heat haze, refraction), copied before each mesh layer when a visible material reads it; the tavern hearth hazes the air ([Material graphs](editor_documents.md)).
-- Planet `stamps` (`Flatten`, `Raise`, `Dig`) edit the ground at places for the drawing, the collision, the scatter and the ground queries, edited in Owl Nest, and Lua `scene.planet_stamp` adds them in Play; Pebble of the far orbit has a pad ([Stamps](planets.md#planets-stamps)).
-- Planet rings with shadows: `castShadow` (the ring shadows the ground), `receivePlanetShadow` (the planet shadows the ring) and `ringThickness` (denser edge on), edited in Owl Nest; Cinder of the far orbit has one ([Clouds and rings](planets.md#planets-shells)).
-- Planet `overlay` (`Mix`, `Multiply`, `Emit`, `EmitNight`) laid over the ground, edited in Owl Nest, and Lua `texture.create` / `texture.update` for runtime textures (`runtime://<name>`); the map of the far orbit lays a scan grid over Cinder ([Overlay](planets.md#planets-overlay)).
-- `GameSession::setTransportFactory` and `Transport::Type::Custom`: a game brings its own transport (Steam lobbies and relays), `join` passing its host string as an opaque address ([Transports](networking.md#networking-transports)).
-- EVA for a `CharacterController`: `freeFloat` (edited in Owl Nest), and Lua `physics.set_character_velocity`, `add_character_impulse`, `set_character_thrust`, `set_character_free_float`, `character_grab` and `character_release`; an astronaut rides the carousel of the planet walk ([Character Controller](physics.md#character-controller)).
-- `PhysicCommand::setIslandTransform` and Lua `physics.set_island_transform` move a body and every body joined to it as one, their relative poses and joint states kept ([Joints](physics.md#joints)).
-- Per-wheel control of a `WheeledVehicle`: `enabled`, `friction`, `brakeShare` and `steerShare` of each wheel, edited in Owl Nest, and Lua `physics.set_wheel` (differential brakes, steering, retracted gear) ([Wheeled Vehicles](physics.md#vehicles)).
-- Lua `mesh.create` / `mesh.update` take `normals` (creases) and `submeshes` (a material slot each), and `mesh.update` rebuilds the hull or mesh colliders of the bodies showing the mesh (`PhysicCommand::rebuildCollider`); the habitat crate of the planet walk is one ([Renderer](renderer.md)).
-- Per-entity material values: `graphValues` of a `MeshRenderer` slot (*Graph Values* in Owl Nest) and Lua `entity.set_material_param` override a field (the emission and its luminance) or a graph parameter for one entity ([Instances and overrides](renderer.md)).
-- `Atmosphere` `temperature`, `molarMass`, `heatRatio` and a measured `profile` by altitude (density, temperature, gas), edited in Owl Nest: the pressure from the ideal gas law, and Lua `physics.get_atmosphere` adds the temperature and the speed of sound; Cinder of the far orbit has a cold carbon dioxide air ([Atmosphere](scene.md#atmosphere-component)).
-- `PhysicBody` `anchor`: a static or kinematic body rides on an entity (a pad on a turning planet, a dock on a station), moved each step with its frame, a kinematic one at the speed of its point; edited in Owl Nest, a carousel in the planet walk ([Physics and Hierarchy](physics.md#hierarchy)).
-- A `PhysicJoint` on an entity without a body joins the body of its nearest ancestor: a body holds several joints through its joint children, and Lua `physics.create_joint` adds one in Play and returns its handle ([Joints](physics.md#joints)).
-- `PhysicCommand::getContacts` and Lua `physics.get_contacts` list the contacts an entity began in the last frame: the part of its assembly that touched, what it touched, the point, the normal, the closing speed and the impulse ([Collision Events](physics.md#collision-events)).
-- `GravitySource` type `Axial`: the spin gravity of a turning habitat, away from an axis and in proportion to the distance, followed by bodies, vehicles and characters ([Gravity Source](scene.md)).
-- Lua `entity.get_field` / `set_field` reach every field any component writes in a scene file, by a path dotted through its maps and lists (`"rate"`, `"shells.1.opacity"`), read back as an Owl Nest edit during Play ([Scripting](scripting.md)).
-- Lua `on_late_update(dt)` runs after the physics with the transforms holding the poses the frame draws, and `physics.get_interpolation_alpha()` gives the blend: a camera or a rig follows a moving body without shaking ([Physics](physics.md#fixed-step)).
-- OwlRunner `--user-dir` keeps the saves and settings of a headless run in a folder of its own; a headless run flushes each log line and Lua `print`, and Owl Nest loads a script of more than 200 constant locals as the runner does ([Building](building.md)).
-- `ModManager::addSource` and Lua `mods.add_source` add folders of mods beside the mods folder, such as Steam Workshop items ([Mod manager](mods.md#mods-manager)).
-- `extraAssets` in `owl_project.yml` (*Project Settings*, `ExportSettings::extraAssets`) packs the files that match its patterns with what they reference: the scenes and prefabs a script loads by a computed name ([Game export](design/game-export.md#game-export-content)).
-- Lua `physics.set_vehicle_wheels` gives an entity a `WheeledVehicle` with wheels from tables, built again on the next step; a spawned prefab keeps its vehicle ([Wheeled Vehicles](physics.md#vehicles)).
 - Initial release: minimal viable engine with scene-based games

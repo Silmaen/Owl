@@ -4,7 +4,8 @@
 // The material is two functions between the `owl:material` markers: `evaluateSurface` (the surface of a fragment)
 // and `evaluateVertexOffset` (the world position offset of a vertex). Here they read the parameters of the material;
 // a material graph replaces the block with the functions it compiles to. A block defining `OWL_MATERIAL_VERTEX_MORPH`
-// also gives `evaluateVertexMorph`, called by mesh3d on the normal and uv of a vertex (the planet chunks).
+// also gives `evaluateVertexMorph`, called by mesh3d on the normal and uv of a vertex (the planet chunks); one defining
+// `OWL_MATERIAL_INSTANCE_VERTEX` gives `evaluateInstanceVertex`, called by mesh3d on the vertices of an instanced draw.
 
 #include "pbr.slangh"
 

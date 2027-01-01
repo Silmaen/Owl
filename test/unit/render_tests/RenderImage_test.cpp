@@ -81,13 +81,15 @@ constexpr std::array g_slowScenes{std::string_view{"hud_voxel"},      std::strin
 								  std::string_view{"particles_lit"},  std::string_view{"temporal_aa"}};
 // Thirty frames: the planets whose chunks or clouds still settle after ten.
 constexpr std::array g_refinedScenes{
-		std::string_view{"planet_clouds"},         std::string_view{"planet_surface"},
-		std::string_view{"planet_layers"},         std::string_view{"planet_geomorph"},
-		std::string_view{"planet_aerial"},         std::string_view{"planet_ocean"},
-		std::string_view{"planet_scatter"},        std::string_view{"planet_roughness"},
-		std::string_view{"planet_normals"},        std::string_view{"planet_liquids"},
-		std::string_view{"planet_liquid_matters"}, std::string_view{"planet_underwater"},
-		std::string_view{"planet_biomes"},         std::string_view{"planet_liquid_scene"}};
+		std::string_view{"planet_clouds"},       std::string_view{"planet_surface"},
+		std::string_view{"planet_layers"},       std::string_view{"planet_geomorph"},
+		std::string_view{"planet_aerial"},       std::string_view{"planet_ocean"},
+		std::string_view{"planet_scatter"},      std::string_view{"planet_scatter_shadows"},
+		std::string_view{"planet_roughness"},    std::string_view{"planet_normals"},
+		std::string_view{"planet_liquids"},      std::string_view{"planet_liquid_matters"},
+		std::string_view{"planet_underwater"},   std::string_view{"planet_biomes"},
+		std::string_view{"planet_liquid_scene"}, std::string_view{"planet_scatter_impostors"},
+		std::string_view{"planet_open_sea"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
 	if (std::ranges::contains(g_slowScenes, iScene))
@@ -761,12 +763,14 @@ INSTANTIATE_TEST_SUITE_P(
 // surface block of the mesh shader, the vertices moved toward the coarser level); the layered ground fading into the
 // colour of the sky with the distance (aerial perspective); the night side of the orbit view glowing with its lights;
 // the sea of the ground view drawn as water, under the aerial perspective; cubes scattered on the ground of the
-// ground view by a rule, drawn by the mesh layer; the atmosphere lit by its referenced sun beside a brighter fill light;
+// ground view by a rule, drawn by the mesh layer, and the same ones drawn as impostor cards past 40 m; the atmosphere
+// lit by its referenced sun beside a brighter fill light;
 // the layers and the sea of the ground view against the sun, each with its own roughness; the rock and the grass of the
 // layered view relieved by a normal map in a low sun; the orbit view under a filtered Environment image with a sun
 // disc and stars drawn at the resolution of the screen; the ground seen through a continuous atmosphere from just below
 // the top of the shell; the sea of the ground view with waves and foamy shores, a lava river glowing across the land;
-// the same ground under the sea of a seabed, the floor in relief fading into the fog of the water, the surface above; a small body
+// the same ground under the sea of a seabed, the floor in relief fading into the fog of the water, the surface above;
+// the open sea over a seabed around an islet, its deep chunks drawn as patches beside those of the shore; a small body
 // of three joined spheres with airless ground layers; volumetric clouds over a hill that hides those behind it; two
 // planets in scaled space each lit from where a white star stands for it, a red star above adding its light to the
 // air; a planet seen from orbit with an image laid over its ground (an overlay); a ringed planet whose ring shadows its
@@ -785,20 +789,24 @@ INSTANTIATE_TEST_SUITE_P(
 						RenderCase{"planet_rings", "vulkan"}, RenderCase{"planet_rings", "opengl"},
 						RenderCase{"planet_ocean", "vulkan"}, RenderCase{"planet_ocean", "opengl"},
 						RenderCase{"planet_scatter", "vulkan"}, RenderCase{"planet_scatter", "opengl"},
-						RenderCase{"debris_ring", "vulkan"}, RenderCase{"debris_ring", "opengl"},
-						RenderCase{"debris_wakes", "vulkan"}, RenderCase{"debris_wakes", "opengl"},
-						RenderCase{"planet_sun", "vulkan"}, RenderCase{"planet_sun", "opengl"},
-						RenderCase{"planet_roughness", "vulkan"}, RenderCase{"planet_roughness", "opengl"},
-						RenderCase{"planet_normals", "vulkan"}, RenderCase{"planet_normals", "opengl"},
-						RenderCase{"planet_sky", "vulkan"}, RenderCase{"planet_sky", "opengl"},
-						RenderCase{"planet_continuous", "vulkan"}, RenderCase{"planet_continuous", "opengl"},
-						RenderCase{"planet_liquids", "vulkan"}, RenderCase{"planet_liquids", "opengl"},
-						RenderCase{"planet_liquid_matters", "vulkan"}, RenderCase{"planet_liquid_matters", "opengl"},
-						RenderCase{"planet_liquid_scene", "vulkan"}, RenderCase{"planet_liquid_scene", "opengl"},
-						RenderCase{"planet_underwater", "vulkan"}, RenderCase{"planet_underwater", "opengl"},
-						RenderCase{"planet_biomes", "vulkan"}, RenderCase{"planet_biomes", "opengl"},
-						RenderCase{"planet_freeshape", "vulkan"}, RenderCase{"planet_freeshape", "opengl"},
-						RenderCase{"planet_stars", "vulkan"}, RenderCase{"planet_stars", "opengl"}),
+						RenderCase{"planet_scatter_shadows", "vulkan"}, RenderCase{"planet_scatter_shadows", "opengl"},
+						RenderCase{"planet_scatter_impostors", "vulkan"},
+						RenderCase{"planet_scatter_impostors", "opengl"}, RenderCase{"debris_ring", "vulkan"},
+						RenderCase{"debris_ring", "opengl"}, RenderCase{"debris_wakes", "vulkan"},
+						RenderCase{"debris_wakes", "opengl"}, RenderCase{"planet_sun", "vulkan"},
+						RenderCase{"planet_sun", "opengl"}, RenderCase{"planet_roughness", "vulkan"},
+						RenderCase{"planet_roughness", "opengl"}, RenderCase{"planet_normals", "vulkan"},
+						RenderCase{"planet_normals", "opengl"}, RenderCase{"planet_sky", "vulkan"},
+						RenderCase{"planet_sky", "opengl"}, RenderCase{"planet_continuous", "vulkan"},
+						RenderCase{"planet_continuous", "opengl"}, RenderCase{"planet_liquids", "vulkan"},
+						RenderCase{"planet_liquids", "opengl"}, RenderCase{"planet_liquid_matters", "vulkan"},
+						RenderCase{"planet_liquid_matters", "opengl"}, RenderCase{"planet_liquid_scene", "vulkan"},
+						RenderCase{"planet_liquid_scene", "opengl"}, RenderCase{"planet_underwater", "vulkan"},
+						RenderCase{"planet_underwater", "opengl"}, RenderCase{"planet_biomes", "vulkan"},
+						RenderCase{"planet_biomes", "opengl"}, RenderCase{"planet_freeshape", "vulkan"},
+						RenderCase{"planet_freeshape", "opengl"}, RenderCase{"planet_stars", "vulkan"},
+						RenderCase{"planet_stars", "opengl"}, RenderCase{"planet_open_sea", "vulkan"},
+						RenderCase{"planet_open_sea", "opengl"}),
 		[](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 			return iInfo.param.scene + "_" + iInfo.param.backend;
 		});
@@ -815,10 +823,12 @@ INSTANTIATE_TEST_SUITE_P(PlanetMsaa, RenderImage,
 						 });
 
 // The planet of the orbit view and its sky at a render scale of one half (low quality): the layers are drawn small and
-// composited, the sky above the horizon with them.
+// composited, the sky above the horizon with them; the open sea there, drawn opaque with the ground.
 INSTANTIATE_TEST_SUITE_P(PlanetScaled, RenderImage,
 						 testing::Values(RenderCase{"planet_msaa", "vulkan", g_captureSize, "low"},
-										 RenderCase{"planet_msaa", "opengl", g_captureSize, "low"}),
+										 RenderCase{"planet_msaa", "opengl", g_captureSize, "low"},
+										 RenderCase{"planet_open_sea", "vulkan", g_captureSize, "low"},
+										 RenderCase{"planet_open_sea", "opengl", g_captureSize, "low"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.quality + "_" + iInfo.param.backend;
 						 });

@@ -21,7 +21,8 @@
 
 namespace owl::renderer::gpu::vulkan {
 
-StorageBuffer::StorageBuffer(const uint32_t iSize, const uint32_t iBinding) : m_size{iSize}, m_binding{iBinding} {
+StorageBuffer::StorageBuffer(const uint32_t iSize, const uint32_t iBinding, const bool iPersistent)
+	: m_persistent{iPersistent}, m_size{iSize}, m_binding{iBinding} {
 	if (iSize == 0)
 		return;
 	if (internal::VulkanHandler::get().getState() != internal::VulkanHandler::State::Running) {
@@ -31,7 +32,8 @@ StorageBuffer::StorageBuffer(const uint32_t iSize, const uint32_t iBinding) : m_
 	m_buffer = internal::createBuffer(iSize,
 									  VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
 											  VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
-									  internal::MemoryUsage::Readback, "storageBuffer");
+									  iPersistent ? internal::MemoryUsage::Device : internal::MemoryUsage::Readback,
+									  "storageBuffer");
 }
 
 StorageBuffer::~StorageBuffer() {
@@ -47,6 +49,10 @@ void StorageBuffer::setData(const void* iData, const uint32_t iSize, const uint3
 	if (iOffset + iSize > m_size) {
 		OWL_CORE_WARN_ONCE("Vulkan: Storage buffer setData out of range (offset {} + size {} > capacity {}).", iOffset,
 						   iSize, m_size)
+		return;
+	}
+	if (m_persistent) {
+		internal::uploadToDeviceBuffer(m_buffer.buffer, iData, iSize, iOffset);
 		return;
 	}
 	if (m_shadow.size() < m_size)
@@ -100,6 +106,10 @@ auto StorageBuffer::resolve() -> View {
 }
 
 void StorageBuffer::getData(void* oData, const uint32_t iSize, const uint32_t iOffset) {
+	if (m_persistent) {
+		OWL_CORE_WARN_ONCE("Vulkan: A persistent storage buffer cannot be read back.")
+		return;
+	}
 	if (m_buffer.mapped == nullptr || iSize == 0 || oData == nullptr)
 		return;
 	if (iOffset + iSize > m_size) {

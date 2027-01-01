@@ -1,8 +1,8 @@
 # The far orbit, one landing for every edit of Cinder made in flight: L flies the ship down to the landing site while
 # the options of the planet are changed through the editor command, then undone: the atmosphere seen from both sides,
 # the eclipses, the geomorphing and the aerial distance, the night lights, the seabed, the only sun, the scatter
-# density, the ground layers (colour, normal map and roughness of a layer, then the whole list replaced), the waves and
-# the star field of the Environment. The probes then land as they do without the edits.
+# density and the impostors of its rocks (cards past 400 m, then past 100 m), the ground layers (colour, normal map and
+# roughness of a layer, then the whole list replaced), the waves and the star field of the Environment. The probes then land as they do without the edits.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 40
@@ -28,7 +28,7 @@ steps:
   - {command: component.set, args: {entity: Cinder, component: Planet, values: {sun: 4100000000000000002}}}
   - frames: 10
   - undo: 1
-  - {command: component.set, args: {entity: Cinder, component: Planet, values: {scatter: [{mesh: 'gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb', density: 0.002, distance: 400}]}}}
+  - {command: component.set, args: {entity: Cinder, component: Planet, values: {scatter: [{mesh: 'gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb', density: 0.002, distance: 400, impostorDistance: 100}]}}}
   - frames: 10
   - undo: 1
   - command: component.set
@@ -52,5 +52,6 @@ steps:
   - undo: 1
   - frames: 400
   - expect: {gamestate: orbit_landing, equals: 1}
+  - expect: {gamestate: orbit_impostor_distance, equals: 400}
   - expect: {gamestate: orbit_ground_hit, equals: 1}
   - expect: {gamestate: orbit_probes_resting, equals: 3}

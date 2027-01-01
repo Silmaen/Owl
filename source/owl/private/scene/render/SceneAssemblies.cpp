@@ -249,7 +249,7 @@ void SceneRenderer::renderMergedAssemblies() {
 		if (!state.ready || !state.mesh || state.impostor)
 			continue;
 		const Entity root{handle, &m_scene};
-		if (!layerAccepts(root))
+		if (!layerAccepts(root) || isLeftOutOfShadowPass(state))
 			continue;
 		const math::mat4 model = drawnWorld(root)();
 		const auto count = std::min(state.mesh->getSubmeshes().size(), state.batches.size());

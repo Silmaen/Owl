@@ -436,6 +436,8 @@ public:
 		uint32_t impostors = 0;
 		/// Draws of impostor cards the last mesh pass queued (one per atlas).
 		uint32_t impostorDraws = 0;
+		/// Impostor atlases of the surface objects, one per mesh (`PlanetScatterRule::impostorDistance`).
+		uint32_t scatterAtlases = 0;
 	};
 
 	/**

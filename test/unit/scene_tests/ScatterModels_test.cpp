@@ -55,6 +55,34 @@ TEST(ScatterModels, keepsTheObjectsWithinReachAndShrinksTheLast) {
 	EXPECT_TRUE(models.getModels().front().empty());
 }
 
+TEST(ScatterModels, aTurnedPlanetTurnsItsObjectsAndAnEmptyCellDrawsNothing) {
+	std::vector<renderer::PlanetScatterCell> cells(2);
+	cells[1].instances.push_back({.offset = {3.f, 0.f, 0.f}});
+	// The planet turned a quarter about Z, its cell fifty metres away.
+	const scene::render::ScatterView view{.axisX = {0.f, 1.f, 0.f},
+										  .axisY = {-1.f, 0.f, 0.f},
+										  .reach = 100.f,
+										  .fadeReach = 100.f};
+	scene::render::ScatterModels models;
+	for (const auto& cell: cells) models.addCell(cell, {50.f, 0.f, 0.f}, {0.f, 50.f, 0.f});
+	models.compute(view, nullptr);
+	ASSERT_EQ(models.getModels().front().size(), 1u);
+	const auto& model = models.getModels().front().front();
+	EXPECT_FLOAT_EQ(model(0, 3), 50.f);
+	EXPECT_FLOAT_EQ(model(1, 3), 3.f);
+	EXPECT_FLOAT_EQ(model(1, 0), 1.f);
+	EXPECT_FLOAT_EQ(model(0, 1), -1.f);
+}
+
+TEST(ScatterModels, aShorterReachOfThePassCutsTheOneOfTheRule) {
+	const auto cells = makeCells(1, 20);
+	scene::render::ScatterModels models;
+	addCells(models, cells);
+	models.compute({.reach = 5.f, .fadeReach = 20.f}, nullptr);
+	EXPECT_EQ(models.getModels().front().size(), 5u);
+	EXPECT_FLOAT_EQ(models.getModels().front().back()(0, 0), 1.f);
+}
+
 TEST(ScatterModels, theWorkersGiveTheSameMatricesInTheSameOrder) {
 	const auto cells = makeCells(40, 300);
 	ASSERT_GE(cells.size() * 300, scene::render::ScatterModels::g_parallelObjects);

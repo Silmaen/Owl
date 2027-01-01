@@ -105,7 +105,8 @@ void writeMapped(const AllocatedBuffer& iBuffer, const void* iData, const size_t
 	OWL_DIAG_POP
 }
 
-void uploadToDeviceBuffer(VkBuffer iDestination, const void* iData, const VkDeviceSize iSize) {
+void uploadToDeviceBuffer(VkBuffer iDestination, const void* iData, const VkDeviceSize iSize,
+						  const VkDeviceSize iOffset) {
 	if (iDestination == nullptr || iData == nullptr || iSize == 0)
 		return;
 	auto& vkh = VulkanHandler::get();
@@ -120,9 +121,9 @@ void uploadToDeviceBuffer(VkBuffer iDestination, const void* iData, const VkDevi
 		OWL_DIAG_POP
 
 		vkh.recordBufferTransfer(
-				{.buffer = iDestination, .offset = 0, .size = iSize},
-				[&slice, iDestination, iSize](VkCommandBuffer iCmd) -> void {
-					const VkBufferCopy region{.srcOffset = slice.offset, .dstOffset = 0, .size = iSize};
+				{.buffer = iDestination, .offset = iOffset, .size = iSize},
+				[&slice, iDestination, iSize, iOffset](VkCommandBuffer iCmd) -> void {
+					const VkBufferCopy region{.srcOffset = slice.offset, .dstOffset = iOffset, .size = iSize};
 					vkCmdCopyBuffer(iCmd, slice.buffer, iDestination, 1, &region);
 				});
 		return;
@@ -131,9 +132,9 @@ void uploadToDeviceBuffer(VkBuffer iDestination, const void* iData, const VkDevi
 	if (staging.buffer == nullptr)
 		return;
 	writeMapped(staging, iData, iSize);
-	vkh.recordBufferTransfer({.buffer = iDestination, .offset = 0, .size = iSize},
-							 [&staging, iDestination, iSize](VkCommandBuffer iCmd) -> void {
-								 const VkBufferCopy region{.srcOffset = 0, .dstOffset = 0, .size = iSize};
+	vkh.recordBufferTransfer({.buffer = iDestination, .offset = iOffset, .size = iSize},
+							 [&staging, iDestination, iSize, iOffset](VkCommandBuffer iCmd) -> void {
+								 const VkBufferCopy region{.srcOffset = 0, .dstOffset = iOffset, .size = iSize};
 								 vkCmdCopyBuffer(iCmd, staging.buffer, iDestination, 1, &region);
 							 });
 	freeBuffer(staging);

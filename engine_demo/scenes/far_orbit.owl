@@ -818,7 +818,8 @@ Entities:
       nightIntensity: 400
       scatter:
         - {mesh: gid:2db3eabb42e96f46:meshes/orbit/rock_a.glb, density: 0.0004, minAltitude: 0, maxAltitude: 0.8, maxSlope: 0.3,
-          layers: [grass, sand, rock], distance: 800, minScale: 1.5, maxScale: 4, seed: 7}
+          layers: [grass, sand, rock], distance: 800, minScale: 1.5, maxScale: 4, seed: 7,
+          impostorDistance: 400}
         - {mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb, density: 0.001, minAltitude: 0, maxAltitude: 0.8, maxSlope: 0.25,
           layers: [ash], distance: 600, minScale: 0.6, maxScale: 1.4, seed: 11}
       scaledSpaceDistance: 2000000

@@ -15,14 +15,35 @@
 #include "math/matrixCreation.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
+#include <utility>
 #include <vector>
 
 namespace owl::renderer {
 
 namespace {
+
+// Updates a caster that moved stays drawn apart once it stands still.
+constexpr uint32_t g_restFrames = 20;
+// Updates after which a caster that arrived asks for its place in the maps.
+constexpr uint32_t g_arrivalFrames = 2;
+// Arrivals of a frame drawn apart; beyond, the maps they touch are drawn again at once.
+constexpr size_t g_maxArrivalsApart = 64;
+// Share of the drift allowed in the second cascade a caster goes in a frame before it counts as moving.
+constexpr float g_movingShare = 0.125f;
+// Drift, in times the one allowed, past which a map does not wait for its turn.
+constexpr float g_urgentDrift = 4.f;
+// Turn of the light, in times the one allowed, past which a map does not wait for its turn.
+constexpr float g_urgentTurn = 1.5f;
+
+constexpr float g_stale = std::numeric_limits<float>::infinity();
+
+constexpr auto bitOf(const uint32_t iIndex) -> uint8_t { return static_cast<uint8_t>(1u << iIndex); }
 
 auto toFloat(const math::vec3d& iVector) -> math::vec3 {
 	return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
@@ -39,11 +60,28 @@ auto hasTurned(const math::vec3& iFrom, const math::vec3& iTo, const float iMaxA
 	return (iFrom * iTo) / lengths < std::cos(std::max(iMaxAngle, 0.f));
 }
 
-// The kept slice sphere grown by the margin holds the fresh one: the kept map still covers what the camera sees.
-auto covers(const ShadowCascade& iKept, const ShadowCascade& iFresh) -> bool {
-	const double shift = (toDouble(iFresh.center) - toDouble(iKept.center)).norm();
-	const double slack = 1e-5 * static_cast<double>(iKept.coverRadius);
-	return shift + static_cast<double>(iFresh.sliceRadius) <= static_cast<double>(iKept.coverRadius) + slack;
+// How far the slice of the camera went from a kept cascade.
+auto distanceBetween(const ShadowCascade& iKept, const ShadowCascade& iFresh) -> double {
+	return (toDouble(iFresh.center) - toDouble(iKept.center)).norm();
+}
+
+// How much farther the slice may go inside a kept cascade, negative once the map no longer covers it.
+auto slackOf(const ShadowCascade& iKept, const ShadowCascade& iFresh, const double iTravelled) -> double {
+	return static_cast<double>(iKept.coverRadius) * (1.0 + 1e-5) - static_cast<double>(iFresh.sliceRadius) - iTravelled;
+}
+
+// The volume of a light camera relative to an origin, for boxes relative to another one.
+auto frustumFor(const ShadowCascade& iCascade, const math::vec3d& iOrigin, const math::vec3d& iBoxOrigin)
+		-> math::Frustum {
+	return math::Frustum::fromViewProjection(
+			iCascade.camera.getViewProjection() *
+			math::translate(math::identity<float, 4>(), toFloat(iBoxOrigin - iOrigin)));
+}
+
+auto hasAnimated(const std::span<const ShadowChange> iChanges, const math::Frustum& iFrustum) -> bool {
+	return std::ranges::any_of(iChanges, [&iFrustum](const ShadowChange& iChange) -> bool {
+		return iChange.kind == ShadowChangeKind::Animated && iFrustum.intersects(iChange.box);
+	});
 }
 
 // Whether a sphere about the origin of a body meets the volume of a light camera relative to `iOrigin`.
@@ -113,7 +151,10 @@ auto ShadowPose::carryDirection(const ShadowPose& iLater, const math::vec3d& iDi
 auto measureShadowMove(const ShadowMove& iMove, const math::vec3d& iBeforeOrigin, const math::vec3d& iAfterOrigin,
 					   const ShadowPose& iAnchorBefore, const ShadowPose& iAnchorAfter) -> ShadowChange {
 	if (!iMove.moved)
-		return {.box = math::transformBox(iMove.after, iMove.local), .shift = -1.f};
+		return {.box = math::transformBox(iMove.after, iMove.local),
+				.shift = -1.f,
+				.caster = iMove.caster,
+				.kind = iMove.kind};
 	const math::vec3 half = (iMove.local.max() - iMove.local.min()) * 0.5f;
 	const math::vec3 middle = (iMove.local.min() + iMove.local.max()) * 0.5f;
 	const auto centreOf = [&middle](const math::mat4& iWorld) -> math::vec3d {
@@ -144,7 +185,10 @@ auto measureShadowMove(const ShadowMove& iMove, const math::vec3d& iBeforeOrigin
 		low[axis] = std::min(before[axis] - spanBefore[axis], after[axis] - spanAfter[axis]);
 		high[axis] = std::max(before[axis] + spanBefore[axis], after[axis] + spanAfter[axis]);
 	}
-	return {.box = math::box3f{toFloat(low), toFloat(high)}, .shift = static_cast<float>(drift)};
+	return {.box = math::box3f{toFloat(low), toFloat(high)},
+			.shift = static_cast<float>(drift),
+			.caster = iMove.caster,
+			.kind = iMove.kind};
 }
 
 auto measureBodyDrift(const ShadowPose& iBodyDrawn, const ShadowPose& iBodyNow, const ShadowPose& iAnchorDrawn,
@@ -160,9 +204,8 @@ auto measureBodyDrift(const ShadowPose& iBodyDrawn, const ShadowPose& iBodyNow, 
 
 auto getShadowDrift(const math::mat4& iViewProjection, const math::vec3d& iOrigin, const ShadowChanges& iChanges)
 		-> float {
-	constexpr float stale = std::numeric_limits<float>::infinity();
 	if (iChanges.everything)
-		return stale;
+		return g_stale;
 	if (iChanges.boxes.empty())
 		return 0.f;
 	const math::mat4 boxToLight =
@@ -170,7 +213,7 @@ auto getShadowDrift(const math::mat4& iViewProjection, const math::vec3d& iOrigi
 	const auto frustum = math::Frustum::fromViewProjection(boxToLight);
 	float drift = 0.f;
 	for (const auto& change: iChanges.boxes) {
-		const float shift = change.shift < 0.f ? stale : change.shift;
+		const float shift = change.shift < 0.f ? g_stale : change.shift;
 		if (shift > drift && frustum.intersects(change.box))
 			drift = shift;
 		if (std::isinf(drift))
@@ -179,71 +222,352 @@ auto getShadowDrift(const math::mat4& iViewProjection, const math::vec3d& iOrigi
 	return drift;
 }
 
+struct ShadowCascadeCache::Frame {
+	struct Verdict {
+		ShadowRedraw reason = ShadowRedraw::Kept;
+		// The map may stand until its turn.
+		bool waits = false;
+		// The casters at rest, the light and the fit alone would leave the map standing.
+		bool restStands = false;
+	};
+	const ShadowCascades& fresh;
+	const math::vec3& lightDirection;
+	uint32_t resolution = 0;
+	const math::vec3d& origin;
+	const ShadowChanges& changes;
+	const ShadowCachePolicy& policy;
+	bool anchorChanged = false;
+	// The casters that arrive are drawn apart.
+	bool arrivalsApart = false;
+	// Move in a frame from which a caster is drawn apart, in metres.
+	float motion = 0.f;
+	// The kept cascades carried to this frame, and their volumes for the boxes of the changes.
+	std::array<ShadowCascade, g_maxShadowCascades> placed{};
+	std::array<math::Frustum, g_maxShadowCascades> volumes{};
+	std::array<Verdict, g_maxShadowCascades> verdicts{};
+};
+
 auto ShadowCascadeCache::update(const ShadowCascades& iFresh, const math::vec3& iLightDirection,
 								const uint32_t iResolution, const math::vec3d& iOrigin, const ShadowChanges& iChanges,
 								const ShadowCachePolicy& iPolicy) -> Decision {
-	Decision decision{};
-	decision.fill(ShadowRedraw::Kept);
-	uint32_t budget = iPolicy.refreshBudget;
-	const bool anchorChanged = m_anchor.id != iChanges.anchor.id;
-	m_anchor = iChanges.anchor;
-	for (uint32_t index = 0; index < iFresh.count; ++index) {
-		auto& kept = m_kept[index];
-		const auto& fresh = iFresh.cascades[index];
-		ShadowRedraw reason = ShadowRedraw::Kept;
-		if (!iPolicy.isEnabled() || index == 0)
-			reason = ShadowRedraw::EveryFrame;
-		else if (!kept.valid)
-			reason = ShadowRedraw::Missing;
-		else if (kept.resolution != iResolution || m_count != iFresh.count)
-			reason = ShadowRedraw::Settings;
-		else if (anchorChanged)
-			reason = ShadowRedraw::FitMoved;// NOLINT(bugprone-branch-clone): the tests go from cheap to costly.
-		else if (hasTurned(toFloat(kept.anchor.carryDirection(m_anchor.pose, toDouble(kept.lightDirection))),
-						   iLightDirection, iPolicy.maxLightTurn))
-			reason = ShadowRedraw::LightTurned;
-		else if (const auto placed = place(kept, iOrigin); !covers(placed, fresh))
-			reason = ShadowRedraw::FitMoved;
-		else if (hasDrifted(kept, placed, iOrigin, iChanges, iPolicy))
-			reason = ShadowRedraw::CastersChanged;
-		else if (kept.age + 1 >= iPolicy.refreshFrames && budget > 0) {
-			--budget;
-			reason = ShadowRedraw::Expired;
-		}
-		decision[index] = reason;
-		if (reason == ShadowRedraw::Kept) {
-			++kept.age;
-			continue;
-		}
-		kept = {.cascade = fresh,
-				.origin = iOrigin,
+	Frame frame{.fresh = iFresh,
 				.lightDirection = iLightDirection,
 				.resolution = iResolution,
-				.age = 0,
-				.drift = 0.f,
-				.bodies = {iChanges.bodies.begin(), iChanges.bodies.end()},
-				.anchor = m_anchor.pose,
-				.valid = true};
+				.origin = iOrigin,
+				.changes = iChanges,
+				.policy = iPolicy,
+				.anchorChanged = m_anchor.id != iChanges.anchor.id};
+	m_anchor = iChanges.anchor;
+	if (!iPolicy.isEnabled() || iFresh.count < 2) {
+		clearCasters();
+	} else {
+		frame.motion = g_movingShare * iPolicy.maxDriftTexels * iFresh.cascades[1].texelWorldSize;
+		const auto arrivals = std::ranges::count(iChanges.boxes, ShadowChangeKind::Arrived, &ShadowChange::kind);
+		frame.arrivalsApart = static_cast<size_t>(arrivals) <= g_maxArrivalsApart;
+		addDrifts(frame);
+		followCasters(frame);
 	}
+	for (uint32_t index = 0; index < iFresh.count; ++index) judge(frame, index);
+	giveTurns(frame);
+	m_overlays.fill(ShadowOverlay::None);
+	Decision decision{};
+	decision.fill(ShadowRedraw::Kept);
+	for (uint32_t index = 0; index < iFresh.count; ++index) {
+		if (const auto& verdict = frame.verdicts[index]; verdict.reason == ShadowRedraw::EveryFrame) {
+			redraw(frame, index, true);
+		} else if (verdict.reason != ShadowRedraw::Kept) {
+			// A map that did not outlive a frame is drawn whole: a copy of it would serve once.
+			const bool lasts = verdict.restStands || !m_kept[index].valid || m_kept[index].age > 0;
+			redraw(frame, index, !lasts);
+			compose(frame, index);
+		} else {
+			++m_kept[index].age;
+			compose(frame, index);
+		}
+		decision[index] = frame.verdicts[index].reason;
+	}
+	std::erase_if(m_casters, [this](const Caster& iCaster) -> bool {
+		const bool settled = !iCaster.moving && iCaster.apart == 0;
+		if (settled)
+			m_casterSlots[iCaster.id] = 0;
+		return settled;
+	});
+	for (size_t position = 0; position < m_casters.size(); ++position)
+		m_casterSlots[m_casters[position].id] = static_cast<uint32_t>(position + 1);
 	for (uint32_t index = iFresh.count; index < g_maxShadowCascades; ++index) m_kept[index].valid = false;
 	m_count = iFresh.count;
 	return decision;
 }
 
-auto ShadowCascadeCache::hasDrifted(Kept& ioKept, const ShadowCascade& iPlaced, const math::vec3d& iOrigin,
-									const ShadowChanges& iChanges, const ShadowCachePolicy& iPolicy) const -> bool {
-	const math::mat4 viewProjection = iPlaced.camera.getViewProjection();
-	const float limit = iPolicy.maxDriftTexels * iPlaced.texelWorldSize;
-	ioKept.drift += getShadowDrift(viewProjection, iOrigin, iChanges);
-	if (ioKept.drift > limit)
-		return true;
-	const auto frustum = math::Frustum::fromViewProjection(viewProjection);
-	const math::vec3d drawnCentre = toDouble(ioKept.cascade.center) + ioKept.origin;
-	return std::ranges::any_of(iChanges.bodies, [&](const ShadowBody& iBody) -> bool {
-		return meets(frustum, iBody, iOrigin) &&
-			   bodyDrift(ioKept.bodies, iBody, ioKept.anchor, m_anchor.pose, drawnCentre,
-						 static_cast<double>(ioKept.cascade.coverRadius)) > static_cast<double>(limit);
-	});
+void ShadowCascadeCache::addDrifts(Frame& ioFrame) {
+	for (uint32_t index = 1; index < ioFrame.fresh.count; ++index) {
+		auto& kept = m_kept[index];
+		if (!kept.valid)
+			continue;
+		ioFrame.placed[index] = place(kept, ioFrame.origin);
+		auto& volume = ioFrame.volumes[index];
+		volume = frustumFor(ioFrame.placed[index], ioFrame.origin, ioFrame.changes.boxOrigin);
+		float drift = 0.f;
+		float restDrift = 0.f;
+		for (const auto& change: ioFrame.changes.boxes) {
+			const bool named = change.caster != g_noShadowCaster;
+			if (change.kind == ShadowChangeKind::Animated ||
+				(named && change.kind == ShadowChangeKind::Arrived && ioFrame.arrivalsApart))
+				continue;
+			const auto* const caster = findCaster(change.caster);
+			if (caster != nullptr && (caster->apart & bitOf(index)) != 0)
+				continue;
+			const float shift = change.shift < 0.f ? g_stale : change.shift;
+			const bool leaves = named && change.kind == ShadowChangeKind::Changed &&
+								(shift > ioFrame.motion || (caster != nullptr && caster->moving));
+			if ((shift <= drift && (leaves || shift <= restDrift)) || !volume.intersects(change.box))
+				continue;
+			drift = std::max(drift, shift);
+			if (!leaves)
+				restDrift = std::max(restDrift, shift);
+		}
+		kept.drift += drift;
+		kept.restDrift += restDrift;
+	}
+}
+
+void ShadowCascadeCache::followCasters(const Frame& iFrame) {
+	m_apartChanged = false;
+	// How far a caster moved is measured in the frame ridden: another one tells anew which casters move.
+	if (iFrame.anchorChanged)
+		clearCasters();
+	for (auto& caster: m_casters) {
+		caster.changed = false;
+		caster.fresh = false;
+	}
+	for (const auto& change: iFrame.changes.boxes) followChange(iFrame, change);
+	// The boxes come next: a caster made of several parts is followed as soon as one of them moves.
+	for (const auto& change: iFrame.changes.boxes) {
+		if (change.kind == ShadowChangeKind::Animated || change.kind == ShadowChangeKind::Left ||
+			findCaster(change.caster) == nullptr)
+			continue;
+		auto& caster = takeCaster(change.caster);
+		// A map that does not reach the caster does not hold it.
+		for (uint32_t index = 1; caster.fresh && index < iFrame.fresh.count; ++index)
+			if (!m_kept[index].valid || iFrame.volumes[index].intersects(change.box))
+				caster.apart = static_cast<uint8_t>(caster.apart & ~bitOf(index));
+		if (caster.changed)
+			caster.box.update(change.box);
+		else
+			caster.box = change.box;
+		caster.changed = true;
+	}
+	m_apartChanged = m_apartChanged || std::ranges::any_of(m_casters, [](const Caster& iCaster) -> bool {
+						 return iCaster.changed && iCaster.apart != 0;
+					 });
+	for (size_t position = m_casters.size(); position > 0; --position) {
+		auto& caster = m_casters[position - 1];
+		// The place of a caster the changes do not name is unknown: it goes back in the maps, all drawn again.
+		if (iFrame.changes.everything && !caster.changed) {
+			dropCaster(position - 1);
+			continue;
+		}
+		++caster.still;
+		caster.moving = caster.moving && caster.still <= g_restFrames;
+	}
+}
+
+void ShadowCascadeCache::followChange(const Frame& iFrame, const ShadowChange& iChange) {
+	if (iChange.caster == g_noShadowCaster || iChange.kind == ShadowChangeKind::Animated)
+		return;
+	const bool known = findCaster(iChange.caster) != nullptr;
+	if (iChange.kind == ShadowChangeKind::Left) {
+		if (known) {
+			dropCaster(m_casterSlots[iChange.caster] - 1);
+			m_apartChanged = true;
+		}
+		return;
+	}
+	const bool arrives = iChange.kind == ShadowChangeKind::Arrived && iFrame.arrivalsApart;
+	const bool moves =
+			iChange.kind == ShadowChangeKind::Changed && (iChange.shift < 0.f || iChange.shift > iFrame.motion);
+	if (!arrives && !moves)
+		return;
+	auto& caster = takeCaster(iChange.caster);
+	if (!known || arrives) {
+		for (uint32_t index = 1; index < iFrame.fresh.count; ++index)
+			caster.apart = static_cast<uint8_t>(caster.apart | bitOf(index));
+		caster.fresh = !arrives;
+	}
+	caster.moving = moves;
+	caster.still = 0;
+}
+
+void ShadowCascadeCache::judge(Frame& ioFrame, const uint32_t iIndex) {
+	const auto& policy = ioFrame.policy;
+	auto& kept = m_kept[iIndex];
+	auto& verdict = ioFrame.verdicts[iIndex];
+	if (!policy.isEnabled() || iIndex == 0)
+		verdict.reason = ShadowRedraw::EveryFrame;
+	else if (!kept.valid)
+		verdict.reason = ShadowRedraw::Missing;
+	else if (kept.resolution != ioFrame.resolution || m_count != ioFrame.fresh.count)
+		verdict.reason = ShadowRedraw::Settings;
+	else if (ioFrame.anchorChanged)
+		verdict.reason = ShadowRedraw::FitMoved;
+	if (verdict.reason != ShadowRedraw::Kept)
+		return;
+
+	const auto& placed = ioFrame.placed[iIndex];
+	const auto& fresh = ioFrame.fresh.cascades[iIndex];
+	const auto& changes = ioFrame.changes;
+	const math::vec3 drawnLight = toFloat(kept.anchor.carryDirection(m_anchor.pose, toDouble(kept.lightDirection)));
+	const double travelled = distanceBetween(placed, fresh);
+	const double step = travelled - kept.travelled;
+	kept.travelled = travelled;
+	const double slack = slackOf(placed, fresh, travelled);
+	auto restDrift = static_cast<double>(changes.everything ? g_stale : kept.restDrift);
+	const auto view = math::Frustum::fromViewProjection(placed.camera.getViewProjection());
+	const math::vec3d drawnCentre = toDouble(kept.cascade.center) + kept.origin;
+	for (const auto& body: changes.bodies)
+		if (meets(view, body, ioFrame.origin))
+			restDrift = std::max(restDrift, bodyDrift(kept.bodies, body, kept.anchor, m_anchor.pose, drawnCentre,
+													  static_cast<double>(kept.cascade.coverRadius)));
+	const double drift = std::max(restDrift, static_cast<double>(kept.animated ? g_stale : kept.drift));
+	const auto limit = static_cast<double>(policy.maxDriftTexels * placed.texelWorldSize);
+	const bool turned = hasTurned(drawnLight, ioFrame.lightDirection, policy.maxLightTurn);
+	verdict.restStands = !turned && slack >= 0.0 && restDrift <= limit;
+
+	if (hasTurned(drawnLight, ioFrame.lightDirection, g_urgentTurn * policy.maxLightTurn))
+		verdict.reason = ShadowRedraw::LightTurned;
+	else if (slack < 0.0)
+		verdict.reason = ShadowRedraw::FitMoved;
+	else if (drift > static_cast<double>(g_urgentDrift) * limit)
+		verdict.reason = ShadowRedraw::CastersChanged;
+	if (verdict.reason != ShadowRedraw::Kept)
+		return;
+
+	// A caster at rest that the map does not hold asks for its place.
+	const auto asks = [&](const Caster& iCaster) -> bool {
+		return !iCaster.moving && iCaster.still >= g_arrivalFrames && (iCaster.apart & bitOf(iIndex)) != 0 &&
+			   ioFrame.volumes[iIndex].intersects(iCaster.box);
+	};
+	if (turned)
+		verdict.reason = ShadowRedraw::LightTurned;
+	else if (drift > limit || std::ranges::any_of(m_casters, asks))
+		verdict.reason = ShadowRedraw::CastersChanged;
+	else if (step > 0.0 && slack < step)
+		verdict.reason = ShadowRedraw::FitMoved;
+	else if (kept.age + 1 >= policy.refreshFrames)
+		verdict.reason = ShadowRedraw::Expired;
+	verdict.waits = verdict.reason == ShadowRedraw::Expired ||
+					(verdict.reason != ShadowRedraw::Kept && policy.refreshBudget > 0);
+}
+
+void ShadowCascadeCache::giveTurns(Frame& ioFrame) const {
+	const auto verdicts = std::span{ioFrame.verdicts}.first(ioFrame.fresh.count);
+	const auto isUrgent = [](const Frame::Verdict& iVerdict) -> bool {
+		return !iVerdict.waits && iVerdict.reason != ShadowRedraw::Kept && iVerdict.reason != ShadowRedraw::EveryFrame;
+	};
+	const auto urgent = static_cast<uint32_t>(std::ranges::count_if(verdicts, isUrgent));
+	for (uint32_t turn = 0; turn < std::min(ioFrame.policy.refreshBudget, g_maxShadowCascades); ++turn) {
+		uint32_t oldest = g_maxShadowCascades;
+		for (uint32_t index = 0; index < verdicts.size(); ++index)
+			if (verdicts[index].waits && (oldest == g_maxShadowCascades || m_kept[index].age > m_kept[oldest].age))
+				oldest = index;
+		// The urgent maps take the turns, but from a map twice too old.
+		if (oldest == g_maxShadowCascades ||
+			(turn < urgent && m_kept[oldest].age + 1 < 2 * ioFrame.policy.refreshFrames))
+			break;
+		verdicts[oldest].waits = false;
+	}
+	for (auto& verdict: verdicts)
+		if (verdict.waits)
+			verdict.reason = ShadowRedraw::Kept;
+}
+
+void ShadowCascadeCache::redraw(Frame& ioFrame, const uint32_t iIndex, const bool iMerged) {
+	const auto& changes = ioFrame.changes;
+	auto& kept = m_kept[iIndex];
+	kept.cascade = ioFrame.fresh.cascades[iIndex];
+	kept.origin = ioFrame.origin;
+	kept.lightDirection = ioFrame.lightDirection;
+	kept.resolution = ioFrame.resolution;
+	kept.age = 0;
+	kept.drift = 0.f;
+	kept.restDrift = 0.f;
+	kept.travelled = 0.0;
+	kept.bodies.assign(changes.bodies.begin(), changes.bodies.end());
+	kept.anchor = m_anchor.pose;
+	kept.valid = true;
+	kept.composed = false;
+	ioFrame.placed[iIndex] = kept.cascade;
+	ioFrame.volumes[iIndex] = frustumFor(kept.cascade, ioFrame.origin, changes.boxOrigin);
+	kept.animated = iMerged && hasAnimated(changes.boxes, ioFrame.volumes[iIndex]);
+	if (iMerged)
+		m_overlays[iIndex] = ShadowOverlay::Merged;
+	const uint8_t bit = bitOf(iIndex);
+	for (auto& caster: m_casters)
+		caster.apart = static_cast<uint8_t>(caster.moving && !iMerged ? caster.apart | bit : caster.apart & ~bit);
+}
+
+void ShadowCascadeCache::compose(Frame& ioFrame, const uint32_t iIndex) {
+	if (m_overlays[iIndex] == ShadowOverlay::Merged)
+		return;
+	auto& kept = m_kept[iIndex];
+	auto& verdict = ioFrame.verdicts[iIndex];
+	const auto& volume = ioFrame.volumes[iIndex];
+	const bool animated = hasAnimated(ioFrame.changes.boxes, volume);
+	const bool wasComposed = std::exchange(kept.composed, false);
+	if (!animated && std::ranges::none_of(m_casters, [&volume, iIndex](const Caster& iCaster) -> bool {
+			return (iCaster.apart & bitOf(iIndex)) != 0 && volume.intersects(iCaster.box);
+		}))
+		return;
+	const auto casterCount = static_cast<size_t>(ioFrame.changes.casterCount);
+	if (casterCount > 0 && static_cast<size_t>(std::ranges::count(m_casters, true, &Caster::moving)) >= casterCount) {
+		// Nothing rests: one whole map costs less than a copy.
+		if (verdict.reason == ShadowRedraw::Kept)
+			verdict.reason = ShadowRedraw::CastersChanged;
+		redraw(ioFrame, iIndex, true);
+		return;
+	}
+	const bool stands = verdict.reason == ShadowRedraw::Kept && wasComposed && !animated && !m_apartChanged;
+	m_overlays[iIndex] = stands ? ShadowOverlay::Kept : ShadowOverlay::Drawn;
+	kept.composed = true;
+}
+
+auto ShadowCascadeCache::getOverlay(const uint32_t iIndex) const -> ShadowOverlay {
+	return m_overlays[std::min(iIndex, g_maxShadowCascades - 1)];
+}
+
+auto ShadowCascadeCache::isDrawnOver(const uint32_t iCaster, const uint32_t iIndex) const -> bool {
+	const auto* const caster = iIndex < g_maxShadowCascades ? findCaster(iCaster) : nullptr;
+	return caster != nullptr && (caster->apart & bitOf(iIndex)) != 0;
+}
+
+auto ShadowCascadeCache::findCaster(const uint32_t iId) const -> const Caster* {
+	if (iId >= m_casterSlots.size() || m_casterSlots[iId] == 0)
+		return nullptr;
+	return &m_casters[m_casterSlots[iId] - 1];
+}
+
+auto ShadowCascadeCache::takeCaster(const uint32_t iId) -> Caster& {
+	if (iId >= m_casterSlots.size())
+		m_casterSlots.resize(std::max<size_t>(static_cast<size_t>(iId) + 1, m_casterSlots.size() * 2), 0);
+	if (m_casterSlots[iId] == 0) {
+		m_casters.push_back({.id = iId, .box = {}});
+		m_casterSlots[iId] = static_cast<uint32_t>(m_casters.size());
+	}
+	return m_casters[m_casterSlots[iId] - 1];
+}
+
+void ShadowCascadeCache::dropCaster(const size_t iPosition) {
+	m_casterSlots[m_casters[iPosition].id] = 0;
+	if (iPosition + 1 < m_casters.size()) {
+		m_casters[iPosition] = m_casters.back();
+		m_casterSlots[m_casters[iPosition].id] = static_cast<uint32_t>(iPosition + 1);
+	}
+	m_casters.pop_back();
+}
+
+void ShadowCascadeCache::clearCasters() {
+	for (const auto& caster: m_casters) m_casterSlots[caster.id] = 0;
+	m_casters.clear();
 }
 
 auto ShadowCascadeCache::place(const Kept& iKept, const math::vec3d& iOrigin) const -> ShadowCascade {
@@ -280,6 +604,7 @@ auto ShadowCascadeCache::getCascade(const uint32_t iIndex, const math::vec3d& iO
 
 void ShadowCascadeCache::clear() {
 	for (auto& kept: m_kept) kept.valid = false;
+	clearCasters();
 	m_count = 0;
 }
 
@@ -308,7 +633,7 @@ auto LocalShadowCache::update(const LocalShadowView& iView, const ShadowChanges&
 		const float limit = iPolicy.maxDriftTexels * texel;
 		float drift = 0.f;
 		for (const auto& change: iChanges.boxes) {
-			const float shift = change.shift < 0.f ? std::numeric_limits<float>::infinity() : change.shift;
+			const float shift = change.shift < 0.f ? g_stale : change.shift;
 			if (shift > drift && distanceToBox(centre, change.box) <= iView.range)
 				drift = shift;
 		}

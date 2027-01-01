@@ -10,13 +10,21 @@
 
 #include <app/Application.h>
 #include <core/task/Scheduler.h>
+#include <data/geometry/MeshLoader.h>
+#include <math/Frustum.h>
 #include <math/SplineCurve.h>
 #include <math/matrixCreation.h>
 #include <math/trigonometry.h>
 #include <physics/PlanetCollision.h>
+#include <renderer/MeshCache.h>
 #include <renderer/PlanetScatter.h>
 #include <renderer/PlanetTerrain.h>
 #include <renderer/Renderer.h>
+#include <renderer/Renderer3D.h>
+#include <renderer/gpu/RenderDevice.h>
+#include <renderer/utils/ImpostorAtlas.h>
+#include <renderer/utils/MeshCullingPass.h>
+#include <renderer/utils/ScatterCullingPass.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/WorldStreamer.h>
@@ -123,6 +131,43 @@ void runFreeShapeBenches(Runner& ioRunner) {
 		models.compute(view, &app::Application::get().getTaskScheduler());
 		doNotOptimize(models.getModels().front().size());
 	});
+	// The same cells with the objects past ten metres drawn as cards of an impostor atlas.
+	const auto tree = mkShared<renderer::MeshResource>(
+			engineRenderer(), renderer::MeshCache::runtimePath("bench_scatter_card"), data::geometry::LoadedMesh{});
+	tree->setGeometry(renderer::MeshGeometry::fromArrays(std::array{0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f}, {},
+														 std::array{0u, 1u, 2u}));
+	const renderer::utils::ImpostorAtlas atlas{tree, renderer::utils::ImpostorAtlas::getFileParts(*tree), 64, false};
+	const scene::render::ScatterView cardView{.reach = 100.f,
+											  .fadeReach = 100.f,
+											  .impostor = &atlas,
+											  .impostorDistance = 10.f};
+	ioRunner.measure("planet/scatter/matrices_impostors", 1, [&]() -> void {
+		models.compute(cardView, nullptr);
+		doNotOptimize(models.getCards().models.size());
+	});
+	// The same cells for the GPU to choose the objects, already uploaded: all a pass costs on the CPU.
+	auto placed = mkShared<renderer::PlanetScatterCell>(cell);
+	placed->extent = 50.0;
+	const renderer::utils::ScatterCullingPass::Cell first{.placed = placed,
+														  .centre = {0.f, 0.f, 0.f},
+														  .eye = {0.f, 0.f, 0.f}};
+	const std::vector<renderer::utils::ScatterCullingPass::Cell> drawn(64, first);
+	renderer::MeshResource mesh{engineRenderer(), renderer::MeshCache::runtimePath("bench_scatter"),
+								data::geometry::LoadedMesh{}};
+	mesh.setGeometry(renderer::MeshGeometry::fromArrays(std::array{0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f}, {},
+														std::array{0u, 1u, 2u}));
+	renderer::utils::MeshCullingPass culling;
+	culling.init(engineRenderer().getDevice());
+	renderer::utils::ScatterCullingPass scatter;
+	scatter.init(engineRenderer().getDevice(), culling);
+	const auto wholeView = math::Frustum::fromViewProjection(math::identity<float, 4>());
+	ioRunner.measure("planet/scatter/gpu_cells", 1, [&]() -> void {
+		scatter.clear();
+		scatter.queue(view, mesh, 1, drawn);
+		doNotOptimize(scatter.cull(wholeView, false));
+	});
+	scatter.shutdown();
+	culling.shutdown();
 	// The ground under a point of a lump with a crater landform, as `scene.get_planet_ground` reads it.
 	scene::component::Planet lump;
 	lump.settings = lumpSettings();
@@ -156,10 +201,41 @@ void runFreeShapeBenches(Runner& ioRunner) {
 	});
 }
 
+// The open sea of a ground view, every chunk over a seabed: its chunks chosen and placed as instances of one grid.
+void runOpenSeaBench(Runner& ioRunner) {
+	renderer::PlanetSettings settings;
+	settings.radius = 6.4e6;
+	settings.heightScale = 8000.f;
+	settings.maxLevel = 14;
+	settings.chunkResolution = 16;
+	settings.ocean = true;
+	settings.seabed = true;
+	settings.seaLevel = 0.5f;
+	renderer::PlanetHeightMap heights{.size = {4, 4}, .values = std::vector<float>(16, 0.3f), .packed = {}};
+	renderer::PlanetTerrain terrain;
+	terrain.setSurface(mkShared<const renderer::PlanetSurface>(settings, std::move(heights), 11));
+	const math::vec3d eye{0.0, 6.4e6 + 1500.0, 0.0};
+	for (int frame = 0; frame < 200; ++frame) terrain.update(engineRenderer(), eye, false, nullptr);
+	std::vector<renderer::MeshInstance> patches;
+	const auto choose = [&]() -> void {
+		patches.clear();
+		const float openDepth = renderer::getPlanetOpenSeaDepth(settings);
+		for (const auto& chunk: terrain.getDrawList())
+			if (chunk.openSeaDepth >= openDepth)
+				patches.push_back({.tint = renderer::getPlanetSeaPatch(chunk.key, 0), .ids = {-1, 0, 0, 0}});
+		doNotOptimize(patches.size());
+	};
+	choose();
+	ioRunner.measure("planet/sea/patches", patches.size(), choose);
+	ioRunner.metric("planet/sea/patches/drawn", static_cast<double>(terrain.getDrawList().size()), "chunks");
+	ioRunner.metric("planet/sea/patches/instanced", static_cast<double>(patches.size()), "chunks");
+}
+
 }// namespace
 
 void runLargeWorldBenches(Runner& ioRunner) {
 	runFreeShapeBenches(ioRunner);
+	runOpenSeaBench(ioRunner);
 	const auto surface = benchSurface();
 	const math::vec3d nearGround{0.0, 6.4e6 + 1500.0, 0.0};
 	std::vector<renderer::PlanetChunkKey> leaves;

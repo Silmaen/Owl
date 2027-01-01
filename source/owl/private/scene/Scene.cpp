@@ -855,7 +855,7 @@ auto Scene::warmUp(renderer::gpu::Framebuffer& iTarget) -> bool {
 	prepareWorldTransforms();
 	// Drawn as in Play: what only the editor shows is left out.
 	const auto previous = std::exchange(status, Status::Playing);
-	mp_sceneRenderer->renderTargets();
+	mp_sceneRenderer->renderTargets(true);
 	const bool settled = mp_sceneRenderer->warmUp(camera, iTarget);
 	status = previous;
 	m_worldTransformCacheActive = false;

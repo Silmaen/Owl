@@ -33,16 +33,6 @@ constexpr uint32_t g_hizBindingPyramid = 2;
 constexpr uint32_t g_hizTile = 8;
 constexpr uint32_t g_maxLevels = 16;
 
-struct Params {
-	std::array<math::vec4, 6> planes{};
-	std::array<math::vec4, 4> viewProjectionRows{};
-	uint32_t itemCount = 0;
-	uint32_t hizLevels = 0;
-	uint32_t hizWidth = 0;
-	uint32_t hizHeight = 0;
-	std::array<uint32_t, 16> levelOffsets{};
-};
-
 struct HizParams {
 	uint32_t srcWidth = 0;
 	uint32_t srcHeight = 0;
@@ -56,7 +46,7 @@ struct HizParams {
 static_assert(sizeof(MeshCullingPass::Item) == 48, "Item must match CullItem in mesh_culling.slang.");
 static_assert(sizeof(MeshCullingPass::Group) == 16, "Group must match CullGroup in mesh_culling.slang.");
 static_assert(sizeof(MeshCullingPass::DrawCommand) == 20, "DrawCommand must match DrawIndexedIndirectCommand.");
-static_assert(sizeof(Params) == 240, "Params must match CullParams in mesh_culling.slang.");
+static_assert(sizeof(MeshCullingPass::Params) == 240, "Params must match CullParams in culling.slangh.");
 static_assert(sizeof(HizParams) == 32, "HizParams must match HizParams in the hiz_build shaders.");
 
 auto nextLevel(const math::vec2ui& iSize) -> math::vec2ui {
@@ -145,6 +135,19 @@ auto MeshCullingPass::reserve(const uint32_t iItemCount, const uint32_t iGroupCo
 	return true;
 }
 
+auto MeshCullingPass::getParams(const math::Frustum& iFrustum, const uint32_t iItemCount, const bool iOcclusion) const
+		-> Params {
+	Params params{.planes = iFrustum.getPlanes(), .itemCount = iItemCount};
+	if (iOcclusion && m_pyramidLevels > 0) {
+		for (size_t row = 0; row < 4; ++row) params.viewProjectionRows[row] = m_pyramidViewProjection.row(row);
+		params.hizLevels = m_pyramidLevels;
+		params.hizWidth = m_pyramidSize.x();
+		params.hizHeight = m_pyramidSize.y();
+		params.levelOffsets = m_levelOffsets;
+	}
+	return params;
+}
+
 void MeshCullingPass::cull(const std::span<const Item> iItems, const std::span<const Group> iGroups,
 						   const std::span<const DrawCommand> iCommands, const math::Frustum& iFrustum,
 						   const bool iOcclusion) {
@@ -181,14 +184,7 @@ void MeshCullingPass::cull(const std::span<const Item> iItems, const std::span<c
 	m_commands->setData(m_commandHost.data(), groupCount * static_cast<uint32_t>(sizeof(DrawCommand)), 0);
 	m_items->setData(iItems.data(), itemCount * static_cast<uint32_t>(sizeof(Item)), 0);
 	m_groups->setData(iGroups.data(), groupCount * static_cast<uint32_t>(sizeof(Group)), 0);
-	Params params{.planes = iFrustum.getPlanes(), .itemCount = itemCount};
-	if (iOcclusion && m_pyramidLevels > 0) {
-		for (size_t row = 0; row < 4; ++row) params.viewProjectionRows[row] = m_pyramidViewProjection.row(row);
-		params.hizLevels = m_pyramidLevels;
-		params.hizWidth = m_pyramidSize.x();
-		params.hizHeight = m_pyramidSize.y();
-		params.levelOffsets = m_levelOffsets;
-	}
+	const Params params = getParams(iFrustum, itemCount, iOcclusion);
 	m_params->setData(&params, static_cast<uint32_t>(sizeof(Params)), 0);
 	m_shader->bindStorageBuffer(g_bindingItems, m_items);
 	m_shader->bindStorageBuffer(g_bindingGroups, m_groups);

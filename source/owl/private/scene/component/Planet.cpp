@@ -27,6 +27,8 @@
 #include "scene/component/Spin.h"
 #include "scene/pcg/PcgGraph.h"
 
+#include <xxhash.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -36,6 +38,7 @@
 #include <exception>
 #include <filesystem>
 #include <format>
+#include <mutex>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -361,6 +364,42 @@ void emitDetail(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSetti
 }
 OWL_DIAG_POP
 
+void emitShells(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
+	if (iSettings.shells.empty())
+		return;
+	ioOut << core::yaml::Key << "shells" << core::yaml::Value << core::yaml::BeginSeq;
+	for (const auto& shell: iSettings.shells) {
+		ioOut << core::yaml::BeginMap;
+		ioOut << core::yaml::Key << "kind" << core::yaml::Value << std::string{magic_enum::enum_name(shell.kind)};
+		if (!shell.texture.empty())
+			ioOut << core::yaml::Key << "texture" << core::yaml::Value << shell.texture;
+		ioOut << core::yaml::Key << "color" << core::yaml::Value << shell.color;
+		ioOut << core::yaml::Key << "opacity" << core::yaml::Value << shell.opacity;
+		ioOut << core::yaml::Key << "rotation" << core::yaml::Value << shell.rotation;
+		ioOut << core::yaml::Key << "spin" << core::yaml::Value << shell.spin;
+		ioOut << core::yaml::Key << "height" << core::yaml::Value << shell.height;
+		if (shell.volumetric) {
+			ioOut << core::yaml::Key << "volumetric" << core::yaml::Value << true;
+			ioOut << core::yaml::Key << "thickness" << core::yaml::Value << shell.thickness;
+			ioOut << core::yaml::Key << "coverage" << core::yaml::Value << shell.coverage;
+			ioOut << core::yaml::Key << "cloudType" << core::yaml::Value << shell.cloudType;
+			ioOut << core::yaml::Key << "extinction" << core::yaml::Value << shell.extinction;
+			ioOut << core::yaml::Key << "noiseScale" << core::yaml::Value << shell.noiseScale;
+			ioOut << core::yaml::Key << "volumetricRange" << core::yaml::Value << shell.volumetricRange;
+		}
+		ioOut << core::yaml::Key << "innerRadius" << core::yaml::Value << shell.innerRadius;
+		ioOut << core::yaml::Key << "outerRadius" << core::yaml::Value << shell.outerRadius;
+		if (shell.castShadow)
+			ioOut << core::yaml::Key << "castShadow" << core::yaml::Value << true;
+		if (shell.receivePlanetShadow)
+			ioOut << core::yaml::Key << "receivePlanetShadow" << core::yaml::Value << true;
+		if (shell.ringThickness > 0.f)
+			ioOut << core::yaml::Key << "ringThickness" << core::yaml::Value << shell.ringThickness;
+		ioOut << core::yaml::EndMap;
+	}
+	ioOut << core::yaml::EndSeq;
+}
+
 void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSettings) {
 	ioOut << core::yaml::Key << "radius" << core::yaml::Value << iSettings.radius;
 	emitShape(ioOut, iSettings.shape);
@@ -427,6 +466,8 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 				ioOut << core::yaml::Key << "castShadows" << core::yaml::Value << rule.castShadows;
 			if (rule.shadowDistance > 0.f)
 				ioOut << core::yaml::Key << "shadowDistance" << core::yaml::Value << rule.shadowDistance;
+			if (rule.impostorDistance > 0.f)
+				ioOut << core::yaml::Key << "impostorDistance" << core::yaml::Value << rule.impostorDistance;
 			ioOut << core::yaml::EndMap;
 		}
 		ioOut << core::yaml::EndSeq;
@@ -458,39 +499,7 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 		}
 		ioOut << core::yaml::EndSeq;
 	}
-	if (iSettings.shells.empty())
-		return;
-	ioOut << core::yaml::Key << "shells" << core::yaml::Value << core::yaml::BeginSeq;
-	for (const auto& shell: iSettings.shells) {
-		ioOut << core::yaml::BeginMap;
-		ioOut << core::yaml::Key << "kind" << core::yaml::Value << std::string{magic_enum::enum_name(shell.kind)};
-		if (!shell.texture.empty())
-			ioOut << core::yaml::Key << "texture" << core::yaml::Value << shell.texture;
-		ioOut << core::yaml::Key << "color" << core::yaml::Value << shell.color;
-		ioOut << core::yaml::Key << "opacity" << core::yaml::Value << shell.opacity;
-		ioOut << core::yaml::Key << "rotation" << core::yaml::Value << shell.rotation;
-		ioOut << core::yaml::Key << "spin" << core::yaml::Value << shell.spin;
-		ioOut << core::yaml::Key << "height" << core::yaml::Value << shell.height;
-		if (shell.volumetric) {
-			ioOut << core::yaml::Key << "volumetric" << core::yaml::Value << true;
-			ioOut << core::yaml::Key << "thickness" << core::yaml::Value << shell.thickness;
-			ioOut << core::yaml::Key << "coverage" << core::yaml::Value << shell.coverage;
-			ioOut << core::yaml::Key << "cloudType" << core::yaml::Value << shell.cloudType;
-			ioOut << core::yaml::Key << "extinction" << core::yaml::Value << shell.extinction;
-			ioOut << core::yaml::Key << "noiseScale" << core::yaml::Value << shell.noiseScale;
-			ioOut << core::yaml::Key << "volumetricRange" << core::yaml::Value << shell.volumetricRange;
-		}
-		ioOut << core::yaml::Key << "innerRadius" << core::yaml::Value << shell.innerRadius;
-		ioOut << core::yaml::Key << "outerRadius" << core::yaml::Value << shell.outerRadius;
-		if (shell.castShadow)
-			ioOut << core::yaml::Key << "castShadow" << core::yaml::Value << true;
-		if (shell.receivePlanetShadow)
-			ioOut << core::yaml::Key << "receivePlanetShadow" << core::yaml::Value << true;
-		if (shell.ringThickness > 0.f)
-			ioOut << core::yaml::Key << "ringThickness" << core::yaml::Value << shell.ringThickness;
-		ioOut << core::yaml::EndMap;
-	}
-	ioOut << core::yaml::EndSeq;
+	emitShells(ioOut, iSettings);
 }
 
 void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSettings) {
@@ -612,6 +621,7 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 			readValue(node["collideScale"], rule.collideScale);
 			readValue(node["castShadows"], rule.castShadows);
 			readValue(node["shadowDistance"], rule.shadowDistance);
+			readValue(node["impostorDistance"], rule.impostorDistance);
 			ioSettings.scatter.push_back(std::move(rule));
 		}
 	}
@@ -826,22 +836,117 @@ auto loadPlanetShapeMap(const std::string& iMesh) -> renderer::PlanetShapeMap {
 	return renderer::buildPlanetShapeMap(positions, indices, renderer::g_planetShapeMapResolution);
 }
 
+namespace {
+
+auto hashOf(const void* iData, const size_t iSize) -> std::string {
+	return std::format("{:016x}", XXH3_64bits(iData, iSize));
+}
+
+// Surfaces by key: weak references to the ones alive, strong ones for the last few within a byte budget.
+class PlanetSurfaceCache {
+public:
+	// The surfaces of a key still alive.
+	[[nodiscard]] auto alive(const std::string& iKey) -> std::vector<shared<const renderer::PlanetSurface>> {
+		const std::scoped_lock<std::mutex> lock{m_mutex};
+		std::vector<shared<const renderer::PlanetSurface>> found;
+		for (const auto& entry: m_entries) {
+			if (entry.key != iKey)
+				continue;
+			if (auto surface = entry.surface.lock(); surface)
+				found.push_back(std::move(surface));
+		}
+		return found;
+	}
+
+	// Record a surface built for a key, most recent first.
+	void keep(const std::string& iKey, const shared<const renderer::PlanetSurface>& iSurface) {
+		const auto bytes = bytesOf(*iSurface);
+		const std::scoped_lock<std::mutex> lock{m_mutex};
+		m_entries.insert(m_entries.begin(),
+						 Entry{.key = iKey, .surface = iSurface, .strong = iSurface, .bytes = bytes});
+		size_t strong = 0;
+		size_t strongBytes = 0;
+		for (auto& entry: m_entries) {
+			if (!entry.strong)
+				continue;
+			if (strong < g_maxStrong && strongBytes + entry.bytes <= g_maxBytes) {
+				++strong;
+				strongBytes += entry.bytes;
+			} else {
+				entry.strong.reset();
+			}
+		}
+		std::erase_if(m_entries, [](const Entry& iEntry) -> bool { return iEntry.surface.expired(); });
+	}
+
+private:
+	struct Entry {
+		std::string key;
+		weak<const renderer::PlanetSurface> surface;
+		shared<const renderer::PlanetSurface> strong;
+		size_t bytes = 0;
+	};
+
+	// Strong references kept at most.
+	static constexpr size_t g_maxStrong = 4;
+	// Bytes of heights and shape maps the strong references may hold together.
+	static constexpr size_t g_maxBytes = size_t{64} * 1024 * 1024;
+
+	static auto bytesOf(const renderer::PlanetSurface& iSurface) -> size_t {
+		const auto& heights = iSurface.getHeights();
+		return heights.values.size() * sizeof(float) + heights.packed.size() * sizeof(uint16_t) +
+			   iSurface.getShapeMap().radii.size() * sizeof(float);
+	}
+
+	std::mutex m_mutex;
+	std::vector<Entry> m_entries;
+};
+
+auto planetSurfaceCache() -> PlanetSurfaceCache& {
+	static PlanetSurfaceCache cache;
+	return cache;
+}
+
+}// namespace
+
 auto buildPlanetSurface(const std::string& iGraph, const uint64_t iSeed, const uint32_t iResolution,
 						const renderer::PlanetSettings& iSettings,
 						const std::vector<renderer::PlanetRiverPath>& iRivers, const bool iDistinctSides,
 						const uint32_t iReferenceResolution) -> shared<const renderer::PlanetSurface> {
-	renderer::PlanetHeightMap heights;
+	std::optional<std::string> graphText;
 	if (!iGraph.empty()) {
-		if (const auto text = data::assets::readAssetText(iGraph); text)
-			heights = loadPlanetHeights(*text, iGraph, iResolution, iSeed, iDistinctSides, iReferenceResolution);
-		else
+		graphText = data::assets::readAssetText(iGraph);
+		if (!graphText)
 			OWL_CORE_WARN("Planet: The graph '{}' is not found, the planet keeps its detail noise only.", iGraph)
 	}
+	const bool mesh = iSettings.shape.kind == renderer::PlanetShapeKind::Mesh;
+	std::string meshHash{"none"};
+	if (mesh && !iSettings.shape.mesh.empty()) {
+		if (const auto bytes = data::assets::readAssetBytes(iSettings.shape.mesh); bytes)
+			meshHash = hashOf(bytes->data(), bytes->size());
+	}
+	// The graph text and the mesh bytes are in the key; the settings and the rivers are compared.
+	const auto key = std::format("{}|{}|{}|{}|{}|{}|{}", iGraph,
+								 graphText ? hashOf(graphText->data(), graphText->size()) : std::string{"none"}, iSeed,
+								 iResolution, iDistinctSides, iReferenceResolution, meshHash);
+	renderer::PlanetHeightMap heights;
+	if (graphText)
+		heights = loadPlanetHeights(*graphText, iGraph, iResolution, iSeed, iDistinctSides, iReferenceResolution);
+	const auto clamped = iSettings.clamped();
+	auto& cache = planetSurfaceCache();
+	// Heights are held by value in a surface: a reloaded map is compared with the one the surface was made from.
+	for (const auto& surface: cache.alive(key)) {
+		if (surface->getSettings() == clamped && surface->getRivers() == iRivers && surface->getSeed() == iSeed &&
+			surface->getHeights() == heights)
+			return surface;
+	}
 	renderer::PlanetShapeMap shapeMap;
-	if (iSettings.shape.kind == renderer::PlanetShapeKind::Mesh)
+	if (mesh)
 		shapeMap = loadPlanetShapeMap(iSettings.shape.mesh);
-	return mkShared<const renderer::PlanetSurface>(iSettings.clamped(), std::move(heights), iSeed, iRivers,
-												   std::move(shapeMap));
+	auto surface =
+			mkShared<const renderer::PlanetSurface>(clamped, std::move(heights), iSeed, iRivers, std::move(shapeMap));
+	cache.keep(key, surface);
+	return surface;
 }
 
 auto Planet::getSurfaceKey() const -> std::string {

@@ -26,6 +26,8 @@ namespace owl::renderer::gpu::vulkan {
  *  called, the buffer is *streamed*: the CPU content is kept in a shadow copy and every frame that reads it gets its
  *  own copy in the frame ring, made at the first use after each write. Several writes in one frame thus give each
  *  draw the content it was recorded with, and no write ever touches memory a frame in flight still reads.
+ *
+ *  A *persistent* buffer is device-local: `setData` records a copy of the bytes given in the frame, never repeated.
  */
 class StorageBuffer final : public renderer::gpu::StorageBuffer {
 public:
@@ -42,8 +44,9 @@ public:
 	 *  Constructor.
 	 * @param[in] iSize Buffer size in bytes.
 	 * @param[in] iBinding Shader binding slot.
+	 * @param[in] iPersistent True for a device-local buffer, its writes recorded once in the frame.
 	 */
-	StorageBuffer(uint32_t iSize, uint32_t iBinding);
+	StorageBuffer(uint32_t iSize, uint32_t iBinding, bool iPersistent = false);
 
 	~StorageBuffer() override;
 
@@ -119,13 +122,15 @@ public:
 	[[nodiscard]] auto getBinding() const -> uint32_t { return m_binding; }
 
 private:
-	/// Persistently mapped buffer (GPU-written content, or streamed content outside a frame).
+	/// Mapped buffer (GPU-written content, or streamed content outside a frame), device-local when persistent.
 	internal::AllocatedBuffer m_buffer;
 	/// CPU content of a streamed buffer.
 	std::vector<uint8_t> m_shadow;
 	/// Bytes of the shadow that hold data.
 	uint32_t m_extent = 0;
-	/// True once the CPU wrote the buffer.
+	/// True for a device-local buffer.
+	bool m_persistent = false;
+	/// True once the CPU wrote the buffer, unless it is persistent.
 	bool m_streamed = false;
 	/// True when the shadow changed since the last copy.
 	bool m_dirty = false;
