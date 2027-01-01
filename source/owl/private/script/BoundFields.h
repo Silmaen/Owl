@@ -96,7 +96,7 @@ public:
 		if (handle / g_slotCount != m_generation)
 			return nullptr;
 		const auto slot = handle % g_slotCount;
-		return slot >= 1 && slot <= m_fields.size() ? &m_fields[slot - 1] : nullptr;
+		return slot >= 1 && slot <= m_fields.size() ? &m_fields[static_cast<size_t>(slot - 1)] : nullptr;
 	}
 
 private:
