@@ -39,17 +39,6 @@ auto parentWorld(const Scene& iScene, const Entity& iEntity) -> math::mat4 {
 	return math::identity<float, 4>();
 }
 
-// The Animator of the entity, else of its first child holding one.
-auto findAnimator(const Scene& iScene, const Entity& iEntity) -> component::Animator* {
-	if (iEntity.hasComponent<component::Animator>())
-		return &iEntity.getComponent<component::Animator>();
-	for (const auto child: iEntity.getComponent<component::Hierarchy>().childrenIds) {
-		if (const auto entity = iScene.findEntityByUUID(child); entity && entity.hasComponent<component::Animator>())
-			return &entity.getComponent<component::Animator>();
-	}
-	return nullptr;
-}
-
 // Walk the corners left by a distance; returns the distance walked.
 auto walkPath(component::WalkAgent& ioAgent, math::vec2& ioPosition, float iDistance, math::vec2& oDirection) -> float {
 	float walked = 0.f;

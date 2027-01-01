@@ -336,6 +336,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI: the style gate runs its Python tools and clang-format batches at once, the fuzzers run one per processor, and the image tests keep their Mesa shader cache between jobs (`OWL_TEST_SHADER_CACHE`).
 - Build: the editor and the tests working on scenes get a precompiled header with the scene and its components, and compile up to twice as fast.
 - Editor: the documents share one window frame (title, dock, focus, tab menu, Ctrl+S) and the commands one set of helpers; clicking into a node graph, a visual script or an animation makes it the active document, as for the others.
+- Engine: the full-screen passes, the local shadow passes, the graph files, the speed curves and the ray-triangle test are written once; a build without Lua lists every script hook.
 - `docker_run.sh` bounds the build container to 8 cores at low priority; `OWL_DOCKER_CPUS` chooses others.
 - The rivers of a planet are sampled again only when their component, curve or transform changes, and a ground query no longer compares their points.
 - Consecutive 3D layers at a render scale below 1 share one reduced target and one composite, in place of a scene copy and a composite each: surfaces of different layers meet and blend as at full scale, for less GPU time ([Graphics quality](renderer.md#renderer-quality)).

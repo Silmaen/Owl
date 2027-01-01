@@ -147,6 +147,16 @@ auto readEventTrack(const core::YamlNode& iNode) -> EventTrack {
 	return track;
 }
 
+// Open the map of a track: its name, its mute flag when set and the sequence of its keys.
+template<typename Track>
+void emitTrackHead(core::YamlEmitter& ioOut, const Track& iTrack) {
+	ioOut << core::yaml::BeginMap;
+	ioOut << core::yaml::Key << "name" << core::yaml::Value << iTrack.name;
+	if (iTrack.muted)
+		ioOut << core::yaml::Key << "muted" << core::yaml::Value << true;
+	ioOut << core::yaml::Key << "keys" << core::yaml::Value << core::yaml::BeginSeq;
+}
+
 }// namespace
 
 auto getEasingName(const Easing iEasing) -> std::string_view { return magic_enum::enum_name(iEasing); }
@@ -227,11 +237,7 @@ auto Sequence::serializeToString() const -> std::string {
 	out << core::yaml::Key << "duration" << core::yaml::Value << duration;
 	out << core::yaml::Key << "cameraTracks" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& track: cameraTracks) {
-		out << core::yaml::BeginMap;
-		out << core::yaml::Key << "name" << core::yaml::Value << track.name;
-		if (track.muted)
-			out << core::yaml::Key << "muted" << core::yaml::Value << true;
-		out << core::yaml::Key << "keys" << core::yaml::Value << core::yaml::BeginSeq;
+		emitTrackHead(out, track);
 		for (const auto& key: track.keys) {
 			out << core::yaml::Flow << core::yaml::BeginMap;
 			out << core::yaml::Key << "time" << core::yaml::Value << key.time;
@@ -247,11 +253,7 @@ auto Sequence::serializeToString() const -> std::string {
 	out << core::yaml::EndSeq;
 	out << core::yaml::Key << "eventTracks" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& track: eventTracks) {
-		out << core::yaml::BeginMap;
-		out << core::yaml::Key << "name" << core::yaml::Value << track.name;
-		if (track.muted)
-			out << core::yaml::Key << "muted" << core::yaml::Value << true;
-		out << core::yaml::Key << "keys" << core::yaml::Value << core::yaml::BeginSeq;
+		emitTrackHead(out, track);
 		for (const auto& key: track.keys)
 			out << core::yaml::Flow << core::yaml::BeginMap << core::yaml::Key << "time" << core::yaml::Value
 				<< key.time << core::yaml::Key << "function" << core::yaml::Value << key.function << core::yaml::EndMap;

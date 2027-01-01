@@ -693,6 +693,28 @@ static auto applyFog(State& ioData, const math::vec4& iColor, const float iFogFa
 					  iColor.w()};
 }
 
+// UVs of a scanline's two cone ends at `iDist` in the tile sub-rect `iUvRect`, per vertex BL, BR, TR, TL.
+static auto scanlineUvs(const math::vec2& iCamPos, const math::vec2& iCamDir, const math::vec2& iCamPlane,
+						const float iDist, const math::vec4& iUvRect) -> std::array<math::vec2, 4> {
+	const math::vec2 worldL{iCamPos.x() + iDist * (iCamDir.x() - iCamPlane.x()),
+							iCamPos.y() + iDist * (iCamDir.y() - iCamPlane.y())};
+	const math::vec2 worldR{iCamPos.x() + iDist * (iCamDir.x() + iCamPlane.x()),
+							iCamPos.y() + iDist * (iCamDir.y() + iCamPlane.y())};
+	const float uMin = iUvRect.x();
+	const float vMin = iUvRect.y();
+	const float uMax = iUvRect.z();
+	const float vMax = iUvRect.w();
+	// Remap each world endpoint into the tile's atlas sub-rect.
+	const auto worldToUv = [&](const math::vec2& iWorld) -> math::vec2 {
+		const float uFrac = iWorld.x() - std::floor(iWorld.x());
+		const float vFrac = iWorld.y() - std::floor(iWorld.y());
+		return {uMin + uFrac * (uMax - uMin), vMin + vFrac * (vMax - vMin)};
+	};
+	const math::vec2 uvL = worldToUv(worldL);
+	const math::vec2 uvR = worldToUv(worldR);
+	return {uvL, uvR, uvR, uvL};
+}
+
 static void emitTexturedBackdrop(State& ioData) {
 	const math::vec2 vp{static_cast<float>(ioData.viewport.x()), static_cast<float>(ioData.viewport.y())};
 	const float horizonY = computeHorizonY(ioData);
@@ -711,31 +733,12 @@ static void emitTexturedBackdrop(State& ioData) {
 			const float floorDist = halfH / p;
 			if (floorDist > cfg.maxDistance && cfg.maxDistance > 0.f)
 				continue;
-			// World floor position at the two ends of the visible cone.
-			const math::vec2 worldL{camPos.x() + floorDist * (camDir.x() - camPlane.x()),
-									camPos.y() + floorDist * (camDir.y() - camPlane.y())};
-			const math::vec2 worldR{camPos.x() + floorDist * (camDir.x() + camPlane.x()),
-									camPos.y() + floorDist * (camDir.y() + camPlane.y())};
-			// Remap each world endpoint into the floor tile's atlas sub-rect.
-			const auto& uv = cfg.floorUvRect;
-			const float uMin = uv.x();
-			const float vMin = uv.y();
-			const float uMax = uv.z();
-			const float vMax = uv.w();
-			const auto worldToUv = [&](const math::vec2& iWorld) -> math::vec2 {
-				const float uFrac = iWorld.x() - std::floor(iWorld.x());
-				const float vFrac = iWorld.y() - std::floor(iWorld.y());
-				return {uMin + uFrac * (uMax - uMin), vMin + vFrac * (vMax - vMin)};
-			};
-			const math::vec2 uvL = worldToUv(worldL);
-			const math::vec2 uvR = worldToUv(worldR);
+			const std::array<math::vec2, 4> rowUv = scanlineUvs(camPos, camDir, camPlane, floorDist, cfg.floorUvRect);
 			math::Transform tr;
 			tr.translation() = math::vec3{vp.x() * 0.5f, static_cast<float>(row) + 0.5f, 0.f};
 			tr.scale() = math::vec3{vp.x(), 1.f, 1.f};
 			const float fogFactor = computeFogFactor(ioData, floorDist);
 			const math::vec4 tint = applyFog(ioData, math::vec4{1.f, 1.f, 1.f, 1.f}, fogFactor);
-			// Per-vertex UV order = BL, BR, TR, TL (matches `Quad2DData`).
-			const std::array<math::vec2, 4> rowUv{uvL, uvR, uvR, uvL};
 			(*ioData.renderer)
 					.get2D()
 					.drawQuad({.transform = tr, .color = tint, .texture = cfg.floorTexture, .textureCoords = rowUv});
@@ -757,28 +760,12 @@ static void emitTexturedBackdrop(State& ioData) {
 			const float ceilDist = halfH / p;
 			if (ceilDist > cfg.maxDistance && cfg.maxDistance > 0.f)
 				continue;
-			const math::vec2 worldL{camPos.x() + ceilDist * (camDir.x() - camPlane.x()),
-									camPos.y() + ceilDist * (camDir.y() - camPlane.y())};
-			const math::vec2 worldR{camPos.x() + ceilDist * (camDir.x() + camPlane.x()),
-									camPos.y() + ceilDist * (camDir.y() + camPlane.y())};
-			const auto& uv = cfg.ceilingUvRect;
-			const float uMin = uv.x();
-			const float vMin = uv.y();
-			const float uMax = uv.z();
-			const float vMax = uv.w();
-			const auto worldToUv = [&](const math::vec2& iWorld) -> math::vec2 {
-				const float uFrac = iWorld.x() - std::floor(iWorld.x());
-				const float vFrac = iWorld.y() - std::floor(iWorld.y());
-				return {uMin + uFrac * (uMax - uMin), vMin + vFrac * (vMax - vMin)};
-			};
-			const math::vec2 uvL = worldToUv(worldL);
-			const math::vec2 uvR = worldToUv(worldR);
+			const std::array<math::vec2, 4> rowUv = scanlineUvs(camPos, camDir, camPlane, ceilDist, cfg.ceilingUvRect);
 			math::Transform tr;
 			tr.translation() = math::vec3{vp.x() * 0.5f, static_cast<float>(row) + 0.5f, 0.f};
 			tr.scale() = math::vec3{vp.x(), 1.f, 1.f};
 			const float fogFactor = computeFogFactor(ioData, ceilDist);
 			const math::vec4 tint = applyFog(ioData, math::vec4{1.f, 1.f, 1.f, 1.f}, fogFactor);
-			const std::array<math::vec2, 4> rowUv{uvL, uvR, uvR, uvL};
 			(*ioData.renderer)
 					.get2D()
 					.drawQuad({.transform = tr, .color = tint, .texture = cfg.ceilingTexture, .textureCoords = rowUv});

@@ -20,6 +20,7 @@
 #include "renderer/gpu/RenderDevice.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/UniformBuffer.h"
+#include "renderer/utils/FullScreenPass.h"
 
 #include <algorithm>
 #include <array>
@@ -168,21 +169,17 @@ void PostProcess::init() {
 	};
 	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_rendererKey, bindings);
 	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
-	std::vector<uint32_t> indices{0, 1, 2, 2, 3, 0};
-	mp_data->drawData = gpu::DrawData::create(m_renderer.getDevice());
-	mp_data->drawData->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_rendererKey, indices, "bloom",
-							{.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
-	constexpr std::array<float, 8> corners{-1.f, -1.f, 1.f, -1.f, 1.f, 1.f, -1.f, 1.f};
-	mp_data->drawData->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
+	mp_data->drawData =
+			utils::createFullScreenDraw(m_renderer.getDevice(), g_rendererKey, "bloom",
+										{.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
 	mp_data->uniformBuffer = gpu::UniformBuffer::create(m_renderer.getDevice(), sizeof(BloomUbo), 0, g_rendererKey);
 	mp_data->uniformBuffer->bind();
 
 	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_effectsKey, bindings);
 	const gpu::RendererDescriptors::ScopedActive effectsScoped{m_renderer.getDevice(), effectsBlockId()};
-	mp_data->effectsDraw = gpu::DrawData::create(m_renderer.getDevice());
-	mp_data->effectsDraw->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_effectsKey, indices, g_effectsKey,
-							   {.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
-	mp_data->effectsDraw->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
+	mp_data->effectsDraw =
+			utils::createFullScreenDraw(m_renderer.getDevice(), g_effectsKey, g_effectsKey,
+										{.blendMode = gpu::BlendMode::Opaque, .depthTest = false, .depthWrite = false});
 	mp_data->effectsBuffer = gpu::UniformBuffer::create(m_renderer.getDevice(), sizeof(EffectUbo), 0, g_effectsKey);
 	mp_data->effectsBuffer->bind();
 }

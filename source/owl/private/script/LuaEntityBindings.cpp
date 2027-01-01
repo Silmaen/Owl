@@ -592,6 +592,23 @@ auto luaEntityGetMesh(lua_State* iState) -> int {
 	return 1;
 }
 
+// Material slots a call designates: `iSlot` alone, or every known one when negative; the list grown to hold them.
+struct MaterialSlots {
+	size_t first{0};
+	size_t end{0};
+};
+
+auto materialSlots(scene::component::MeshRenderer& ioMeshRenderer, const int64_t iSlot) -> MaterialSlots {
+	const size_t known = std::max(ioMeshRenderer.materials.size(),
+								  ioMeshRenderer.mesh ? ioMeshRenderer.mesh->getSubmeshes().size() : size_t{0});
+	const size_t count = iSlot < 0 ? known : static_cast<size_t>(iSlot) + 1;
+	if (count == 0)
+		return {};
+	if (ioMeshRenderer.materials.size() < count)
+		ioMeshRenderer.materials.resize(count);
+	return {.first = iSlot < 0 ? 0 : static_cast<size_t>(iSlot), .end = count};
+}
+
 auto luaEntitySetMaterial(lua_State* iState) -> int {
 	const auto slot = static_cast<int64_t>(checkInteger(iState, 2));
 	const std::string path = data::assets::toAssetPath(luaL_checkstring(iState, 3));
@@ -601,16 +618,12 @@ auto luaEntitySetMaterial(lua_State* iState) -> int {
 		return 1;
 	}
 	auto& meshRenderer = entity->getComponent<scene::component::MeshRenderer>();
-	const size_t known = std::max(meshRenderer.materials.size(),
-								  meshRenderer.mesh ? meshRenderer.mesh->getSubmeshes().size() : size_t{0});
-	const size_t count = slot < 0 ? known : static_cast<size_t>(slot) + 1;
-	if (count == 0) {
+	const auto slots = materialSlots(meshRenderer, slot);
+	if (slots.end == 0) {
 		lua_pushboolean(iState, 0);
 		return 1;
 	}
-	if (meshRenderer.materials.size() < count)
-		meshRenderer.materials.resize(count);
-	for (size_t index = slot < 0 ? 0 : static_cast<size_t>(slot); index < count; ++index) {
+	for (size_t index = slots.first; index < slots.end; ++index) {
 		meshRenderer.materials[index].material = path;
 		meshRenderer.materials[index].invalidate();
 	}
@@ -667,17 +680,13 @@ auto luaEntitySetMaterialParam(lua_State* iState) -> int {
 		return 1;
 	}
 	auto& meshRenderer = entity->getComponent<scene::component::MeshRenderer>();
-	const size_t known = std::max(meshRenderer.materials.size(),
-								  meshRenderer.mesh ? meshRenderer.mesh->getSubmeshes().size() : size_t{0});
-	const size_t count = slot < 0 ? known : static_cast<size_t>(slot) + 1;
-	if (count == 0) {
+	const auto slots = materialSlots(meshRenderer, slot);
+	if (slots.end == 0) {
 		lua_pushboolean(iState, 0);
 		return 1;
 	}
-	if (meshRenderer.materials.size() < count)
-		meshRenderer.materials.resize(count);
 	const auto field = renderer::MaterialOverrides::fromYaml(std::format("{}: {}", name, value->first));
-	for (size_t index = slot < 0 ? 0 : static_cast<size_t>(slot); index < count; ++index) {
+	for (size_t index = slots.first; index < slots.end; ++index) {
 		auto& target = meshRenderer.materials[index];
 		if (field.isEmpty())
 			target.graphValues[name] = value->second;

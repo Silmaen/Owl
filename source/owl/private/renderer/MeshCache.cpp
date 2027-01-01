@@ -19,6 +19,7 @@
 #include "data/geometry/StaticMesh.h"
 #include "data/geometry/extradata/TriangleNormals.h"
 #include "data/geometry/extradata/TriangleUVCoordinate.h"
+#include "math/rayTriangle.h"
 #include "platform/FileWatcher.h"
 #include "renderer/TextureDecoder.h"
 
@@ -71,31 +72,6 @@ auto faceNormal(const math::vec3& iA, const math::vec3& iB, const math::vec3& iC
 	const math::vec3 normal = (iB - iA) ^ (iC - iA);
 	const float length = normal.norm();
 	return length > std::numeric_limits<float>::epsilon() ? normal * (1.f / length) : math::vec3{0.f, 1.f, 0.f};
-}
-
-// Möller-Trumbore, both faces; the distance along the direction, when the ray hits in front of its origin.
-auto hitTriangle(const math::vec3& iOrigin, const math::vec3& iDirection, const math::vec3& iA, const math::vec3& iB,
-				 const math::vec3& iC) -> std::optional<float> {
-	constexpr float epsilon = 1e-7f;
-	const math::vec3 edge1 = iB - iA;
-	const math::vec3 edge2 = iC - iA;
-	const math::vec3 p = iDirection ^ edge2;
-	const float det = edge1 * p;
-	if (std::abs(det) < epsilon)
-		return std::nullopt;
-	const float invDet = 1.f / det;
-	const math::vec3 s = iOrigin - iA;
-	const float u = (s * p) * invDet;
-	if (u < 0.f || u > 1.f)
-		return std::nullopt;
-	const math::vec3 q = s ^ edge1;
-	const float v = (iDirection * q) * invDet;
-	if (v < 0.f || u + v > 1.f)
-		return std::nullopt;
-	const float t = (edge2 * q) * invDet;
-	if (t < 0.f)
-		return std::nullopt;
-	return t;
 }
 
 // The mesh of an asset path and the file it came from: the open pack first, then the asset directories, then as is.
@@ -330,8 +306,8 @@ auto MeshGeometry::extract(const uint32_t iFirstIndex, const uint32_t iIndexCoun
 auto MeshGeometry::raycast(const math::vec3& iOrigin, const math::vec3& iDirection) const -> std::optional<math::vec3> {
 	std::optional<float> nearest;
 	for (size_t i = 0; i + 2 < indices.size(); i += 3) {
-		const auto hit = hitTriangle(iOrigin, iDirection, vertices[indices[i]].position,
-									 vertices[indices[i + 1]].position, vertices[indices[i + 2]].position);
+		const auto hit = math::hitTriangle(iOrigin, iDirection, vertices[indices[i]].position,
+										   vertices[indices[i + 1]].position, vertices[indices[i + 2]].position, 1e-7f);
 		if (hit && (!nearest || *hit < *nearest))
 			nearest = hit;
 	}

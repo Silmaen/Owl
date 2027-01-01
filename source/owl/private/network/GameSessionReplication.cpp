@@ -77,6 +77,25 @@ void collectSubtree(const scene::Scene& iScene, const scene::Entity& iRoot, std:
 	}
 }
 
+// One replicated entity of a snapshot: its UUID and its transform.
+struct ReplicatedPose {
+	uint64_t uuid{0};
+	math::vec3 translation;
+	math::vec3 rotation;
+	math::vec3 scale;
+};
+
+// Read one entity record, nothing when the stream ends inside it.
+auto readReplicatedPose(ByteReader& ioReader) -> std::optional<ReplicatedPose> {
+	const auto uuid = ioReader.readU64();
+	const auto translation = protocol::readVec3(ioReader);
+	const auto rotation = protocol::readVec3(ioReader);
+	const auto scale = protocol::readVec3(ioReader);
+	if (!uuid || !translation || !rotation || !scale)
+		return std::nullopt;
+	return ReplicatedPose{.uuid = *uuid, .translation = *translation, .rotation = *rotation, .scale = *scale};
+}
+
 }// namespace
 
 auto GameSession::setOwner(const scene::Entity& iEntity, const PlayerId iPlayer) -> bool {
@@ -285,20 +304,17 @@ void GameSession::readOwnedStates(scene::Scene& ioScene, const PlayerId iFrom, B
 	if (!count.has_value())
 		return;
 	for (uint16_t index = 0; index < *count; ++index) {
-		const auto uuid = ioReader.readU64();
-		const auto translation = protocol::readVec3(ioReader);
-		const auto rotation = protocol::readVec3(ioReader);
-		const auto scale = protocol::readVec3(ioReader);
-		if (!uuid || !translation || !rotation || !scale)
+		const auto pose = readReplicatedPose(ioReader);
+		if (!pose)
 			return;
-		const auto entity = ioScene.findEntityByUUID(core::UUID{*uuid});
+		const auto entity = ioScene.findEntityByUUID(core::UUID{pose->uuid});
 		if (!entity || !entity.hasComponent<Replicated>())
 			continue;
 		const auto& replicated = entity.getComponent<Replicated>();
 		if (replicated.authority != Replicated::Authority::Owner || replicated.owner != iFrom)
 			continue;
 		placeEntity(ioScene, entity,
-					{.time = 0.0, .translation = *translation, .rotation = *rotation, .scale = *scale});
+					{.time = 0.0, .translation = pose->translation, .rotation = pose->rotation, .scale = pose->scale});
 	}
 }
 
@@ -312,29 +328,26 @@ void GameSession::readSnapshot(scene::Scene& ioScene, ByteReader& ioReader) {
 		m_sinceSnapshot = 0.0;
 	}
 	for (uint16_t index = 0; index < *count; ++index) {
-		const auto uuid = ioReader.readU64();
-		const auto translation = protocol::readVec3(ioReader);
-		const auto rotation = protocol::readVec3(ioReader);
-		const auto scale = protocol::readVec3(ioReader);
-		if (!uuid || !translation || !rotation || !scale)
+		const auto pose = readReplicatedPose(ioReader);
+		if (!pose)
 			return;
-		const auto entity = ioScene.findEntityByUUID(core::UUID{*uuid});
+		const auto entity = ioScene.findEntityByUUID(core::UUID{pose->uuid});
 		if (!entity || !entity.hasComponent<Replicated>())
 			continue;
 		const auto& replicated = entity.getComponent<Replicated>();
 		const TransformSample sample{.time = *time,
-									 .translation = *translation,
-									 .rotation = *rotation,
-									 .scale = *scale};
+									 .translation = pose->translation,
+									 .rotation = pose->rotation,
+									 .scale = pose->scale};
 		if (replicated.authority == Replicated::Authority::Owner && replicated.owner == m_localPlayer)
 			continue;
 		if (replicated.predict && replicated.owner == m_localPlayer) {
 			const auto& current = entity.getComponent<scene::component::Transform>().transform.translation();
-			if ((current - *translation).norm() > m_rules.correctionThreshold)
+			if ((current - pose->translation).norm() > m_rules.correctionThreshold)
 				placeEntity(ioScene, entity, sample);
 			continue;
 		}
-		auto& track = m_tracks[*uuid];
+		auto& track = m_tracks[pose->uuid];
 		if (!track.empty() && track.back().time >= *time)
 			continue;
 		track.push_back(sample);

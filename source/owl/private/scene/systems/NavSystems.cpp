@@ -45,16 +45,6 @@ auto isOnLink(const component::NavAgent& iAgent) -> bool {
 	return iAgent.m_next > 0 && iAgent.m_next < iAgent.m_path.size() && iAgent.m_path[iAgent.m_next - 1].link != -1;
 }
 
-auto findAnimator(const Scene& iScene, const Entity& iEntity) -> component::Animator* {
-	if (iEntity.hasComponent<component::Animator>())
-		return &iEntity.getComponent<component::Animator>();
-	for (const auto child: iEntity.getComponent<component::Hierarchy>().childrenIds) {
-		if (const auto entity = iScene.findEntityByUUID(child); entity && entity.hasComponent<component::Animator>())
-			return &entity.getComponent<component::Animator>();
-	}
-	return nullptr;
-}
-
 auto findVolume(const Scene& iScene, const component::NavAgent& iAgent, const math::vec3& iPosition)
 		-> const component::NavMeshVolume* {
 	const Entity entity = iAgent.volume != core::UUID{0} ? iScene.findEntityByUUID(iAgent.volume)

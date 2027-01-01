@@ -81,6 +81,17 @@ struct ScriptInstance::Impl {
 		engine.setErrorContext([this]() -> std::string { return std::format("script '{}' on {}", name, owner()); });
 	}
 
+	// Registers the bindings in the state, restricted first for a script of a pack, then sets its scene and entity.
+	void prepare(const std::string& iName, const uint64_t iEntityId) {
+		if (modAccess)
+			LuaEngine::setModAccess(engine.getState(), *modAccess);
+		registerBindings(engine.getState());
+		setBoundScene(engine.getState(), boundScene);
+		if (const auto handle = handleOf(iEntityId); handle != 0)
+			engine.setGlobal("entity_id", static_cast<int64_t>(handle));
+		bind(iName, iEntityId);
+	}
+
 	void checkQuota(const std::string_view iFunction, const bool iCalled) {
 		if (iCalled)
 			return;
@@ -149,14 +160,7 @@ auto ScriptInstance::create(const std::string& iScriptPath, const uint64_t iEnti
 
 	if (!mp_impl->engine.isValid())
 		return false;
-	// Register bindings in this instance's state, restricted first for a script of a pack.
-	if (mp_impl->modAccess)
-		LuaEngine::setModAccess(mp_impl->engine.getState(), *mp_impl->modAccess);
-	registerBindings(mp_impl->engine.getState());
-	setBoundScene(mp_impl->engine.getState(), mp_impl->boundScene);
-	if (const auto handle = mp_impl->handleOf(iEntityId); handle != 0)
-		mp_impl->engine.setGlobal("entity_id", static_cast<int64_t>(handle));
-	mp_impl->bind(iScriptPath, iEntityId);
+	mp_impl->prepare(iScriptPath, iEntityId);
 	if (!mp_impl->engine.loadScript(iScriptPath)) {
 		OWL_CORE_ERROR("ScriptInstance: Failed to load script '{}' on {}.", iScriptPath, mp_impl->owner())
 		return false;
@@ -171,13 +175,7 @@ auto ScriptInstance::createFromBuffer(const std::vector<uint8_t>& iData, const s
 
 	if (!mp_impl->engine.isValid())
 		return false;
-	if (mp_impl->modAccess)
-		LuaEngine::setModAccess(mp_impl->engine.getState(), *mp_impl->modAccess);
-	registerBindings(mp_impl->engine.getState());
-	setBoundScene(mp_impl->engine.getState(), mp_impl->boundScene);
-	if (const auto handle = mp_impl->handleOf(iEntityId); handle != 0)
-		mp_impl->engine.setGlobal("entity_id", static_cast<int64_t>(handle));
-	mp_impl->bind(iName, iEntityId);
+	mp_impl->prepare(iName, iEntityId);
 	if (!mp_impl->engine.loadBuffer(iData, iName)) {
 		OWL_CORE_ERROR("ScriptInstance: Failed to load buffer '{}' on {}.", iName, mp_impl->owner())
 		return false;

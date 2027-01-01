@@ -24,6 +24,7 @@
 #include "renderer/Renderer2D.h"
 #include "scene/Entity.h"
 #include "scene/PhysicsSteps.h"
+#include "scene/PlayerLookup.h"
 #include "scene/Scene.h"
 #include "scene/SequencePlayback.h"
 #include "scene/component/components.h"
@@ -68,17 +69,6 @@ auto getBodyBox(const Entity& iEntity, const math::Transform& iWorldTransform) -
 
 auto isWalker(const Entity& iEntity) -> bool {
 	return iEntity.hasComponent<component::FirstPersonController>() || iEntity.hasComponent<component::VoxelPlayer>();
-}
-
-// The player the triggers test: the primary `Player`, else the first entity walking in 3D.
-auto getTriggerPlayer(Scene& ioScene) -> Entity {
-	if (const Entity player = ioScene.getPrimaryPlayer(); player)
-		return player;
-	if (const auto walkers = ioScene.view<component::FirstPersonController>(); walkers.begin() != walkers.end())
-		return Entity{*walkers.begin(), &ioScene};
-	if (const auto voxels = ioScene.view<component::VoxelPlayer>(); voxels.begin() != voxels.end())
-		return Entity{*voxels.begin(), &ioScene};
-	return {};
 }
 
 // Whether the player reaches the trigger: aimed at (first-person interaction), its sensor, body box in 3D, else 2D box.
@@ -370,7 +360,7 @@ void updatePhysics(Scene& ioScene, const SystemContext& iContext) {
 void updateTriggers(Scene& ioScene, const SystemContext& iContext) {
 	OWL_PROFILE_FUNCTION()
 
-	const Entity player = getTriggerPlayer(ioScene);
+	const Entity player = findPlayerEntity(ioScene);
 	const float seconds = iContext.timeStep.getSeconds();
 	for (const auto view = ioScene.view<component::Trigger>(); const auto entity: view)
 		updateTrigger(ioScene, Entity{entity, &ioScene}, player, seconds);

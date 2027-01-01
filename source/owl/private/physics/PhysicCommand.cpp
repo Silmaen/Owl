@@ -63,6 +63,16 @@ inline void logNotInitialized(const char* iFunc) {
 
 inline void logNullEntity(const char* iFunc) { OWL_CORE_WARN("Physics: {} called with a null entity, ignored.", iFunc) }
 
+// World transform of the parent of an entity, nothing for a root or an unknown parent.
+auto findParentWorld(scene::Scene& ioScene, const entt::entity iEntity) -> std::optional<math::Transform> {
+	const auto& hierarchy = scene::RegistryAccess::get(ioScene).get<scene::component::Hierarchy>(iEntity);
+	if (hierarchy.parentId == core::UUID{0})
+		return std::nullopt;
+	if (const scene::Entity parent = ioScene.findEntityByUUID(hierarchy.parentId); parent)
+		return ioScene.getWorldTransform(parent);
+	return std::nullopt;
+}
+
 }// namespace
 
 
@@ -426,17 +436,13 @@ public:
 
 	static void writeWorldSpacePose(scene::Scene& ioScene, const entt::entity iEntity, math::Transform& ioTransform,
 									const SpacePose& iPose) {
-		const auto& hierarchy = scene::RegistryAccess::get(ioScene).get<scene::component::Hierarchy>(iEntity);
-		if (hierarchy.parentId != core::UUID{0}) {
-			if (const scene::Entity parent = ioScene.findEntityByUUID(hierarchy.parentId); parent) {
-				const math::Transform parentWorld = ioScene.getWorldTransform(parent);
-				const math::vec4 localPos =
-						math::inverse(parentWorld()) *
-						math::vec4{iPose.position.x(), iPose.position.y(), iPose.position.z(), 1.0f};
-				ioTransform.translation() = {localPos.x(), localPos.y(), localPos.z()};
-				ioTransform.rotation() = JoltWorld::toLocalEuler(parentWorld.rotation(), iPose.rotation);
-				return;
-			}
+		if (const auto found = findParentWorld(ioScene, iEntity)) {
+			const math::Transform& parentWorld = *found;
+			const math::vec4 localPos = math::inverse(parentWorld()) *
+										math::vec4{iPose.position.x(), iPose.position.y(), iPose.position.z(), 1.0f};
+			ioTransform.translation() = {localPos.x(), localPos.y(), localPos.z()};
+			ioTransform.rotation() = JoltWorld::toLocalEuler(parentWorld.rotation(), iPose.rotation);
+			return;
 		}
 		writeRootSpacePose(ioTransform, iPose);
 	}
@@ -465,18 +471,15 @@ public:
 
 	static void writeWorldPose(scene::Scene& ioScene, const entt::entity iEntity, math::Transform& ioTransform,
 							   const BodyPose& iPose) {
-		const auto& hierarchy = scene::RegistryAccess::get(ioScene).get<scene::component::Hierarchy>(iEntity);
-		if (hierarchy.parentId != core::UUID{0}) {
-			if (const scene::Entity parent = ioScene.findEntityByUUID(hierarchy.parentId); parent) {
-				const math::Transform parentWorld = ioScene.getWorldTransform(parent);
-				const math::vec4 localPos =
-						math::inverse(parentWorld()) *
-						math::vec4{iPose.position.x(), iPose.position.y(), ioTransform.translation().z(), 1.0f};
-				ioTransform.translation().x() = localPos.x();
-				ioTransform.translation().y() = localPos.y();
-				ioTransform.rotation().z() = iPose.angle - parentWorld.rotation().z();
-				return;
-			}
+		if (const auto found = findParentWorld(ioScene, iEntity)) {
+			const math::Transform& parentWorld = *found;
+			const math::vec4 localPos =
+					math::inverse(parentWorld()) *
+					math::vec4{iPose.position.x(), iPose.position.y(), ioTransform.translation().z(), 1.0f};
+			ioTransform.translation().x() = localPos.x();
+			ioTransform.translation().y() = localPos.y();
+			ioTransform.rotation().z() = iPose.angle - parentWorld.rotation().z();
+			return;
 		}
 		writeRootPose(ioTransform, iPose);
 	}

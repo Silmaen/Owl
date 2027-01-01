@@ -9,6 +9,7 @@
 
 #include "core/SerializerImpl.h"
 #include "data/assets/AssetReference.h"
+#include "data/voxel/BlockSurfaceYaml.h"
 #include "scene/component/VoxelWorld.h"
 
 #include <algorithm>
@@ -45,28 +46,6 @@ auto renderKindFrom(const std::string& iName) -> data::voxel::BlockRenderKind {
 	if (iName == "Cutout")
 		return data::voxel::BlockRenderKind::Cutout;
 	return data::voxel::BlockRenderKind::Opaque;
-}
-
-void emitSurface(core::YamlEmitter& ioOut, const data::voxel::BlockSurface& iSurface) {
-	if (iSurface == data::voxel::BlockSurface{})
-		return;
-	ioOut << core::yaml::Key << "surface" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginMap;
-	ioOut << core::yaml::Key << "metallic" << core::yaml::Value << iSurface.metallic;
-	ioOut << core::yaml::Key << "roughness" << core::yaml::Value << iSurface.roughness;
-	ioOut << core::yaml::Key << "emissive" << core::yaml::Value << iSurface.emissive;
-	ioOut << core::yaml::Key << "clearcoat" << core::yaml::Value << iSurface.clearcoat;
-	ioOut << core::yaml::EndMap;
-}
-
-auto readSurface(const core::YamlNode& iNode) -> data::voxel::BlockSurface {
-	data::voxel::BlockSurface surface;
-	if (!iNode || !iNode.isMap())
-		return surface;
-	surface.metallic = iNode["metallic"] ? iNode["metallic"].as<float>() : surface.metallic;
-	surface.roughness = iNode["roughness"] ? iNode["roughness"].as<float>() : surface.roughness;
-	surface.emissive = iNode["emissive"] ? iNode["emissive"].as<float>() : surface.emissive;
-	surface.clearcoat = iNode["clearcoat"] ? iNode["clearcoat"].as<float>() : surface.clearcoat;
-	return surface;
 }
 
 void parseTerrain(const core::YamlNode& iNode, data::voxel::TerrainParams& oTerrain) {
@@ -165,7 +144,7 @@ void VoxelWorld::serialize(const core::Serializer& iOut) const {
 		emitter << core::yaml::Key << "faces" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 		for (const auto face: block.faceTextures) emitter << face;
 		emitter << core::yaml::EndSeq;
-		emitSurface(emitter, block.surface);
+		data::voxel::emitBlockSurface(emitter, block.surface);
 		emitter << core::yaml::EndMap;
 	}
 	emitter << core::yaml::EndSeq;
@@ -205,7 +184,7 @@ void readBlocks(const core::YamlNode& iBlocks, data::voxel::BlockRegistry& ioReg
 			for (size_t f = 0; f < data::voxel::g_FaceCount && f < faces.size(); ++f)
 				block.faceTextures[f] = faces[f].as<uint16_t>();
 		}
-		block.surface = readSurface(blockNode["surface"]);
+		block.surface = data::voxel::readBlockSurface(blockNode["surface"]);
 		(void) ioRegistry.registerBlock(block);
 	}
 }

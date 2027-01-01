@@ -12,6 +12,7 @@
 #include "core/Macros.h"
 #include "core/utils/LookupTable.h"
 #include "math/RandomStream.h"
+#include "scene/PlayerLookup.h"
 #include "scene/Scene.h"
 #include "scene/component/components.h"
 #include "script/ScriptInstance.h"
@@ -201,16 +202,6 @@ auto scriptWith(const Entity& iEntity, const std::string& iName) -> const script
 auto worldPosition(const Scene& iScene, const Entity& iEntity) -> math::vec3 {
 	const math::mat4 world = iScene.getWorldTransform(iEntity)();
 	return {world(0, 3), world(1, 3), world(2, 3)};
-}
-
-auto findPlayer(Scene& ioScene) -> Entity {
-	if (const Entity player = ioScene.getPrimaryPlayer(); player)
-		return player;
-	if (const auto walkers = ioScene.view<component::FirstPersonController>(); walkers.begin() != walkers.end())
-		return Entity{*walkers.begin(), &ioScene};
-	if (const auto voxels = ioScene.view<component::VoxelPlayer>(); voxels.begin() != voxels.end())
-		return Entity{*voxels.begin(), &ioScene};
-	return {};
 }
 
 void clearTargetWeights(component::SteeringWeights& ioWeights) {
@@ -453,7 +444,7 @@ struct BehaviourTreeInstance::Impl {
 	}
 
 	auto storePlayer(const Compiled& iNode) -> NodeStatus {
-		if (const Entity player = findPlayer(*entity.getScene()); player) {
+		if (const Entity player = findPlayerEntity(*entity.getScene()); player) {
 			blackboard[iNode.key] = player.getUUID();
 			return NodeStatus::Success;
 		}

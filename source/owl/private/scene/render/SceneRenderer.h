@@ -586,6 +586,13 @@ private:
 	void drawWorldLayer(const renderer::RenderGraph::PassContext& iContext, size_t iIndex);
 	/**
 	 * @brief
+	 *  Run a layer of the stack from its viewport to its decals: frame, entities and end of frame.
+	 * @param[in] iContext The pass.
+	 * @param[in] iIndex Index of the layer in the stack.
+	 */
+	void runStackLayer(const renderer::RenderGraph::PassContext& iContext, size_t iIndex);
+	/**
+	 * @brief
 	 *  Add the editor passes: one world-space 2D composite, then the 3D layers with content in editing.
 	 * @param[in,out] ioGraph The frame graph.
 	 * @param[in] iSceneColor The linear scene colour target.
@@ -741,6 +748,21 @@ private:
 	void recordKeptLocalShadowPasses(renderer::RenderGraph& ioGraph, std::span<const renderer::ShadowCandidate> iSpots,
 									 std::span<const renderer::ShadowCandidate> iPoints,
 									 const renderer::ShadowCachePolicy& iPolicy);
+	/**
+	 * @brief
+	 *  Add the pass drawing the depth of one spot light map, from the light camera of the last spot shadow.
+	 * @param[in,out] ioGraph The frame graph.
+	 * @param[in] iTarget The depth target of the map.
+	 */
+	void addSpotShadowPass(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iTarget);
+	/**
+	 * @brief
+	 *  Add the passes drawing the six faces of the given point shadow cubes into the face targets, the faces of one
+	 *  size sharing a target.
+	 * @param[in,out] ioGraph The frame graph.
+	 * @param[in] iCubes Indices of the point shadow cubes of the frame to draw.
+	 */
+	void addPointFacePasses(renderer::RenderGraph& ioGraph, std::span<const size_t> iCubes);
 	/**
 	 * @brief
 	 *  When the kept shadow maps are drawn again, from the graphics quality.
@@ -1526,6 +1548,8 @@ private:
 	std::vector<renderer::RenderGraph::Resource> m_spotShadowTargets;
 	/// Face targets of the point shadows of the frame, one per face size.
 	std::vector<renderer::RenderGraph::Resource> m_pointFaceTargets;
+	/// Indices of the point shadow cubes drawn by the frame, kept between frames to reuse their capacity.
+	std::vector<size_t> m_pointDrawOrder;
 	/// Light cameras of the spot shadows of the frame.
 	std::vector<renderer::Camera> m_spotShadowCameras;
 	/// Face cameras of the point shadows of the frame.

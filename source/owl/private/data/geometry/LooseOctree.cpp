@@ -41,6 +41,17 @@ auto cellHolds(const math::vec3& iCentre, const float iHalf, const math::vec3& i
 	return std::abs(iPoint.x() - iCentre.x()) <= iHalf && std::abs(iPoint.y() - iCentre.y()) <= iHalf &&
 		   std::abs(iPoint.z() - iCentre.z()) <= iHalf;
 }
+
+// Grow the bounds to contain a box.
+void growBounds(math::box3f& ioBounds, const math::box3f& iBox) {
+	ioBounds.min() =
+			math::vec3{std::min(ioBounds.min().x(), iBox.min().x()), std::min(ioBounds.min().y(), iBox.min().y()),
+					   std::min(ioBounds.min().z(), iBox.min().z())};
+	ioBounds.max() =
+			math::vec3{std::max(ioBounds.max().x(), iBox.max().x()), std::max(ioBounds.max().y(), iBox.max().y()),
+					   std::max(ioBounds.max().z(), iBox.max().z())};
+}
+
 }// namespace
 
 LooseOctree::LooseOctree() : LooseOctree{Config{}} {}
@@ -157,12 +168,7 @@ void LooseOctree::insert(const uint32_t iId, const math::box3f& iBox) {
 		const bool fitsDeeper = node.depth < m_maxDepth && halfExtent <= childHalf && childHalf >= m_config.minHalfSize;
 		if (fitsHere && !fitsDeeper) {
 			node.boxes[entry.slot] = iBox;
-			m_contentBounds.min() = math::vec3{std::min(m_contentBounds.min().x(), iBox.min().x()),
-											   std::min(m_contentBounds.min().y(), iBox.min().y()),
-											   std::min(m_contentBounds.min().z(), iBox.min().z())};
-			m_contentBounds.max() = math::vec3{std::max(m_contentBounds.max().x(), iBox.max().x()),
-											   std::max(m_contentBounds.max().y(), iBox.max().y()),
-											   std::max(m_contentBounds.max().z(), iBox.max().z())};
+			growBounds(m_contentBounds, iBox);
 			return;
 		}
 		detach(m_entries[iId]);
@@ -178,12 +184,7 @@ void LooseOctree::insert(const uint32_t iId, const math::box3f& iBox) {
 	if (m_count == 0) {
 		m_contentBounds = iBox;
 	} else {
-		m_contentBounds.min() = math::vec3{std::min(m_contentBounds.min().x(), iBox.min().x()),
-										   std::min(m_contentBounds.min().y(), iBox.min().y()),
-										   std::min(m_contentBounds.min().z(), iBox.min().z())};
-		m_contentBounds.max() = math::vec3{std::max(m_contentBounds.max().x(), iBox.max().x()),
-										   std::max(m_contentBounds.max().y(), iBox.max().y()),
-										   std::max(m_contentBounds.max().z(), iBox.max().z())};
+		growBounds(m_contentBounds, iBox);
 	}
 	++m_count;
 }

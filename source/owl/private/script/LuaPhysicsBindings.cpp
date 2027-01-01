@@ -456,6 +456,22 @@ void pushVec3Table(lua_State* iState, const math::vec3d& iVector) {
 	setNumberField(iState, "z", iVector.z());
 }
 
+// Orbit of the setters: the elements from the arguments 3 to 9, the epoch defaulting to the rails time of the scene.
+auto readOrbitArguments(lua_State* iState, scene::Scene& iScene, const scene::Entity& iReference) -> scene::RailsOrbit {
+	constexpr double radians = std::numbers::pi / 180.0;
+	const auto optional = [iState](const int iIndex) -> double {
+		return lua_isnoneornil(iState, iIndex) ? 0.0 : luaL_checknumber(iState, iIndex);
+	};
+	return {.reference = iReference.getUUID(),
+			.elements = {.semiMajorAxis = luaL_checknumber(iState, 3),
+						 .eccentricity = luaL_checknumber(iState, 4),
+						 .inclination = optional(5) * radians,
+						 .ascendingNode = optional(6) * radians,
+						 .periapsisArgument = optional(7) * radians,
+						 .meanAnomaly = optional(8) * radians},
+			.epoch = lua_isnoneornil(iState, 9) ? iScene.getRailsTime() : luaL_checknumber(iState, 9)};
+}
+
 auto luaPhysicsSetRailsOrbit(lua_State* iState) -> int {
 	auto* const boundScene = getBoundScene(iState);
 	const auto reference = entityAt(iState, 2);
@@ -463,19 +479,7 @@ auto luaPhysicsSetRailsOrbit(lua_State* iState) -> int {
 		lua_pushboolean(iState, 0);
 		return 1;
 	}
-	constexpr double radians = std::numbers::pi / 180.0;
-	const auto optional = [iState](const int iIndex) -> double {
-		return lua_isnoneornil(iState, iIndex) ? 0.0 : luaL_checknumber(iState, iIndex);
-	};
-	const scene::RailsOrbit orbit{.reference = reference->getUUID(),
-								  .elements = {.semiMajorAxis = luaL_checknumber(iState, 3),
-											   .eccentricity = luaL_checknumber(iState, 4),
-											   .inclination = optional(5) * radians,
-											   .ascendingNode = optional(6) * radians,
-											   .periapsisArgument = optional(7) * radians,
-											   .meanAnomaly = optional(8) * radians},
-								  .epoch = lua_isnoneornil(iState, 9) ? boundScene->getRailsTime()
-																	  : luaL_checknumber(iState, 9)};
+	const scene::RailsOrbit orbit = readOrbitArguments(iState, *boundScene, *reference);
 	lua_pushboolean(iState, physics::PhysicCommand::setRailsOrbit(*boundScene,
 																  static_cast<uint64_t>(checkInteger(iState, 1)), orbit)
 									? 1
@@ -491,19 +495,7 @@ auto luaPhysicsSetOrbit(lua_State* iState) -> int {
 		lua_pushboolean(iState, 0);
 		return 1;
 	}
-	constexpr double radians = std::numbers::pi / 180.0;
-	const auto optional = [iState](const int iIndex) -> double {
-		return lua_isnoneornil(iState, iIndex) ? 0.0 : luaL_checknumber(iState, iIndex);
-	};
-	const scene::RailsOrbit orbit{.reference = reference->getUUID(),
-								  .elements = {.semiMajorAxis = luaL_checknumber(iState, 3),
-											   .eccentricity = luaL_checknumber(iState, 4),
-											   .inclination = optional(5) * radians,
-											   .ascendingNode = optional(6) * radians,
-											   .periapsisArgument = optional(7) * radians,
-											   .meanAnomaly = optional(8) * radians},
-								  .epoch = lua_isnoneornil(iState, 9) ? boundScene->getRailsTime()
-																	  : luaL_checknumber(iState, 9)};
+	const scene::RailsOrbit orbit = readOrbitArguments(iState, *boundScene, *reference);
 	lua_pushboolean(iState, physics::PhysicCommand::setOrbit(*entity, orbit) ? 1 : 0);
 	return 1;
 }
@@ -871,6 +863,18 @@ auto parseJointType(const std::string_view iKind) -> std::optional<scene::SceneJ
 	return found->second;
 }
 
+// Joint of the add and create commands: the type, the connected entity, the anchor and the break limits.
+auto readJointArguments(lua_State* iState, const scene::SceneJoint::Type iKind,
+						const std::optional<scene::Entity>& iOther) -> scene::SceneJoint {
+	scene::SceneJoint joint;
+	joint.type = iKind;
+	joint.connected = iOther ? iOther->getUUID() : core::UUID{0};
+	joint.anchor = {luaArg(iState, 4), luaArg(iState, 5), luaArg(iState, 6)};
+	joint.breakForce = lua_isnoneornil(iState, 7) ? 0.f : std::max(luaArg(iState, 7), 0.f);
+	joint.breakTorque = lua_isnoneornil(iState, 8) ? 0.f : std::max(luaArg(iState, 8), 0.f);
+	return joint;
+}
+
 // A joint made in Play replaces the entity's one; it is built at the next physics step, like an authored joint.
 auto luaPhysicsAddJoint(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
@@ -880,12 +884,7 @@ auto luaPhysicsAddJoint(lua_State* iState) -> int {
 		return 1;
 	}
 	const auto other = lua_isnoneornil(iState, 2) ? std::nullopt : entityAt(iState, 2);
-	scene::SceneJoint joint;
-	joint.type = *kind;
-	joint.connected = other ? other->getUUID() : core::UUID{0};
-	joint.anchor = {luaArg(iState, 4), luaArg(iState, 5), luaArg(iState, 6)};
-	joint.breakForce = lua_isnoneornil(iState, 7) ? 0.f : std::max(luaArg(iState, 7), 0.f);
-	joint.breakTorque = lua_isnoneornil(iState, 8) ? 0.f : std::max(luaArg(iState, 8), 0.f);
+	const auto joint = readJointArguments(iState, *kind, other);
 	scene::Entity target = *entity;
 	if (target.hasComponent<scene::component::PhysicJoint>())
 		target.removeComponent<scene::component::PhysicJoint>();
@@ -906,12 +905,7 @@ auto luaPhysicsCreateJoint(lua_State* iState) -> int {
 	auto holder = scene->createEntity(std::format("{} joint", entity->getName()));
 	scene->setParent(holder, *entity);
 	holder.getComponent<scene::component::Transform>().transform = {};
-	scene::SceneJoint joint;
-	joint.type = *kind;
-	joint.connected = other ? other->getUUID() : core::UUID{0};
-	joint.anchor = {luaArg(iState, 4), luaArg(iState, 5), luaArg(iState, 6)};
-	joint.breakForce = lua_isnoneornil(iState, 7) ? 0.f : std::max(luaArg(iState, 7), 0.f);
-	joint.breakTorque = lua_isnoneornil(iState, 8) ? 0.f : std::max(luaArg(iState, 8), 0.f);
+	const auto joint = readJointArguments(iState, *kind, other);
 	holder.addComponent<scene::component::PhysicJoint>().joint = joint;
 	pushEntity(iState, holder);
 	return 1;

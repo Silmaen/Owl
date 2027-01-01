@@ -11,6 +11,7 @@
 #include "GravityField.h"
 
 #include "math/elementaryFunctions.h"
+#include "physics/VectorPrecision.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
 #include "scene/component/ID.h"
@@ -28,14 +29,6 @@
 namespace owl::physics {
 
 namespace {
-
-auto toDouble(const math::vec3f& iVector) -> math::vec3d {
-	return {static_cast<double>(iVector.x()), static_cast<double>(iVector.y()), static_cast<double>(iVector.z())};
-}
-
-auto toFloat(const math::vec3d& iVector) -> math::vec3f {
-	return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
-}
 
 auto isCentral(const FieldSource& iSource) -> bool {
 	return iSource.field.type != scene::component::GravitySource::Type::Uniform &&

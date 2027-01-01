@@ -1539,6 +1539,23 @@ void SceneRenderer::recordEffectDepth(renderer::RenderGraph& ioGraph, const bool
 				[this](const Graph::PassContext&) -> void { renderShadowCasters(*mp_renderCamera); });
 }
 
+void SceneRenderer::runStackLayer(const renderer::RenderGraph::PassContext& iContext, const size_t iIndex) {
+	const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
+	stackLayer->setViewport(m_scene.m_viewportSize);
+	stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
+	m_currentLayerName = stackLayer->getName();
+	m_currentLayerIsFirst = iIndex == 0;
+	mp_currentLayer = stackLayer.get();
+	stackLayer->onRender(rendering(), m_scene);
+	if (!stackLayer->drawsOwnEntities())
+		render();
+	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
+		queueVolumes(iContext.getTexture(m_softParticleDepth));
+	stackLayer->onEndFrame(rendering());
+	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
+		renderDecals(iContext.getTexture(m_softParticleDepth));
+}
+
 void SceneRenderer::drawWorldLayer(const renderer::RenderGraph::PassContext& iContext, const size_t iIndex) {
 	const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
 	const std::string_view layerType{stackLayer->getTypeKey()};
@@ -1560,19 +1577,7 @@ void SceneRenderer::drawWorldLayer(const renderer::RenderGraph::PassContext& iCo
 		});
 	bindSceneBehind(iContext, iIndex);
 	m_polylinesAfterComposite = isInReducedRun(iIndex);
-	stackLayer->setViewport(m_scene.m_viewportSize);
-	stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
-	m_currentLayerName = stackLayer->getName();
-	m_currentLayerIsFirst = iIndex == 0;
-	mp_currentLayer = stackLayer.get();
-	stackLayer->onRender(rendering(), m_scene);
-	if (!stackLayer->drawsOwnEntities())
-		render();
-	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
-		queueVolumes(iContext.getTexture(m_softParticleDepth));
-	stackLayer->onEndFrame(rendering());
-	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
-		renderDecals(iContext.getTexture(m_softParticleDepth));
+	runStackLayer(iContext, iIndex);
 	m_polylinesAfterComposite = false;
 	rendering().getMesh().setAfterOpaque({});
 	rendering().getPlanet().setLiquidsDeferred(false);
@@ -2004,21 +2009,8 @@ void SceneRenderer::recordPixelArtPasses(renderer::RenderGraph& ioGraph, const s
 					ioBuilder.read(m_softParticleDepth);
 			},
 			[this, iIndex](const Graph::PassContext& iContext) -> void {
-				const auto& stackLayer = rendering().getRenderStack().getLayers()[iIndex];
 				useShadowMaps(iContext);
-				stackLayer->setViewport(m_scene.m_viewportSize);
-				stackLayer->onBeginFrame(rendering(), *mp_renderCamera);
-				m_currentLayerName = stackLayer->getName();
-				m_currentLayerIsFirst = iIndex == 0;
-				mp_currentLayer = stackLayer.get();
-				stackLayer->onRender(rendering(), m_scene);
-				if (!stackLayer->drawsOwnEntities())
-					render();
-				if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
-					queueVolumes(iContext.getTexture(m_softParticleDepth));
-				stackLayer->onEndFrame(rendering());
-				if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
-					renderDecals(iContext.getTexture(m_softParticleDepth));
+				runStackLayer(iContext, iIndex);
 				m_currentLayerName.clear();
 				m_currentLayerIsFirst = true;
 				mp_currentLayer = nullptr;

@@ -12,6 +12,7 @@
 #include "BindingNodes.h"
 #include "core/FormatVersionYaml.h"
 #include "core/YamlEmitter.h"
+#include "core/YamlGraph.h"
 #include "core/utils/LookupTable.h"
 #include "data/assets/AssetSearchPaths.h"
 
@@ -832,19 +833,7 @@ void emitFunctions(core::YamlEmitter& ioOut, const VisualScript& iScript) {
 
 void emitNodes(core::YamlEmitter& ioOut, const VisualScript& iScript) {
 	ioOut << core::yaml::Key << "nodes" << core::yaml::Value << core::yaml::BeginSeq;
-	for (const auto& node: iScript.nodes) {
-		ioOut << core::yaml::BeginMap;
-		ioOut << core::yaml::Key << "id" << core::yaml::Value << static_cast<uint64_t>(node.id);
-		ioOut << core::yaml::Key << "type" << core::yaml::Value << node.type;
-		ioOut << core::yaml::Key << "position" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
-			  << node.position[0] << node.position[1] << core::yaml::EndSeq;
-		if (!node.values.empty()) {
-			ioOut << core::yaml::Key << "values" << core::yaml::Value << core::yaml::BeginMap;
-			for (const auto& [key, value]: node.values) ioOut << core::yaml::Key << key << core::yaml::Value << value;
-			ioOut << core::yaml::EndMap;
-		}
-		ioOut << core::yaml::EndMap;
-	}
+	for (const auto& node: iScript.nodes) core::emitGraphNode(ioOut, node.id, node.type, node.position, node.values);
 	ioOut << core::yaml::EndSeq;
 }
 
@@ -852,15 +841,8 @@ void emitLinks(core::YamlEmitter& ioOut, const VisualScript& iScript) {
 	ioOut << core::yaml::Key << "links" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& link: iScript.links) {
 		ioOut << core::yaml::Flow << core::yaml::BeginMap;
-		ioOut << core::yaml::Key << "from" << core::yaml::Value << static_cast<uint64_t>(link.fromNode);
-		ioOut << core::yaml::Key << "fromPin" << core::yaml::Value << link.fromPin;
-		ioOut << core::yaml::Key << "to" << core::yaml::Value << static_cast<uint64_t>(link.toNode);
-		ioOut << core::yaml::Key << "toPin" << core::yaml::Value << link.toPin;
-		if (!link.waypoints.empty()) {
-			ioOut << core::yaml::Key << "waypoints" << core::yaml::Value << core::yaml::BeginSeq;
-			for (const auto& [x, y]: link.waypoints) ioOut << core::yaml::BeginSeq << x << y << core::yaml::EndSeq;
-			ioOut << core::yaml::EndSeq;
-		}
+		core::emitGraphLinkEnds(ioOut, link.fromNode, link.fromPin, link.toNode, link.toPin);
+		core::emitGraphWaypoints(ioOut, link.waypoints);
 		if (!link.color.empty())
 			ioOut << core::yaml::Key << "color" << core::yaml::Value << link.color;
 		ioOut << core::yaml::EndMap;
@@ -977,21 +959,11 @@ auto parseNode(const core::YamlNode& iNode) -> std::optional<GraphNode> {
 		return std::nullopt;
 	GraphNode node{.id = core::UUID{iNode["id"].as<uint64_t>()},
 				   .type = iNode["type"].as<std::string>(),
-				   .position = {0.f, 0.f},
+				   .position = core::parseGraphPosition(iNode),
 				   .values = {}};
-	if (const auto pos = iNode["position"]; pos && pos.isSequence() && pos.size() >= 2)
-		node.position = {pos[0].as<float>(), pos[1].as<float>()};
 	if (const auto values = iNode["values"]; values && values.isMap())
 		for (const auto entry: values) node.values[std::string{entry.getKey()}] = entry.as<std::string>("");
 	return node;
-}
-
-auto parseWaypoints(const core::YamlNode& iLink) -> std::vector<std::array<float, 2>> {
-	std::vector<std::array<float, 2>> waypoints;
-	for (const auto point: iLink["waypoints"])
-		if (point.isSequence() && point.size() == 2)
-			waypoints.push_back({point[0].as<float>(), point[1].as<float>()});
-	return waypoints;
 }
 
 auto parseLink(const core::YamlNode& iNode) -> std::optional<GraphLink> {
@@ -1001,7 +973,7 @@ auto parseLink(const core::YamlNode& iNode) -> std::optional<GraphLink> {
 					 .fromPin = iNode["fromPin"].as<std::string>(""),
 					 .toNode = core::UUID{iNode["to"].as<uint64_t>()},
 					 .toPin = iNode["toPin"].as<std::string>(""),
-					 .waypoints = parseWaypoints(iNode),
+					 .waypoints = core::parseGraphWaypoints(iNode),
 					 .color = iNode["color"].as<std::string>("")};
 }
 

@@ -24,6 +24,7 @@
 #include "renderer/gpu/RenderPass.h"
 #include "renderer/gpu/RendererDescriptors.h"
 #include "renderer/gpu/UniformBuffer.h"
+#include "renderer/utils/FullScreenPass.h"
 #if OWL_WITH_RENDER
 #include "renderer/utils/shaderFileUtils.h"
 #endif
@@ -628,15 +629,9 @@ static void initClouds(InternalData& ioData) {
 	const gpu::RendererDescriptors::ScopedActive scoped{*ioData.device, cloudBlockId()};
 	ioData.cloudUniforms = gpu::UniformBuffer::create(
 			*ioData.device, static_cast<uint32_t>(std::max(sizeof(CloudUbo), sizeof(CompositeUbo))), 0, g_cloudKey);
-	constexpr std::array<float, 8> corners{-1.f, -1.f, 1.f, -1.f, 1.f, 1.f, -1.f, 1.f};
-	const auto makeQuad = [&ioData, &corners](const char* iShader,
-											  const gpu::BlendMode iBlend) -> shared<gpu::DrawData> {
-		auto draw = gpu::DrawData::create(*ioData.device);
-		std::vector<uint32_t> indices{0, 1, 2, 2, 3, 0};
-		draw->init({{"i_Position", gpu::ShaderDataType::Float2}}, g_rendererKey, indices, iShader,
-				   {.blendMode = iBlend, .depthTest = false, .depthWrite = false});
-		draw->setVertexData(corners.data(), static_cast<uint32_t>(corners.size() * sizeof(float)));
-		return draw;
+	const auto makeQuad = [&ioData](const char* iShader, const gpu::BlendMode iBlend) -> shared<gpu::DrawData> {
+		return utils::createFullScreenDraw(*ioData.device, g_rendererKey, iShader,
+										   {.blendMode = iBlend, .depthTest = false, .depthWrite = false});
 	};
 	ioData.cloudDraw = makeQuad("planet_clouds", gpu::BlendMode::Alpha);
 	ioData.cloudMarchDraw = makeQuad("planet_clouds", gpu::BlendMode::Premultiplied);

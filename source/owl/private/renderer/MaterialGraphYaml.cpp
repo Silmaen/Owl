@@ -10,6 +10,8 @@
 
 #include "MaterialGraphYaml.h"
 
+#include "core/YamlGraph.h"
+
 #include <magic_enum/magic_enum.hpp>
 
 #include <cstdint>
@@ -37,27 +39,12 @@ void emitPins(core::YamlEmitter& ioOut, const char* iKey, const std::vector<Mate
 void emitNodes(core::YamlEmitter& ioOut, const std::vector<MaterialGraphNode>& iNodes,
 			   const std::vector<MaterialGraphLink>& iLinks) {
 	ioOut << core::yaml::Key << "nodes" << core::yaml::Value << core::yaml::BeginSeq;
-	for (const auto& node: iNodes) {
-		ioOut << core::yaml::BeginMap;
-		ioOut << core::yaml::Key << "id" << core::yaml::Value << static_cast<uint64_t>(node.id);
-		ioOut << core::yaml::Key << "type" << core::yaml::Value << node.type;
-		ioOut << core::yaml::Key << "position" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
-			  << node.position[0] << node.position[1] << core::yaml::EndSeq;
-		if (!node.values.empty()) {
-			ioOut << core::yaml::Key << "values" << core::yaml::Value << core::yaml::BeginMap;
-			for (const auto& [key, value]: node.values) ioOut << core::yaml::Key << key << core::yaml::Value << value;
-			ioOut << core::yaml::EndMap;
-		}
-		ioOut << core::yaml::EndMap;
-	}
+	for (const auto& node: iNodes) core::emitGraphNode(ioOut, node.id, node.type, node.position, node.values);
 	ioOut << core::yaml::EndSeq;
 	ioOut << core::yaml::Key << "links" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& link: iLinks) {
 		ioOut << core::yaml::Flow << core::yaml::BeginMap;
-		ioOut << core::yaml::Key << "from" << core::yaml::Value << static_cast<uint64_t>(link.fromNode);
-		ioOut << core::yaml::Key << "fromPin" << core::yaml::Value << link.fromPin;
-		ioOut << core::yaml::Key << "to" << core::yaml::Value << static_cast<uint64_t>(link.toNode);
-		ioOut << core::yaml::Key << "toPin" << core::yaml::Value << link.toPin;
+		core::emitGraphLinkEnds(ioOut, link.fromNode, link.fromPin, link.toNode, link.toPin);
 		ioOut << core::yaml::EndMap;
 	}
 	ioOut << core::yaml::EndSeq;
@@ -85,10 +72,8 @@ void parseNodes(const core::YamlNode& iNode, std::vector<MaterialGraphNode>& oNo
 		for (const auto entry: nodes) {
 			MaterialGraphNode node{.id = core::UUID{entry["id"].as<uint64_t>()},
 								   .type = entry["type"].as<std::string>(),
-								   .position = {0.f, 0.f},
+								   .position = core::parseGraphPosition(entry),
 								   .values = {}};
-			if (const auto pos = entry["position"]; pos && pos.isSequence() && pos.size() >= 2)
-				node.position = {pos[0].as<float>(), pos[1].as<float>()};
 			if (const auto values = entry["values"]; values && values.isMap()) {
 				for (const auto item: values) node.values[std::string{item.getKey()}] = item.as<std::string>();
 			}

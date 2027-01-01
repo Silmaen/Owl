@@ -12,8 +12,7 @@
 #include "platform/AtomicFile.h"
 #include "renderer/gpu/Texture.h"
 #include "scene/AnimationClip.h"
-
-#include <magic_enum/magic_enum.hpp>
+#include "scene/SpeedCurveYaml.h"
 
 #include <cstdint>
 #include <fstream>
@@ -27,40 +26,6 @@ constexpr core::DocumentFormat g_animationClipFormat{.name = "AnimationClip", .m
 }// namespace
 
 auto AnimationClip::format() -> const core::DocumentFormat& { return g_animationClipFormat; }
-
-namespace {
-void emitSpeedCurve(core::YamlEmitter& ioEmitter, const math::Curve& iCurve) {
-	if (iCurve.empty())
-		return;
-	ioEmitter << core::yaml::Key << "speedCurve";
-	ioEmitter << core::yaml::Value << core::yaml::BeginMap;
-	ioEmitter << core::yaml::Key << "interpolation" << core::yaml::Value
-			  << std::string{magic_enum::enum_name(iCurve.getInterpolation())};
-	ioEmitter << core::yaml::Key << "keys" << core::yaml::Value << core::yaml::BeginSeq;
-	for (const auto& k: iCurve.keys())
-		ioEmitter << core::yaml::Flow << core::yaml::BeginSeq << k.time << k.value << core::yaml::EndSeq;
-	ioEmitter << core::yaml::EndSeq;
-	ioEmitter << core::yaml::EndMap;
-}
-
-void readSpeedCurve(const core::YamlNode& iNode, math::Curve& oCurve) {
-	oCurve.clear();
-	if (!iNode || !iNode.isMap())
-		return;
-	if (const auto interp = iNode["interpolation"]) {
-		const auto cast = magic_enum::enum_cast<math::CurveInterpolation>(interp.as<std::string>());
-		if (cast.has_value())
-			oCurve.setInterpolation(cast.value());
-	}
-	if (const auto keys = iNode["keys"]; keys && keys.isSequence()) {
-		for (const auto entry: keys) {
-			if (entry.isSequence() && entry.size() >= 2)
-				oCurve.addKey({entry[0].as<float>(), entry[1].as<float>()});
-		}
-	}
-}
-
-}// namespace
 
 auto AnimationClip::serializeToString(const std::string_view iName) const -> std::string {
 	core::YamlEmitter emitter;

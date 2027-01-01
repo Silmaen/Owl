@@ -15,6 +15,14 @@
 
 #include <entt/entity/entity.hpp>
 
+namespace owl::scene {
+
+namespace component {
+struct OWL_API Animator;
+}// namespace component
+
+}// namespace owl::scene
+
 /**
  * @brief
  *  The runtime systems the engine schedules by default (`SystemSchedule::getDefault()`).
@@ -408,5 +416,14 @@ void updateAnimatedSprites(Scene& ioScene, const SystemContext& iContext);
  * @param[in] iContext The frame context.
  */
 void renderGameOver(Scene& ioScene, const SystemContext& iContext);
+
+/**
+ * @brief
+ *  Find the Animator of an entity, else of its first child holding one.
+ * @param[in] iScene The scene.
+ * @param[in] iEntity The entity to look at first.
+ * @return The Animator, null when neither the entity nor its children hold one.
+ */
+[[nodiscard]] auto findAnimator(const Scene& iScene, const Entity& iEntity) -> component::Animator*;
 
 }// namespace owl::scene::systems

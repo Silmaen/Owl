@@ -12,6 +12,7 @@
 
 #include "app/EngineContext.h"
 #include "math/box.h"
+#include "math/rayTriangle.h"
 #include "renderer/MeshCache.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer2DLayer.h"
@@ -269,29 +270,6 @@ auto pickEntity(Scene& ioScene, const math::vec2& iPixel, const std::string_view
 
 namespace {
 
-// Möller-Trumbore, both faces; the distance along the direction, when the ray hits in front of its origin.
-auto hitTriangle(const math::vec3& iOrigin, const math::vec3& iDirection, const math::vec3& iA, const math::vec3& iB,
-				 const math::vec3& iC) -> std::optional<float> {
-	constexpr float epsilon = 1e-8f;
-	const math::vec3 edge1 = iB - iA;
-	const math::vec3 edge2 = iC - iA;
-	const math::vec3 p = iDirection ^ edge2;
-	const float det = edge1 * p;
-	if (std::abs(det) < epsilon)
-		return std::nullopt;
-	const float invDet = 1.f / det;
-	const math::vec3 s = iOrigin - iA;
-	const float u = (s * p) * invDet;
-	if (u < 0.f || u > 1.f)
-		return std::nullopt;
-	const math::vec3 q = s ^ edge1;
-	const float v = (iDirection * q) * invDet;
-	if (v < 0.f || u + v > 1.f)
-		return std::nullopt;
-	const float t = (edge2 * q) * invDet;
-	return t >= 0.f ? std::optional{t} : std::nullopt;
-}
-
 auto toWorld(const math::mat4& iMatrix, const math::vec3& iPoint) -> math::vec3 {
 	const math::vec4 moved = iMatrix * math::vec4{iPoint.x(), iPoint.y(), iPoint.z(), 1.f};
 	return {moved.x(), moved.y(), moved.z()};
@@ -321,9 +299,10 @@ auto pickMesh(Scene& ioScene, const ViewRay& iRay) -> std::optional<MeshHit> {
 		const math::vec3 localOrigin{o.x(), o.y(), o.z()};
 		const math::vec3 localDirection{d.x(), d.y(), d.z()};
 		for (size_t i = 0; i + 2 < geometry.indices.size(); i += 3) {
-			const auto t = hitTriangle(localOrigin, localDirection, geometry.vertices[geometry.indices[i]].position,
-									   geometry.vertices[geometry.indices[i + 1]].position,
-									   geometry.vertices[geometry.indices[i + 2]].position);
+			const auto t =
+					math::hitTriangle(localOrigin, localDirection, geometry.vertices[geometry.indices[i]].position,
+									  geometry.vertices[geometry.indices[i + 1]].position,
+									  geometry.vertices[geometry.indices[i + 2]].position, 1e-8f);
 			if (!t)
 				continue;
 			const math::vec3 point = toWorld(world, localOrigin + localDirection * *t);

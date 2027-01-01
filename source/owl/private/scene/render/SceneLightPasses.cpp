@@ -522,6 +522,46 @@ void SceneRenderer::recordLightPasses(renderer::RenderGraph& ioGraph) {
 	}
 }
 
+void SceneRenderer::addSpotShadowPass(renderer::RenderGraph& ioGraph, const renderer::RenderGraph::Resource iTarget) {
+	using Graph = renderer::RenderGraph;
+	ioGraph.addPass(
+			"spot shadow", [iTarget](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(iTarget); },
+			[this, index = m_spotShadowCameras.size() - 1](const Graph::PassContext&) -> void {
+				renderShadowCasters(m_spotShadowCameras[index]);
+			});
+}
+
+void SceneRenderer::addPointFacePasses(renderer::RenderGraph& ioGraph, const std::span<const size_t> iCubes) {
+	using Graph = renderer::RenderGraph;
+	// The faces of the cubes of one size are drawn one after the other in a single target.
+	std::vector<uint32_t> faceSizes;
+	for (const size_t index: iCubes) {
+		const uint32_t size = m_localShadows.points[index].resolution;
+		const auto known = std::ranges::find(faceSizes, size);
+		const bool created = known == faceSizes.end();
+		if (created) {
+			faceSizes.push_back(size);
+			m_pointFaceTargets.push_back(
+					ioGraph.createTarget("point shadow face", Graph::TargetFormat::Depth, {size, size}));
+		}
+		const auto target =
+				m_pointFaceTargets[created ? faceSizes.size() - 1 : static_cast<size_t>(known - faceSizes.begin())];
+		ioGraph.addPass(
+				"point shadow", [target](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(target); },
+				[this, index, target](const Graph::PassContext& iContext) -> void {
+					auto* const face = iContext.getFramebuffer(target);
+					const auto& shadow = m_localShadows.points[index];
+					if (face == nullptr || !shadow.cube)
+						return;
+					for (uint32_t side = 0; side < renderer::gpu::TextureCube::g_faceCount; ++side) {
+						clearShadowFace(rendering(), *face);
+						renderShadowCasters(m_pointShadowFaces[index].cameras[side]);
+						static_cast<void>(face->copyAttachmentToCube(0, *shadow.cube, side, 0));
+					}
+				});
+	}
+}
+
 void SceneRenderer::recordLocalShadowPasses(renderer::RenderGraph& ioGraph) {
 	using Graph = renderer::RenderGraph;
 	m_localShadows.spots.clear();
@@ -563,11 +603,7 @@ void SceneRenderer::recordLocalShadowPasses(renderer::RenderGraph& ioGraph) {
 		const auto target =
 				ioGraph.createTarget("spot shadow", Graph::TargetFormat::Depth, {caster.resolution, caster.resolution});
 		m_spotShadowTargets.push_back(target);
-		ioGraph.addPass(
-				"spot shadow", [target](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(target); },
-				[this, index = m_spotShadowCameras.size() - 1](const Graph::PassContext&) -> void {
-					renderShadowCasters(m_spotShadowCameras[index]);
-				});
+		addSpotShadowPass(ioGraph, target);
 	}
 
 	if (m_pointShadowCubes.size() < points.size())
@@ -591,33 +627,9 @@ void SceneRenderer::recordLocalShadowPasses(renderer::RenderGraph& ioGraph) {
 										 .lightSize = caster.lightSize});
 	}
 	m_shadowStatsPending.localDrawn += static_cast<uint32_t>(spots.size() + m_localShadows.points.size());
-	// The faces of every cube of one size are drawn one after the other in a single target.
-	std::vector<uint32_t> faceSizes;
-	for (size_t index = 0; index < m_localShadows.points.size(); ++index) {
-		const uint32_t size = m_localShadows.points[index].resolution;
-		const auto known = std::ranges::find(faceSizes, size);
-		const bool created = known == faceSizes.end();
-		if (created) {
-			faceSizes.push_back(size);
-			m_pointFaceTargets.push_back(
-					ioGraph.createTarget("point shadow face", Graph::TargetFormat::Depth, {size, size}));
-		}
-		const auto target =
-				m_pointFaceTargets[created ? faceSizes.size() - 1 : static_cast<size_t>(known - faceSizes.begin())];
-		ioGraph.addPass(
-				"point shadow", [target](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(target); },
-				[this, index, target](const Graph::PassContext& iContext) -> void {
-					auto* const face = iContext.getFramebuffer(target);
-					const auto& shadow = m_localShadows.points[index];
-					if (face == nullptr || !shadow.cube)
-						return;
-					for (uint32_t side = 0; side < renderer::gpu::TextureCube::g_faceCount; ++side) {
-						clearShadowFace(rendering(), *face);
-						renderShadowCasters(m_pointShadowFaces[index].cameras[side]);
-						static_cast<void>(face->copyAttachmentToCube(0, *shadow.cube, side, 0));
-					}
-				});
-	}
+	m_pointDrawOrder.clear();
+	for (size_t index = 0; index < m_localShadows.points.size(); ++index) m_pointDrawOrder.push_back(index);
+	addPointFacePasses(ioGraph, m_pointDrawOrder);
 }
 
 auto SceneRenderer::recordDepthEffects(renderer::RenderGraph& ioGraph,
@@ -1707,14 +1719,10 @@ void SceneRenderer::recordKeptLocalShadowPasses(renderer::RenderGraph& ioGraph,
 		m_spotShadowTargets.push_back(target);
 		if (redraw == renderer::ShadowRedraw::Kept)
 			continue;
-		ioGraph.addPass(
-				"spot shadow", [target](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(target); },
-				[this, index = m_spotShadowCameras.size() - 1](const Graph::PassContext&) -> void {
-					renderShadowCasters(m_spotShadowCameras[index]);
-				});
+		addSpotShadowPass(ioGraph, target);
 	}
 
-	std::vector<size_t> drawn;
+	m_pointDrawOrder.clear();
 	for (const auto& candidate: iPoints) {
 		const auto& caster = m_localCasters[candidate.lightIndex];
 		auto& state = m_localShadowStates[caster.handle];
@@ -1735,35 +1743,9 @@ void SceneRenderer::recordKeptLocalShadowPasses(renderer::RenderGraph& ioGraph,
 										 .bias = caster.bias,
 										 .lightSize = caster.lightSize});
 		if (redraw != renderer::ShadowRedraw::Kept)
-			drawn.push_back(m_localShadows.points.size() - 1);
+			m_pointDrawOrder.push_back(m_localShadows.points.size() - 1);
 	}
-	// The faces of the cubes drawn again, of one size, are drawn one after the other in a single target.
-	std::vector<uint32_t> faceSizes;
-	for (const size_t index: drawn) {
-		const uint32_t size = m_localShadows.points[index].resolution;
-		const auto known = std::ranges::find(faceSizes, size);
-		const bool created = known == faceSizes.end();
-		if (created) {
-			faceSizes.push_back(size);
-			m_pointFaceTargets.push_back(
-					ioGraph.createTarget("point shadow face", Graph::TargetFormat::Depth, {size, size}));
-		}
-		const auto target =
-				m_pointFaceTargets[created ? faceSizes.size() - 1 : static_cast<size_t>(known - faceSizes.begin())];
-		ioGraph.addPass(
-				"point shadow", [target](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(target); },
-				[this, index, target](const Graph::PassContext& iContext) -> void {
-					auto* const face = iContext.getFramebuffer(target);
-					const auto& shadow = m_localShadows.points[index];
-					if (face == nullptr || !shadow.cube)
-						return;
-					for (uint32_t side = 0; side < renderer::gpu::TextureCube::g_faceCount; ++side) {
-						clearShadowFace(rendering(), *face);
-						renderShadowCasters(m_pointShadowFaces[index].cameras[side]);
-						static_cast<void>(face->copyAttachmentToCube(0, *shadow.cube, side, 0));
-					}
-				});
-	}
+	addPointFacePasses(ioGraph, m_pointDrawOrder);
 }
 
 }// namespace owl::scene::render

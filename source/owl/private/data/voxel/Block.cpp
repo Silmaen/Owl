@@ -9,6 +9,7 @@
 
 #include "core/YamlEmitter.h"
 #include "data/voxel/Block.h"
+#include "data/voxel/BlockSurfaceYaml.h"
 
 #include <algorithm>
 #include <array>
@@ -58,28 +59,6 @@ auto renderKindFromString(const std::string& iName) -> BlockRenderKind {
 
 auto packUnit(const float iValue) -> uint32_t {
 	return static_cast<uint32_t>(std::lround(std::clamp(iValue, 0.f, 1.f) * 255.f));
-}
-
-void emitSurface(core::YamlEmitter& ioOut, const BlockSurface& iSurface) {
-	if (iSurface == BlockSurface{})
-		return;
-	ioOut << core::yaml::Key << "surface" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginMap;
-	ioOut << core::yaml::Key << "metallic" << core::yaml::Value << iSurface.metallic;
-	ioOut << core::yaml::Key << "roughness" << core::yaml::Value << iSurface.roughness;
-	ioOut << core::yaml::Key << "emissive" << core::yaml::Value << iSurface.emissive;
-	ioOut << core::yaml::Key << "clearcoat" << core::yaml::Value << iSurface.clearcoat;
-	ioOut << core::yaml::EndMap;
-}
-
-auto readSurface(const core::YamlNode& iNode) -> BlockSurface {
-	BlockSurface surface;
-	if (!iNode || !iNode.isMap())
-		return surface;
-	surface.metallic = iNode["metallic"] ? iNode["metallic"].as<float>() : surface.metallic;
-	surface.roughness = iNode["roughness"] ? iNode["roughness"].as<float>() : surface.roughness;
-	surface.emissive = iNode["emissive"] ? iNode["emissive"].as<float>() : surface.emissive;
-	surface.clearcoat = iNode["clearcoat"] ? iNode["clearcoat"].as<float>() : surface.clearcoat;
-	return surface;
 }
 
 // Per-orientation permutation: index by world face (XNeg,XPos,YNeg,YPos,ZNeg,ZPos), value is the local face shown there.
@@ -186,7 +165,7 @@ auto BlockRegistry::serializeToString(const std::string_view iName) const -> std
 		emitter << core::yaml::Key << "faces" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq;
 		for (const auto face: type.faceTextures) emitter << face;
 		emitter << core::yaml::EndSeq;
-		emitSurface(emitter, type.surface);
+		emitBlockSurface(emitter, type.surface);
 		emitter << core::yaml::EndMap;
 	}
 	emitter << core::yaml::EndSeq;
@@ -223,7 +202,7 @@ auto BlockRegistry::deserializeFromString(const std::string_view iYaml) -> bool 
 				for (size_t f = 0; f < g_FaceCount && f < faces.size(); ++f)
 					type.faceTextures[f] = faces[f].as<uint16_t>();
 			}
-			type.surface = readSurface(node["surface"]);
+			type.surface = readBlockSurface(node["surface"]);
 			parsed[id] = std::move(type);
 		}
 	}
