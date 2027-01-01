@@ -42,9 +42,7 @@
 
 #include <core/YamlEmitter.h>
 
-namespace owl::nest::session {
-
-namespace pluginhostdetail {
+namespace owl::nest::session::pluginhostdetail {
 
 auto refuse(std::string iMessage) -> script::HostResult {
 	return {.ok = false, .error = std::move(iMessage), .fields = {}};
@@ -302,6 +300,4 @@ auto isInside(const std::filesystem::path& iPath, const std::filesystem::path& i
 	return !relative.empty() && *relative.begin() != "..";
 }
 
-}// namespace pluginhostdetail
-
-}// namespace owl::nest::session
+}// namespace owl::nest::session::pluginhostdetail
