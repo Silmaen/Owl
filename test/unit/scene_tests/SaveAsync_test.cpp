@@ -11,9 +11,11 @@
 #include <core/Log.h>
 #include <core/Timestep.h>
 #include <core/task/Scheduler.h>
+#include <physics/PhysicCommand.h>
 #include <scene/Entity.h>
 #include <scene/SaveManager.h>
 #include <scene/Scene.h>
+#include <scene/component/components.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -121,4 +123,31 @@ TEST_F(SaveAsyncFixture, FailedWriteIsReported) {
 	EXPECT_NE(SaveManager::getWriteError(9).find("slot 9"), std::string::npos);
 	EXPECT_FALSE(SaveManager::save(9, scene, ""));
 	EXPECT_EQ(SaveManager::getWriteState(9), SaveManager::WriteState::Failed);
+}
+
+TEST_F(SaveAsyncFixture, LargeSceneWritesTheSameBytesWithAndWithoutScheduler) {
+	core::task::Scheduler scheduler;
+	const core::Timestep timestep;
+	const auto scene = sceneWith(200);
+	// The velocities of the bodies are written after the scene.
+	for (size_t rank = 0; auto entity: scene->getAllEntities()) {
+		if (rank++ % 20 == 0)
+			entity.addComponent<component::PhysicBody>();
+		else
+			entity.addComponent<component::SpriteRenderer>();
+	}
+	physics::PhysicCommand::init(*scene);
+	scene->setTaskScheduler(nullptr);
+	ASSERT_TRUE(SaveManager::save(1, scene, "level.owl"));
+	const auto expected = slotText(1);
+	ASSERT_NE(expected.find("Entity199"), std::string::npos);
+	EXPECT_EQ(expected.contains("PhysicsSnapshots"), physics::PhysicCommand::isInitialized(*scene));
+	ASSERT_TRUE(SaveManager::saveAsync(2, scene, "level.owl", &scheduler));
+	scheduler.frame(timestep);
+	scheduler.waitRunning();
+	EXPECT_EQ(slotText(2), expected);
+	scene->setTaskScheduler(&scheduler);
+	ASSERT_TRUE(SaveManager::save(5, scene, "level.owl"));
+	EXPECT_EQ(slotText(5), expected);
+	scene->setTaskScheduler(nullptr);
 }

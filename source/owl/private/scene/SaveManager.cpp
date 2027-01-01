@@ -10,6 +10,7 @@
 #include "scene/RegistryAccess.h"
 #include "scene/SaveManager.h"
 
+#include "EntityChunks.h"
 #include "TilemapCodec.h"
 #include "core/FormatVersionYaml.h"
 #include "core/SerializerImpl.h"
@@ -286,6 +287,42 @@ namespace {
 
 using WriteState = SaveManager::WriteState;
 
+// The values of a save, detached from the scene: one document, or one cut at the entities of a large scene.
+struct SaveSnapshot {
+	// The save; when `rest` is set, left open inside the entity sequence of its scene.
+	core::Serializer document;
+	// The entities missing from the document.
+	EntityChunks entities;
+	// A map of the keys that follow the scene; null when the document is whole.
+	uniq<core::Serializer> rest;
+
+	// The text of the save, the document being made whole first.
+	[[nodiscard]] auto toText() -> std::string {
+		auto& out = document.getImpl()->emitter;
+		if (rest != nullptr) {
+			entities.joinInto(out);
+			closeSceneDocument(out);
+			for (const auto child: rest->getImpl()->emitter.getRoot())
+				out << core::yaml::Key << child.getKey() << core::yaml::Value << child;
+			out << core::yaml::EndMap;
+			rest.reset();
+		}
+		return out.str();
+	}
+};
+
+// Writes the scene of a save: the entities of a large one are shared between the threads of the scheduler.
+void snapshotScene(SaveSnapshot& ioSnapshot, const shared<Scene>& iScene, core::task::Scheduler* ioScheduler) {
+	if (ioScheduler == nullptr || !EntityChunks::isWorthwhile(iScene->getEntityCount())) {
+		SceneSerializer(iScene).serialize(ioSnapshot.document);
+		return;
+	}
+	openSceneDocument(*iScene, iScene->getDocumentKind(), ioSnapshot.document);
+	ioSnapshot.entities.serialize(iScene->getAllEntities(), *ioScheduler);
+	ioSnapshot.rest = mkUniq<core::Serializer>();
+	ioSnapshot.rest->getImpl()->emitter << core::yaml::BeginMap;
+}
+
 // A save taken on the calling thread, waiting for its write: the snapshot owns its text, the paths are the slot's.
 struct PendingWrite {
 	uint32_t slot = 0;
@@ -293,12 +330,13 @@ struct PendingWrite {
 	std::filesystem::path backupPath;
 	std::string timestamp;
 	// Null when the snapshot could not be taken: the write then reports that, in its turn.
-	shared<core::SerializerImpl> snapshot;
+	uniq<SaveSnapshot> snapshot;
 };
 
 // Reads the scene into a detached snapshot: the ECS is not touched again once this returns.
 auto takeSnapshot(const uint32_t iSlot, const shared<Scene>& iScene, const std::string& iScenePath,
-				  std::filesystem::path iSlotPath, std::filesystem::path iBackupPath) -> PendingWrite {
+				  std::filesystem::path iSlotPath, std::filesystem::path iBackupPath,
+				  core::task::Scheduler* ioScheduler) -> PendingWrite {
 	PendingWrite write{.slot = iSlot,
 					   .slotPath = std::move(iSlotPath),
 					   .backupPath = std::move(iBackupPath),
@@ -316,8 +354,8 @@ auto takeSnapshot(const uint32_t iSlot, const shared<Scene>& iScene, const std::
 					std::strftime(timestamp.data(), timestamp.size(), "%Y-%m-%dT%H:%M:%S", std::localtime(&timeT)))
 			timestamp.resize(len);
 
-		// Build save file using a single Serializer.
-		const core::Serializer sOut;
+		auto snapshot = mkUniq<SaveSnapshot>();
+		const auto& sOut = snapshot->document;
 		sOut.getImpl()->emitter << core::yaml::BeginMap;
 		emitFormatVersion(sOut.getImpl()->emitter, g_saveFormat);
 		sOut.getImpl()->emitter << core::yaml::Key << "OwlSave" << core::yaml::Value << core::yaml::BeginMap;
@@ -331,22 +369,23 @@ auto takeSnapshot(const uint32_t iSlot, const shared<Scene>& iScene, const std::
 		iScene->getGameState().serialize(sOut);
 
 		sOut.getImpl()->emitter << core::yaml::Key << "SceneData" << core::yaml::Value;
-		SceneSerializer(iScene).serialize(sOut);
+		snapshotScene(*snapshot, iScene, ioScheduler);
+		const auto& sEnd = snapshot->rest != nullptr ? *snapshot->rest : snapshot->document;
 
 		// Widget values of the HUD asset.
 		if (const auto hud = iScene->getHud(); hud) {
-			sOut.getImpl()->emitter << core::yaml::Key << "HudData" << core::yaml::Value << core::yaml::BeginMap;
-			sOut.getImpl()->emitter << core::yaml::Key << "path" << core::yaml::Value << iScene->getEffectiveHudPath();
-			sOut.getImpl()->emitter << core::yaml::Key << "state" << core::yaml::Value;
-			SceneSerializer(hud, DocumentKind::Hud).serialize(sOut);
-			sOut.getImpl()->emitter << core::yaml::EndMap;
+			sEnd.getImpl()->emitter << core::yaml::Key << "HudData" << core::yaml::Value << core::yaml::BeginMap;
+			sEnd.getImpl()->emitter << core::yaml::Key << "path" << core::yaml::Value << iScene->getEffectiveHudPath();
+			sEnd.getImpl()->emitter << core::yaml::Key << "state" << core::yaml::Value;
+			SceneSerializer(hud, DocumentKind::Hud).serialize(sEnd);
+			sEnd.getImpl()->emitter << core::yaml::EndMap;
 		}
 
-		emitTilemapCells(sOut.getImpl()->emitter, *iScene);
+		emitTilemapCells(sEnd.getImpl()->emitter, *iScene);
 
 		// Physics snapshots (velocities for dynamic bodies).
 		if (physics::PhysicCommand::isInitialized(*iScene)) {
-			sOut.getImpl()->emitter << core::yaml::Key << "PhysicsSnapshots" << core::yaml::Value
+			sEnd.getImpl()->emitter << core::yaml::Key << "PhysicsSnapshots" << core::yaml::Value
 									<< core::yaml::BeginSeq;
 			for (const auto& entity: iScene->getAllEntities()) {
 				if (!entity.hasComponent<component::PhysicBody>())
@@ -355,28 +394,28 @@ auto takeSnapshot(const uint32_t iSlot, const shared<Scene>& iScene, const std::
 				if (body.type == SceneBody::BodyType::Static)
 					continue;
 				const auto snap = physics::PhysicCommand::getSnapshot(entity);
-				sOut.getImpl()->emitter << core::yaml::BeginMap;
-				sOut.getImpl()->emitter << core::yaml::Key << "uuid" << core::yaml::Value
+				sEnd.getImpl()->emitter << core::yaml::BeginMap;
+				sEnd.getImpl()->emitter << core::yaml::Key << "uuid" << core::yaml::Value
 										<< static_cast<uint64_t>(entity.getUUID());
-				sOut.getImpl()->emitter << core::yaml::Key << "vx" << core::yaml::Value << snap.linearVelocity.x();
-				sOut.getImpl()->emitter << core::yaml::Key << "vy" << core::yaml::Value << snap.linearVelocity.y();
+				sEnd.getImpl()->emitter << core::yaml::Key << "vx" << core::yaml::Value << snap.linearVelocity.x();
+				sEnd.getImpl()->emitter << core::yaml::Key << "vy" << core::yaml::Value << snap.linearVelocity.y();
 				if (body.dimension == SceneBody::Dimension::Space) {
-					sOut.getImpl()->emitter << core::yaml::Key << "vz" << core::yaml::Value << snap.linearVelocity.z();
-					sOut.getImpl()->emitter << core::yaml::Key << "avx" << core::yaml::Value
+					sEnd.getImpl()->emitter << core::yaml::Key << "vz" << core::yaml::Value << snap.linearVelocity.z();
+					sEnd.getImpl()->emitter << core::yaml::Key << "avx" << core::yaml::Value
 											<< snap.angularVelocity.x();
-					sOut.getImpl()->emitter << core::yaml::Key << "avy" << core::yaml::Value
+					sEnd.getImpl()->emitter << core::yaml::Key << "avy" << core::yaml::Value
 											<< snap.angularVelocity.y();
 				}
-				sOut.getImpl()->emitter << core::yaml::Key << "av" << core::yaml::Value << snap.angularVelocity.z();
-				sOut.getImpl()->emitter << core::yaml::Key << "awake" << core::yaml::Value << snap.awake;
-				sOut.getImpl()->emitter << core::yaml::EndMap;
+				sEnd.getImpl()->emitter << core::yaml::Key << "av" << core::yaml::Value << snap.angularVelocity.z();
+				sEnd.getImpl()->emitter << core::yaml::Key << "awake" << core::yaml::Value << snap.awake;
+				sEnd.getImpl()->emitter << core::yaml::EndMap;
 			}
-			sOut.getImpl()->emitter << core::yaml::EndSeq;
+			sEnd.getImpl()->emitter << core::yaml::EndSeq;
 		}
 
-		sOut.getImpl()->emitter << core::yaml::EndMap;
+		sEnd.getImpl()->emitter << core::yaml::EndMap;
 		write.timestamp = timestamp;
-		write.snapshot = sOut.getImpl();
+		write.snapshot = std::move(snapshot);
 	} catch (const std::exception& e) { OWL_CORE_ERROR("SaveManager: Save failed: {}.", e.what()) }
 	return write;
 }
@@ -388,7 +427,7 @@ auto writeSnapshot(const PendingWrite& iWrite) -> std::optional<std::string> {
 	OWL_PROFILE_SCOPE("Save write")
 	try {
 		// The text is produced here: the snapshot holds every value the file needs.
-		const std::string text = iWrite.snapshot->emitter.str();
+		const std::string text = iWrite.snapshot->toText();
 		keepBackup(iWrite.slotPath, iWrite.backupPath);
 		if (const auto written = platform::writeFileAtomic(iWrite.slotPath, text); !written) {
 			OWL_CORE_ERROR("SaveManager: Cannot write to slot {}: {}.", iWrite.slot, describe(written.error()))
@@ -502,10 +541,14 @@ private:
 			return;
 		queue.running = true;
 		while (!queue.waiting.empty()) {
-			const PendingWrite write = std::move(queue.waiting.front());
-			queue.waiting.pop_front();
-			lock.unlock();
-			auto error = writeSnapshot(write);
+			std::optional<std::string> error;
+			{
+				// Freed before the lock is taken back: the tree of a large scene is long to free.
+				const PendingWrite write = std::move(queue.waiting.front());
+				queue.waiting.pop_front();
+				lock.unlock();
+				error = writeSnapshot(write);
+			}
 			lock.lock();
 			// The state is that of the last write asked, still to come when another one waits.
 			if (queue.waiting.empty())
@@ -528,7 +571,8 @@ auto SaveManager::save(const uint32_t iSlot, const shared<Scene>& iScene, const 
 	OWL_PROFILE_FUNCTION()
 
 	SlotWriter::instance().wait(iSlot);
-	auto write = takeSnapshot(iSlot, iScene, iScenePath, getSlotPath(iSlot), getBackupPath(iSlot));
+	auto write = takeSnapshot(iSlot, iScene, iScenePath, getSlotPath(iSlot), getBackupPath(iSlot),
+							  iScene->getTaskScheduler());
 	if (write.snapshot == nullptr) {
 		SlotWriter::instance().record(iSlot, std::string{"the snapshot was not taken"});
 		return false;
@@ -542,7 +586,7 @@ auto SaveManager::saveAsync(const uint32_t iSlot, const shared<Scene>& iScene, c
 							core::task::Scheduler* ioScheduler) -> bool {
 	OWL_PROFILE_FUNCTION()
 
-	auto write = takeSnapshot(iSlot, iScene, iScenePath, getSlotPath(iSlot), getBackupPath(iSlot));
+	auto write = takeSnapshot(iSlot, iScene, iScenePath, getSlotPath(iSlot), getBackupPath(iSlot), ioScheduler);
 	const bool taken = write.snapshot != nullptr;
 	SlotWriter::instance().enqueue(std::move(write), ioScheduler);
 	return taken;

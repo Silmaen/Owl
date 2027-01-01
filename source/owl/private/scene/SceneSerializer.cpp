@@ -11,6 +11,7 @@
 #include "scene/RegistryAccess.h"
 #include "scene/SceneSerializer.h"
 
+#include "EntityChunks.h"
 #include "EntityLinkMigration.h"
 #include "HudLayoutMigration.h"
 #include "PhysicalLightMigration.h"
@@ -569,50 +570,55 @@ auto SceneSerializer::serializeToString() const -> std::string {
 	return sOut.getImpl()->emitter.str();
 }
 
-void SceneSerializer::serialize(const core::Serializer& ioOut) const {
+void openSceneDocument(Scene& ioScene, const DocumentKind iKind, const core::Serializer& ioOut) {
 	ioOut.getImpl()->emitter << core::yaml::BeginMap;
-	ioOut.getImpl()->emitter << core::yaml::Key << std::string{rootKeyOf(m_kind)} << core::yaml::Value
-							 << (m_kind == DocumentKind::Prefab ? mp_scene->getPrefabName() : std::string{"untitled"});
-	emitFormatVersion(ioOut.getImpl()->emitter, formatOf(m_kind));
-	if (m_kind == DocumentKind::Prefab)
-		ioOut.getImpl()->emitter << core::yaml::Key << "Version" << core::yaml::Value << mp_scene->getPrefabVersion();
-	mp_scene->assignEntityLinkIds();
-	if (m_kind == DocumentKind::Scene) {
-		if (const auto& hudPath = mp_scene->getHudPath(); hudPath)
+	ioOut.getImpl()->emitter << core::yaml::Key << std::string{rootKeyOf(iKind)} << core::yaml::Value
+							 << (iKind == DocumentKind::Prefab ? ioScene.getPrefabName() : std::string{"untitled"});
+	emitFormatVersion(ioOut.getImpl()->emitter, formatOf(iKind));
+	if (iKind == DocumentKind::Prefab)
+		ioOut.getImpl()->emitter << core::yaml::Key << "Version" << core::yaml::Value << ioScene.getPrefabVersion();
+	ioScene.assignEntityLinkIds();
+	if (iKind == DocumentKind::Scene) {
+		if (const auto& hudPath = ioScene.getHudPath(); hudPath)
 			ioOut.getImpl()->emitter << core::yaml::Key << "Hud" << core::yaml::Value
 									 << data::assets::toAssetReference(*hudPath);
-		if (const auto& enabled = mp_scene->getEnabledRenderers(); !enabled.isEmpty()) {
+		if (const auto& enabled = ioScene.getEnabledRenderers(); !enabled.isEmpty()) {
 			ioOut.getImpl()->emitter << core::yaml::Key << "EnabledRenderers" << core::yaml::Value;
 			renderer::emitEnabled(ioOut.getImpl()->emitter, enabled);
 		}
-		serializePhysicsSettings(ioOut.getImpl()->emitter, mp_scene->getPhysicsSettings());
-		serializeFloatingOrigin(ioOut.getImpl()->emitter, *mp_scene);
-		serializeSimulation(ioOut.getImpl()->emitter, *mp_scene);
-		serializeMix(ioOut.getImpl()->emitter, mp_scene->getMixSettings());
-		serializeWorldPartition(ioOut.getImpl()->emitter, *mp_scene);
-		serializeRailsOrbits(ioOut.getImpl()->emitter, *mp_scene);
-		serializeSubspaces(ioOut.getImpl()->emitter, *mp_scene);
-		if (mp_scene->getActiveFrame() != core::UUID{0})
+		serializePhysicsSettings(ioOut.getImpl()->emitter, ioScene.getPhysicsSettings());
+		serializeFloatingOrigin(ioOut.getImpl()->emitter, ioScene);
+		serializeSimulation(ioOut.getImpl()->emitter, ioScene);
+		serializeMix(ioOut.getImpl()->emitter, ioScene.getMixSettings());
+		serializeWorldPartition(ioOut.getImpl()->emitter, ioScene);
+		serializeRailsOrbits(ioOut.getImpl()->emitter, ioScene);
+		serializeSubspaces(ioOut.getImpl()->emitter, ioScene);
+		if (ioScene.getActiveFrame() != core::UUID{0})
 			ioOut.getImpl()->emitter << core::yaml::Key << "ActiveFrame" << core::yaml::Value
-									 << static_cast<uint64_t>(mp_scene->getActiveFrame());
-		if (const auto& loading = mp_scene->getLoadingScreen(); !loading.empty())
+									 << static_cast<uint64_t>(ioScene.getActiveFrame());
+		if (const auto& loading = ioScene.getLoadingScreen(); !loading.empty())
 			ioOut.getImpl()->emitter << core::yaml::Key << "LoadingScreen" << core::yaml::Value
 									 << data::assets::toAssetReference(loading);
 	}
-	if (const auto& themePath = mp_scene->getHudThemePath(); m_kind != DocumentKind::Prefab && themePath)
+	if (const auto& themePath = ioScene.getHudThemePath(); iKind != DocumentKind::Prefab && themePath)
 		ioOut.getImpl()->emitter << core::yaml::Key << "HudTheme" << core::yaml::Value
 								 << data::assets::toAssetReference(*themePath);
-	if (m_kind != DocumentKind::Prefab)
-		if (const auto& sceneScript = mp_scene->getSceneScript(); !sceneScript.scriptPath.empty())
+	if (iKind != DocumentKind::Prefab)
+		if (const auto& sceneScript = ioScene.getSceneScript(); !sceneScript.scriptPath.empty())
 			sceneScript.serializeAs(ioOut, "SceneScript");
 	ioOut.getImpl()->emitter << core::yaml::Key << "Entities" << core::yaml::Value << core::yaml::BeginSeq;
+}
+
+void closeSceneDocument(core::YamlEmitter& ioEmitter) { ioEmitter << core::yaml::EndSeq << core::yaml::EndMap; }
+
+void SceneSerializer::serialize(const core::Serializer& ioOut) const {
+	openSceneDocument(*mp_scene, m_kind, ioOut);
 	for (const auto& entity: mp_scene->getAllEntities()) {
 		if (!entity)
 			continue;
 		serializeEntity(entity, ioOut);
 	}
-	ioOut.getImpl()->emitter << core::yaml::EndSeq;
-	ioOut.getImpl()->emitter << core::yaml::EndMap;
+	closeSceneDocument(ioOut.getImpl()->emitter);
 }
 
 auto SceneSerializer::serialize(const std::filesystem::path& iFilepath) const -> bool {

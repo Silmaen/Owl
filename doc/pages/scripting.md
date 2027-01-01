@@ -862,8 +862,9 @@ script changes it for the run with `save.set_autosave(interval, on_scene_change,
 
 #### Saves written on a worker
 
-`save.write_async(slot)` saves as `save.save_game` does, but only the snapshot of the level is taken on the main thread:
-its text, the backup of the previous file and the write run on a worker, so the disk does not hold the frame.
+`save.write_async(slot)` saves as `save.save_game` does, but the frame only waits for the snapshot of the level, its
+entities shared between the threads when they are many: the text, the backup of the previous file and the write run on a
+worker, so the disk does not hold the frame. The components a game or an extension adds are read on the main thread.
 `save.poll_write(slot)` returns `"pending"`, then `"written"`, or `"error"` and the cause (`"idle"` when the slot was
 never saved). The saves of a slot are written in the order they were asked; loading, deleting or listing a slot, and
 leaving the game, wait for them. In C++: `SaveManager::saveAsync`, `getWriteState`, `waitWrites`.

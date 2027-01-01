@@ -8,9 +8,14 @@
 
 #include "testHelper.h"
 
+#include <core/Serializer.h>
+#include <core/SerializerImpl.h>
+#include <core/task/Scheduler.h>
 #include <renderer/gpu/Texture.h>
 #include <renderer/gpu/null/Texture.h>
+#include <scene/ComponentRegistry.h>
 #include <scene/Entity.h>
+#include <scene/EntityChunks.h>
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>
 #include <scene/component/components.h>
@@ -20,10 +25,61 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace owl::scene;
+
+namespace {
+
+// A component the engine does not know; its serialiser throws for a negative value.
+struct Bounty {
+	int64_t gold = 0;
+	static auto key() -> const char* { return "TestBounty"; }
+	void serialize(const owl::core::Serializer& iOut) const {
+		if (gold < 0)
+			throw std::runtime_error("negative bounty");
+		iOut.getImpl()->emitter << owl::core::yaml::Key << key() << owl::core::yaml::Value << gold;
+	}
+	void deserialize(const owl::core::Serializer& iNode) { gold = iNode.getImpl()->node.as<int64_t>(0); }
+};
+
+// Entities of several kinds, children of the previous one for some, over several chunks.
+auto makeVariedScene(const uint64_t iCount) -> owl::shared<Scene> {
+	auto scene = owl::mkShared<Scene>();
+	Entity previous;
+	for (uint64_t id = 1; id <= iCount; ++id) {
+		auto entity = scene->createEntityWithUUID(id, "entity: " + std::to_string(id));
+		entity.getComponent<component::Transform>().transform.translation().x() = static_cast<float>(id) / 3.f;
+		if (id % 2 == 0)
+			entity.addComponent<component::SpriteRenderer>();
+		if (id % 3 == 0)
+			entity.addComponent<component::Light>();
+		if (id % 5 == 0)
+			entity.addComponent<component::PhysicBody>();
+		if (id % 7 == 0) {
+			auto& script = entity.addComponent<component::LuaScript>();
+			script.scriptPath = "scripts/test.lua";
+			script.properties.push_back(
+					{.name = "label", .type = owl::script::ScriptPropertyType::String, .value = std::string{"null"}});
+			script.properties.push_back(
+					{.name = "lines", .type = owl::script::ScriptPropertyType::String, .value = std::string{"a\n b"}});
+		}
+		if (id % 11 == 0)
+			entity.addComponent<component::UnknownComponents>().entries.push_back(
+					{.key = "pack.Lost", .yaml = "pack.Lost: {name: \"~\", empty: ~, list: [1, 2]}"});
+		if (id % 13 == 0)
+			entity.addComponent<Bounty>().gold = static_cast<int64_t>(id);
+		if (id % 4 == 0)
+			scene->setParent(entity, previous);
+		previous = entity;
+	}
+	return scene;
+}
+
+}// namespace
 
 TEST(SceneSerializer, SaveLoad) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
@@ -339,5 +395,30 @@ TEST(SceneSerializer, badScene) {
 		remove(fs);
 	}
 	EXPECT_FALSE(exists(fs));
+	owl::core::Log::invalidate();
+}
+
+TEST(SceneSerializer, ChunksGiveTheTextOfTheSequentialPath) {
+	owl::core::Log::init(owl::core::Log::Level::Off);
+	ASSERT_TRUE(ComponentRegistry::registerComponent<Bounty>());
+	EXPECT_FALSE(EntityChunks::isWorthwhile(10));
+	const auto scene = makeVariedScene(300);
+	ASSERT_TRUE(EntityChunks::isWorthwhile(scene->getEntityCount()));
+	const auto expected = SceneSerializer(scene).serializeToString();
+	for (const auto* key: {"SpriteRenderer", "Light", "PhysicBody", "LuaScript", "pack.Lost", "TestBounty", "parentId"})
+		EXPECT_NE(expected.find(key), std::string::npos) << key;
+	owl::core::task::Scheduler scheduler;
+	EntityChunks chunks;
+	const owl::core::Serializer out;
+	openSceneDocument(*scene, DocumentKind::Scene, out);
+	chunks.serialize(scene->getAllEntities(), scheduler);
+	chunks.joinInto(out.getImpl()->emitter);
+	closeSceneDocument(out.getImpl()->emitter);
+	EXPECT_EQ(out.getImpl()->emitter.str(), expected);
+
+	// What a serialiser throws reaches the caller.
+	scene->findEntityByUUID(13).getComponent<Bounty>().gold = -1;
+	EXPECT_THROW(chunks.serialize(scene->getAllEntities(), scheduler), std::runtime_error);
+	std::ignore = ComponentRegistry::unregisterComponent(Bounty::key());
 	owl::core::Log::invalidate();
 }
