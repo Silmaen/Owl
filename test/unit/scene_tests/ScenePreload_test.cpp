@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <thread>
 #include <tuple>
 
 using namespace owl;
@@ -149,6 +150,43 @@ TEST_F(ScenePreloadTest, AWarmedLevelIsReadyOnceDrawnOffScreen) {
 	const auto level = preload.take();
 	ASSERT_TRUE(level);
 	EXPECT_EQ(level->status, Scene::Status::Editing);
+}
+
+TEST_F(ScenePreloadTest, ProgressNeverDecreasesAndEndsAtOne) {
+	auto& renderer = mp_app->getEngineContext().getRenderer();
+	ScenePreload preload;
+	preload.setWarmUp([](const renderer::EnabledRenderersConfig& iScene) -> renderer::RenderStack {
+		return renderer::RenderStack::buildFromConfig(renderer::RendererStackConfig::makeDefault(), iScene);
+	});
+	ASSERT_TRUE(preload.start("scenes/next", &mp_app->getTaskScheduler()));
+	float last = 0.f;
+	const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds{30};
+	while (!preload.isReady() && std::chrono::steady_clock::now() < limit) {
+		mp_app->getTaskScheduler().frame(core::Timestep{});
+		preload.stepWarmUp(renderer, {64, 64});
+		const float progress = preload.getProgress();
+		EXPECT_GE(progress, last);
+		EXPECT_LE(progress, 1.f);
+		last = progress;
+	}
+	ASSERT_TRUE(preload.isReady());
+	EXPECT_FLOAT_EQ(preload.getProgress(), 1.f);
+}
+
+TEST_F(ScenePreloadTest, ASecondLoadOfALevelUsesItsRecordedTimes) {
+	ScenePreload preload;
+	ASSERT_TRUE(preload.start("scenes/next", &mp_app->getTaskScheduler()));
+	// A first load has fixed shares: the file is read, so nothing is shown yet.
+	EXPECT_FLOAT_EQ(preload.getProgress(), 0.f);
+	std::ignore = runFrames(preload);
+	ASSERT_TRUE(preload.isReady());
+	std::ignore = preload.take();
+	ASSERT_TRUE(preload.start("scenes/next", &mp_app->getTaskScheduler()));
+	// No frame runs: the reading stays on, and its time of the last load is known, so its share is shown.
+	std::this_thread::sleep_for(std::chrono::milliseconds{20});
+	ASSERT_EQ(preload.getStage(), ScenePreload::Stage::Reading);
+	EXPECT_GT(preload.getProgress(), 0.f);
+	EXPECT_LT(preload.getProgress(), 1.f);
 }
 
 TEST_F(ScenePreloadTest, AMissingLevelFails) {

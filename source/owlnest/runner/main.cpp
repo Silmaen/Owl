@@ -226,7 +226,7 @@ auto findScenarioFlag(const int iArgc, char** iArgv) -> std::optional<std::strin
 
 auto createScenarioApplication(const int iArgc, char** iArgv, const std::filesystem::path& iCallerDir,
 							   const std::string& iFile) -> shared<app::Application> {
-	auto scenario = nest::runner::ScenarioTest::load(iCallerDir / iFile);
+	auto scenario = nest::runner::ScenarioTest::load(iCallerDir / iFile, iCallerDir);
 	if (!scenario.has_value()) {
 		std::fputs("OwlRunner --scenario ", stderr);
 		std::fputs(iFile.c_str(), stderr);
@@ -235,17 +235,26 @@ auto createScenarioApplication(const int iArgc, char** iArgv, const std::filesys
 		std::fputs(".\n", stderr);
 		std::exit(2);
 	}
+	const auto backend = nest::runner::ScenarioTest::parseScenarioBackend(iArgc, iArgv);
+	if (!backend.has_value()) {
+		std::fputs("OwlRunner --scenario: ", stderr);
+		std::fputs(backend.error().c_str(), stderr);
+		std::fputs(".\n", stderr);
+		std::exit(2);
+	}
+	const bool headless = *backend == renderer::gpu::RenderAPI::Type::Null;
 	return mkShared<OwlNest>(app::AppParams{.args = iArgv,
 											.name = "Owl Scenario",
 #ifdef OWL_ASSETS_LOCATION
 											.assetsPattern = OWL_ASSETS_LOCATION,
 #endif
 											.argCount = iArgc,
-											.renderer = renderer::gpu::RenderAPI::Type::Null,
+											.renderer = *backend,
 											.sound = sound::SoundAPI::Type::Null,
-											.hasGui = false,
-											.isDummy = true,
-											.useConfigFile = false},
+											.hasGui = !headless,
+											.isDummy = headless,
+											.useConfigFile = false,
+											.vSync = false},
 							 std::move(*scenario), parseReplayOptions(iArgc, iArgv, iCallerDir));
 }
 }// namespace

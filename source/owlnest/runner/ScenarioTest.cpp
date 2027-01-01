@@ -42,6 +42,7 @@
 #include <format>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -281,6 +282,11 @@ auto parseInputStep(const core::YamlNode& iInput, ScenarioStep& oStep) -> std::s
 		oStep.mousePos = math::vec2{pos[0].as<float>(), pos[1].as<float>()};
 	if (const auto text = iInput["text"]; text)
 		oStep.text = text.as<std::string>();
+	if (const auto wheel = iInput["wheel"]; wheel) {
+		if (!wheel.isSequence() || wheel.size() != 2)
+			return "`wheel` is an [x, y] offset";
+		oStep.wheel = math::vec2{wheel[0].as<float>(), wheel[1].as<float>()};
+	}
 	if (const auto touches = iInput["touches"]; touches)
 		if (auto error = parseTouches(touches, oStep); !error.empty())
 			return error;
@@ -385,6 +391,10 @@ auto parseStep(const core::YamlNode& iNode, ScenarioStep& oStep) -> std::string 
 	if (const auto redo = iNode["redo"]; redo) {
 		oStep.redo = redo.as<uint32_t>();
 		return oStep.redo == 0 ? "redo count must be positive" : "";
+	}
+	if (const auto capture = iNode["capture"]; capture) {
+		oStep.capture = capture.as<std::string>();
+		return oStep.capture.empty() ? "`capture` names a .png file" : "";
 	}
 	if (iNode["command"])
 		return parseCommand(iNode, oStep);
@@ -564,7 +574,22 @@ auto ScenarioTest::parseKey(const std::string& iName) -> std::optional<uint16_t>
 	return input::names::parseKey(iName);
 }
 
-auto ScenarioTest::load(const std::filesystem::path& iFile) -> expected<ScenarioTest, std::string> {
+auto ScenarioTest::parseScenarioBackend(const int iArgc, char** iArgv)
+		-> expected<renderer::gpu::RenderAPI::Type, std::string> {
+	const std::span args(iArgv, static_cast<size_t>(std::max(iArgc, 0)));
+	for (size_t i = 1; i < args.size(); ++i) {
+		if (std::string_view{args[i]} != "--backend")
+			continue;
+		const std::string_view name = i + 1 < args.size() ? std::string_view{args[i + 1]} : std::string_view{};
+		if (const auto backend = parseBackend(name); backend)
+			return *backend;
+		return unexpected<std::string>{std::format("unknown backend '{}' (vulkan, opengl or null)", name)};
+	}
+	return renderer::gpu::RenderAPI::Type::Null;
+}
+
+auto ScenarioTest::load(const std::filesystem::path& iFile, const std::filesystem::path& iCallerDir)
+		-> expected<ScenarioTest, std::string> {
 	ScenarioTest scenario;
 	try {
 		const auto rootDocument = core::YamlDocument::fromFile(iFile);
@@ -614,6 +639,9 @@ auto ScenarioTest::load(const std::filesystem::path& iFile) -> expected<Scenario
 		if (auto error = loadSteps(steps, actionMap, folder, !scenario.m_mods.empty(), scenario.m_steps);
 			!error.empty())
 			return unexpected<std::string>{std::move(error)};
+		for (auto& step: scenario.m_steps)
+			if (!step.capture.empty())
+				step.capture = absolute(iCallerDir / step.capture).lexically_normal();
 	} catch (const std::exception& iEx) { return unexpected<std::string>{iEx.what()}; }
 	return scenario;
 }
@@ -626,7 +654,8 @@ void ScenarioTest::loadPlugins() {
 	std::ignore = mp_plugins->load(app::Application::get().getExtensions());
 }
 
-auto ScenarioTest::runStep(const ScenarioStep& iStep, const shared<scene::Scene>& iScene) -> std::string {
+auto ScenarioTest::runStep(const ScenarioStep& iStep, const shared<scene::Scene>& iScene, const CaptureSink& iCapture)
+		-> std::string {
 	for (uint32_t i = 0; i < iStep.undo; ++i) {
 		if (!m_undo->canUndo())
 			return std::format("line {}: nothing left to undo", iStep.line);
@@ -639,6 +668,13 @@ auto ScenarioTest::runStep(const ScenarioStep& iStep, const shared<scene::Scene>
 	}
 	if (iStep.undo > 0 || iStep.redo > 0)
 		return "";
+	if (!iStep.capture.empty()) {
+		if (!iCapture)
+			return std::format("line {}: no renderer to capture with", iStep.line);
+		if (const auto failure = iCapture(iStep.capture); !failure.empty())
+			return std::format("line {}: {}", iStep.line, failure);
+		return "";
+	}
 	if (!iStep.macro.empty()) {
 		const auto macro = commands::Macro::load(iStep.macro);
 		if (!macro)
@@ -728,17 +764,19 @@ auto ScenarioTest::check(const ScenarioStep& iStep, const scene::Scene& iScene) 
 	return "";
 }
 
-auto ScenarioTest::beginFrame(const shared<scene::Scene>& iScene) -> bool {
+auto ScenarioTest::beginFrame(const shared<scene::Scene>& iScene, const CaptureSink& iCapture) -> bool {
 	if (m_framesLeft > 0) {
 		--m_framesLeft;
-		if (m_framesLeft > 0)
+		if (m_framesLeft > 0) {
+			appInput().injectWheel(m_steps[m_index].wheel);
 			return false;
+		}
 		++m_index;
 	}
 	while (m_index < m_steps.size() && m_steps[m_index].frames == 0) {
 		const auto& step = m_steps[m_index];
 		++m_checks;
-		if (const auto failure = runStep(step, iScene); !failure.empty()) {
+		if (const auto failure = runStep(step, iScene, iCapture); !failure.empty()) {
 			++m_failures;
 			OWL_ERROR("Scenario: Step failed, {}.", failure)
 		}
@@ -761,6 +799,7 @@ auto ScenarioTest::beginFrame(const shared<scene::Scene>& iScene) -> bool {
 							  .touches = step.touches});
 	if (step.mousePos)
 		appInput().injectMousePos(*step.mousePos);
+	appInput().injectWheel(step.wheel);
 	if (!step.text.empty())
 		appInput().addText(step.text);
 	m_framesLeft = step.frames;

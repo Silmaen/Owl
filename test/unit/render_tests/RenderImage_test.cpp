@@ -938,6 +938,33 @@ TEST(RenderFallback, vulkanWithoutDeviceRendersWithOpenGl) {
 #endif
 }
 
+// A scenario played on a real renderer writes the picture of its `capture` step.
+TEST(RenderScenario, captureStepWritesThePicture) {
+#ifndef OWL_RUNNER_EXECUTABLE
+	GTEST_SKIP() << "OwlRunner is not built (OWL_BUILD_NEST=OFF).";
+#else
+	if (getEnv("DISPLAY").empty() && getEnv("WAYLAND_DISPLAY").empty())
+		GTEST_SKIP() << "No display: run the render tests under xvfb-run (ctest does it when xvfb-run exists).";
+	const auto outDir = getOutputDir() / "scenario";
+	std::filesystem::create_directories(outDir);
+	const auto picture = outDir / "hud_widgets_frame.png";
+	const auto logFile = outDir / "scenario.log";
+	std::filesystem::remove(picture);
+	const auto scenario = test::getRootPath() / "test" / "unit" / "scenarios" / "capture_frame.owltest";
+	const auto command =
+			std::format(R"(cd "{}" && env {} "{}" --scenario "{}" --backend opengl > "{}" 2>&1)", outDir.string(),
+						getDriverEnvironment("opengl"), OWL_RUNNER_EXECUTABLE, scenario.string(), logFile.string());
+	// NOLINTNEXTLINE(bugprone-command-processor) The runner must run in its own process (one GPU context).
+	const int status = std::system(command.c_str());
+	ASSERT_EQ(status, 0) << "OwlRunner failed, log: " << logFile << "\n" << getLogTail(readText(logFile));
+	const auto actual = renderer::decodeImageFile(picture, 4);
+	ASSERT_TRUE(actual.valid) << "No capture written, log: " << logFile;
+	const auto [darkest, brightest] = std::ranges::minmax(actual.pixels);
+	EXPECT_LT(darkest, brightest - 100) << "The picture is blank: " << picture;
+	std::filesystem::remove(picture);
+#endif
+}
+
 // Lines drawn by the HUD: a solid polyline with arrow heads, a closed dashed box, and a leader from a card to a point
 // of a block in the world, its ends attached (one turned with its widget).
 INSTANTIATE_TEST_SUITE_P(HudLine, RenderImage,

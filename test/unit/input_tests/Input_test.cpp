@@ -35,6 +35,15 @@ TEST(input, Input_uninitialized) {
 	EXPECT_EQ(input.getMouseX(), 0);
 }
 
+TEST(input, Input_injectedWheelLastsOneFrame) {
+	Input input;
+	input.injectWheel({0.f, -2.f});
+	EXPECT_FLOAT_EQ(input.readState().wheel.x(), 0.f);
+	EXPECT_FLOAT_EQ(input.readState().wheel.y(), -2.f);
+	input.beginFrame();
+	EXPECT_FLOAT_EQ(input.readState().wheel.y(), 0.f);
+}
+
 TEST(input, Input_twoInstances) {
 	Input other(owl::window::Type::Glfw);
 	other.injectKey(3);

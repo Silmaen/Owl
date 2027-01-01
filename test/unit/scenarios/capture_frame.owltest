@@ -1,0 +1,7 @@
+# The picture of a frame written by a `capture` step: a PNG beside the working directory with `--backend`. The Null
+# renderer has no picture: the step logs it and passes, so the scenario runs on both.
+scene: ../../../engine_demo/scenes/hud_widgets.owl
+steps:
+  - frames: 5
+  - capture: hud_widgets_frame.png
+  - expect: {gamestate: queue_count, equals: 5}

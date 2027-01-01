@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Scenario steps: `input: {wheel: [x, y]}` holds a mouse wheel offset on every frame of the step, and `capture: <file.png>` writes the picture of the current frame when the run asks for a renderer (`OwlRunner --scenario <file> --backend vulkan|opengl`) ([Scripted headless runs](editor_internals.md#scripted-headless-runs)).
 - `RenderTarget` `update`: an image drawn on request only, then kept, edited in Owl Nest, with Lua `entity.refresh_render_target`; the mesh and prefab previews of `UiImage` use it, so a catalogue of still thumbnails costs nothing once drawn ([RenderTarget](scene.md)).
 - Menus as wide as their rows: a submenu of `ui.open_menu` and a menu without a `width` fit their longest text, and a row takes the `width` of its submenu ([Scripting](scripting.md)).
 - `UiList` and `UiTree` icons cut from a sprite sheet: a grid on the list (`iconColumns`, `iconRows`, Lua `ui.list_set_icon_grid`), a frame and a colour on each row or node, edited in Owl Nest ([UiTree](scene.md#uitree-component)).
@@ -332,6 +333,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The scene load progress (`ScenePreload::getProgress`) grows evenly and never goes back: a level loaded before is timed by its last load, a first load takes fixed shares per stage ([Scene](scene.md)).
 - `PackWriter` compresses the entries of a pack on the workers and the animators of a crowd are posed on them, with the same pack and the same poses.
 - Planet surface objects cost less: their cells are brought up to date once a frame instead of once a pass, a rule without shadows is skipped by the shadow passes, and the matrices of a dense rule are computed on the workers, in the same order (bench `planet/scatter/matrices`).
 - CI: the runners share their compiled objects and GitLab caches through two optional servers ([CI Cache Servers](ci_cache_servers.md)), a Conan package built by a job being taken back from the Conan cache so its path is the same everywhere.

@@ -218,6 +218,8 @@ void Input::injectMouseButton(const MouseCode iMouseCode) {
 
 void Input::injectMousePos(const math::vec2& iMousePos) { (*mp_injection).cursor = iMousePos; }
 
+void Input::injectWheel(const math::vec2& iOffset) { (*mp_injection).frameWheel = iOffset; }
+
 void Input::injectGamepadButton(const std::size_t iPad, const GamepadButton iButton) {
 	if (iPad >= g_GamepadCount)
 		return;

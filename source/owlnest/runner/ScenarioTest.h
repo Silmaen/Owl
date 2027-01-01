@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -93,6 +94,10 @@ struct ScenarioStep {
 	std::vector<ScenarioTouch> touches;
 	/// Characters typed on the first frame of the step (`text:`), in UTF-8.
 	std::string text;
+	/// Mouse wheel offset (x horizontal, y vertical) of every frame of the step (`wheel:`), zero for none.
+	math::vec2 wheel{0.f, 0.f};
+	/// Picture of the current frame written by the step (`capture:`), absolute; empty for none.
+	std::filesystem::path capture;
 	/// Entity checked, by tag; empty with `player`, `gameState` or `setting`.
 	std::string entity;
 	/// Check the primary player instead of a named entity.
@@ -146,9 +151,22 @@ public:
 	 * @brief
 	 *  Read a scenario file.
 	 * @param[in] iFile The `.owltest` file.
+	 * @param[in] iCallerDir Folder the relative pictures of the `capture` steps are written from; empty for the
+	 *  current one.
 	 * @return The scenario, or the reason it cannot be read.
 	 */
-	[[nodiscard]] static auto load(const std::filesystem::path& iFile) -> expected<ScenarioTest, std::string>;
+	[[nodiscard]] static auto load(const std::filesystem::path& iFile, const std::filesystem::path& iCallerDir = {})
+			-> expected<ScenarioTest, std::string>;
+
+	/**
+	 * @brief
+	 *  Read the renderer a scenario plays on from the command line (`--backend vulkan|opengl|null`).
+	 * @param[in] iArgc Number of arguments.
+	 * @param[in] iArgv The arguments.
+	 * @return The render API, the Null one without the option, or the reason it cannot be read.
+	 */
+	[[nodiscard]] static auto parseScenarioBackend(int iArgc, char** iArgv)
+			-> expected<renderer::gpu::RenderAPI::Type, std::string>;
 
 	/**
 	 * @brief
@@ -209,14 +227,18 @@ public:
 	 */
 	[[nodiscard]] auto getSteps() const -> const std::vector<ScenarioStep>& { return m_steps; }
 
+	/// Writes the picture of the current frame to a file: the failure message, empty on success.
+	using CaptureSink = std::function<std::string(const std::filesystem::path&)>;
+
 	/**
 	 * @brief
-	 *  Advance before a frame: run the expectations and the commands due now on the state left by the previous
-	 *  frames, then set the inputs of the frame to play.
+	 *  Advance before a frame: run the expectations, the commands and the captures due now on the state left by the
+	 *  previous frames, then set the inputs of the frame to play.
 	 * @param[in] iScene The running scene, changed by the `command`, `undo` and `redo` steps.
+	 * @param[in] iCapture Writes the pictures of the `capture` steps; a capture step fails without it.
 	 * @return True when the scenario is over (no frame left to play).
 	 */
-	auto beginFrame(const shared<scene::Scene>& iScene) -> bool;
+	auto beginFrame(const shared<scene::Scene>& iScene, const CaptureSink& iCapture = {}) -> bool;
 
 	/**
 	 * @brief
@@ -236,12 +258,14 @@ public:
 private:
 	/**
 	 * @brief
-	 *  Run a step that plays no frame: an expectation, a command, an undo or a redo.
+	 *  Run a step that plays no frame: an expectation, a command, a macro, an undo, a redo or a capture.
 	 * @param[in] iStep The step.
 	 * @param[in] iScene The running scene.
+	 * @param[in] iCapture Writes the picture of a `capture` step.
 	 * @return The failure message, empty on success.
 	 */
-	[[nodiscard]] auto runStep(const ScenarioStep& iStep, const shared<scene::Scene>& iScene) -> std::string;
+	[[nodiscard]] auto runStep(const ScenarioStep& iStep, const shared<scene::Scene>& iScene,
+							   const CaptureSink& iCapture) -> std::string;
 
 public:
 	/**

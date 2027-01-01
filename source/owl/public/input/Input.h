@@ -239,6 +239,14 @@ public:
 
 	/**
 	 * @brief
+	 *  Simulate the wheel offset of the current frame, on any back-end: it replaces the frame wheel until the next
+	 *  `beginFrame()`.
+	 * @param[in] iOffset The offset (x horizontal, y vertical).
+	 */
+	void injectWheel(const math::vec2& iOffset);
+
+	/**
+	 * @brief
 	 *  Simulate a gamepad button toggle, on any back-end; the slot then reads as an injected, connected gamepad.
 	 * @param[in] iPad The gamepad slot.
 	 * @param[in] iButton The button to press/release.

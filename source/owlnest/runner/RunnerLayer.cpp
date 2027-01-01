@@ -26,6 +26,7 @@
 #include <platform/UserDirectory.h>
 #include <renderer/TextureDecoder.h>
 #include <renderer/gpu/Framebuffer.h>
+#include <renderer/gpu/RenderAPI.h>
 #include <scene/Accessibility.h>
 #include <scene/LevelTransition.h>
 #include <scene/SaveManager.h>
@@ -92,6 +93,34 @@ auto isSubdir(const std::filesystem::path& iFile, const std::filesystem::path& i
 		return relative(iFile, iDir);
 	}
 	return std::nullopt;
+}
+
+// Framebuffer a capture is drawn into: colour, picking ids and depth of the viewport.
+auto makeCaptureTarget(const math::vec2ui& iSize) -> shared<renderer::gpu::Framebuffer> {
+	using Format = renderer::gpu::AttachmentSpecification::Format;
+	using Tiling = renderer::gpu::AttachmentSpecification::Tiling;
+	return renderer::gpu::Framebuffer::create(appRenderer().getDevice(),
+											  {.size = iSize,
+											   .attachments = {{Format::Surface, Tiling::Optimal},
+															   {Format::RedInteger, Tiling::Optimal},
+															   {Format::Depth32F, Tiling::Optimal}},
+											   .samples = 1,
+											   .swapChainTarget = false,
+											   .debugName = "capture"});
+}
+
+// Reads a capture target back and writes its colour as an opaque PNG; false when the read or the write fails.
+auto writeCapturePng(renderer::gpu::Framebuffer& ioTarget, const std::filesystem::path& iPath) -> bool {
+	auto pixels = ioTarget.readColorAttachment(0);
+	if (pixels.empty()) {
+		OWL_ERROR("Capture: Cannot read the target back for '{}'.", iPath.string())
+		return false;
+	}
+	// The window shows colours only: make the capture opaque so it reads the same in any viewer.
+	for (size_t i = 3; i < pixels.size(); i += 4) pixels[i] = 255;
+	if (!iPath.parent_path().empty())
+		std::filesystem::create_directories(iPath.parent_path());
+	return renderer::writeImagePng(iPath, ioTarget.getSpecification().size, pixels);
 }
 
 void updateCursorCapture(window::CursorCapture& ioCapture, const bool iAllowed, const bool iHidden) {
@@ -284,6 +313,12 @@ void RunnerLayer::onAttach() {
 		if (attachSourceScene(m_scenario->getProject(), m_scenario->getScene(), "Scenario"))
 			OWL_INFO("Scenario: {} step(s) on '{}'.", m_scenario->getSteps().size(),
 					 m_scenario->getScene().filename().string())
+		// The Null renderer has no picture: its captures are skipped, so no target is made.
+		const bool hasCapture = std::ranges::any_of(
+				m_scenario->getSteps(), [](const ScenarioStep& iStep) -> bool { return !iStep.capture.empty(); });
+		const bool nullRenderer = appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Null;
+		if (hasCapture && m_activeScene && !nullRenderer)
+			m_captureTarget = makeCaptureTarget(m_viewportSize);
 		return;
 	}
 	// Load the config file
@@ -623,18 +658,8 @@ void RunnerLayer::attachFrameBench() {
 	}
 	// Captures and frame benches measure the engine, not the player's interface size.
 	app::Application::get().getEngineContext().getSettings().set("ui_scale", 1.f);
-	if (!options.capture.empty()) {
-		using Format = renderer::gpu::AttachmentSpecification::Format;
-		using Tiling = renderer::gpu::AttachmentSpecification::Tiling;
-		m_captureTarget = renderer::gpu::Framebuffer::create(appRenderer().getDevice(),
-															 {.size = m_viewportSize,
-															  .attachments = {{Format::Surface, Tiling::Optimal},
-																			  {Format::RedInteger, Tiling::Optimal},
-																			  {Format::Depth32F, Tiling::Optimal}},
-															  .samples = 1,
-															  .swapChainTarget = false,
-															  .debugName = "capture"});
-	}
+	if (!options.capture.empty())
+		m_captureTarget = makeCaptureTarget(m_viewportSize);
 	m_activeScene->setRuntimeTimingsEnabled(true);
 	m_frameBench->start();
 }
@@ -664,11 +689,6 @@ auto RunnerLayer::writeCapture() const -> bool {
 		OWL_ERROR("FrameBench: No capture target for '{}'.", path.string())
 		return false;
 	}
-	auto pixels = m_captureTarget->readColorAttachment(0);
-	if (pixels.empty()) {
-		OWL_ERROR("FrameBench: Cannot read the capture target back for '{}'.", path.string())
-		return false;
-	}
 	const auto& picks = m_frameBench->getOptions().picks;
 	for (size_t index = 0; index < picks.size() && index < m_pickedIds.size(); ++index) {
 		const auto handle = static_cast<entt::entity>(m_pickedIds[index]);
@@ -676,14 +696,23 @@ auto RunnerLayer::writeCapture() const -> bool {
 		OWL_INFO("FrameBench: Pick {},{} -> {}.", picks[index].x(), picks[index].y(),
 				 found ? scene::Entity{handle, m_activeScene.get()}.getName() : std::string{"none"})
 	}
-	// The window shows colours only: make the capture opaque so it reads the same in any viewer.
-	for (size_t i = 3; i < pixels.size(); i += 4) pixels[i] = 255;
-	if (!path.parent_path().empty())
-		std::filesystem::create_directories(path.parent_path());
-	if (!renderer::writeImagePng(path, m_captureTarget->getSpecification().size, pixels))
+	if (!writeCapturePng(*m_captureTarget, path))
 		return false;
 	OWL_INFO("FrameBench: Capture written to '{}'.", path.string())
 	return true;
+}
+
+auto RunnerLayer::captureScenarioFrame(const std::filesystem::path& iFile) const -> std::string {
+	if (appRenderer().getDevice().getApi() == renderer::gpu::RenderAPI::Type::Null) {
+		OWL_INFO("Scenario: Null renderer, no picture: capture '{}' skipped.", iFile.string())
+		return "";
+	}
+	if (!m_captureTarget)
+		return std::format("no capture target for '{}'", iFile.string());
+	if (!writeCapturePng(*m_captureTarget, iFile))
+		return std::format("cannot write the capture '{}'", iFile.string());
+	OWL_INFO("Scenario: Capture written to '{}'.", iFile.string())
+	return "";
 }
 
 void RunnerLayer::finishFrameBench(const bool iInterrupted) {
@@ -701,7 +730,10 @@ auto RunnerLayer::stepScenario() -> bool {
 		watchdog->onFrame(m_scenario->getStepIndex());
 	// Frames count, not seconds: finish the async work (scene transitions, texture decodes) before each one.
 	app::Application::get().getTaskScheduler().waitEmptyQueue();
-	if (!m_scenario->beginFrame(m_activeScene))
+	const ScenarioTest::CaptureSink capture = [this](const std::filesystem::path& iFile) -> std::string {
+		return captureScenarioFrame(iFile);
+	};
+	if (!m_scenario->beginFrame(m_activeScene, capture))
 		return true;
 	auto& app = app::Application::get();
 	const auto errors = core::Log::getLogBuffer().getErrorCount();

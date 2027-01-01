@@ -28,6 +28,7 @@
 #include "scene/component/components.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -63,6 +64,16 @@ struct ScenePreload::State {
 	shared<renderer::gpu::Framebuffer> target;
 	bool cancelled = false;
 	std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+	// When each stage ended: the file is parsed, the resources are built, the level is ready.
+	std::chrono::steady_clock::time_point readEnd{};
+	std::chrono::steady_clock::time_point buildEnd{};
+	std::chrono::steady_clock::time_point warmEnd{};
+	// Pipelines still pending at the last warm-up step, and the most seen; none sampled before the first step.
+	size_t pendingPipelines = 0;
+	size_t maxPendingPipelines = 0;
+	bool pipelinesSampled = false;
+	// Largest progress returned since `start`.
+	float progress = 0.f;
 };
 
 namespace {
@@ -72,6 +83,66 @@ constexpr uint32_t g_maxWarmDraws = 16;
 
 // Longest warm-up, whatever the workers still make.
 constexpr std::chrono::seconds g_maxWarmTime{30};
+
+using Clock = std::chrono::steady_clock;
+
+// Stage times and shares, in the order Reading, Building, Warming.
+using StageTimes = std::array<Clock::duration, 3>;
+using StageShares = std::array<float, 3>;
+
+// Longest share of a running stage that its time reaches before it ends.
+constexpr float g_maxTimedFraction = 0.95f;
+
+// Weights of a planet, a mesh and a texture in the Building stage.
+constexpr std::array<float, 3> g_buildWeights{20.f, 4.f, 1.f};
+
+// Part of the Warming stage given to the pipelines still pending, the rest to the draws.
+constexpr float g_pipelineWarmShare = 0.8f;
+
+// Shares of a first load: the Building stage takes the Warming share when there is no warm-up.
+auto firstLoadShares(const bool iWarmUp) -> StageShares {
+	return iWarmUp ? StageShares{0.1f, 0.6f, 0.3f} : StageShares{0.1f, 0.9f, 0.f};
+}
+
+// Shares of the stages by their times in the last complete load, the first load's ones when there is none.
+auto sharesOf(const StageTimes& iTimes, const bool iWarmUp) -> StageShares {
+	const auto total = iTimes[0] + iTimes[1] + iTimes[2];
+	if (total <= Clock::duration::zero())
+		return firstLoadShares(iWarmUp);
+	StageShares shares{};
+	for (size_t i = 0; i < shares.size(); ++i)
+		shares[i] = static_cast<float>(static_cast<double>(iTimes[i].count()) / static_cast<double>(total.count()));
+	return shares;
+}
+
+// Share of a stage done by its time: the time spent over the last one, kept below its maximum until it ends.
+auto timedFraction(const Clock::duration iElapsed, const Clock::duration iLast) -> float {
+	if (iLast <= Clock::duration::zero())
+		return 0.f;
+	const auto ratio = static_cast<double>(iElapsed.count()) / static_cast<double>(iLast.count());
+	return std::clamp(static_cast<float>(ratio), 0.f, g_maxTimedFraction);
+}
+
+// Share of the Building work done, planets, meshes and textures weighted; the whole when there is no work.
+auto buildFraction(const std::array<size_t, 3>& iDone, const std::array<size_t, 3>& iTotal) -> float {
+	double done = 0.0;
+	double total = 0.0;
+	for (size_t i = 0; i < g_buildWeights.size(); ++i) {
+		done += static_cast<double>(g_buildWeights[i]) * static_cast<double>(iDone[i]);
+		total += static_cast<double>(g_buildWeights[i]) * static_cast<double>(iTotal[i]);
+	}
+	return total > 0.0 ? static_cast<float>(done / total) : 1.f;
+}
+
+// Share of the Warming stage done: the pipelines no longer pending against the most seen, then the draws made.
+auto warmFraction(const bool iSampled, const size_t iPending, const size_t iMaxPending, const uint32_t iDraws)
+		-> float {
+	float pipelines = 0.f;
+	if (iSampled)
+		pipelines = iMaxPending == 0 ? 1.f : 1.f - static_cast<float>(iPending) / static_cast<float>(iMaxPending);
+	const float draws = std::min(1.f, static_cast<float>(iDraws) / static_cast<float>(g_maxWarmDraws));
+	return g_pipelineWarmShare * pipelines + (1.f - g_pipelineWarmShare) * draws;
+}
 
 // Number of textures of a scene still decoding on the workers, and their total.
 auto countTextures(const Scene& iScene) -> std::pair<size_t, size_t> {
@@ -135,6 +206,7 @@ void ScenePreload::build(const shared<State>& iState) {
 	state.parsed.reset();
 	state.scene = level;
 	state.stage = Stage::Building;
+	state.readEnd = std::chrono::steady_clock::now();
 	state.textureCount = countTextures(*level).second;
 	loadMeshes(iState);
 	struct Job {
@@ -216,7 +288,10 @@ void ScenePreload::stepWarmUp(renderer::Renderer& ioRenderer, const math::vec2ui
 		return;
 	auto& state = *mp_state;
 	auto& device = ioRenderer.getDevice();
-	if (device.getPendingPipelineCount() > 0)
+	state.pendingPipelines = device.getPendingPipelineCount();
+	state.maxPendingPipelines = std::max(state.maxPendingPipelines, state.pendingPipelines);
+	state.pipelinesSampled = true;
+	if (state.pendingPipelines > 0)
 		return;
 	if (!state.stack)
 		state.stack.emplace(m_stackFactory(state.scene->getEnabledRenderers()));
@@ -298,39 +373,78 @@ auto ScenePreload::getStage() const -> Stage {
 	if (!mp_state)
 		return Stage::Idle;
 	auto& state = *mp_state;
+	const auto now = Clock::now();
 	if (state.stage == Stage::Building && state.planetsBuilt >= state.planetCount &&
-		state.meshesRead >= state.meshCount && state.scene && countTextures(*state.scene).first == 0)
+		state.meshesRead >= state.meshCount && state.scene && countTextures(*state.scene).first == 0) {
 		state.stage = Stage::Warming;
+		state.buildEnd = now;
+	}
 	if (state.stage == Stage::Warming && (state.warm || !m_stackFactory)) {
 		state.stage = Stage::Ready;
-		OWL_CORE_DEBUG(
-				"ScenePreload: Level '{}' ready in {:.1f} ms.", state.sourceName,
-				std::chrono::duration<double, std::milli>{std::chrono::steady_clock::now() - state.started}.count())
+		state.warmEnd = now;
+		m_history[state.levelName] = {.reading = state.readEnd - state.started,
+									  .building = state.buildEnd - state.readEnd,
+									  .warming = state.warmEnd - state.buildEnd};
+		OWL_CORE_DEBUG("ScenePreload: Level '{}' ready in {:.1f} ms.", state.sourceName,
+					   std::chrono::duration<double, std::milli>{now - state.started}.count())
 	}
 	return state.stage;
 }
 
 auto ScenePreload::getProgress() const -> float {
-	switch (getStage()) {
-		case Stage::Idle:
-		case Stage::Failed:
+	const auto stage = getStage();
+	if (stage == Stage::Idle || stage == Stage::Failed)
+		return 0.f;
+	auto& state = *mp_state;
+	if (stage == Stage::Ready) {
+		state.progress = 1.f;
+		return state.progress;
+	}
+	const bool warmUp = static_cast<bool>(m_stackFactory);
+	const auto history = m_history.find(state.levelName);
+	StageTimes last{};
+	if (history != m_history.end())
+		last = {history->second.reading, history->second.building, history->second.warming};
+	const bool timed = std::ranges::any_of(
+			last, [](const Clock::duration iTime) -> bool { return iTime > Clock::duration::zero(); });
+	const auto shares = sharesOf(last, warmUp);
+	const auto now = Clock::now();
+	size_t current = 0;
+	float inner = 0.f;
+	switch (stage) {
 		case Stage::Reading:
-			return 0.f;
-		case Stage::Ready:
-			return 1.f;
-		case Stage::Warming:
-			return 0.9f;
+			inner = timed ? timedFraction(now - state.started, last[0]) : 0.f;
+			break;
 		case Stage::Building:
+			{
+				current = 1;
+				const auto [pending, textures] = countTextures(*state.scene);
+				inner = timed ? timedFraction(now - state.readEnd, last[1])
+							  : buildFraction({std::min(state.planetsBuilt, state.planetCount),
+											   std::min(state.meshesRead, state.meshCount), textures - pending},
+											  {state.planetCount, state.meshCount, textures});
+			}
+			break;
+		case Stage::Warming:
+			current = 2;
+			inner = timed ? timedFraction(now - state.buildEnd, last[2])
+						  : warmFraction(state.pipelinesSampled, state.pendingPipelines, state.maxPendingPipelines,
+										 state.warmDraws);
+			break;
+		case Stage::Idle:
+		case Stage::Ready:
+		case Stage::Failed:
 			break;
 	}
-	const auto& state = *mp_state;
-	// Reading and parsing count for half, the resources share the rest up to the warm-up.
-	const auto [pending, total] = countTextures(*state.scene);
-	const size_t steps = state.planetCount + state.meshCount + total;
-	if (steps == 0)
-		return 0.5f;
-	const size_t done = std::min(state.planetsBuilt, state.planetCount) + state.meshesRead + (total - pending);
-	return 0.5f + 0.4f * std::min(1.f, static_cast<float>(done) / static_cast<float>(steps));
+	float progress = 0.f;
+	for (size_t i = 0; i < shares.size(); ++i) {
+		if (i < current)
+			progress += shares[i];
+		else if (i == current)
+			progress += shares[i] * inner;
+	}
+	state.progress = std::max(state.progress, progress);
+	return state.progress;
 }
 
 auto ScenePreload::isOf(const std::string& iLevelName) const -> bool {

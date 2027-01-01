@@ -114,7 +114,7 @@ setup and tools: [MCP server](mcp.md); design: [MCP server design](design/mcp-se
 - **`play.run`** is not a command: it resolves held actions (`session::resolveActionHolds`) and plays over the next
   frames, so the dispatcher answers later (`handleDeferrable`); a stopped server or a play over 10 minutes cancels it.
 
-## Scripted headless runs (`--scenario`)
+## Scripted headless runs (`--scenario`) {#scripted-headless-runs}
 
 `OwlRunner --scenario <file.owltest>` loads a scene straight from a source project (its game settings, input map and
 string tables; Null window, renderer, sound and input) and plays steps that inject inputs and check the world, at a fixed time step. Asynchronous work is finished
@@ -124,6 +124,9 @@ ends a run that plays no frame for 120 s (times `OWL_SCRIPT_TIME_SCALE`) with co
 where it stalled, and a run that does not exit 15 s (times the same factor) after its verdict with that verdict and
 the last message logged, or the destruction of the static objects after `main`. In `test/unit/scenarios/`, a first line `# slow`
 labels the scenario `slow`: it runs in the nightly suite only.
+
+`--backend vulkan|opengl` plays the scenario in a window on a real renderer, which the `capture` steps need to write
+their picture; without it, or with `--backend null`, the run stays headless.
 
 ```yaml
 # test/unit/scenarios/platformer_walk.owltest
@@ -155,6 +158,8 @@ steps:
 |           | `joystick`: `{slot: 0, axes: {2: 1.0}, buttons: [0]}`: a raw joystick, axes and buttons by index |
 |           | `touches`: `[[x, y], [x, y]]` fingers on the touch screen, the index is the slot (up to 10)      |
 |           | `text`: characters typed on the first frame of the step, in UTF-8 (`input.get_typed_text`)       |
+|           | `wheel`: `[x, y]`, the mouse wheel offset of every frame of the step, scrolling the widget under |
+|           | the cursor                                                                                       |
 | `actions` | Hold actions of the project map (`input_actions.yml`, built-in ones otherwise) by name:          |
 |           | `{frames: 10, jump: true, move: [1, 0], zoom: 0.5}`: a button is `true`, an axis a number,       |
 |           | a vector `[x, y]`; the first binding that can produce the value is injected (gamepad axes        |
@@ -173,6 +178,9 @@ steps:
 | `macro`   | A `.owlmacro` file (relative to the scenario) replayed as one undo step                          |
 | `undo`    | Number of commands to undo                                                                       |
 | `redo`    | Number of commands to redo                                                                       |
+| `capture` | `capture: <file.png>`, the picture of the frame the step follows (the last one drawn); a         |
+|           | relative path counts from the working directory; the Null renderer has no picture, the step is   |
+|           | logged and passes                                                                                |
 
 - Inputs go through the input layer's injection (`input::Input::injectKey`, …), on any window back-end: a key held
   over two consecutive `input` steps stays held (`test/unit/scenarios/platformer_jump.owltest`), and a finger keeps where

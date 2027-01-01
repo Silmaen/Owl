@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -62,6 +63,14 @@ struct FrameBenchOptions {
 	/// When the runner started (set by `createApplication`), origin of the start-up times; epoch when unknown.
 	core::Timestep::time_point processStart;
 };
+
+/**
+ * @brief
+ *  Parse the value of a `--backend` option.
+ * @param[in] iName `vulkan`, `opengl` or `null`.
+ * @return The render API, or nothing for another name.
+ */
+[[nodiscard]] auto parseBackend(std::string_view iName) -> std::optional<renderer::gpu::RenderAPI::Type>;
 
 /**
  * @brief

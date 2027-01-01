@@ -347,6 +347,14 @@ private:
 
 	/**
 	 * @brief
+	 *  Write the capture target as the picture of a scenario `capture` step; the Null renderer has none, so it skips.
+	 * @param[in] iFile The PNG to write.
+	 * @return Empty on success, else why the step fails.
+	 */
+	[[nodiscard]] auto captureScenarioFrame(const std::filesystem::path& iFile) const -> std::string;
+
+	/**
+	 * @brief
 	 *  Read the entity of the `--pick` pixels from the picking attachment of the capture target, one pixel per frame.
 	 */
 	void samplePicks();

@@ -12,9 +12,11 @@
 #include "core/UUID.h"
 #include "math/vectors.h"
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,9 +43,9 @@ class Scene;
  * creates its entities (in the scheduler's `frame`, as any termination callback), the textures decode on the workers
  * (the async texture path, uploaded by the main thread), and the height map of every `Planet` is evaluated on a
  * worker of its own and handed to the planet, so that its first frame finds it built. `getProgress` grows from 0 to 1
- * along these steps; `isReady` tells when the level can be switched to. `LevelLoader` takes a ready (or running)
- * preload of the level it is asked for instead of loading it again, so `scene.load_scene` and `scene.transition_to`
- * switch to it at once.
+ * along these steps, evenly and never back; `isReady` tells when the level can be switched to. `LevelLoader` takes a
+ * ready (or running) preload of the level it is asked for instead of loading it again, so `scene.load_scene` and
+ * `scene.transition_to` switch to it at once.
  *
  * A host that draws (`setWarmUp`, the game runner) adds a last step: `stepWarmUp`, called in each of its frames, draws
  * the next level off screen until its graphics pipelines are created by the workers and its images are uploaded, so
@@ -126,8 +128,13 @@ public:
 
 	/**
 	 * @brief
-	 *  Get the progress of the preload.
-	 * @return 0 when idle or failed, 1 when ready, the share of the steps done in between.
+	 *  Get the progress of the preload, the largest value returned since `start`.
+	 *
+	 * A level loaded before keeps the time of each stage of its last complete load: the stages share [0, 1) by these
+	 * times and a running stage counts the time spent over its last time, at most 0.95 of its share. A first load
+	 * uses fixed shares: Reading 0.1, Building 0.6 (0.9 without warm-up), Warming 0.3; Building counts the planets
+	 * (20), meshes (4) and textures (1) built, Warming 80 % for the pipelines no longer pending and 20 % for the draws.
+	 * @return 0 when idle or failed, 1 when ready, the progress in between.
 	 */
 	[[nodiscard]] auto getProgress() const -> float;
 
@@ -211,10 +218,22 @@ private:
 	 */
 	static void loadMeshes(const shared<State>& iState);
 
+	/// Durations of the stages of one complete load.
+	struct StageDurations {
+		/// Time spent reading and parsing the file.
+		std::chrono::steady_clock::duration reading{};
+		/// Time spent creating the entities and building their resources.
+		std::chrono::steady_clock::duration building{};
+		/// Time spent drawing the level off screen.
+		std::chrono::steady_clock::duration warming{};
+	};
+
 	/// Makes the renderer stack of a level to warm up, empty without that stage.
 	StackFactory m_stackFactory;
 	/// The preload in flight.
 	shared<State> mp_state;
+	/// Stage durations of the last complete load of each level, by `levelKey`; kept across loads.
+	mutable std::map<std::string, StageDurations> m_history;
 };
 
 }// namespace owl::scene

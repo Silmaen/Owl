@@ -2462,8 +2462,11 @@ running, so the switch to it stalls no frame:
    and the images of the planet layers are decoded there; the warm-up waits for them, 30 seconds at most. The stage is
    `Warming`.
 
-`getProgress()` (Lua `scene.get_load_progress()`) is 0 while the file is read, 0.5 once the entities exist, then
-grows to 0.9 with the planets, meshes and textures built, 1 when `isReady()`. `LevelLoader::start` takes the preload of the level it
+`getProgress()` (Lua `scene.get_load_progress()`) grows from 0 to 1 evenly and never goes back, 1 when `isReady()`. A level
+loaded before is timed by the stages of its last complete load: each stage has the share of its time, and a running stage
+counts the time spent over its last time, at most 0.95 of its share. A first load takes fixed shares, Reading 0.1, Building
+0.6 (0.9 without warm-up) and Warming 0.3: Building weighs a planet 20, a mesh 4 and a texture 1, Warming gives 80 % to the
+pipelines no longer pending against the most seen and 20 % to the draws. `LevelLoader::start` takes the preload of the level it
 is asked for as it is (ready or still running) and `poll` returns it once ready, with the game state and the
 `Persistent` entities of the running level; a load of another level replaces the preload. Only one level is preloaded
 at a time. While the loader waits, the screen transition stays in its `Loading` phase

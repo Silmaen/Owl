@@ -34,6 +34,7 @@
 #include <format>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -180,6 +181,16 @@ auto jsonNumber(const std::optional<double>& iValue) -> std::string {
 
 }// namespace
 
+auto parseBackend(const std::string_view iName) -> std::optional<renderer::gpu::RenderAPI::Type> {
+	if (iName == "vulkan")
+		return renderer::gpu::RenderAPI::Type::Vulkan;
+	if (iName == "opengl")
+		return renderer::gpu::RenderAPI::Type::OpenGL;
+	if (iName == "null")
+		return renderer::gpu::RenderAPI::Type::Null;
+	return std::nullopt;
+}
+
 auto hasFrameBenchFlag(const int iArgc, char** iArgv) -> bool {
 	const std::span args(iArgv, static_cast<size_t>(std::max(iArgc, 0)));
 	return std::ranges::any_of(args, [](const char* iArg) -> bool {
@@ -253,14 +264,10 @@ auto parseFrameBenchOptions(const int iArgc, char** iArgv, const std::filesystem
 			if (!parseDouble(value, options.timeStepMs) || options.timeStepMs <= 0.0)
 				return badValue();
 		} else if (arg == "--backend") {
-			if (value == "vulkan")
-				options.backend = renderer::gpu::RenderAPI::Type::Vulkan;
-			else if (value == "opengl")
-				options.backend = renderer::gpu::RenderAPI::Type::OpenGL;
-			else if (value == "null")
-				options.backend = renderer::gpu::RenderAPI::Type::Null;
-			else
+			const auto backend = parseBackend(value);
+			if (!backend)
 				return badValue();
+			options.backend = *backend;
 		} else {
 			return unexpected<std::string>{std::format("unknown option {}", arg)};
 		}

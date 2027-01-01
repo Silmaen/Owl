@@ -14,6 +14,7 @@
 #include <input/Gamepad.h>
 #include <input/KeyCodes.h>
 #include <input/MouseCode.h>
+#include <renderer/gpu/RenderAPI.h>
 #include <scene/Entity.h>
 #include <scene/Replay.h>
 #include <scene/Scene.h>
@@ -22,6 +23,7 @@
 #include <scene/component/components.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -29,6 +31,7 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <vector>
 
 using namespace owl;
 using namespace owl::nest::runner;
@@ -109,6 +112,26 @@ steps:
 	EXPECT_EQ(steps[4].checks.front().text, std::optional<std::string>{"castle"});
 	EXPECT_EQ(steps[5].setting, "reduced_motion");
 	EXPECT_NEAR(steps[5].checks.front().number, 1.0, 1e-9);
+}
+
+TEST_F(ScenarioFile, ParsesTheWheelAndTheCaptureOfAStep) {
+	const auto scenario = ScenarioTest::load(
+			write("steps:\n  - input: {wheel: [0, -3], frames: 4}\n  - capture: shots/frame.png\n"), m_dir);
+	ASSERT_TRUE(scenario.has_value()) << scenario.error();
+	const auto& steps = scenario->getSteps();
+	ASSERT_EQ(steps.size(), 2u);
+	EXPECT_EQ(steps[0].frames, 4u);
+	EXPECT_FLOAT_EQ(steps[0].wheel.x(), 0.f);
+	EXPECT_FLOAT_EQ(steps[0].wheel.y(), -3.f);
+	EXPECT_EQ(steps[1].frames, 0u);
+	EXPECT_EQ(steps[1].capture, m_dir / "shots" / "frame.png");
+}
+
+TEST_F(ScenarioFile, RefusesAMalformedWheelOrCapture) {
+	EXPECT_FALSE(ScenarioTest::load(write("steps:\n  - input: {wheel: 3}\n")).has_value());
+	EXPECT_FALSE(ScenarioTest::load(write("steps:\n  - input: {wheel: [1, 2, 3]}\n")).has_value());
+	EXPECT_FALSE(ScenarioTest::load(write("steps:\n  - input: {wheel: [a, 2]}\n")).has_value());
+	EXPECT_FALSE(ScenarioTest::load(write("steps:\n  - capture: ''\n")).has_value());
 }
 
 TEST_F(ScenarioFile, TakesAProjectAndAssetFoldersForAFixture) {
@@ -329,4 +352,20 @@ TEST(ScenarioTest, ChecksTheReplayAndTheWorldHash) {
 	EXPECT_NE(ScenarioTest::check(hash, scn).find("world hash"), std::string::npos);
 	scn.onEndRuntime();
 	core::Log::invalidate();
+}
+
+TEST(ScenarioTest, backendOption) {
+	using Type = owl::renderer::gpu::RenderAPI::Type;
+	std::array<std::string, 5> storage{"OwlRunner", "--scenario", "a.owltest", "--backend", "opengl"};
+	std::vector<char*> argv;
+	for (auto& arg: storage) argv.push_back(arg.data());
+	const auto parse = [&argv](const int iCount) -> owl::expected<Type, std::string> {
+		return ScenarioTest::parseScenarioBackend(iCount, argv.data());
+	};
+	EXPECT_EQ(parse(5).value(), Type::OpenGL);
+	EXPECT_EQ(parse(3).value(), Type::Null);
+	EXPECT_FALSE(parse(4).has_value());
+	storage[4] = "metal";
+	argv[4] = storage[4].data();
+	EXPECT_NE(parse(5).error().find("metal"), std::string::npos);
 }
