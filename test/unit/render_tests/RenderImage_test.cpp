@@ -520,12 +520,17 @@ INSTANTIATE_TEST_SUITE_P(Skinned, RenderImage,
 						 });
 
 // An assembly of six cubes merged into one draw per material and tint, drawn from the transform of its root; eighteen
-// identical assemblies far away drawn as impostors, cards of one atlas captured from 24 directions, in one draw.
+// identical assemblies far away drawn as impostors, cards of one atlas captured from 24 directions, in one draw; five
+// cubes bare, warm, hot, sooty and frosted (`PartLook`), merged above and drawn one by one below, with the same look;
+// the plasma glow of four craft (`PlasmaGlow`): a shield and its cabin from the side, a sphere from the front, a cube
+// from behind, and a cube half hidden by a wall.
 INSTANTIATE_TEST_SUITE_P(Assembly, RenderImage,
 						 testing::Values(RenderCase{"assembly_merged", "vulkan"},
 										 RenderCase{"assembly_merged", "opengl"},
 										 RenderCase{"assembly_impostors", "vulkan", {640, 360}},
-										 RenderCase{"assembly_impostors", "opengl", {640, 360}}),
+										 RenderCase{"assembly_impostors", "opengl", {640, 360}},
+										 RenderCase{"part_looks", "vulkan"}, RenderCase{"part_looks", "opengl"},
+										 RenderCase{"plasma_glow", "vulkan"}, RenderCase{"plasma_glow", "opengl"}),
 						 [](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 							 return iInfo.param.scene + "_" + iInfo.param.backend;
 						 });

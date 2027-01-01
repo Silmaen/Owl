@@ -70,7 +70,7 @@ struct SceneUbo {
 	std::array<int32_t, 4> ids{-1, 0, 0, -1};
 	// xyz: eye, origin of the camera-relative space of the shaders; w: -1 when the projection winds faces backwards.
 	math::vec4 origin{0.f, 0.f, 0.f, 1.f};
-	// x: 1 when the draw is flat in depth (`MeshDrawParams::flatDepth`).
+	// x: 1 when the draw is flat in depth (`MeshDrawParams::flatDepth`), y: its look (`MeshDrawParams::partLook`).
 	std::array<int32_t, 4> flags{0, 0, 0, 0};
 	// Where the stars light the draw from (`MeshDrawParams::starReceiver`).
 	math::vec4 receiver{1.f, -1.f, -1.f, -1.f};
@@ -439,6 +439,7 @@ static void setDrawParams(InternalData& ioData, const math::mat4& iModel, const 
 	ioData.scene.ids[0] = iParams.entityId;
 	ioData.scene.ids[2] = ioData.shadowPass ? 1 : 0;
 	ioData.scene.flags[0] = iParams.flatDepth ? 1 : 0;
+	ioData.scene.flags[1] = static_cast<int32_t>(iParams.partLook);
 	ioData.scene.receiver = iParams.starReceiver;
 	ioData.lightBuffer->bind();
 	ioData.scene.ids[1] = gpu::Framebuffer::isLinearTargetBound() ? 1 : 0;
@@ -474,7 +475,7 @@ void Renderer3D::init() {
 	mp_data->lightShadowEntries.fill(-1.f);
 	refreshLighting(*mp_data);
 
-	const std::array<gpu::BindingDecl, 8> bindings{
+	const std::array<gpu::BindingDecl, 10> bindings{
 			gpu::BindingDecl{.binding = 0,
 							 .type = gpu::BindingType::UniformBuffer,
 							 .count = 1,
@@ -507,6 +508,14 @@ void Renderer3D::init() {
 							 .type = gpu::BindingType::CombinedImageSamplerCube,
 							 .count = mp_data->cubeSlotCount,
 							 .stages = gpu::ShaderStage::Fragment},
+			gpu::BindingDecl{.binding = g_partLookBinding,
+							 .type = gpu::BindingType::StorageBuffer,
+							 .count = 1,
+							 .stages = gpu::ShaderStage::Vertex},
+			gpu::BindingDecl{.binding = g_partBendBinding,
+							 .type = gpu::BindingType::StorageBuffer,
+							 .count = 1,
+							 .stages = gpu::ShaderStage::Vertex},
 	};
 	gpu::RendererDescriptors::declare(m_renderer.getDevice(), k_RendererKey, bindings);
 	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
@@ -1015,6 +1024,10 @@ static void bindInstances(InternalData& ioData, const MeshInstanceBuffers& iBuff
 				  static_cast<int32_t>(iBuffers.visibleBase));
 	iBuffers.instances->bind(g_instanceBinding);
 	iBuffers.visible->bind(g_visibleBinding);
+	if (iBuffers.partLooks != nullptr)
+		iBuffers.partLooks->bind(Renderer3D::g_partLookBinding);
+	if (iBuffers.partBends != nullptr)
+		iBuffers.partBends->bind(Renderer3D::g_partBendBinding);
 	bindMeshTextures(ioData, iTextures, iParams.material);
 }
 }// namespace detail_renderer3d

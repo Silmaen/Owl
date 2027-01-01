@@ -237,6 +237,34 @@ OWL_API void renderProps(scene::component::AssemblyDrawing& ioComponent);
 
 /**
  * @brief
+ *  Render a Gui for editing the forces of the air on a part: its coefficients and their curves.
+ * @param[in,out] ioComponent The component to edit.
+ */
+OWL_API void renderProps(scene::component::AeroSurface& ioComponent);
+
+/**
+ * @brief
+ *  Render a Gui for editing the heat of a part: its temperature, capacity, links and exchanges.
+ * @param[in,out] ioComponent The component to edit.
+ */
+OWL_API void renderProps(scene::component::ThermalPart& ioComponent);
+
+/**
+ * @brief
+ *  Render a Gui for editing the look heat and wear give a mesh: its glow, soot and frost.
+ * @param[in,out] ioComponent The component to edit.
+ */
+OWL_API void renderProps(scene::component::PartLook& ioComponent);
+
+/**
+ * @brief
+ *  Render a Gui for editing the glow of the air around a craft entering an atmosphere.
+ * @param[in,out] ioComponent The component to edit.
+ */
+OWL_API void renderProps(scene::component::PlasmaGlow& ioComponent);
+
+/**
+ * @brief
  *  Render a Gui for editing a star: its reference distance, radius and temperature.
  * @param ioComponent The component to edit.
  */
@@ -1062,7 +1090,8 @@ using DrawableComponents = std::tuple<
 		scene::component::IsometricObject, scene::component::PhysicBody, scene::component::PhysicJoint,
 		scene::component::WheeledVehicle, scene::component::CharacterController, scene::component::Fluid,
 		scene::component::PhysicsRegion, scene::component::Subspace, scene::component::Frame, scene::component::Decal,
-		scene::component::AssemblyDrawing, scene::component::Volume, scene::component::Player,
+		scene::component::AssemblyDrawing, scene::component::AeroSurface, scene::component::ThermalPart,
+		scene::component::PartLook, scene::component::PlasmaGlow, scene::component::Volume, scene::component::Player,
 		scene::component::Trigger, scene::component::RaycastDoor, scene::component::RaycastPushWall,
 		scene::component::EntityLink, scene::component::BackgroundTexture, scene::component::Visibility,
 		scene::component::SoundSource, scene::component::SoundListener, scene::component::ReverbZone,

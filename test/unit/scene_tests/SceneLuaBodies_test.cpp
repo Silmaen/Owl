@@ -340,6 +340,8 @@ function on_tick(dt)
     gamestate.set("same_table", again == state and 1 or 0)
     gamestate.set("gap_mm", math.floor(gap * 1000 + 0.5))
     gamestate.set("density_nil", state.density == nil and 1 or 0)
+    gamestate.set("root_vx", math.floor(state.root_vx * 1000 + 0.5))
+    gamestate.set("root_vy", math.floor(state.root_vy * 1000 + 0.5))
 end
 )");
 	Scene scn;
@@ -364,8 +366,137 @@ end
 		EXPECT_NEAR(std::abs(state.orientation.dot(expected)), 1.f, 1e-4f);
 		if (state.part != all[0]) {
 			EXPECT_NEAR((state.velocity - physics::PhysicCommand::getVelocity3D(state.part)).norm(), 0.f, 1e-4f);
+			EXPECT_NEAR((state.velocity - state.placeVelocity).norm(), 0.f, 1e-6f);
 		}
 	}
+	// The root has both velocities: at the centre of mass, and at its own place, v + w x (p - c).
+	const auto centre = physics::PhysicCommand::getCenterOfMass(all[0]);
+	const auto place = scn.getWorldTransform(all[0]).translation();
+	const auto linear = physics::PhysicCommand::getVelocity3D(all[0]);
+	const auto expected = linear + (physics::PhysicCommand::getAngularVelocity3D(all[0]) ^ (place - centre));
+	EXPECT_NEAR((states.front().velocity - linear).norm(), 0.f, 1e-5f);
+	EXPECT_NEAR((states.front().placeVelocity - expected).norm(), 0.f, 1e-3f);
+	EXPECT_GT((states.front().placeVelocity - linear).norm(), 0.1f);
+	EXPECT_NEAR(static_cast<double>(getInt(scn, "root_vx")), static_cast<double>(expected.x()) * 1000.0, 50.0);
+	EXPECT_NEAR(static_cast<double>(getInt(scn, "root_vy")), static_cast<double>(expected.y()) * 1000.0, 50.0);
+	scn.onEndRuntime();
+}
+
+TEST_F(SceneLuaBodiesTest, TheAreasAndTheHeatOfThePartsAreReadAtOnce) {
+	const auto path = writeScript("heat.lua", R"(
+local areas = nil
+local heat = nil
+local started = false
+function on_tick(dt)
+    if entity.get_name(entity_id) ~= "Hull" then
+        return
+    end
+    local parts = physics.get_parts(entity_id)
+    areas = physics.read_exposed_areas(entity_id, 0, -1, 0, areas)
+    gamestate.set("count", areas.count)
+    gamestate.set("same_table", physics.read_exposed_areas(entity_id, 0, -1, 0, areas) == areas and 1 or 0)
+    gamestate.set("hull_silhouette_pct", math.floor(areas.silhouette[1] * 100 + 0.5))
+    gamestate.set("hull_area_pct", math.floor(areas.area[1] * 100 + 0.5))
+    if not started then
+        started = true
+        physics.set_temperatures(entity_id, {500, 400, 300, 200})
+        physics.set_heat_powers(entity_id, {0, 1000})
+    end
+    heat = physics.read_temperatures(entity_id, heat)
+    gamestate.set("heat_count", heat.count)
+    gamestate.set("hull_kelvin", math.floor(heat.temperature[1] + 0.5))
+    gamestate.set("bare_kelvin", heat.temperature[3])
+    gamestate.set("power", heat.power[2])
+end
+)");
+	Scene scn;
+	scn.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	auto all = makeAssembly(scn, path);
+	scn.onStartRuntime();
+	const auto parts = physics::PhysicCommand::getAssemblyParts(all[0]);
+	ASSERT_EQ(parts.size(), 4u);
+	for (const size_t index: {size_t{0}, size_t{1}}) {
+		auto part = parts[index];
+		part.addComponent<component::ThermalPart>();
+	}
+	for (int i = 0; i < 3; ++i) scn.onUpdateRuntime(makeStep(17), false);
+	EXPECT_EQ(getInt(scn, "count"), 4);
+	EXPECT_EQ(getInt(scn, "same_table"), 1);
+	EXPECT_GT(getInt(scn, "hull_silhouette_pct"), 90);
+	EXPECT_LT(getInt(scn, "hull_area_pct"), getInt(scn, "hull_silhouette_pct"));
+	EXPECT_EQ(getInt(scn, "heat_count"), 4);
+	EXPECT_GT(getInt(scn, "hull_kelvin"), 480);
+	EXPECT_LT(getInt(scn, "hull_kelvin"), 501);
+	EXPECT_EQ(getInt(scn, "bare_kelvin"), 0);
+	EXPECT_EQ(getInt(scn, "power"), 1000);
+	scn.onEndRuntime();
+}
+
+TEST_F(SceneLuaBodiesTest, SetPartLooksWritesEveryPartAtOnce) {
+	const auto path = writeScript("looks.lua", R"(
+local calls = 0
+function on_tick(dt)
+    if entity.get_name(entity_id) ~= "Hull" then
+        return
+    end
+    calls = calls + 1
+    if calls == 1 then
+        physics.set_part_looks(entity_id, {0.5, 0, 2}, nil, {0, 0, 0.25})
+    elseif calls == 2 then
+        physics.set_part_looks(entity_id, nil, {0, 0, 1})
+    end
+end
+)");
+	Scene scn;
+	scn.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	const auto all = makeAssembly(scn, path);
+	scn.onStartRuntime();
+	const auto parts = physics::PhysicCommand::getAssemblyParts(all[0]);
+	ASSERT_EQ(parts.size(), 4u);
+	for (int i = 0; i < 4; ++i) scn.onUpdateRuntime(makeStep(17), false);
+	ASSERT_TRUE(parts[0].hasComponent<component::PartLook>());
+	EXPECT_FLOAT_EQ(parts[0].getComponent<component::PartLook>().glow, 0.5f);
+	EXPECT_FALSE(parts[1].hasComponent<component::PartLook>()) << "nothing but zeros";
+	EXPECT_FALSE(parts[3].hasComponent<component::PartLook>()) << "past the end of the lists";
+	ASSERT_TRUE(parts[2].hasComponent<component::PartLook>());
+	const auto& look = parts[2].getComponent<component::PartLook>();
+	EXPECT_FLOAT_EQ(look.glow, 1.f);
+	EXPECT_FLOAT_EQ(look.soot, 1.f);
+	EXPECT_FLOAT_EQ(look.frost, 0.25f);
+	scn.onEndRuntime();
+}
+
+TEST_F(SceneLuaBodiesTest, ReadPartLoadsGivesWhatHoldsEachPart) {
+	const auto path = writeScript("loads.lua", R"(
+local loads = nil
+function on_tick(dt)
+    if entity.get_name(entity_id) ~= "Hull" then
+        return
+    end
+    local before = loads
+    loads = physics.read_part_loads(entity_id, loads)
+    gamestate.set("count", loads.count)
+    gamestate.set("measured", loads.measured and 1 or 0)
+    gamestate.set("same_table", before == nil and 0 or before == loads and 1 or 0)
+    gamestate.set("root_parent", loads.parent[1])
+    gamestate.set("part_parent", loads.parent[2])
+    gamestate.set("pull", math.floor(loads.fx[2] * 10 + 0.5))
+    gamestate.set("size", math.floor(loads.force[2] * 10 + 0.5))
+    physics.add_force(entity_id, 4, 0, 0)
+end
+)");
+	Scene scn;
+	scn.getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	makeAssembly(scn, path);
+	scn.onStartRuntime();
+	for (int i = 0; i < 4; ++i) scn.onUpdateRuntime(makeStep(17), false);
+	EXPECT_EQ(getInt(scn, "count"), 4);
+	EXPECT_EQ(getInt(scn, "measured"), 1);
+	EXPECT_EQ(getInt(scn, "same_table"), 1);
+	EXPECT_EQ(getInt(scn, "root_parent"), 0);
+	EXPECT_EQ(getInt(scn, "part_parent"), 1);
+	EXPECT_GT(getInt(scn, "size"), 0);
+	EXPECT_EQ(getInt(scn, "pull"), 10);
 	scn.onEndRuntime();
 }
 

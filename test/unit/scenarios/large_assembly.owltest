@@ -1,7 +1,9 @@
 # The large assembly: a craft of 500 parts coasting through the air reads all its parts at once each tick (positions,
 # velocities, air density and wind at each part) and pushes them all with their drag in one call: it slows down. Its
 # static parts are drawn merged; the merge is switched off through the editor command and the edit undone. Sixteen craft
-# far away are impostors; one of them is drawn whole through the editor command, the edit undone.
+# far away are impostors; one of them is drawn whole through the editor command, the edit undone. A cold capsule flies
+# beside it: the engine slows it with the air on its shield, which hides its body, warms up alone and pushes back on its
+# link. A mast shaken by its engine carries a torque through its links, which bends its drawing and not its transforms.
 scene: ../../../engine_demo/scenes/large_assembly.owl
 steps:
   - frames: 60
@@ -18,4 +20,14 @@ steps:
   - expect: {gamestate: assembly_density_milli, greater: 1000}
   - expect: {gamestate: assembly_speed_cm, less: 1150}
   - expect: {gamestate: assembly_speed_cm, greater: 200}
+  - expect: {gamestate: capsule_shield_cm2, greater: 30000}
+  - expect: {gamestate: capsule_body_cm2, equals: 0}
+  - expect: {gamestate: capsule_speed_cm, less: 1390}
+  - expect: {gamestate: capsule_speed_cm, greater: 500}
+  - expect: {gamestate: capsule_shield_newtons, greater: 20}
+  - expect: {gamestate: capsule_shield_newtons, less: 400}
+  - expect: {gamestate: capsule_shield_kelvin, greater: 200}
+  - expect: {gamestate: capsule_body_kelvin, less: 170}
+  - expect: {gamestate: mast_torque_nm, greater: 1000}
+  - expect: {entity: MastTank9, translation.x: {less: 0.001}}
   - expect: {entity: AssemblyDish, rotation.y: {greater: 0.5}}

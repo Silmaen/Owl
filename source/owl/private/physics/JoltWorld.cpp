@@ -20,11 +20,13 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <optional>
 #include <ranges>
 #include <span>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -309,17 +311,48 @@ public:
 					  .normal = {normal.GetX(), normal.GetY(), normal.GetZ()},
 					  .speed = speed,
 					  .impulse = speed > 0.f && inverse > 0.f ? speed / inverse : 0.f};
-		const std::scoped_lock<std::mutex> lock(m_mutex);
-		m_begins.push_back(entry);
-		m_hits.push_back(hit);
+		{
+			const std::scoped_lock<std::mutex> lock(m_mutex);
+			m_begins.push_back(entry);
+			m_hits.push_back(hit);
+		}
+		keepPoints(iBodyA, iBodyB, iManifold);
+	}
+
+	void OnContactPersisted(const JPH::Body& iBodyA, const JPH::Body& iBodyB, const JPH::ContactManifold& iManifold,
+							JPH::ContactSettings& /*ioSettings*/) override {
+		keepPoints(iBodyA, iBodyB, iManifold);
 	}
 
 	void OnContactRemoved(const JPH::SubShapeIDPair& iPair) override {
-		const std::scoped_lock<std::mutex> lock(m_mutex);
-		m_ends.push_back({.bodyA = iPair.GetBody1ID().GetIndexAndSequenceNumber(),
+		const Entry entry{.bodyA = iPair.GetBody1ID().GetIndexAndSequenceNumber(),
 						  .shapeA = iPair.GetSubShapeID1().GetValue(),
 						  .bodyB = iPair.GetBody2ID().GetIndexAndSequenceNumber(),
-						  .shapeB = iPair.GetSubShapeID2().GetValue()});
+						  .shapeB = iPair.GetSubShapeID2().GetValue()};
+		const std::scoped_lock<std::mutex> lock(m_mutex);
+		m_ends.push_back(entry);
+		m_touches.erase(entry);
+	}
+
+	// The bodies whose contact points are kept; called between two steps.
+	void watch(std::vector<uint32_t> iBodies) {
+		m_watched = std::move(iBodies);
+		std::ranges::sort(m_watched);
+		m_touches.clear();
+	}
+
+	// The contact points of a watched body from its centre of mass; those not touching yet when none does.
+	[[nodiscard]] auto getArms(const uint32_t iBody) const -> std::vector<math::vec3f> {
+		std::vector<math::vec3f> touching;
+		std::vector<math::vec3f> close;
+		for (const auto& [entry, touch]: m_touches) {
+			if (entry.bodyA != iBody && entry.bodyB != iBody)
+				continue;
+			const auto& arms = entry.bodyA == iBody ? touch.armsA : touch.armsB;
+			auto& list = touch.depth > -g_TouchDistance ? touching : close;
+			list.insert(list.end(), arms.begin(), arms.end());
+		}
+		return touching.empty() ? close : touching;
 	}
 
 	[[nodiscard]] auto take() -> BodyContacts {
@@ -351,6 +384,46 @@ public:
 	}
 
 private:
+	// Points of a contact from the centre of mass of each body, and how deep they are.
+	struct Touch {
+		float depth = 0.f;
+		std::vector<math::vec3f> armsA;
+		std::vector<math::vec3f> armsB;
+	};
+
+	// Jolt serialises the calls of a pair: the last collision step wins.
+	void keepPoints(const JPH::Body& iBodyA, const JPH::Body& iBodyB, const JPH::ContactManifold& iManifold) {
+		if (m_watched.empty() || iBodyA.IsSensor() || iBodyB.IsSensor())
+			return;
+		const Entry entry{.bodyA = iBodyA.GetID().GetIndexAndSequenceNumber(),
+						  .shapeA = iManifold.mSubShapeID1.GetValue(),
+						  .bodyB = iBodyB.GetID().GetIndexAndSequenceNumber(),
+						  .shapeB = iManifold.mSubShapeID2.GetValue()};
+		if (!std::ranges::binary_search(m_watched, entry.bodyA) && !std::ranges::binary_search(m_watched, entry.bodyB))
+			return;
+		const auto collect = [&iManifold](const JPH::Body& iBody, const auto& iPoints) -> std::vector<math::vec3f> {
+			const auto base = JPH::Vec3(iManifold.mBaseOffset - iBody.GetCenterOfMassPosition());
+			std::vector<math::vec3f> arms;
+			arms.reserve(iPoints.size());
+			for (const auto& point: iPoints) {
+				const auto arm = base + point;
+				arms.emplace_back(arm.GetX(), arm.GetY(), arm.GetZ());
+			}
+			return arms;
+		};
+		Touch touch{.depth = iManifold.mPenetrationDepth,
+					.armsA = collect(iBodyA, iManifold.mRelativeContactPointsOn1),
+					.armsB = collect(iBodyB, iManifold.mRelativeContactPointsOn2)};
+		const std::scoped_lock<std::mutex> lock(m_mutex);
+		m_touches.insert_or_assign(entry, std::move(touch));
+	}
+
+	// Gap under which two colliders touch, in metres.
+	static constexpr float g_TouchDistance = 0.005f;
+	// Bodies whose contact points are kept, sorted.
+	std::vector<uint32_t> m_watched;
+	// Contact points of the watched bodies.
+	std::map<Entry, Touch> m_touches;
 	// Guards the lists against concurrent jobs.
 	std::mutex m_mutex;
 	// Where and how hard a contact began.
@@ -698,6 +771,8 @@ struct JoltWorld::Impl {
 	std::map<uint32_t, VehicleEntry> vehicles;
 	// Id of the next vehicle.
 	uint32_t nextVehicle = 1;
+	// Dynamic bodies taken out of the solver.
+	std::unordered_set<uint32_t> frozen;
 	// Characters by id, destroyed before the world.
 	std::map<uint32_t, JPH::Ref<JPH::CharacterVirtual>> characters;
 	// Id of the next character.
@@ -768,6 +843,7 @@ void JoltWorld::destroyBody(const uint32_t iBody) {
 	const auto id = toBodyId(iBody);
 	if (!bodies.IsAdded(id))
 		return;
+	mp_impl->frozen.erase(iBody);
 	std::erase_if(mp_impl->vehicles, [this, id](const auto& iEntry) -> bool {
 		if (iEntry.second.body != id)
 			return false;
@@ -886,12 +962,106 @@ auto JoltWorld::setColliderMasses(const uint32_t iBody, const std::span<const st
 	return true;
 }
 
+namespace {
+
+auto fromVec3(const JPH::Vec3& iVector) -> math::vec3f { return {iVector.GetX(), iVector.GetY(), iVector.GetZ()}; }
+
+// The colliders of an assembly and the offset of its centre of mass, null for a body with a single collider.
+auto findCompound(const JPH::Shape* iShape) -> std::pair<const JPH::CompoundShape*, JPH::Vec3> {
+	JPH::Vec3 offset = JPH::Vec3::sZero();
+	if (iShape->GetSubType() == JPH::EShapeSubType::OffsetCenterOfMass) {
+		const auto& shifted = static_cast<const JPH::OffsetCenterOfMassShape&>(*iShape);
+		offset = shifted.GetOffset();
+		iShape = shifted.GetInnerShape();
+	}
+	if (iShape->GetSubType() != JPH::EShapeSubType::StaticCompound)
+		return {nullptr, offset};
+	return {static_cast<const JPH::CompoundShape*>(iShape), offset};
+}
+
+}// namespace
+
+auto JoltWorld::readColliders(const uint32_t iBody, const std::span<const std::optional<float>> iMasses,
+							  std::vector<ColliderMass>& oColliders) const -> bool {
+	oColliders.clear();
+	const JPH::BodyLockRead lock(mp_impl->system->GetBodyLockInterfaceNoLock(), toBodyId(iBody));
+	if (!lock.Succeeded())
+		return false;
+	const JPH::Quat turn = lock.GetBody().GetRotation();
+	const auto [compound, offset] = findCompound(lock.GetBody().GetShape());
+	if (compound == nullptr || compound->GetSubShapes().size() != iMasses.size())
+		return false;
+	oColliders.reserve(iMasses.size());
+	for (size_t i = 0; i < iMasses.size(); ++i) {
+		const auto& child = compound->GetSubShapes()[i];
+		const JPH::Quat rotation = child.GetRotation();
+		const JPH::Vec3 centre = child.GetPositionCOM() - offset;
+		auto properties = child.mShape->GetMassProperties();
+		if (iMasses[i] && *iMasses[i] > 0.f)
+			properties.ScaleToMass(*iMasses[i]);
+		properties.Rotate(JPH::Mat44::sRotation(turn * rotation));
+		const auto& inertia = properties.mInertia;
+		oColliders.push_back({.mass = properties.mMass,
+							  .centre = fromVec3(turn * centre),
+							  .place = fromVec3(turn * (centre - rotation * child.mShape->GetCenterOfMass())),
+							  .inertia = {fromVec3(inertia.GetColumn3(0)), fromVec3(inertia.GetColumn3(1)),
+										  fromVec3(inertia.GetColumn3(2))}});
+	}
+	return true;
+}
+
+auto JoltWorld::getPendingLoad(const uint32_t iBody) const -> PendingLoad {
+	const JPH::BodyLockRead lock(mp_impl->system->GetBodyLockInterfaceNoLock(), toBodyId(iBody));
+	if (!lock.Succeeded() || !lock.GetBody().IsDynamic())
+		return {};
+	const auto& body = lock.GetBody();
+	return {.force = fromVec3(body.GetAccumulatedForce()),
+			.torque = fromVec3(body.GetAccumulatedTorque()),
+			.gravity = fromVec3(mp_impl->system->GetGravity() * body.GetMotionProperties()->GetGravityFactor())};
+}
+
+void JoltWorld::watchContacts(std::vector<uint32_t> iBodies) { mp_impl->contacts.watch(std::move(iBodies)); }
+
+auto JoltWorld::getContactArms(const uint32_t iBody) const -> std::vector<math::vec3f> {
+	return mp_impl->contacts.getArms(iBody);
+}
+
+auto JoltWorld::getNearestCollider(const uint32_t iBody, const math::vec3f& iArm) const -> uint32_t {
+	const JPH::BodyLockRead lock(mp_impl->system->GetBodyLockInterfaceNoLock(), toBodyId(iBody));
+	if (!lock.Succeeded())
+		return 0;
+	const auto [compound, offset] = findCompound(lock.GetBody().GetShape());
+	if (compound == nullptr)
+		return 0;
+	const JPH::Vec3 point = lock.GetBody().GetRotation().Conjugated() * JPH::Vec3(iArm.x(), iArm.y(), iArm.z());
+	uint32_t nearest = 0;
+	float best = std::numeric_limits<float>::max();
+	const auto& children = compound->GetSubShapes();
+	for (uint32_t i = 0; i < static_cast<uint32_t>(children.size()); ++i) {
+		const JPH::Vec3 place = point + offset - children[i].GetPositionCOM();
+		const JPH::Vec3 local = children[i].GetRotation().Conjugated() * place;
+		if (const float distance = children[i].mShape->GetLocalBounds().GetSqDistanceTo(local); distance < best) {
+			best = distance;
+			nearest = i;
+		}
+	}
+	return nearest;
+}
+
 auto JoltWorld::getMass(const uint32_t iBody) const -> float {
+	const JPH::BodyLockRead lock(mp_impl->system->GetBodyLockInterfaceNoLock(), toBodyId(iBody));
+	if (!lock.Succeeded() || (!lock.GetBody().IsDynamic() && !mp_impl->frozen.contains(iBody)))
+		return 0.f;
+	const float inverse = lock.GetBody().GetMotionPropertiesUnchecked()->GetInverseMassUnchecked();
+	return inverse > 0.f ? 1.f / inverse : 0.f;
+}
+
+auto JoltWorld::getLargestInverseInertia(const uint32_t iBody) const -> float {
 	const JPH::BodyLockRead lock(mp_impl->system->GetBodyLockInterfaceNoLock(), toBodyId(iBody));
 	if (!lock.Succeeded() || !lock.GetBody().IsDynamic())
 		return 0.f;
-	const float inverse = lock.GetBody().GetMotionProperties()->GetInverseMass();
-	return inverse > 0.f ? 1.f / inverse : 0.f;
+	const auto inverse = lock.GetBody().GetMotionProperties()->GetInverseInertiaDiagonal();
+	return std::max({inverse.GetX(), inverse.GetY(), inverse.GetZ()});
 }
 
 auto JoltWorld::getCenterOfMass(const uint32_t iBody) const -> math::vec3f {
@@ -1041,6 +1211,23 @@ auto JoltWorld::getSpacePose(const uint32_t iBody) const -> SpacePose {
 	JPH::Quat rotation;
 	mp_impl->bodies().GetPositionAndRotation(toBodyId(iBody), position, rotation);
 	return {.position = {position.GetX(), position.GetY(), position.GetZ()}, .rotation = fromQuat(rotation)};
+}
+
+void JoltWorld::freeze(const uint32_t iBody) {
+	if (!isDynamic(iBody))
+		return;
+	mp_impl->bodies().SetMotionType(toBodyId(iBody), JPH::EMotionType::Kinematic, JPH::EActivation::DontActivate);
+	mp_impl->frozen.insert(iBody);
+}
+
+void JoltWorld::unfreeze(const uint32_t iBody) {
+	if (mp_impl->frozen.erase(iBody) > 0)
+		mp_impl->bodies().SetMotionType(toBodyId(iBody), JPH::EMotionType::Dynamic, JPH::EActivation::Activate);
+}
+
+auto JoltWorld::isDynamic(const uint32_t iBody) const -> bool {
+	return mp_impl->bodies().IsAdded(toBodyId(iBody)) &&
+		   mp_impl->bodies().GetMotionType(toBodyId(iBody)) == JPH::EMotionType::Dynamic;
 }
 
 void JoltWorld::moveKinematic(const uint32_t iBody, const SpacePose& iPose, const float iSeconds) {
@@ -1342,46 +1529,92 @@ void JoltWorld::destroyJoint(const uint32_t iJoint) {
 	mp_impl->joints.erase(it);
 }
 
-void JoltWorld::setJointMotor(const uint32_t iJoint, const bool iEnabled, const float iSpeed) {
+namespace {
+
+// Below this difference two orders given to a motor are the same.
+constexpr float g_SameOrder = 1e-6f;
+
+auto isSameOrder(const float iFirst, const float iSecond) -> bool { return std::abs(iFirst - iSecond) < g_SameOrder; }
+
+auto linkOf(const JPH::TwoBodyConstraint& iJoint) -> JointLink {
+	const auto idOf = [](const JPH::Body* iBody) -> std::optional<uint32_t> {
+		const auto id = iBody->GetID();
+		return id.IsInvalid() ? std::nullopt : std::optional{id.GetIndexAndSequenceNumber()};
+	};
+	return {.body = idOf(iJoint.GetBody2()), .other = idOf(iJoint.GetBody1())};
+}
+
+}// namespace
+
+auto JoltWorld::getJointLink(const uint32_t iJoint) const -> JointLink {
+	const auto it = mp_impl->joints.find(iJoint);
+	return it != mp_impl->joints.end() ? linkOf(*it->second) : JointLink{};
+}
+
+auto JoltWorld::getJointLinks() const -> std::vector<JointLink> {
+	std::vector<JointLink> links;
+	links.reserve(mp_impl->joints.size());
+	for (const auto& joint: mp_impl->joints | std::views::values) links.push_back(linkOf(*joint));
+	return links;
+}
+
+auto JoltWorld::setJointMotor(const uint32_t iJoint, const bool iEnabled, const float iSpeed) -> bool {
 	const auto it = mp_impl->joints.find(iJoint);
 	if (it == mp_impl->joints.end())
-		return;
+		return false;
 	const auto state = iEnabled ? JPH::EMotorState::Velocity : JPH::EMotorState::Off;
+	bool changed = false;
 	auto* joint = it->second.GetPtr();
 	if (joint->GetSubType() == JPH::EConstraintSubType::Hinge) {
 		auto* hinge = static_cast<JPH::HingeConstraint*>(joint);
+		changed = hinge->GetMotorState() != state || !isSameOrder(hinge->GetTargetAngularVelocity(), iSpeed);
 		hinge->SetMotorState(state);
 		hinge->SetTargetAngularVelocity(iSpeed);
 	} else if (joint->GetSubType() == JPH::EConstraintSubType::Slider) {
 		auto* slider = static_cast<JPH::SliderConstraint*>(joint);
+		changed = slider->GetMotorState() != state || !isSameOrder(slider->GetTargetVelocity(), iSpeed);
 		slider->SetMotorState(state);
 		slider->SetTargetVelocity(iSpeed);
 	} else {
-		return;
+		return false;
 	}
 	mp_impl->bodies().ActivateConstraint(it->second);
+	return changed;
 }
 
-void JoltWorld::setJointTarget(const uint32_t iJoint, const float iTarget, const float iGain) {
+auto JoltWorld::setJointTarget(const uint32_t iJoint, const float iTarget, const float iGain) -> bool {
 	const auto it = mp_impl->joints.find(iJoint);
 	if (it == mp_impl->joints.end())
-		return;
+		return false;
+	// A servo already holding with the same spring has the same order when its target, kept in the limits, stays.
+	const auto isServo = [&](const JPH::EMotorState iState, const JPH::MotorSettings& iMotor) -> bool {
+		return iState == JPH::EMotorState::Position &&
+			   isSameOrder(iMotor.mSpringSettings.mFrequency, std::max(iGain, 0.01f));
+	};
+	bool changed = false;
 	const JPH::SpringSettings spring(JPH::ESpringMode::FrequencyAndDamping, std::max(iGain, 0.01f), 1.f);
 	auto* joint = it->second.GetPtr();
 	if (joint->GetSubType() == JPH::EConstraintSubType::Hinge) {
 		auto* hinge = static_cast<JPH::HingeConstraint*>(joint);
+		const float held = hinge->GetTargetAngle();
+		const bool servo = isServo(hinge->GetMotorState(), hinge->GetMotorSettings());
 		hinge->GetMotorSettings().mSpringSettings = spring;
 		hinge->SetTargetAngle(iTarget);
+		changed = !servo || !isSameOrder(held, hinge->GetTargetAngle());
 		hinge->SetMotorState(JPH::EMotorState::Position);
 	} else if (joint->GetSubType() == JPH::EConstraintSubType::Slider) {
 		auto* slider = static_cast<JPH::SliderConstraint*>(joint);
+		const float held = slider->GetTargetPosition();
+		const bool servo = isServo(slider->GetMotorState(), slider->GetMotorSettings());
 		slider->GetMotorSettings().mSpringSettings = spring;
 		slider->SetTargetPosition(iTarget);
+		changed = !servo || !isSameOrder(held, slider->GetTargetPosition());
 		slider->SetMotorState(JPH::EMotorState::Position);
 	} else {
-		return;
+		return false;
 	}
 	mp_impl->bodies().ActivateConstraint(it->second);
+	return changed;
 }
 
 auto JoltWorld::getJointPosition(const uint32_t iJoint) const -> float {
@@ -1429,6 +1662,19 @@ auto JoltWorld::getJointLoad(const uint32_t iJoint, const float iSubStepSeconds)
 		torque = (sixDof->GetTotalLambdaRotation() + sixDof->GetTotalLambdaMotorRotation()).Length();
 	}
 	return {force / iSubStepSeconds, torque / iSubStepSeconds};
+}
+
+auto JoltWorld::getJointArm(const uint32_t iJoint, const uint32_t iBody) const -> std::optional<math::vec3f> {
+	const auto it = mp_impl->joints.find(iJoint);
+	if (it == mp_impl->joints.end())
+		return std::nullopt;
+	const auto& joint = *it->second;
+	const auto id = toBodyId(iBody);
+	if (joint.GetBody1()->GetID() == id)
+		return fromVec3(joint.GetBody1()->GetRotation() * joint.GetConstraintToBody1Matrix().GetTranslation());
+	if (joint.GetBody2()->GetID() == id)
+		return fromVec3(joint.GetBody2()->GetRotation() * joint.GetConstraintToBody2Matrix().GetTranslation());
+	return std::nullopt;
 }
 
 auto JoltWorld::getJointPose(const uint32_t iJoint) const -> std::array<float, 6> {

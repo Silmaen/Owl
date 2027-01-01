@@ -9,6 +9,7 @@
 #pragma once
 
 #include "AdaptiveMusic.h"
+#include "AeroSurface.h"
 #include "AnimatedSpriteRenderer.h"
 #include "Animator.h"
 #include "AssemblyDrawing.h"
@@ -46,6 +47,7 @@
 #include "NavMeshVolume.h"
 #include "Orbit.h"
 #include "Oscillator.h"
+#include "PartLook.h"
 #include "ParticleEmitter.h"
 #include "Patrol.h"
 #include "Persistent.h"
@@ -54,6 +56,7 @@
 #include "PhysicsRegion.h"
 #include "Planet.h"
 #include "PlanetRiver.h"
+#include "PlasmaGlow.h"
 #include "Player.h"
 #include "Polyline.h"
 #include "PrefabLink.h"
@@ -79,6 +82,7 @@
 #include "Subspace.h"
 #include "Tag.h"
 #include "Text.h"
+#include "ThermalPart.h"
 #include "Tilemap.h"
 #include "Trail.h"
 #include "Transform.h"
@@ -125,21 +129,20 @@ namespace owl::scene::component {
  *  the scene files, optional, copied) is declared by the component itself (`ComponentTraits`); this list only seeds the
  *  engine entries of `scene::ComponentRegistry`, which the engine and the games use.
  */
-using EngineComponents =
-		std::tuple<ID, Tag, Transform, WorldPosition, Camera, Canvas, SpriteRenderer, AnimatedSpriteRenderer,
-				   CircleRenderer, MeshRenderer, Animator, MeshSockets, SocketAttachment, Light, Light2D, Environment,
-				   Text, Tilemap, IsometricObject, PhysicBody, PhysicJoint, Player, Trigger, EntityLink, FlyCamera,
-				   BackgroundTexture, Visibility, Hierarchy, SoundSource, SoundListener, ReverbZone, AdaptiveMusic,
-				   LuaScript, PrefabLink, RaycastDoor, RaycastPushWall, RendererTag, VoxelWorld, VoxelPlayer,
-				   LightFlicker, ParticleEmitter, Trail, Polyline, Planet, PlanetRiver, DebrisField, StreamingSource,
-				   Oscillator, Patrol, Spline, SplineFollower, WalkArea, WalkAgent, WalkBehind, NavMeshVolume, NavAgent,
-				   NavObstacle, NavLink, BehaviourTreeAgent, SteeringAgent, SequencePlayer, Drift, GravitySource, Orbit,
-				   Spin, Atmosphere, SimulationLod, FollowTarget, RenderTarget, ProceduralSky, DayNightCycle,
-				   ReflectionProbe, FirstPersonController, ShipController, Replicated, Persistent, UiButton, UiCheckbox,
-				   UiDropdown, UiImage, UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor,
-				   UiTooltip, HudMarker, UiWindow, UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle,
-				   CharacterController, Fluid, PhysicsRegion, Frame, Decal, Volume, UiTable, UiTree, Subspace,
-				   UiDragDrop, UiPlot, Star, AssemblyDrawing, UiLine, UnknownComponents>;
+using EngineComponents = std::tuple<
+		ID, Tag, Transform, WorldPosition, Camera, Canvas, SpriteRenderer, AnimatedSpriteRenderer, CircleRenderer,
+		MeshRenderer, Animator, MeshSockets, SocketAttachment, Light, Light2D, Environment, Text, Tilemap,
+		IsometricObject, PhysicBody, PhysicJoint, Player, Trigger, EntityLink, FlyCamera, BackgroundTexture, Visibility,
+		Hierarchy, SoundSource, SoundListener, ReverbZone, AdaptiveMusic, LuaScript, PrefabLink, RaycastDoor,
+		RaycastPushWall, RendererTag, VoxelWorld, VoxelPlayer, LightFlicker, ParticleEmitter, Trail, Polyline, Planet,
+		PlanetRiver, DebrisField, StreamingSource, Oscillator, Patrol, Spline, SplineFollower, WalkArea, WalkAgent,
+		WalkBehind, NavMeshVolume, NavAgent, NavObstacle, NavLink, BehaviourTreeAgent, SteeringAgent, SequencePlayer,
+		Drift, GravitySource, Orbit, Spin, Atmosphere, SimulationLod, FollowTarget, RenderTarget, ProceduralSky,
+		DayNightCycle, ReflectionProbe, FirstPersonController, ShipController, Replicated, Persistent, UiButton,
+		UiCheckbox, UiDropdown, UiImage, UiPanel, UiProgressBar, UiRect, UiSlider, UiText, UiLayout, UiToolCursor,
+		UiTooltip, HudMarker, UiWindow, UiFocus, UiScrollView, UiList, NativeScript, WheeledVehicle,
+		CharacterController, Fluid, PhysicsRegion, Frame, Decal, Volume, UiTable, UiTree, Subspace, UiDragDrop, UiPlot,
+		Star, AssemblyDrawing, UiLine, AeroSurface, ThermalPart, PartLook, PlasmaGlow, UnknownComponents>;
 
 namespace detail {
 /**

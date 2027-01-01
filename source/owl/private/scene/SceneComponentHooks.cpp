@@ -278,6 +278,22 @@ Scene::onComponentAdded<component::AssemblyDrawing>([[maybe_unused]] const Entit
 													[[maybe_unused]] component::AssemblyDrawing& ioComponent) {}
 
 template<>
+OWL_API void Scene::onComponentAdded<component::AeroSurface>([[maybe_unused]] const Entity& iEntity,
+															 [[maybe_unused]] component::AeroSurface& ioComponent) {}
+
+template<>
+OWL_API void Scene::onComponentAdded<component::ThermalPart>([[maybe_unused]] const Entity& iEntity,
+															 [[maybe_unused]] component::ThermalPart& ioComponent) {}
+
+template<>
+OWL_API void Scene::onComponentAdded<component::PartLook>([[maybe_unused]] const Entity& iEntity,
+														  [[maybe_unused]] component::PartLook& ioComponent) {}
+
+template<>
+OWL_API void Scene::onComponentAdded<component::PlasmaGlow>([[maybe_unused]] const Entity& iEntity,
+															[[maybe_unused]] component::PlasmaGlow& ioComponent) {}
+
+template<>
 OWL_API void Scene::onComponentAdded<component::Fluid>([[maybe_unused]] const Entity& iEntity,
 													   [[maybe_unused]] component::Fluid& ioComponent) {}
 

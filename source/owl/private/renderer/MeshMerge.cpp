@@ -9,9 +9,13 @@
 
 #include "renderer/MeshMerge.h"
 
+#include "math/matrixCreation.h"
+#include "math/quaternion.h"
+
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -48,7 +52,8 @@ void appendPiece(const MeshMergePiece& iPiece, MeshGeometry& ioBatch) {
 	const auto& m = iPiece.transform;
 	const auto cofactor = cofactorOf(m);
 	const bool mirrored = determinantOf(m) < 0.f;
-	const math::vec4 ids = packVertexEntityId(iPiece.entityId);
+	math::vec4 ids = packVertexEntityId(iPiece.entityId);
+	ids.z() = static_cast<float>(iPiece.part);
 	std::unordered_map<uint32_t, uint32_t> remap;
 	const uint32_t end = iPiece.firstIndex + iPiece.indexCount;
 	for (uint32_t corner = iPiece.firstIndex; corner + 2 < end; corner += 3) {
@@ -108,6 +113,19 @@ auto mergeMeshes(const std::span<const MeshMergePiece> iPieces, const uint32_t i
 	return merged;
 }
 
+auto toMatrix(const PartBend& iBend) -> math::mat4 {
+	const math::quat rotation{iBend.rotation.w(), iBend.rotation.x(), iBend.rotation.y(), iBend.rotation.z()};
+	math::mat4 matrix = math::identity<float, 4>();
+	for (size_t column = 0; column < 3; ++column) {
+		math::vec3 axis{0.f, 0.f, 0.f};
+		axis[column] = 1.f;
+		const math::vec3 turned = math::rotate(rotation, axis);
+		for (size_t row = 0; row < 3; ++row) matrix(row, column) = turned[row];
+		matrix(column, 3) = iBend.offset[column];
+	}
+	return matrix;
+}
+
 auto packVertexEntityId(const int32_t iEntityId) -> math::vec4 {
 	const auto bits = std::bit_cast<uint32_t>(iEntityId);
 	return {static_cast<float>(bits & 0xFFFFU), static_cast<float>(bits >> 16U), 0.f, 0.f};
@@ -117,6 +135,14 @@ auto unpackVertexEntityId(const math::vec4& iTileRect) -> int32_t {
 	const auto low = static_cast<uint32_t>(iTileRect.x());
 	const auto high = static_cast<uint32_t>(iTileRect.y());
 	return std::bit_cast<int32_t>(low | (high << 16U));
+}
+
+auto packPartLook(const math::vec3& iLook) -> uint32_t {
+	constexpr float levels = 1023.f;
+	const auto level = [&iLook](const size_t iAxis) -> uint32_t {
+		return static_cast<uint32_t>(std::lround(std::clamp(iLook[iAxis], 0.f, 1.f) * levels));
+	};
+	return level(0) | (level(1) << 10U) | (level(2) << 20U);
 }
 
 }// namespace owl::renderer

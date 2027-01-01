@@ -16,6 +16,8 @@
 #include "renderer/MeshMerge.h"
 #include "renderer/Renderer.h"
 #include "renderer/RendererMesh.h"
+#include "renderer/gpu/RenderDevice.h"
+#include "renderer/gpu/StorageBuffer.h"
 #include "scene/component/components.h"
 
 #include <algorithm>
@@ -23,6 +25,8 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <ranges>
+#include <span>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -40,6 +44,31 @@ auto materialsOf(const component::MeshRenderer& iMesh) -> size_t {
 	size_t hash = iMesh.materials.size();
 	for (const auto& slot: iMesh.materials) hash = hash * 31U + std::hash<const void*>{}(slot.resolved.get());
 	return hash;
+}
+
+// Writes the range of the values by part that differs from what a buffer holds, made when their count changed.
+template<typename Value>
+auto uploadChanged(const renderer::gpu::RenderDevice& iDevice, const std::vector<Value>& iValues,
+				   std::vector<Value>& ioUploaded, shared<renderer::gpu::StorageBuffer>& ioBuffer,
+				   const uint32_t iBinding) -> bool {
+	constexpr auto stride = static_cast<uint32_t>(sizeof(Value));
+	size_t first = 0;
+	size_t end = iValues.size();
+	if (!ioBuffer || ioUploaded.size() != iValues.size()) {
+		ioBuffer = renderer::gpu::StorageBuffer::createPersistent(
+				iDevice, static_cast<uint32_t>(iValues.size()) * stride, iBinding, "Renderer3D");
+		ioUploaded.resize(iValues.size());
+	} else {
+		while (first < end && iValues[first] == ioUploaded[first]) ++first;
+		while (end > first && iValues[end - 1] == ioUploaded[end - 1]) --end;
+	}
+	if (!ioBuffer || first == end)
+		return false;
+	const auto changed = std::span{iValues}.subspan(first, end - first);
+	ioBuffer->setData(changed.data(), static_cast<uint32_t>(changed.size()) * stride,
+					  static_cast<uint32_t>(first) * stride);
+	std::ranges::copy(changed, ioUploaded.begin() + static_cast<std::ptrdiff_t>(first));
+	return true;
 }
 }// namespace
 
@@ -113,6 +142,7 @@ void SceneRenderer::requestMerge(const entt::entity iRoot, MergedAssembly& ioSta
 	ioState.ready = false;
 	++ioState.generation;
 	ioState.batches.clear();
+	ioState.parts.clear();
 	std::vector<renderer::MeshMergePiece> pieces;
 	std::vector<shared<renderer::MeshResource>> meshes;
 	const auto batchOf = [&ioState](const shared<const renderer::Material>& iMaterial,
@@ -136,13 +166,16 @@ void SceneRenderer::requestMerge(const entt::entity iRoot, MergedAssembly& ioSta
 		const auto& meshRenderer = m_scene.m_registry.get<component::MeshRenderer>(member.handle);
 		const auto& submeshes = meshRenderer.mesh->getSubmeshes();
 		meshes.push_back(meshRenderer.mesh);
+		const auto part = static_cast<uint32_t>(ioState.parts.size());
+		ioState.parts.push_back(member.handle);
 		for (size_t index = 0; index < std::min(submeshes.size(), meshRenderer.materials.size()); ++index)
 			pieces.push_back({.geometry = &meshRenderer.mesh->getGeometry(),
 							  .firstIndex = submeshes[index].firstIndex,
 							  .indexCount = submeshes[index].indexCount,
 							  .transform = transform,
 							  .entityId = static_cast<int32_t>(member.handle),
-							  .batch = batchOf(meshRenderer.materials[index].resolved, meshRenderer.color)});
+							  .batch = batchOf(meshRenderer.materials[index].resolved, meshRenderer.color),
+							  .part = part});
 	}
 	const auto batchCount = static_cast<uint32_t>(ioState.batches.size());
 	// Hash of what the merge draws: identical assemblies share it, and their impostor atlas.
@@ -176,7 +209,7 @@ void SceneRenderer::requestMerge(const entt::entity iRoot, MergedAssembly& ioSta
 		build();
 }
 
-void SceneRenderer::takeMerge(MergedAssembly& ioState) {
+void SceneRenderer::takeMerge(const entt::entity iRoot, MergedAssembly& ioState) {
 	std::optional<renderer::MergedMesh> done;
 	{
 		const std::lock_guard<std::mutex> lock{ioState.inbox->mutex};
@@ -192,6 +225,67 @@ void SceneRenderer::takeMerge(MergedAssembly& ioState) {
 	for (size_t index = 0; index < ioState.mesh->getSubmeshes().size(); ++index)
 		std::ignore = ioState.mesh->getSubmeshMesh(index, false);
 	ioState.ready = true;
+	ioState.looks.clear();
+	for (size_t index = 0; index < ioState.parts.size(); ++index) {
+		const auto slot = static_cast<size_t>(entt::to_entity(ioState.parts[index]));
+		if (slot >= m_partPlaces.size())
+			m_partPlaces.resize(slot + 1);
+		m_partPlaces[slot] = {.root = iRoot, .index = static_cast<uint32_t>(index)};
+	}
+}
+
+auto SceneRenderer::getPartLook(const entt::entity iHandle) const -> uint32_t {
+	const auto& registry = m_scene.m_registry;
+	const auto* look = registry.try_get<component::PartLook>(iHandle);
+	if (look == nullptr)
+		return 0;
+	float glow = look->glow;
+	if (look->heatGlow)
+		if (const auto* thermal = registry.try_get<component::ThermalPart>(iHandle); thermal != nullptr)
+			glow = std::max(glow, look->glowAt(thermal->temperature));
+	return renderer::packPartLook({glow, look->soot, look->frost});
+}
+
+void SceneRenderer::updatePartLooks() {
+	for (auto& state: m_mergedAssemblies | std::views::values) {
+		state.looksShown = false;
+		std::ranges::fill(state.looks, 0U);
+	}
+	// The parts of an assembly mostly follow each other: its merge is looked up once.
+	auto current = m_mergedAssemblies.end();
+	for (const auto handle: m_scene.m_registry.view<const component::PartLook>()) {
+		const auto slot = static_cast<size_t>(entt::to_entity(handle));
+		const uint32_t look = getPartLook(handle);
+		if (look == 0 || slot >= m_partPlaces.size())
+			continue;
+		const auto& place = m_partPlaces[slot];
+		if (current == m_mergedAssemblies.end() || current->first != place.root)
+			current = m_mergedAssemblies.find(place.root);
+		if (current == m_mergedAssemblies.end())
+			continue;
+		auto& state = current->second;
+		if (!state.ready || place.index >= state.parts.size() || state.parts[place.index] != handle)
+			continue;
+		if (state.looks.empty())
+			state.looks.resize(state.parts.size(), 0U);
+		state.looks[place.index] = look;
+		state.looksShown = true;
+	}
+	uint32_t uploads = 0;
+	for (auto& state: m_mergedAssemblies | std::views::values)
+		if (state.looksShown && uploadPartLooks(state))
+			++uploads;
+	m_scene.m_cullingStats.partLookUploads = uploads;
+}
+
+auto SceneRenderer::uploadPartLooks(MergedAssembly& ioState) -> bool {
+	return uploadChanged(rendering().getDevice(), ioState.looks, ioState.uploadedLooks, ioState.lookBuffer,
+						 renderer::Renderer3D::g_partLookBinding);
+}
+
+auto SceneRenderer::uploadPartBends(MergedAssembly& ioState) -> bool {
+	return uploadChanged(rendering().getDevice(), ioState.bends, ioState.uploadedBends, ioState.bendBuffer,
+						 renderer::Renderer3D::g_partBendBinding);
 }
 
 void SceneRenderer::prepareMergedAssemblies() {
@@ -209,7 +303,7 @@ void SceneRenderer::prepareMergedAssemblies() {
 		if (!drawing.merge)
 			continue;
 		auto& state = m_mergedAssemblies[handle];
-		takeMerge(state);
+		takeMerge(handle, state);
 		bool current = !state.members.empty();
 		for (size_t index = 0; current && index < state.members.size(); ++index) {
 			const auto result = isMergedMemberCurrent(state.members[index], index == 0, editorMode);
@@ -220,7 +314,7 @@ void SceneRenderer::prepareMergedAssemblies() {
 		if (!current) {
 			collectMembers(handle, state, editorMode);
 			requestMerge(handle, state);
-			takeMerge(state);
+			takeMerge(handle, state);
 		}
 		if (!state.ready)
 			continue;
@@ -235,6 +329,8 @@ void SceneRenderer::prepareMergedAssemblies() {
 			m_mergedParts[slot] = 1;
 		}
 	}
+	updatePartLooks();
+	updateBends();
 }
 
 auto SceneRenderer::isMergedPart(const entt::entity iHandle) const -> bool {
@@ -246,10 +342,12 @@ void SceneRenderer::renderMergedAssemblies() {
 	uint32_t draws = 0;
 	uint32_t parts = 0;
 	for (const auto& [handle, state]: m_mergedAssemblies) {
-		if (!state.ready || !state.mesh || state.impostor)
+		// The air meets the whole craft, also when it is drawn as an impostor.
+		if (!state.ready || !state.mesh || (state.impostor && !m_flowPass))
 			continue;
 		const Entity root{handle, &m_scene};
-		if (!layerAccepts(root) || isLeftOutOfShadowPass(state))
+		if (!layerAccepts(root) || isLeftOutOfShadowPass(state) ||
+			(m_meshFilterRoot != entt::null && !m_scene.isInSubtree(handle, m_meshFilterRoot)))
 			continue;
 		const math::mat4 model = drawnWorld(root)();
 		const auto count = std::min(state.mesh->getSubmeshes().size(), state.batches.size());
@@ -258,7 +356,10 @@ void SceneRenderer::renderMergedAssemblies() {
 											  {.tint = state.batches[index].tint,
 											   .entityId = static_cast<int32_t>(handle),
 											   .material = state.batches[index].material.get(),
-											   .vertexEntityIds = true});
+											   .vertexEntityIds = true,
+											   .partLooks = state.looksShown ? state.lookBuffer.get() : nullptr,
+											   .partBends = state.bendReach > 0.f ? state.bendBuffer.get() : nullptr,
+											   .bendReach = state.bendReach});
 		draws += static_cast<uint32_t>(count);
 		parts += static_cast<uint32_t>(
 				std::ranges::count_if(state.members, [](const auto& iMember) -> bool { return iMember.merged; }));

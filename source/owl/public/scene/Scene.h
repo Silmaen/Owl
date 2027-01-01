@@ -183,6 +183,10 @@ struct DebrisField;
 struct PhysicsRegion;
 struct Subspace;
 struct AssemblyDrawing;
+struct AeroSurface;
+struct ThermalPart;
+struct PartLook;
+struct PlasmaGlow;
 struct Frame;
 struct Player;
 struct PrefabLink;
@@ -488,12 +492,18 @@ public:
 		uint32_t mergedParts = 0;
 		/// Draws of merged assembly meshes the last mesh pass queued.
 		uint32_t mergedDraws = 0;
+		/// Buffers of part looks (`PartLook`) the last frame wrote: one by merged assembly whose values changed.
+		uint32_t partLookUploads = 0;
+		/// Buffers of part bends (`AssemblyDrawing::flexibility`) the last frame wrote: one by merge that moved.
+		uint32_t partBendUploads = 0;
 		/// Assemblies drawn as impostors in the last frame.
 		uint32_t impostors = 0;
 		/// Draws of impostor cards the last mesh pass queued (one per atlas).
 		uint32_t impostorDraws = 0;
 		/// Impostor atlases of the surface objects, one per mesh (`PlanetScatterRule::impostorDistance`).
 		uint32_t scatterAtlases = 0;
+		/// Plasma glows (`PlasmaGlow`) the last view drew, `renderer::g_maxPlasmas` at most.
+		uint32_t plasmaGlows = 0;
 	};
 
 	/**
@@ -3569,6 +3579,20 @@ OWL_API void Scene::onComponentAdded<component::Subspace>(const Entity& iEntity,
 template<>
 OWL_API void Scene::onComponentAdded<component::AssemblyDrawing>(const Entity& iEntity,
 																 component::AssemblyDrawing& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::AeroSurface>(const Entity& iEntity,
+															 component::AeroSurface& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::ThermalPart>(const Entity& iEntity,
+															 component::ThermalPart& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::PartLook>(const Entity& iEntity, component::PartLook& ioComponent);
+
+template<>
+OWL_API void Scene::onComponentAdded<component::PlasmaGlow>(const Entity& iEntity, component::PlasmaGlow& ioComponent);
 /// @endcond
 
 }// namespace owl::scene

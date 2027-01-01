@@ -30,6 +30,7 @@
 #include "renderer/PlanetRelief.h"
 #include "renderer/PlanetScatter.h"
 #include "renderer/PlanetScatterCache.h"
+#include "renderer/PlasmaPass.h"
 #include "renderer/PostProcess.h"
 #include "renderer/Renderer.h"
 #include "renderer/Renderer2DLayer.h"
@@ -862,6 +863,7 @@ void SceneRenderer::renderWithStack(const renderer::Camera& iCamera) {
 	graph.addPass(
 			"scene clear", [sceneColor](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(sceneColor); },
 			[](const Graph::PassContext&) -> void {});
+	recordPlasmaPasses(graph);
 	recordLightPasses(graph);
 	recordOcclusionPasses(graph);
 	recordEnvironmentPass(graph, sceneColor);
@@ -1072,7 +1074,9 @@ auto SceneRenderer::warmUp(const Entity& iCamera, renderer::gpu::Framebuffer& iT
 			renderer::toDeviceClipSpace(rendering().getDevice(), camera, camera.getProjection() * viewRotation));
 	// As a render target: neither the temporal history nor the frame time control of the shown scene moves.
 	m_drawingRenderTarget = true;
+	m_warmingUp = true;
 	renderWithStack(camera);
+	m_warmingUp = false;
 	m_drawingRenderTarget = false;
 	ui::HudPass::render(m_scene, m_scene.m_viewportSize, false);
 	iTarget.unbind();
@@ -1414,6 +1418,7 @@ void SceneRenderer::readWorldInputs(renderer::RenderGraph::PassBuilder& ioBuilde
 	}
 	if (m_occlusionToken.isValid())
 		ioBuilder.read(m_occlusionToken);
+	for (const auto& plasma: m_plasmas) ioBuilder.read(plasma.shape);
 }
 
 void SceneRenderer::recordEditorPasses(renderer::RenderGraph& ioGraph,
@@ -1522,7 +1527,7 @@ void SceneRenderer::recordSceneBehindPass(renderer::RenderGraph& ioGraph, const 
 void SceneRenderer::recordEffectDepth(renderer::RenderGraph& ioGraph, const bool iEditorMode,
 									  const bool iSceneReaders) {
 	using Graph = renderer::RenderGraph;
-	if ((iEditorMode || !hasSoftParticles()) && !hasDecals() && !hasVolumes() && !iSceneReaders)
+	if ((iEditorMode || !hasSoftParticles()) && !hasDecals() && !hasVolumes() && m_plasmas.empty() && !iSceneReaders)
 		return;
 	// Every 3D layer drawn into one target: the effects read a copy of its depth, taken in the world passes.
 	const EffectDepth source = selectEffectDepth(iEditorMode);
@@ -1552,7 +1557,7 @@ void SceneRenderer::runStackLayer(const renderer::RenderGraph::PassContext& iCon
 	if (!stackLayer->drawsOwnEntities())
 		render();
 	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
-		queueVolumes(iContext.getTexture(m_softParticleDepth));
+		queueEffects(iContext);
 	stackLayer->onEndFrame(rendering());
 	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
 		renderDecals(iContext.getTexture(m_softParticleDepth));
@@ -1903,6 +1908,34 @@ void SceneRenderer::queueVolumes(const shared<renderer::gpu::Texture2D>& iDepth)
 	}
 }
 
+void SceneRenderer::queueEffects(const renderer::RenderGraph::PassContext& iContext) {
+	const auto depth = iContext.getTexture(m_softParticleDepth);
+	queueVolumes(depth);
+	if (m_plasmas.empty() || mp_renderCamera == nullptr)
+		return;
+	const auto* const bound = renderer::gpu::Framebuffer::getBound();
+	const math::mat4 camera = inverse(mp_renderCamera->getView());
+	auto& pass = rendering().getPlasma();
+	pass.begin({.sceneDepth = depth,
+				.relativeViewProjection = renderer::toDeviceClipSpace(
+						rendering().getDevice(), *mp_renderCamera,
+						mp_renderCamera->getProjection() * renderer::cameraRelativeView(mp_renderCamera->getView())),
+				.eye = {camera(0, 3), camera(1, 3), camera(2, 3)},
+				.frameSize = bound != nullptr ? bound->getSpecification().size : m_scene.m_viewportSize,
+				.seconds = m_frameAccessibility.reducedMotion
+								   ? 0.f
+								   : static_cast<float>(std::fmod(m_scene.m_materialSeconds, 1200.0)),
+				.steps = rendering().getQuality().clamped().volumeSteps});
+	for (const auto& draw: m_plasmas) {
+		if (isRoutedToLayer(rendering(), Entity{draw.handle, &m_scene}, m_currentLayerName, "RendererMesh"))
+			pass.queue({.look = &draw.glow->look,
+						.flow = &draw.flow,
+						.shape = iContext.getTexture(draw.shape),
+						.strength = draw.strength,
+						.entityId = static_cast<int32_t>(draw.handle)});
+	}
+}
+
 auto SceneRenderer::hasMarchedClouds(const std::string& iLayerName, const bool iEditorMode) const -> bool {
 	if (mp_renderCamera == nullptr)
 		return false;
@@ -2092,11 +2125,11 @@ void SceneRenderer::closeReducedRun(renderer::RenderGraph& ioGraph, const size_t
 	const auto& layers = rendering().getRenderStack().getLayers();
 	auto& targets = m_reducedRuns[iRun];
 	const Graph::Resource depth = Graph::getDepth(targets.color);
-	// Every pixel for a run drawn first or a sky (it has no depth), else where the run drew: the 2D behind stays sharp.
-	const bool cover =
-			!targets.overScene || std::ranges::any_of(targets.layers, [&layers](const size_t iIndex) -> bool {
-				return std::string_view{layers[iIndex]->getTypeKey()} == "RendererPlanet";
-			});
+	// Every pixel for a run drawn first, a sky or a plasma glow (no depth), else where it drew, the 2D behind sharp.
+	const bool cover = !targets.overScene || !m_plasmas.empty() ||
+					   std::ranges::any_of(targets.layers, [&layers](const size_t iIndex) -> bool {
+						   return std::string_view{layers[iIndex]->getTypeKey()} == "RendererPlanet";
+					   });
 	if (!cover) {
 		targets.blendedDepth =
 				ioGraph.createTarget("reduced blended depth", Graph::TargetFormat::Depth, getReducedSize());
@@ -2283,7 +2316,7 @@ void SceneRenderer::renderMultisampledLayer(const size_t iIndex, const renderer:
 	if (!stackLayer->drawsOwnEntities())
 		render();
 	if (m_softParticleDepth.isValid() && std::string_view{stackLayer->getTypeKey()} == "RendererMesh")
-		queueVolumes(iContext.getTexture(m_softParticleDepth));
+		queueEffects(iContext);
 	stackLayer->onEndFrame(rendering());
 	rendering().getMesh().setAfterOpaque({});
 	rendering().getPlanet().setLiquidsDeferred(false);
@@ -2912,10 +2945,12 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 			Scene::markVisible(m_scene.m_meshIndex, getCullingViewProjection(rendering().get3D().getViewProjection()),
 							   m_scene.m_meshVisible);
 	// The outline mask draws the parts of its subtree one by one, never through their merge.
-	const bool merges = m_meshFilterRoot == entt::null;
+	const bool merges = drawsMergesOf(m_meshFilterRoot);
 	for (const auto view = m_scene.m_registry.view<component::Transform, component::MeshRenderer>();
 		 const auto entity: view) {
-		if ((merges && isMergedPart(entity)) || !Scene::isMarkedVisible(m_scene.m_meshVisible, entity))
+		// The spatial index knows the place of a part before its bend: the renderer culls it from its drawn box.
+		const bool visible = Scene::isMarkedVisible(m_scene.m_meshVisible, entity) || getBentPart(entity) != nullptr;
+		if ((merges && isMergedPart(entity)) || !visible)
 			continue;
 		const Entity ent{entity, &m_scene};
 		if (!m_scene.isEffectivelyVisible(ent, iEditorMode) || !layerAccepts(ent))
@@ -2927,7 +2962,7 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 		auto& meshRenderer = view.get<component::MeshRenderer>(entity);
 		if (!meshRenderer.mesh)
 			continue;
-		const math::mat4 model = drawnWorld(ent)();
+		const math::mat4 model = drawnMeshModel(ent);
 		auto& mesh = *meshRenderer.mesh;
 		const size_t lod =
 				mesh.getLodCount() > 0
@@ -2938,6 +2973,7 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 				mesh.isSkinned() && animator != nullptr && animator->hasPose(mesh.getSkeleton()->getBoneCount());
 		const uint32_t firstMatrix = skinned ? rendering().getMesh().pushSkin(animator->skinMatrices) : 0;
 		const bool flat = isFlatInDepth(entity);
+		const uint32_t partLook = getPartLook(entity);
 		const auto submeshCount = std::min(mesh.getSubmeshes().size(), meshRenderer.materials.size());
 		for (size_t index = 0; index < submeshCount; ++index) {
 			const auto& slot = meshRenderer.materials[index];
@@ -2946,7 +2982,8 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 			const renderer::MeshDrawParams params{.tint = meshRenderer.color,
 												  .entityId = static_cast<int>(entity),
 												  .material = slot.resolved.get(),
-												  .flatDepth = flat};
+												  .flatDepth = flat,
+												  .partLook = partLook};
 			if (skinned)
 				rendering().getMesh().drawSkinnedSubmesh(mesh, index, lod, model, firstMatrix, params);
 			else
@@ -2958,8 +2995,8 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 		if (!rendering().get3D().isShadowPass())
 			renderImpostors();
 	}
-	// The scattered objects and the debris stay in the kept maps.
-	if (m_shadowCasters == ShadowCasters::Moving)
+	// The scattered objects and the debris stay in the kept maps, and are no part of a craft in a flow.
+	if (m_shadowCasters == ShadowCasters::Moving || m_flowPass)
 		return;
 	renderPlanetScatter(iEditorMode);
 	renderDebrisFields(iEditorMode);

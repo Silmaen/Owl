@@ -64,6 +64,7 @@ until `destroy(scene)`, `onEndRuntime()` or its destructor, so nothing dangles. 
 | gravityFields | `bool`      | `true`      | Feels the `GravitySource` fields; off leaves the world gravity  |
 | dragArea      | `float`     | `0`         | Drag coefficient times area, m², slowing it in an `Atmosphere`  |
 | anchor        | UUID        | `0`         | Entity a static or kinematic body rides on, 0 for none          |
+| freezeAtRest  | `bool`      | `false`     | Leaves the solver at rest on a moving ground ([Rest](#rest))    |
 | bodyId        | `uint64_t`  | `0`         | Runtime-only internal id (not serialized)                       |
 
 `bodyId` is assigned by `PhysicCommand::init()` and maps to the Jolt body of the body table.
@@ -686,6 +687,42 @@ spheres of the `bodies` (the radius of a planet, or of a central point or ball `
 `clear` and the handle of the `blocker`. `transform.read_world(ids, out, rotations)` and `scene.read_planet_ground(...)`
 read the world pose and the planet ground of a list the same way.
 
+### Loads through the links {#assembly-loads}
+
+An assembly is one rigid body: its parts never move apart. `PhysicCommand::readLoads(entity, loads)` (Lua
+`physics.read_part_loads(id, out)`) gives what its links carry: for each part, in the order of `getAssemblyParts`, the
+force and the torque the part it hangs from (`parent`: its nearest ancestor in the assembly) applies on it, in world
+axes, the torque taken at the place of the part. A script compares them with what a link can stand and calls `detach`.
+
+```lua
+loads = physics.read_part_loads(entity_id, loads)
+for i = 2, loads.count do
+    if loads.force[i] > strength then physics.detach(parts[i]) end
+end
+```
+
+The loads are those of the last step. The first call only asks for them (`measured` is false until the next step); they
+are then measured while something reads them, and for 120 steps after the last read. An assembly nobody asks about costs
+nothing. The measure walks the tree of the parts once, from the leaves to the root: a link gives its branch what it
+lacks, from the forces on its parts, to follow the acceleration and the rotation of the body. An `AssemblyDrawing` with
+a `flexibility` ([Scene](scene.md#assembly-drawing)) reads them at each frame to bend its drawing; the body stays rigid.
+
+| Source                                                                    | In the loads                                      |
+|---------------------------------------------------------------------------|---------------------------------------------------|
+| `addForce`, `addForceAtPoint`, `addTorque`, `addAssemblyForces` on a part | On that part                                      |
+| `AeroSurface`                                                             | On its part                                       |
+| Gravity, `dragArea`, buoyancy                                             | On every part by its mass: no load by themselves  |
+| Contacts, wheels on the ground, joints                                    | On the part they touch, their sum shared as below |
+| Rotation of the body                                                      | The pull toward the axis                          |
+| Impulses, velocities set by a call, characters                            | Left out                                          |
+
+The solver does not say what each contact gives. Their sum is exact, from the change of velocity over the step; it is
+shared by the smallest forces that give that sum and its torque, the joints included, without regard to friction nor to
+the fact that a contact only pushes. A contact counts for the part whose collider is nearest to it, a wheel for the
+root. A landing gear with its feet on even ground is well measured; a craft wedged between two walls is not. An impact
+counts over one step, so its load depends on the length of the step. The loads are not part of
+`PhysicCommand::saveState`.
+
 ### Large assemblies {#large-assemblies}
 
 Measured on a 200-part assembly (`AssemblyScale_test.cpp`, a 3D box of 1 x 0.5 x 0.5 m per part, release build, one
@@ -756,7 +793,12 @@ come faster. Above it the time **warps**: the ticks run at `railsTimeScale` at m
 - every awake dynamic body follows its conic arc around the `Point` or `Spherical` source whose sphere of influence
   holds it, or the parabola of the uniform pull when that pull is stronger, its rotation held;
 - a sleeping body stays where it rests;
-- a body reaching the surface (`radius`) of its source stops on it;
+- the 3D bodies joined by [joints](#joints) move as one: their mass centre follows the arc and each keeps its place
+  around it, so motors and servos keep their pose, their targets and their speed, and are given back to the solver without
+  a pull. A group joined to the world or to a body out of the solver (static, kinematic, held, asleep, frozen) keeps its
+  place from it. A body with a `GravitySource` and a 2D body still follow an arc of their own;
+- a body [frozen at rest](#rest) turns with its ground;
+- a body reaching the surface (`radius`) of its source stops on it, with the bodies it is joined to;
 - a source that moves (an orbiting moon) carries its orbiters along.
 
 The arcs are closed-form Kepler orbits (`math::propagateKepler`, `math::propagateUniform` in `math/Orbit.h`), so any
@@ -899,6 +941,71 @@ plus the wind. `PhysicCommand::getWindAt(scene, point)` and Lua `physics.get_win
 point (zero outside the air). Particles, volumes and planet clouds follow it ([Particles](particles.md),
 [Scene](scene.md#volume-component), [Planets](planets.md#planets-shells)).
 
+## Exposed areas {#exposed-areas}
+
+`PhysicCommand::readExposedAreas` (`physics.read_exposed_areas(id, dx, dy, dz, out)`) measures the area each part of an
+assembly shows along a direction: the way the wind blows, or the light of the sun goes. `area` leaves out what another
+part hides (0 behind a shield), `silhouette` is the whole outline of the part, both in square metres and in the order of
+`get_parts`.
+
+The parts are drawn on the processor in an orthographic raster of 128 x 128 pixels fitted to the assembly, so it works
+on a server too; a part is measured to about one 128th of the size of the assembly. A part has the shape of its mesh,
+else of its collider. The areas are kept until the assembly changes or the direction, rounded to a grid of about 3
+degrees in the frame of the root, turns.
+
+## Forces of the air by part {#aero-surfaces}
+
+An `AeroSurface` on a part (or a lone body) in an `Atmosphere` makes the engine compute its drag and its lift in the
+physics step. With `q` the dynamic pressure at the part, from the velocity of the assembly at its `centre`:
+
+- drag: `q` x exposed area x `drag` x `dragByAngle` x `dragByMach`, against the motion;
+- lift: `q` x `liftArea` x share of the part that is not hidden x `lift` x `liftByAngle` x `liftByMach`, across the
+  motion, towards `normal`.
+
+The angle of attack goes from -90 to 90 degrees, positive when the air comes from below `normal`. An empty curve is 1,
+an empty `liftByAngle` the flat plate `sin(2 angle)`. Fins behind the centre of mass keep a craft into the wind. The
+forces add to the `dragArea` of the body and to `physics.add_part_forces`; they never do more in a step than stop or
+turn the motion. Nothing pushes a body on rails.
+
+## Heat {#heat}
+
+A `ThermalPart` gives a part a temperature. The parts of an assembly form a graph: each conducts heat to its nearest
+parent with the component (`conductance`) and to the part `link` names (`linkConductance`). Each part also:
+
+- receives `power` watts, written by a script (`physics.set_heat_powers`);
+- exchanges heat with the air flowing against its exposed area (`airTransfer`), up to the temperature of the air stopped
+  against it: a fast flight heats a shield and not what it hides;
+- radiates to its surroundings, space or the air around (`emissivity`, `radiatingArea`).
+
+The temperatures are integrated implicitly: a step is stable at any length, and the long steps of a time warp go to the
+equilibrium. On rails the air flow is left out. `physics.read_temperatures` and `physics.set_temperatures` read and write
+the parts at once, in the order of `get_parts`. To heat panels by the sun, multiply the areas of
+`physics.read_exposed_areas` along its light by its flux. The temperatures are not part of `PhysicCommand::saveState`.
+
+### Glow, soot and frost {#part-looks}
+
+A `PartLook` ([Scene](scene.md#part-look-component)) shows the heat and the wear of a part. With `heatGlow` the part
+glows by its temperature, from `glowStart` to `glowFull`, without a script. `PhysicCommand::setPartLooks`, Lua
+`physics.set_part_looks(id, glow, soot, frost)`, writes the parts at once from arrays of values from 0 to 1, in the
+order of `get_parts`; nil (an empty list in C++) leaves a value of every part alone, and a part without the component
+gets it with its first value above 0.
+
+```lua
+local heat, frost = nil, {}
+function on_tick(dt)
+    heat = physics.read_temperatures(entity_id, heat)
+    for i = 1, heat.count do
+        frost[i] = heat.temperature[i] > 0 and math.max(0, 1 - heat.temperature[i] / 200) or 0
+    end
+    physics.set_part_looks(entity_id, nil, nil, frost)
+end
+```
+
+In the merge of an `AssemblyDrawing` the looks are one small buffer by assembly, written when a value changed: heating
+two hundred parts neither merges the assembly again nor adds a draw, where a tint does both.
+
+The air itself glows around a craft with a `PlasmaGlow` ([Scene](scene.md#plasma-glow-component)) on its root.
+
 ## Simulation Level of Detail {#simulation-lod}
 
 An entity with a `SimulationLod` ([Scene](scene.md#simulation-lod-component)) leaves the full simulation when it is far
@@ -943,6 +1050,30 @@ trigger and of the player.
 
 A teleport keeps the player's velocity ([Teleport System](scene.md#teleport-system)); the other types and the Lua
 callbacks are in [Lua Scripting](scripting.md).
+
+## Bodies at rest {#rest}
+
+On a still ground, static colliders or a planet that does not turn, a body at rest for half a second sleeps: the solver
+skips it until something touches, pushes or moves it. On a ground that moves it never sleeps: it moves as fast as the
+ground, and the moving terrain patches keep it awake.
+
+With `freezeAtRest` (*Freeze at Rest* in the inspector of a dynamic 3D body), a body that keeps its place for one second
+in the frame of its ground (3 cm and about 2 degrees), a turning or orbiting planet or an
+[anchored body](#hierarchy), leaves the solver. It rides on that ground exactly, at the velocity of its place, and keeps its
+mass and its contacts: no collision event is reported. It costs one pose a step, never slides, and a time warp leaves it
+where it stands. The bodies joined to it freeze with it, once all of them are at rest.
+`PhysicCommand::isFrozen(entity)` (Lua `physics.is_frozen(id)`) tells whether it rests, asleep on a still ground too.
+
+It goes back to the solver at the velocity of its ground, with the frozen bodies it touches or is joined to, when:
+
+- another body of the solver starts touching it (not a sensor). The first step of a hit meets a body that does not move;
+- a force, a torque or an impulse that is not zero, a velocity, a pose, a gravity scale or a mass is given to it;
+- a part joins or leaves it, or one of its joints is built, broken or given another motor order;
+- its ground goes away, or the field is switched off.
+
+The air, the fluids and the gravity do not wake it, nor do a character or a kinematic body against it. A body with a
+`WheeledVehicle`, or joined to a body that cannot freeze or to the world, stays in the solver. The frozen bodies are part
+of `PhysicCommand::saveState`.
 
 ## Physics and Hierarchy {#hierarchy}
 

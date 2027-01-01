@@ -318,6 +318,22 @@ struct MeshDrawParams {
 	 *  from the tile rect of the vertices in steps of its size (the card of an impostor).
 	 */
 	int32_t atlasTile = 0;
+	/// Glow, soot and frost over the surface, packed by `packPartLook`; 0 for none.
+	uint32_t partLook = 0;
+	/**
+	 * @brief
+	 *  Opaque instanced draws of a merge (`vertexEntityIds`): the look of each part (one `packPartLook` each) by the
+	 *  index its vertices carry, in place of `partLook`; null for none, else it lives until the meshes are drawn.
+	 */
+	gpu::StorageBuffer* partLooks = nullptr;
+	/**
+	 * @brief
+	 *  Opaque instanced draws of a merge (`vertexEntityIds`): what moves each part to its bent place (one `PartBend`
+	 *  each) by the index its vertices carry; null for none, else it lives until the meshes are drawn.
+	 */
+	gpu::StorageBuffer* partBends = nullptr;
+	/// Farthest a vertex moves with `partBends`, in world units: the culling box grows by it.
+	float bendReach = 0.f;
 };
 
 /**
@@ -331,9 +347,10 @@ struct MeshInstance {
 	math::vec4 tint{1.f, 1.f, 1.f, 1.f};
 	/**
 	 * @brief
-	 *  x: entity id written for picking (`-1` for none); y: 1 when flat in depth (`MeshDrawParams::flatDepth`); z: 1
-	 *  when the vertices carry their entity id (`MeshDrawParams::vertexEntityIds`); w: tile of the atlas
-	 *  (`MeshDrawParams::atlasTile`).
+	 *  x: entity id written for picking (`-1` for none); y: bit 0 set when flat in depth (`MeshDrawParams::flatDepth`),
+	 *  the look from bit 1 (`MeshDrawParams::partLook`); z: 1 when the vertices carry their entity id
+	 *  (`MeshDrawParams::vertexEntityIds`), 2 when they read their look too (`MeshDrawParams::partLooks`), plus 4 when
+	 *  they read their bend (`MeshDrawParams::partBends`); w: tile of the atlas (`MeshDrawParams::atlasTile`).
 	 */
 	std::array<int32_t, 4> ids{-1, 0, 0, 0};
 };
@@ -349,6 +366,10 @@ struct MeshInstanceBuffers {
 	shared<gpu::StorageBuffer> visible;
 	/// First entry of the draw in `visible`.
 	uint32_t visibleBase = 0;
+	/// Looks of the parts of a merge (`MeshDrawParams::partLooks`), null for none.
+	gpu::StorageBuffer* partLooks = nullptr;
+	/// Bends of the parts of a merge (`MeshDrawParams::partBends`), null for none.
+	gpu::StorageBuffer* partBends = nullptr;
 };
 
 /**
@@ -670,6 +691,12 @@ public:
 
 	/// Storage binding of the skin palette, shared with the instance list (a skinned draw is never instanced).
 	static constexpr uint32_t g_skinBinding = 5;
+
+	/// Storage binding of the looks of the parts of a merge (`MeshDrawParams::partLooks`).
+	static constexpr uint32_t g_partLookBinding = 8;
+
+	/// Storage binding of the bends of the parts of a merge (`MeshDrawParams::partBends`).
+	static constexpr uint32_t g_partBendBinding = 9;
 
 	/**
 	 * @brief

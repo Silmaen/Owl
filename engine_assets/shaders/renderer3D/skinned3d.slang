@@ -46,6 +46,7 @@ VertexOutput vertexMain(VertexInput input) {
 	float4x4 model = gScene.model;
 	output.frag.tint = gScene.tint;
 	output.frag.entityId = gScene.ids.x;
+	output.frag.partLook = uint(gScene.flags.y);
 	float3 worldNormal = normalize(mul((float3x3) model, normal));
 	float2 uv = input.tileRect.xy + input.uv * input.tileRect.zw;
 	float3 position = offsetVertex(relativePosition(model, skinned.xyz), worldNormal, uv);

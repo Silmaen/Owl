@@ -120,6 +120,11 @@ public:
 	 * entity, kinematic at the velocity of its point, keeping the place it had in its frame at the first step.
 	 */
 	core::UUID anchor{0};
+	/**
+	 * A dynamic 3D body at rest on a ground that moves (a turning planet, an anchored body) leaves the solver and rides
+	 * on that ground, until something touches, pushes or calls it: a landed craft then costs nothing and never slides.
+	 */
+	bool freezeAtRest = false;
 };
 
 }// namespace owl::scene

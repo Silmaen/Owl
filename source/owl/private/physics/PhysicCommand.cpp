@@ -7,6 +7,10 @@
  */
 #include "owlpch.h"
 
+#include "AeroForces.h"
+#include "AssemblyExposure.h"
+#include "AssemblyHeat.h"
+#include "AssemblyLoads.h"
 #include "CellRects.h"
 #include "GravityField.h"
 #include "JoltWorld.h"
@@ -40,6 +44,7 @@
 #include <set>
 #include <span>
 #include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -65,6 +70,17 @@ inline void logNotInitialized(const char* iFunc) {
 }
 
 inline void logNullEntity(const char* iFunc) { OWL_CORE_WARN("Physics: {} called with a null entity, ignored.", iFunc) }
+
+auto conjugate(const math::vec4f& iRotation) -> math::vec4f {
+	return {-iRotation.x(), -iRotation.y(), -iRotation.z(), iRotation.w()};
+}
+
+// A vector turned by a unit quaternion (x, y, z, w).
+auto rotate(const math::vec4f& iRotation, const math::vec3f& iVector) -> math::vec3f {
+	const math::vec3f axis{iRotation.x(), iRotation.y(), iRotation.z()};
+	const math::vec3f twice = (axis ^ iVector) * 2.f;
+	return iVector + twice * iRotation.w() + (axis ^ twice);
+}
 
 // World transform of the parent of an entity, nothing for a root or an unknown parent.
 auto findParentWorld(scene::Scene& ioScene, const entt::entity iEntity) -> std::optional<math::Transform> {
@@ -136,6 +152,7 @@ public:
 	// Jolt drops the contacts of a body that falls asleep: they stay, dormant, until it wakes up elsewhere.
 	void collectContactEvents() {
 		const auto [begins, hits, ends] = jolt->takeContacts();
+		std::vector<uint32_t> touched;
 		for (const auto& hit: hits) {
 			const auto pair = pairKey(hit.contact);
 			if (!pair || isSensorContact(hit.contact))
@@ -160,14 +177,17 @@ public:
 			if (!pair)
 				continue;
 			contacts.emplace(contact, TrackedContact{.pair = *pair});
-			if (++touching[ordered(*pair)] == 1)
+			if (++touching[ordered(*pair)] == 1) {
 				reportBegin(*pair, isSensorContact(contact));
+				if (!rests.empty() && !isSensorContact(contact))
+					touched.insert(touched.end(), {contact.bodyA, contact.bodyB});
+			}
 		}
 		for (const auto& contact: ends) {
 			const auto it = contacts.find(contact);
 			if (it == contacts.end())
 				continue;
-			if (!jolt->isAwake(contact.bodyA) && !jolt->isAwake(contact.bodyB)) {
+			if ((!jolt->isAwake(contact.bodyA) && !jolt->isAwake(contact.bodyB)) || isRiding(contact)) {
 				it->second = {.pair = it->second.pair, .dormant = true, .awakeSteps = 0};
 				linkDormant(contact);
 				continue;
@@ -182,13 +202,20 @@ public:
 		std::vector<BodyContact> ended;
 		for (const auto& contact: waking) {
 			const auto tracked = contacts.find(contact);
-			if (tracked != contacts.end() && (jolt->isAwake(contact.bodyA) || jolt->isAwake(contact.bodyB)) &&
-				++tracked->second.awakeSteps >= 2)
+			if (tracked != contacts.end() && !isRiding(contact) &&
+				(jolt->isAwake(contact.bodyA) || jolt->isAwake(contact.bodyB)) && ++tracked->second.awakeSteps >= 2)
 				ended.push_back(contact);
 		}
 		for (const auto& contact: ended)
 			if (const auto it = contacts.find(contact); it != contacts.end())
 				removeContact(it);
+		for (const uint32_t body: touched) disturb(body);
+	}
+
+	// A frozen body keeps touching, without the solver, the ground it rides on.
+	[[nodiscard]] auto isRiding(const BodyContact& iContact) const -> bool {
+		return (isFrozen(iContact.bodyA) || isFrozen(iContact.bodyB)) && !jolt->isDynamic(iContact.bodyA) &&
+			   !jolt->isDynamic(iContact.bodyB);
 	}
 
 	// A sleeping contact is listed under both its bodies, to be found again when either one wakes up.
@@ -345,11 +372,13 @@ public:
 
 	// A body in space moves by the whole shift, a body of the plane in (x, y) only: its Jolt z stays the plane's.
 	void shiftOrigin(const math::vec3f& iShift) {
+		const auto unmoved = unmovedMembers();
 		jolt->shiftCharacters(iShift);
 		const math::vec2f planeShift{iShift.x(), iShift.y()};
 		const math::vec3f flatShift{iShift.x(), iShift.y(), 0.f};
 		for (const auto body: bodies | std::views::values)
 			jolt->shiftQuietly(body, spaceBodies.contains(body) ? iShift : flatShift);
+		rereadGroups(unmoved);
 		for (auto& tracked: synced) {
 			tracked.previous.position -= planeShift;
 			tracked.current.position -= planeShift;
@@ -661,6 +690,7 @@ public:
 		registry.get<scene::component::WorldPosition>(iEntity).position = position;
 		ioScene.syncWorldPositions();
 		iFrom.release(sbody.bodyId);
+		iFrom.forgetAssembly(iEntity);
 		if (iTo.regionId == 0)
 			regionOf.erase(iEntity);
 		else
@@ -847,6 +877,258 @@ public:
 		}
 	}
 
+	// A body at rest on a ground that moves (`SceneBody::freezeAtRest`), watched or frozen.
+	struct GroundRest {
+		// Planet or anchor whose frame the ground turns with.
+		core::UUID ground{0};
+		// Place and rotation in that frame.
+		math::vec3d local{0.0, 0.0, 0.0};
+		math::vec4f rotation{0.f, 0.f, 0.f, 1.f};
+		// Steps at that place.
+		uint32_t steps = 0;
+		// Out of the solver, moved with the ground.
+		bool frozen = false;
+		// Frozen for its own field, not for a body it is joined to.
+		bool asking = false;
+	};
+
+	// Time at the same place before a body freezes, in seconds, and how far it may stir meanwhile (metres, half turn).
+	static constexpr double g_restSeconds = 1.0;
+	static constexpr double g_restShift = 0.03;
+	static constexpr float g_restTurn = 0.015f;
+
+	[[nodiscard]] auto isFrozen(const uint32_t iBody) const -> bool {
+		const auto it = rests.find(iBody);
+		return it != rests.end() && it->second.frozen;
+	}
+
+	// Something acts on a body: it is not at rest, and a frozen one goes back to the solver with all it holds.
+	void disturb(const uint32_t iBody) {
+		const auto it = rests.find(iBody);
+		if (it == rests.end())
+			return;
+		it->second.steps = 0;
+		if (!std::exchange(it->second.frozen, false))
+			return;
+		std::vector<uint32_t> group{iBody};
+		const auto thaw = [&](const uint32_t iOther) -> void {
+			const auto other = rests.find(iOther);
+			if (other == rests.end() || !std::exchange(other->second.frozen, false))
+				return;
+			other->second.steps = 0;
+			group.push_back(iOther);
+		};
+		const auto links = jolt->getJointLinks();
+		// The group grows while it is walked.
+		size_t next = 0;
+		while (next < group.size()) {
+			const uint32_t body = group[next++];
+			for (const auto& link: links) {
+				if (link.body == body && link.other)
+					thaw(*link.other);
+				if (link.other == body && link.body)
+					thaw(*link.body);
+			}
+			// Its contacts begin again in the solver, or end.
+			const auto [first, last] = dormantByBody.equal_range(body);
+			for (auto entry = first; entry != last; ++entry) {
+				const auto& contact = entry->second;
+				waking.insert(contact);
+				if (const auto tracked = contacts.find(contact); tracked != contacts.end())
+					tracked->second.awakeSteps = 0;
+				thaw(contact.bodyA == body ? contact.bodyB : contact.bodyA);
+			}
+		}
+		for (const uint32_t body: group) jolt->unfreeze(body);
+	}
+
+	// A body goes away: what was frozen with it or on it goes back to the solver.
+	void disturbAround(const uint32_t iBody) {
+		if (rests.empty())
+			return;
+		disturb(iBody);
+		std::vector<uint32_t> resting;
+		const auto [first, last] = dormantByBody.equal_range(iBody);
+		for (auto entry = first; entry != last; ++entry)
+			resting.push_back(entry->second.bodyA == iBody ? entry->second.bodyB : entry->second.bodyA);
+		for (const uint32_t body: resting) disturb(body);
+	}
+
+	// Both bodies of a joint are disturbed: it was built, broken or driven.
+	void disturbJoint(const uint32_t iJoint) {
+		if (rests.empty())
+			return;
+		const auto [body, other] = jolt->getJointLink(iJoint);
+		if (body)
+			disturb(*body);
+		if (other)
+			disturb(*other);
+	}
+
+	// The frozen bodies move with their ground; during a time warp, at once to where it stands.
+	void rideGround(scene::Scene& ioScene, const double iSeconds, const bool iWarped) {
+		if (rests.empty())
+			return;
+		std::vector<uint32_t> left;
+		for (const auto& [body, rest]: rests) {
+			if (!rest.frozen)
+				continue;
+			const scene::Entity ground = ioScene.findEntityByUUID(rest.ground);
+			const scene::Entity entity = ioScene.findEntityByUUID(ownerOf(body).value_or(core::UUID{0}));
+			if (!ground || !entity ||
+				(rest.asking && !entity.getComponent<scene::component::PhysicBody>().body.freezeAtRest)) {
+				left.push_back(body);
+				continue;
+			}
+			const auto frame = scene::component::getPlanetFrame(ioScene, ground);
+			const SpacePose target{.position = toFloat(frame.toWorld(rest.local) - originOf(ioScene)),
+								   .rotation = multiply(frameRotation(frame), rest.rotation)};
+			if (!iWarped) {
+				jolt->moveKinematic(body, target, static_cast<float>(iSeconds));
+				continue;
+			}
+			jolt->setSpacePose(body, target);
+			const math::vec3d centre = toWorld(ioScene, jolt->getCenterOfMass(body));
+			jolt->setSpaceVelocity(body, toFloat(scene::component::getCarriedVelocity(ioScene, ground, centre)));
+			if (ground.hasComponent<scene::component::Spin>())
+				jolt->setSpaceAngularVelocity(
+						body, toFloat(ground.getComponent<scene::component::Spin>().getAngularVelocity()));
+		}
+		for (const uint32_t body: left) disturb(body);
+	}
+
+	// The entity whose frame a body out of the solver moves with: a planet, an anchor, the ground of a frozen body.
+	[[nodiscard]] auto groundUnder(const scene::Scene& iScene, const uint32_t iBody) const -> core::UUID {
+		if (const auto it = rests.find(iBody); it != rests.end() && it->second.frozen)
+			return it->second.ground;
+		const auto owner = ownerOf(iBody);
+		const scene::Entity entity = owner ? iScene.findEntityByUUID(*owner) : scene::Entity{};
+		if (!entity || jolt->isDynamic(iBody))
+			return core::UUID{0};
+		if (entity.hasComponent<scene::component::Planet>())
+			return *owner;
+		return entity.hasComponent<scene::component::PhysicBody>()
+					   ? entity.getComponent<scene::component::PhysicBody>().body.anchor
+					   : core::UUID{0};
+	}
+
+	// Bodies joined together and the ground one of them rests on; no ground when they cannot freeze.
+	struct RestGroup {
+		std::vector<uint32_t> bodies;
+		core::UUID ground{0};
+	};
+
+	[[nodiscard]] auto gatherRestGroup(const scene::Scene& iScene, const uint32_t iBody,
+									   const std::set<uint32_t>& iFree, const std::vector<JointLink>& iLinks) const
+			-> RestGroup {
+		RestGroup group{.bodies = {iBody}};
+		bool blocked = false;
+		const auto join = [&](const std::optional<uint32_t>& iOther) -> void {
+			if (iOther && std::ranges::contains(group.bodies, *iOther))
+				return;
+			if (iOther && iFree.contains(*iOther)) {
+				group.bodies.push_back(*iOther);
+				return;
+			}
+			const core::UUID ground = iOther ? groundUnder(iScene, *iOther) : core::UUID{0};
+			blocked = blocked || ground == core::UUID{0};
+			if (group.ground == core::UUID{0})
+				group.ground = ground;
+		};
+		// The group grows while it is walked.
+		size_t next = 0;
+		while (next < group.bodies.size()) {
+			const uint32_t body = group.bodies[next++];
+			for (const auto& link: iLinks) {
+				if (link.body == body)
+					join(link.other);
+				else if (link.other == body)
+					join(link.body);
+			}
+		}
+		if (blocked) {
+			group.ground = core::UUID{0};
+			return group;
+		}
+		for (const auto& [contact, tracked]: contacts) {
+			if (group.ground != core::UUID{0})
+				break;
+			if (isSensorContact(contact))
+				continue;
+			if (std::ranges::contains(group.bodies, contact.bodyA))
+				group.ground = groundUnder(iScene, contact.bodyB);
+			else if (std::ranges::contains(group.bodies, contact.bodyB))
+				group.ground = groundUnder(iScene, contact.bodyA);
+		}
+		return group;
+	}
+
+	// Steps a body has kept its place in the frame of its ground.
+	auto watchRest(const scene::Scene& iScene, const uint32_t iBody, const core::UUID iGround,
+				   const scene::component::PlanetFrame& iFrame) -> uint32_t {
+		const auto pose = jolt->getSpacePose(iBody);
+		const math::vec3d local = iFrame.toLocal(toWorld(iScene, pose.position));
+		const math::vec4f rotation = multiply(conjugate(frameRotation(iFrame)), pose.rotation);
+		auto& rest = rests[iBody];
+		const math::vec4f turn = multiply(conjugate(rest.rotation), rotation);
+		const bool same = rest.ground == iGround && (local - rest.local).norm() <= g_restShift &&
+						  math::vec3f{turn.x(), turn.y(), turn.z()}.norm() <= g_restTurn;
+		if (same)
+			return ++rest.steps;
+		rest = {.ground = iGround, .local = local, .rotation = rotation};
+		return 0;
+	}
+
+	// After a step, the bodies that ask for it and rest on a ground that moves leave the solver, with those they hold.
+	void judgeRests(scene::Scene& ioScene, const double iStepSeconds) {
+		std::vector<uint32_t> asking;
+		const auto& registry = scene::RegistryAccess::get(ioScene);
+		for (const auto& tracked: synced)
+			if (tracked.space && registry.get<scene::component::PhysicBody>(tracked.entity).body.freezeAtRest &&
+				isFree(ioScene, tracked) != nullptr)
+				asking.push_back(tracked.body);
+		std::set<uint32_t> judged;
+		if (!asking.empty()) {
+			std::set<uint32_t> free;
+			for (const auto& tracked: synced)
+				if (tracked.space && isFree(ioScene, tracked) != nullptr)
+					free.insert(tracked.body);
+			// The wheels of a vehicle need the solver.
+			for (const auto entity: vehicles | std::views::values)
+				if (const auto body = bodyOf(ioScene, entity); body)
+					free.erase(*body);
+			const auto links = jolt->getJointLinks();
+			for (const uint32_t body: asking) {
+				if (!free.contains(body) || judged.contains(body))
+					continue;
+				const auto group = gatherRestGroup(ioScene, body, free, links);
+				const scene::Entity ground = ioScene.findEntityByUUID(group.ground);
+				if (group.ground == core::UUID{0} || !ground)
+					continue;
+				judged.insert(group.bodies.begin(), group.bodies.end());
+				const auto frame = scene::component::getPlanetFrame(ioScene, ground);
+				uint32_t steps = std::numeric_limits<uint32_t>::max();
+				for (const uint32_t member: group.bodies)
+					steps = std::min(steps, watchRest(ioScene, member, group.ground, frame));
+				if (static_cast<double>(steps) * iStepSeconds < g_restSeconds)
+					continue;
+				for (const uint32_t member: group.bodies) {
+					const auto pose = jolt->getSpacePose(member);
+					rests[member] = {.ground = group.ground,
+									 .local = frame.toLocal(toWorld(ioScene, pose.position)),
+									 .rotation = multiply(conjugate(frameRotation(frame)), pose.rotation),
+									 .steps = steps,
+									 .frozen = true,
+									 .asking = std::ranges::contains(asking, member)};
+					jolt->freeze(member);
+				}
+			}
+		}
+		std::erase_if(rests, [&judged](const auto& iEntry) -> bool {
+			return !iEntry.second.frozen && !judged.contains(iEntry.first);
+		});
+	}
+
 	// Margin added to the reach of a body asking for terrain patches, in metres.
 	static constexpr float g_patchMargin = 0.5f;
 
@@ -873,6 +1155,7 @@ public:
 		if (ioBodyId == 0)
 			return;
 		if (const auto it = bodies.find(ioBodyId); it != bodies.end()) {
+			disturbAround(it->second);
 			if (const auto owner = bodyOwners.find(it->second); owner != bodyOwners.end()) {
 				const bool sensor = sensorBodies.erase(it->second) > 0;
 				if (sensor)
@@ -881,6 +1164,7 @@ public:
 				bodyOwners.erase(owner);
 			}
 			heldBodies.erase(it->second);
+			rests.erase(it->second);
 			spaceBodies.erase(it->second);
 			jolt->destroyBody(it->second);
 			bodies.erase(it);
@@ -1091,6 +1375,7 @@ public:
 		const auto body = find(root.getComponent<scene::component::PhysicBody>().body.bodyId);
 		if (!body)
 			return;
+		disturb(*body);
 		BodyDescription description = describe(ioScene, root);
 		localise(ioScene, root, description);
 		description.mass = massOverride(iRoot);
@@ -1115,6 +1400,8 @@ public:
 			}
 		}
 		std::ignore = jolt->setShape(*body, description);
+		if (const auto watch = loadWatches.find(iRoot); watch != loadWatches.end())
+			watch->second.measured = false;
 	}
 
 	// The masses of a root's colliders set on its body without building them again; false when it needs a rebuild.
@@ -1152,6 +1439,7 @@ public:
 				++it;
 				continue;
 			}
+			disturbJoint(it->first);
 			jolt->destroyJoint(it->first);
 			sjoint.jointId = 0;
 			jointBreaks.push_back({.entity = scene::Entity{it->second, &ioScene}.getUUID(),
@@ -1300,6 +1588,7 @@ public:
 		if (!id)
 			return JointBuild::Failed;
 		ioJoint.joint.jointId = *id;
+		disturbJoint(*id);
 		if (sjoint.breakForce > 0.f || sjoint.breakTorque > 0.f)
 			breakableJoints[*id] = static_cast<entt::entity>(iEntity);
 		return JointBuild::Built;
@@ -1341,6 +1630,7 @@ public:
 		auto& jointId = ioRegistry.get<scene::component::PhysicJoint>(iEntity).joint.jointId;
 		if (jointId != 0) {
 			breakableJoints.erase(static_cast<uint32_t>(jointId));
+			disturbJoint(static_cast<uint32_t>(jointId));
 			jolt->destroyJoint(static_cast<uint32_t>(std::exchange(jointId, 0)));
 		}
 	}
@@ -1429,6 +1719,8 @@ public:
 						wheel.braked ? vehicle.brakeTorque * wheel.brakeShare : 0.f);
 			}
 			jolt->driveVehicle(id, vehicle.throttle, vehicle.steering, vehicle.brake, gravity * sbody.gravityScale);
+			if (const auto watch = loadWatches.find(entity); watch != loadWatches.end())
+				watch->second.drivenGravity = gravity * sbody.gravityScale;
 		}
 	}
 
@@ -1801,6 +2093,7 @@ public:
 	void removeBody(entt::registry& ioRegistry, const entt::entity iEntity) {
 		std::erase(pendingBodies, iEntity);
 		partMass.erase(iEntity);
+		forgetAssembly(iEntity);
 		if (const auto it = partRoot.find(iEntity); it != partRoot.end()) {
 			// A part leaving: its root's collider is rebuilt on the next step.
 			auto& parts = partsOf[it->second];
@@ -1892,11 +2185,11 @@ public:
 				fieldSources);
 	}
 
-	// A dynamic body Owl simulates: awake, not held by the simulation level of detail.
+	// A dynamic body Owl simulates: awake, not frozen on its ground nor held by the simulation level of detail.
 	[[nodiscard]] auto isFree(const scene::Scene& iScene, const SyncedBody& iTracked) const -> const scene::SceneBody* {
 		const auto& sbody = scene::RegistryAccess::get(iScene).get<scene::component::PhysicBody>(iTracked.entity).body;
 		if (sbody.type != scene::SceneBody::BodyType::Dynamic || heldBodies.contains(iTracked.body) ||
-			!jolt->isAwake(iTracked.body))
+			isFrozen(iTracked.body) || !jolt->isAwake(iTracked.body))
 			return nullptr;
 		return &sbody;
 	}
@@ -2060,6 +2353,381 @@ public:
 		}
 	}
 
+	// Drops what is kept about the shape and the heat of an assembly.
+	void forgetAssembly(const entt::entity iRoot) {
+		exposures.erase(iRoot);
+		heats.erase(iRoot);
+		loadWatches.erase(iRoot);
+	}
+
+	// The parts merged into a body, none for a lone one.
+	[[nodiscard]] auto mergedParts(const entt::entity iRoot) const -> std::span<const entt::entity> {
+		const auto it = partsOf.find(iRoot);
+		return it != partsOf.end() ? std::span<const entt::entity>{it->second} : std::span<const entt::entity>{};
+	}
+
+	// The shape of an assembly as it is now.
+	auto exposureOf(const scene::Scene& iScene, const entt::entity iRoot) -> AssemblyExposure& {
+		auto& exposure = exposures[iRoot];
+		exposure.update(iScene, iRoot, mergedParts(iRoot));
+		return exposure;
+	}
+
+	// The areas the parts of an assembly show along a world direction; along its own X axis without one.
+	auto areasAlong(const scene::Scene& iScene, AssemblyExposure& ioExposure, const uint32_t iBody,
+					const math::vec3d& iDirection) -> std::span<const PartArea> {
+		const double length = iDirection.norm();
+		const auto frame = rotationFrame(jolt->getSpacePose(iBody).rotation);
+		const math::vec3d local =
+				length > g_stillAir ? frame.toLocalDirection(iDirection / length) : math::vec3d{1.0, 0.0, 0.0};
+		return ioExposure.getAreas(local, exposureRaster, iScene.getTaskScheduler());
+	}
+
+	// The air around a body in the gathered atmospheres, none outside them.
+	[[nodiscard]] auto airAround(const scene::Scene& iScene, const uint32_t iBody) const -> std::optional<BodyAir> {
+		const math::vec3d point = toWorld(iScene, jolt->getCenterOfMass(iBody));
+		const auto found = airAt(airSources, point);
+		if (!found)
+			return std::nullopt;
+		const auto& source = airSources[found->first];
+		return BodyAir{.source = found->first,
+					   .altitude = found->second,
+					   .density = source.air.getDensity(found->second),
+					   .velocity = toDouble(jolt->getSpaceVelocity(iBody)) - source.windAt(point)};
+	}
+
+	// The `AeroSurface`s of an assembly and the index of their part.
+	void gatherSurfaces(const scene::Scene& iScene, const entt::entity iRoot) {
+		aeroParts.clear();
+		aeroIndices.clear();
+		const auto& registry = scene::RegistryAccess::get(iScene);
+		const auto add = [&](const entt::entity iPart, const size_t iIndex) -> void {
+			const auto* surface = registry.try_get<scene::component::AeroSurface>(iPart);
+			if (surface == nullptr || !surface->enabled)
+				return;
+			aeroParts.push_back({.surface = surface});
+			aeroIndices.push_back(iIndex);
+		};
+		add(iRoot, 0);
+		const auto parts = mergedParts(iRoot);
+		for (size_t index = 0; index < parts.size(); ++index) add(parts[index], index + 1);
+	}
+
+	// The air pushes the parts with an `AeroSurface` over the next step, each at its centre of pressure.
+	void applyAirSurfaces(scene::Scene& ioScene, const double iStepSeconds) {
+		if (airSources.empty() || scene::RegistryAccess::get(ioScene).view<scene::component::AeroSurface>().empty())
+			return;
+		for (const auto& tracked: synced) {
+			if (isFree(ioScene, tracked) == nullptr)
+				continue;
+			gatherSurfaces(ioScene, tracked.entity);
+			const auto air = aeroParts.empty() ? std::nullopt : airAround(ioScene, tracked.body);
+			if (!air || air->density <= 0.0)
+				continue;
+			auto& exposure = exposureOf(ioScene, tracked.entity);
+			const auto areas = areasAlong(ioScene, exposure, tracked.body, -air->velocity);
+			const auto places = exposure.getPlaces();
+			const auto pose = jolt->getSpacePose(tracked.body);
+			const auto frame = rotationFrame(pose.rotation);
+			const math::vec3d toCentre = toDouble(pose.position) - toDouble(jolt->getCenterOfMass(tracked.body));
+			for (size_t index = 0; index < aeroParts.size(); ++index) {
+				auto& part = aeroParts[index];
+				const auto& place = places[aeroIndices[index]];
+				const auto& [area, silhouette] = areas[aeroIndices[index]];
+				const auto& centre = part.surface->centre;
+				const auto& normal = part.surface->normal;
+				const math::vec4 point = place * math::vec4{centre.x(), centre.y(), centre.z(), 1.f};
+				const math::vec4 up = place * math::vec4{normal.x(), normal.y(), normal.z(), 0.f};
+				part.arm = toCentre + frame.toWorldDirection(toDouble({point.x(), point.y(), point.z()}));
+				part.normal = frame.toWorldDirection(toDouble({up.x(), up.y(), up.z()})).normalized();
+				part.area = area;
+				part.shown = silhouette > 0.0 ? area / silhouette : 1.0;
+			}
+			const auto watch = loadWatches.find(tracked.entity);
+			aeroShares.resize(watch != loadWatches.end() ? aeroParts.size() : 0);
+			const auto load =
+					sumAeroForces(aeroParts,
+								  {.velocity = air->velocity,
+								   .angularVelocity = toDouble(jolt->getSpaceAngularVelocity(tracked.body)),
+								   .density = air->density,
+								   .soundSpeed = airSources[air->source].air.getSpeedOfSound(air->altitude),
+								   .mass = static_cast<double>(jolt->getMass(tracked.body)),
+								   .inverseInertia = static_cast<double>(jolt->getLargestInverseInertia(tracked.body)),
+								   .seconds = iStepSeconds},
+								  aeroShares);
+			for (size_t index = 0; index < aeroShares.size(); ++index) {
+				const size_t part = aeroIndices[index];
+				watch->second.pushes.push_back(
+						{.part = part == 0 ? tracked.entity : mergedParts(tracked.entity)[part - 1],
+						 .load = {.force = aeroShares[index].force, .torque = aeroShares[index].torque}});
+			}
+			math::vec3f force = toFloat(load.force);
+			math::vec3f torque = toFloat(load.torque);
+			if (!tracked.space) {
+				force.z() = 0.f;
+				torque = {0.f, 0.f, torque.z()};
+			}
+			jolt->addForce(tracked.body, force, std::nullopt);
+			jolt->addTorque(tracked.body, torque);
+		}
+	}
+
+	// What pushed one part over the next step, its torque at the centre of mass of the assembly.
+	struct PartPush {
+		entt::entity part = entt::null;
+		LinkLoad load;
+	};
+
+	// The loads of an assembly a script or the code reads, measured at each step while it does.
+	struct LoadWatch {
+		std::vector<PartPush> pushes;
+		// Gravity of the wheels of a vehicle, given in place of the one of the world.
+		std::optional<math::vec3f> drivenGravity;
+		// The body and its motion just before the solver, none when the solver does not move it.
+		std::optional<uint32_t> body;
+		PendingLoad pending;
+		math::vec3f velocity{0.f, 0.f, 0.f};
+		math::vec3f angularVelocity{0.f, 0.f, 0.f};
+		// Steps since the last read.
+		uint32_t unread = 0;
+		// The last loads measured and the part each one hangs from, in the order of `readLoads`.
+		std::vector<LinkLoad> links;
+		std::vector<uint32_t> parents;
+		bool measured = false;
+	};
+
+	// Steps an assembly is still measured after its last read.
+	static constexpr uint32_t g_watchSteps = 120;
+
+	// Notes a force and a torque at the centre of mass given to a part, when its assembly is watched.
+	void recordPush(const entt::entity iPart, const math::vec3f& iForce, const math::vec3f& iTorque) {
+		if (loadWatches.empty())
+			return;
+		const auto root = partRoot.find(iPart);
+		if (const auto watch = loadWatches.find(root != partRoot.end() ? root->second : iPart);
+			watch != loadWatches.end())
+			watch->second.pushes.push_back(
+					{.part = iPart, .load = {.force = toDouble(iForce), .torque = toDouble(iTorque)}});
+	}
+
+	// Reads the motion of the watched assemblies and what pushes them, just before the solver.
+	void beginLoads(const scene::Scene& iScene) {
+		if (loadWatches.empty()) {
+			if (std::exchange(loadsWatched, false))
+				jolt->watchContacts({});
+			return;
+		}
+		loadsWatched = true;
+		std::erase_if(loadWatches, [](auto& ioEntry) -> bool { return ++ioEntry.second.unread > g_watchSteps; });
+		std::vector<uint32_t> watched;
+		for (auto& [root, watch]: loadWatches) {
+			const auto& sbody = scene::RegistryAccess::get(iScene).get<scene::component::PhysicBody>(root).body;
+			watch.body = sbody.type == scene::SceneBody::BodyType::Dynamic ? find(sbody.bodyId) : std::nullopt;
+			if (watch.body &&
+				(heldBodies.contains(*watch.body) || isFrozen(*watch.body) || !jolt->isAwake(*watch.body)))
+				watch.body.reset();
+			if (!watch.body)
+				continue;
+			watched.push_back(*watch.body);
+			watch.pending = jolt->getPendingLoad(*watch.body);
+			watch.velocity = jolt->getSpaceVelocity(*watch.body);
+			watch.angularVelocity = jolt->getSpaceAngularVelocity(*watch.body);
+		}
+		jolt->watchContacts(std::move(watched));
+	}
+
+	// Measures the loads inside the watched assemblies, just after the solver.
+	void endLoads(const scene::Scene& iScene, const double iStepSeconds) {
+		for (auto& [root, watch]: loadWatches) {
+			if (watch.body)
+				watch.measured = measureLoads(iScene, root, watch, iStepSeconds);
+			watch.pushes.clear();
+			watch.drivenGravity.reset();
+		}
+	}
+
+	// The parts of a watched assembly: masses, places, links and what was given to each.
+	auto gatherLoadNodes(const scene::Scene& iScene, const entt::entity iRoot, LoadWatch& ioWatch) -> bool {
+		const auto parts = mergedParts(iRoot);
+		std::vector<std::optional<float>> masses{massOverride(iRoot)};
+		loadIndices.clear();
+		loadIndices.emplace_back(iRoot, 0u);
+		for (uint32_t index = 0; index < static_cast<uint32_t>(parts.size()); ++index) {
+			masses.push_back(massOverride(parts[index]));
+			loadIndices.emplace_back(parts[index], index + 1);
+		}
+		if (!jolt->readColliders(*ioWatch.body, masses, loadColliders))
+			return false;
+		ioWatch.parents.assign(parts.size() + 1, 0);
+		std::ranges::sort(loadIndices);
+		loadNodes.clear();
+		for (const auto& collider: loadColliders)
+			loadNodes.push_back({.parent = 0,
+								 .mass = static_cast<double>(collider.mass),
+								 .centre = toDouble(collider.centre),
+								 .place = toDouble(collider.place),
+								 .inertia = {toDouble(collider.inertia[0]), toDouble(collider.inertia[1]),
+											 toDouble(collider.inertia[2])},
+								 .applied = {}});
+		const auto& registry = scene::RegistryAccess::get(iScene);
+		for (uint32_t index = 1; index < static_cast<uint32_t>(loadNodes.size()); ++index) {
+			std::optional<uint32_t> carrier;
+			entt::entity entity = parts[index - 1];
+			while (!carrier) {
+				const auto parent = iScene.findEntityByUUID(registry.get<scene::component::Hierarchy>(entity).parentId);
+				if (!parent)
+					break;
+				entity = static_cast<entt::entity>(parent);
+				carrier = loadIndexOf(entity);
+			}
+			loadNodes[index].parent = ioWatch.parents[index] = carrier.value_or(0);
+		}
+		for (const auto& [part, load]: ioWatch.pushes) {
+			auto& applied = loadNodes[loadIndexOf(part).value_or(0)].applied;
+			applied.force += load.force;
+			applied.torque += load.torque;
+		}
+		return true;
+	}
+
+	// Index of a part of the gathered assembly.
+	[[nodiscard]] auto loadIndexOf(const entt::entity iPart) const -> std::optional<uint32_t> {
+		const auto found = std::ranges::lower_bound(loadIndices, iPart, {}, &std::pair<entt::entity, uint32_t>::first);
+		return found != loadIndices.end() && found->first == iPart ? std::optional{found->second} : std::nullopt;
+	}
+
+	// Where something outside holds the gathered assembly: contacts, wheels on the ground, joints.
+	void gatherSupports(const scene::Scene& iScene, const entt::entity iRoot, const uint32_t iBody,
+						const double iStepSeconds) {
+		loadSupports.clear();
+		for (const auto& arm: jolt->getContactArms(iBody))
+			loadSupports.push_back({.node = jolt->getNearestCollider(iBody, arm), .arm = toDouble(arm)});
+		for (const auto& [id, entity]: vehicles) {
+			if (entity != iRoot)
+				continue;
+			// The wheels touch where the last collision step started, which the body has left since.
+			const double subStep = iStepSeconds / static_cast<double>(std::max(settings.solverSubSteps, 1u));
+			const math::vec3d centre =
+					toDouble(jolt->getCenterOfMass(iBody)) - toDouble(jolt->getSpaceVelocity(iBody)) * subStep;
+			for (const auto& wheel: jolt->getVehicleState(id).wheels)
+				if (wheel.contact)
+					loadSupports.push_back({.node = 0, .arm = toDouble(wheel.contactPoint) - centre});
+		}
+		const size_t firstJoint = loadSupports.size();
+		std::vector<uint32_t> ids;
+		for (const auto [handle, component]:
+			 scene::RegistryAccess::get(iScene).view<const scene::component::PhysicJoint>().each()) {
+			const auto& joint = component.joint;
+			if (joint.jointId == 0)
+				continue;
+			const auto owner = jointOwnerOf(iScene, handle);
+			auto node = owner ? loadIndexOf(*owner) : std::nullopt;
+			if (!node && joint.connected != core::UUID{0})
+				if (const auto other = iScene.findEntityByUUID(joint.connected); other)
+					node = loadIndexOf(static_cast<entt::entity>(other));
+			if (!node)
+				continue;
+			const auto id = static_cast<uint32_t>(joint.jointId);
+			const auto arm = jolt->getJointArm(id, iBody);
+			if (!arm)
+				continue;
+			// In the order of the joints, whatever the order of the components.
+			const auto place = std::ranges::upper_bound(ids, id) - ids.begin();
+			ids.insert(ids.begin() + place, id);
+			loadSupports.insert(loadSupports.begin() + static_cast<std::ptrdiff_t>(firstJoint) + place,
+								{.node = *node,
+								 .arm = toDouble(*arm),
+								 .holdsTorque = joint.type != scene::SceneJoint::Type::Distance});
+		}
+	}
+
+	// The load through each link of an assembly over the last step; false when its colliders cannot be read.
+	auto measureLoads(const scene::Scene& iScene, const entt::entity iRoot, LoadWatch& ioWatch,
+					  const double iStepSeconds) -> bool {
+		const uint32_t body = *ioWatch.body;
+		const auto& sbody = scene::RegistryAccess::get(iScene).get<scene::component::PhysicBody>(iRoot).body;
+		if (!gatherLoadNodes(iScene, iRoot, ioWatch))
+			return false;
+		const LoadMotion motion{.angularVelocity = toDouble(jolt->getSpaceAngularVelocity(body)),
+								.fixedRotation = sbody.fixedRotation,
+								.planar = sbody.dimension == scene::SceneBody::Dimension::Plane};
+		gatherSupports(iScene, iRoot, body, iStepSeconds);
+		if (!loadSupports.empty()) {
+			// What the supports gave: the change of motion (none when it fell asleep) less what pushes the whole body.
+			const bool awake = jolt->isAwake(body);
+			const auto change = [&](const math::vec3f& iAfter, const math::vec3f& iBefore) -> math::vec3d {
+				return awake ? toDouble(iAfter - iBefore) / iStepSeconds : math::vec3d{0.0, 0.0, 0.0};
+			};
+			double mass = 0.0;
+			for (const auto& node: loadNodes) mass += node.mass;
+			const math::vec3d gravity = toDouble(ioWatch.drivenGravity.value_or(ioWatch.pending.gravity));
+			const math::vec3d acceleration = change(jolt->getSpaceVelocity(body), ioWatch.velocity);
+			LinkLoad held{.force = (acceleration - gravity) * mass - toDouble(ioWatch.pending.force), .torque = {}};
+			if (!motion.fixedRotation)
+				held.torque = applyInertia(sumInertia(loadNodes),
+										   change(jolt->getSpaceAngularVelocity(body), ioWatch.angularVelocity)) -
+							  toDouble(ioWatch.pending.torque);
+			if (motion.planar) {
+				held.force.z() = 0.0;
+				held.torque = {0.0, 0.0, held.torque.z()};
+				for (auto& support: loadSupports) support.arm.z() = 0.0;
+			}
+			shareSupports(loadNodes, loadSupports, held);
+		}
+		loadSolver.solve(loadNodes, motion, ioWatch.links);
+		return true;
+	}
+
+	// What the air around a body does to its heat; the flow is left out on rails and for a held body.
+	[[nodiscard]] auto heatAirOf(const BodyAir& iAir, const bool iFlow) const -> HeatAir {
+		const auto& air = airSources[iAir.source].air;
+		const double temperature = air.getTemperature(iAir.altitude);
+		const double surface = air.getDensity(0.0);
+		const double share = surface > 0.0 ? std::clamp(iAir.density / surface, 0.0, 1.0) : 0.0;
+		const auto fourth = [](const double iValue) -> double { return iValue * iValue * iValue * iValue; };
+		const double sky = (1.0 - share) * fourth(HeatAir{}.surroundings) + share * fourth(temperature);
+		HeatAir heat{.surroundings = std::sqrt(std::sqrt(sky))};
+		const double speed = iAir.velocity.norm();
+		const double sound = air.getSpeedOfSound(iAir.altitude);
+		const double molarMass = air.getMolarMass(iAir.altitude);
+		if (!iFlow || speed <= g_stillAir || sound <= 0.0 || molarMass <= 0.0)
+			return heat;
+		const double ratio = std::max(static_cast<double>(air.heatRatio), 1.01);
+		const double mach = speed / sound;
+		heat.flux =
+				iAir.density * speed * ratio * scene::component::Atmosphere::gasConstant / ((ratio - 1.0) * molarMass);
+		// Air stopped against a wall through a turbulent layer: 90 % of the heating of a full stop.
+		heat.recoveryTemperature = temperature * (1.0 + 0.9 * 0.5 * (ratio - 1.0) * mach * mach);
+		return heat;
+	}
+
+	// The heat of every assembly with a `ThermalPart` over a step, a long one during a time warp.
+	void stepHeat(scene::Scene& ioScene, const double iSeconds) {
+		auto& registry = scene::RegistryAccess::get(ioScene);
+		if (registry.view<scene::component::ThermalPart>().empty())
+			return;
+		gatherAirSources(ioScene, airSources);
+		for (const auto& tracked: synced) {
+			const auto parts = mergedParts(tracked.entity);
+			const auto isThermal = [&registry](const entt::entity iPart) -> bool {
+				return registry.all_of<scene::component::ThermalPart>(iPart);
+			};
+			if (!isThermal(tracked.entity) && std::ranges::none_of(parts, isThermal))
+				continue;
+			auto& heat = heats[tracked.entity];
+			if (!heat.gather(ioScene, tracked.entity, parts))
+				continue;
+			const auto air = airAround(ioScene, tracked.body);
+			const HeatAir surroundings =
+					air ? heatAirOf(*air, !onRails && !heldBodies.contains(tracked.body)) : HeatAir{};
+			std::span<const PartArea> areas;
+			if (surroundings.flux > 0.0)
+				areas = areasAlong(ioScene, exposureOf(ioScene, tracked.entity), tracked.body, -air->velocity);
+			heat.expose(surroundings, areas);
+			heat.step(ioScene, iSeconds);
+		}
+	}
+
 	// Where a body in the solver stands in the world, in double: the scene origin plus its Jolt position.
 	[[nodiscard]] static auto toWorldPoint(const scene::Scene& iScene, const math::vec3f& iLocal) -> math::vec3d {
 		return iScene.getWorldOrigin() + toDouble(iLocal);
@@ -2093,6 +2761,37 @@ public:
 		math::vec3f written{0.f, 0.f, 0.f};
 	};
 
+	// A body of a group joined by joints, which keeps its place in the group on rails.
+	struct RailsMember {
+		uint32_t body = 0;
+		// Its place and its motion: around the mass centre on an arc, in the frame of the anchor for a held group.
+		math::vec3d offset{0.0, 0.0, 0.0};
+		math::vec4f rotation{0.f, 0.f, 0.f, 1.f};
+		math::vec3d velocity{0.0, 0.0, 0.0};
+		math::vec3f angularVelocity{0.f, 0.f, 0.f};
+		// World state after the last step of a group on an arc.
+		math::OrbitState world;
+		// Jolt position read back after the last write: another position means the body was moved meanwhile.
+		math::vec3f written{0.f, 0.f, 0.f};
+	};
+
+	// Bodies joined by joints: on rails they move as one, so every joint keeps its pose.
+	struct RailsGroup {
+		// The heaviest body first.
+		std::vector<RailsMember> members;
+		// Joined to the world or to a body out of the solver: the group keeps its place from it.
+		bool held = false;
+		std::optional<uint32_t> anchor;
+		SpacePose anchorPose;
+		// Arc of the mass centre of a group that is not held.
+		RailsTrack track;
+		math::OrbitState start;
+		float gravityFactor = 1.f;
+		bool fields = true;
+		// The places of the members are to be read at the next arc.
+		bool fresh = true;
+	};
+
 	// A body moving on rails in the current step.
 	struct RailedBody {
 		uint32_t body = 0;
@@ -2104,6 +2803,8 @@ public:
 		math::OrbitState start;
 		RailsTrack* track = nullptr;
 		bool moved = false;
+		// The group this entry moves, by its mass centre; `body` is then its heaviest body.
+		RailsGroup* group = nullptr;
 	};
 
 	// The railed body whose own source is a railed body not moved yet, which must move first; none when it can move.
@@ -2295,6 +2996,10 @@ public:
 		for (const auto* tracks: {&railsTracks, &heldTracks})
 			if (const auto it = tracks->find(iBody); it != tracks->end() && it->second.written == local)
 				return it->second.world;
+		for (const auto& group: railsGroups | std::views::values)
+			if (const auto it = std::ranges::find(group.members, iBody, &RailsMember::body);
+				!group.held && it != group.members.end() && it->written == local)
+				return it->world;
 		return {.position = toWorld(iScene, local), .velocity = toDouble(jolt->getSpaceVelocity(iBody))};
 	}
 
@@ -2308,6 +3013,245 @@ public:
 		ioTrack.written = jolt->getSpacePose(iBody).position;
 	}
 
+	// The bodies each body is joined to, none for the world.
+	using JointNeighbours = std::map<uint32_t, std::vector<std::optional<uint32_t>>>;
+
+	// The group of a loose body: all it reaches through the joints, held by what is not loose.
+	[[nodiscard]] auto joinRailsGroup(const uint32_t iBody, const JointNeighbours& iNeighbours,
+									  const std::map<uint32_t, bool>& iLoose, const std::set<uint32_t>& iAlone) const
+			-> RailsGroup {
+		RailsGroup group;
+		group.members.emplace_back().body = iBody;
+		for (size_t next = 0; next < group.members.size(); ++next) {
+			const auto neighbours = iNeighbours.find(group.members[next].body);
+			if (neighbours == iNeighbours.end())
+				continue;
+			for (const auto& other: neighbours->second) {
+				if (!other) {
+					// The world holds more firmly than a body.
+					group.held = true;
+					group.anchor.reset();
+				} else if (iLoose.contains(*other)) {
+					if (!std::ranges::contains(group.members, *other, &RailsMember::body))
+						group.members.emplace_back().body = *other;
+				} else if (!iAlone.contains(*other) && !group.held) {
+					group.held = true;
+					group.anchor = other;
+				}
+			}
+		}
+		const auto heaviest = std::ranges::max_element(
+				group.members, {}, [this](const RailsMember& iMember) -> float { return jolt->getMass(iMember.body); });
+		std::iter_swap(group.members.begin(), heaviest);
+		group.fields = iLoose.at(group.members.front().body);
+		return group;
+	}
+
+	// Whether a group goes on from the last step on rails: the same bodies, none of them moved since.
+	[[nodiscard]] auto isSameGroup(const RailsGroup& iKept, const RailsGroup& iGroup) const -> bool {
+		return iKept.held == iGroup.held && iKept.anchor == iGroup.anchor &&
+			   std::ranges::equal(iKept.members, iGroup.members, {}, &RailsMember::body, &RailsMember::body) &&
+			   std::ranges::all_of(iKept.members, [this](const RailsMember& iMember) -> bool {
+				   return iMember.written == jolt->getSpacePose(iMember.body).position;
+			   });
+	}
+
+	// Reads the places of the members of a new group: from its mass centre, or in the frame of its anchor.
+	void startGroup(const scene::Scene& iScene, RailsGroup& ioGroup) const {
+		for (auto& member: ioGroup.members) member.written = jolt->getSpacePose(member.body).position;
+		if (ioGroup.held) {
+			if (!ioGroup.anchor)
+				return;
+			ioGroup.anchorPose = jolt->getSpacePose(*ioGroup.anchor);
+			const math::vec4f back = conjugate(ioGroup.anchorPose.rotation);
+			const math::vec3f velocity = jolt->getSpaceVelocity(*ioGroup.anchor);
+			const math::vec3f spin = jolt->getSpaceAngularVelocity(*ioGroup.anchor);
+			const math::vec3f centre = jolt->getCenterOfMass(*ioGroup.anchor);
+			for (auto& member: ioGroup.members) {
+				const auto pose = jolt->getSpacePose(member.body);
+				const math::vec3f carried = velocity + (spin ^ (jolt->getCenterOfMass(member.body) - centre));
+				member.offset = toDouble(rotate(back, pose.position - ioGroup.anchorPose.position));
+				member.rotation = multiply(back, pose.rotation);
+				member.velocity = toDouble(rotate(back, jolt->getSpaceVelocity(member.body) - carried));
+				member.angularVelocity = rotate(back, jolt->getSpaceAngularVelocity(member.body) - spin);
+			}
+			return;
+		}
+		double mass = 0.0;
+		double weight = 0.0;
+		for (const auto& member: ioGroup.members) {
+			const auto share = static_cast<double>(jolt->getMass(member.body));
+			mass += share;
+			weight += share * static_cast<double>(jolt->getGravityFactor(member.body));
+			ioGroup.start.position += toWorld(iScene, jolt->getCenterOfMass(member.body)) * share;
+			ioGroup.start.velocity += toDouble(jolt->getSpaceVelocity(member.body)) * share;
+		}
+		if (mass <= 0.0)
+			return;
+		ioGroup.start.position *= 1.0 / mass;
+		ioGroup.start.velocity *= 1.0 / mass;
+		ioGroup.gravityFactor = static_cast<float>(weight / mass);
+	}
+
+	// Gathers the 3D bodies joined by joints before anything moves in a step on rails.
+	void gatherRailsGroups(const scene::Scene& iScene) {
+		JointNeighbours neighbours;
+		for (const auto& [body, other]: jolt->getJointLinks()) {
+			if (body)
+				neighbours[*body].push_back(other);
+			if (other)
+				neighbours[*other].push_back(body);
+		}
+		if (neighbours.empty()) {
+			railsGroups.clear();
+			return;
+		}
+		const auto& registry = scene::RegistryAccess::get(iScene);
+		std::map<uint32_t, bool> loose;
+		// A source of gravity and a body of the plane follow their own arc.
+		std::set<uint32_t> alone;
+		for (const auto& tracked: synced) {
+			if (!neighbours.contains(tracked.body))
+				continue;
+			const auto* sbody = isFree(iScene, tracked);
+			if (sbody == nullptr)
+				continue;
+			if (tracked.space && !registry.all_of<scene::component::GravitySource>(tracked.entity))
+				loose[tracked.body] = sbody->gravityFields;
+			else
+				alone.insert(tracked.body);
+		}
+		std::map<uint32_t, RailsGroup> groups;
+		std::set<uint32_t> seen;
+		for (const uint32_t body: loose | std::views::keys) {
+			if (seen.contains(body))
+				continue;
+			auto group = joinRailsGroup(body, neighbours, loose, alone);
+			for (const auto& member: group.members) seen.insert(member.body);
+			if (group.members.size() == 1 && !group.held)
+				continue;
+			const uint32_t leader = group.members.front().body;
+			if (const auto it = railsGroups.find(leader); it != railsGroups.end() && isSameGroup(it->second, group)) {
+				it->second.start = it->second.track.world;
+				groups.insert(railsGroups.extract(it));
+				continue;
+			}
+			startGroup(iScene, group);
+			groups.emplace(leader, std::move(group));
+		}
+		railsGroups = std::move(groups);
+	}
+
+	// Legs on a slope hold the centre of a group higher or lower than its bounds say, up to this height.
+	static constexpr double g_groupRestHeight = 0.25;
+
+	// A group starting an arc: where its bodies are around its mass centre, and how high that centre rests.
+	void fitGroup(const scene::Scene& iScene, RailsGroup& ioGroup, const double iSeconds) const {
+		auto& track = ioGroup.track;
+		if (std::exchange(ioGroup.fresh, false))
+			for (auto& member: ioGroup.members) {
+				const auto pose = jolt->getSpacePose(member.body);
+				member.offset = toWorld(iScene, pose.position) - ioGroup.start.position;
+				member.rotation = pose.rotation;
+				member.velocity = toDouble(jolt->getSpaceVelocity(member.body)) - ioGroup.start.velocity;
+			}
+		const double norm = track.epoch.position.norm();
+		if (!track.arc.source || norm <= 0.0)
+			return;
+		const math::vec3d up = track.epoch.position / norm;
+		double lift = 0.0;
+		for (const auto& member: ioGroup.members) {
+			const math::vec3d centre = toWorld(iScene, jolt->getBounds(member.body).first);
+			lift = std::max(lift, (ioGroup.start.position - centre) * up + liftOf(member.body, up));
+		}
+		const auto& ground = railsGrounds[*track.arc.source];
+		const double height = norm - ground.radiusAt(ground.toLocal(track.epoch.position, iSeconds));
+		const double speed = (track.epoch.velocity - (ground.angularVelocity ^ track.epoch.position)).norm();
+		const bool resting = std::abs(height - lift) <= g_groupRestHeight && speed <= g_restSpeed;
+		track.lift = resting ? height : lift;
+	}
+
+	// Writes the bodies of a group around its mass centre: turned with the ground once it rests on it.
+	void writeGroup(const scene::Scene& iScene, RailsGroup& ioGroup) const {
+		const auto& track = ioGroup.track;
+		const bool landed = track.landed && track.arc.source.has_value();
+		math::vec4f turn{0.f, 0.f, 0.f, 1.f};
+		math::vec3d spin{0.0, 0.0, 0.0};
+		if (landed) {
+			const auto& ground = railsGrounds[*track.arc.source];
+			const scene::component::PlanetFrame axes{.axisX = ground.toWorld(track.landedAxes.axisX),
+													 .axisY = ground.toWorld(track.landedAxes.axisY),
+													 .axisZ = ground.toWorld(track.landedAxes.axisZ)};
+			turn = multiply(frameRotation(axes), conjugate(ioGroup.members.front().rotation));
+			spin = ground.angularVelocity;
+		}
+		for (auto& member: ioGroup.members) {
+			member.world = {.position = track.world.position + member.offset,
+							.velocity = track.world.velocity + member.velocity};
+			if (landed) {
+				member.world.position = track.world.position + toDouble(rotate(turn, toFloat(member.offset)));
+				jolt->setSpacePose(member.body, {.position = toFloat(member.world.position - originOf(iScene)),
+												 .rotation = multiply(turn, member.rotation)});
+				const math::vec3d centre = toWorld(iScene, jolt->getCenterOfMass(member.body));
+				member.world.velocity = track.world.velocity + (spin ^ (centre - track.world.position));
+				jolt->setSpaceAngularVelocity(member.body, toFloat(spin));
+			}
+			jolt->setSpaceMotion(member.body, toFloat(member.world.position - originOf(iScene)),
+								 toFloat(member.world.velocity));
+			member.written = jolt->getSpacePose(member.body).position;
+		}
+	}
+
+	// A held group follows the body it is joined to, when that one moved.
+	void carryGroup(const scene::Scene& iScene, RailsGroup& ioGroup) const {
+		if (!ioGroup.anchor)
+			return;
+		const auto pose = jolt->getSpacePose(*ioGroup.anchor);
+		if (pose.position == ioGroup.anchorPose.position && pose.rotation == ioGroup.anchorPose.rotation)
+			return;
+		ioGroup.anchorPose = pose;
+		const scene::Entity ground = iScene.findEntityByUUID(groundUnder(iScene, *ioGroup.anchor));
+		math::vec3f spin = jolt->getSpaceAngularVelocity(*ioGroup.anchor);
+		if (ground)
+			spin = ground.hasComponent<scene::component::Spin>()
+						   ? toFloat(ground.getComponent<scene::component::Spin>().getAngularVelocity())
+						   : math::vec3f{0.f, 0.f, 0.f};
+		const math::vec3f velocity = jolt->getSpaceVelocity(*ioGroup.anchor);
+		const math::vec3f anchorCentre = jolt->getCenterOfMass(*ioGroup.anchor);
+		for (auto& member: ioGroup.members) {
+			jolt->setSpacePose(member.body, {.position = pose.position + rotate(pose.rotation, toFloat(member.offset)),
+											 .rotation = multiply(pose.rotation, member.rotation)});
+			const math::vec3f centre = jolt->getCenterOfMass(member.body);
+			const math::vec3f carried =
+					ground ? toFloat(scene::component::getCarriedVelocity(iScene, ground, toWorld(iScene, centre)))
+						   : velocity + (spin ^ (centre - anchorCentre));
+			jolt->setSpaceVelocity(member.body, carried + rotate(pose.rotation, toFloat(member.velocity)));
+			jolt->setSpaceAngularVelocity(member.body, spin + rotate(pose.rotation, member.angularVelocity));
+			member.written = jolt->getSpacePose(member.body).position;
+		}
+	}
+
+	// A move of the origin moves no body of a group: what was written last is read again.
+	void rereadGroups(const std::set<uint32_t>& iUnmoved) {
+		for (auto& group: railsGroups | std::views::values) {
+			if (group.anchor)
+				group.anchorPose = jolt->getSpacePose(*group.anchor);
+			for (auto& member: group.members)
+				if (iUnmoved.contains(member.body))
+					member.written = jolt->getSpacePose(member.body).position;
+		}
+	}
+
+	// The bodies of the groups still where the last step on rails wrote them.
+	[[nodiscard]] auto unmovedMembers() const -> std::set<uint32_t> {
+		std::set<uint32_t> unmoved;
+		for (const auto& group: railsGroups | std::views::values)
+			for (const auto& member: group.members)
+				if (member.written == jolt->getSpacePose(member.body).position)
+					unmoved.insert(member.body);
+		return unmoved;
+	}
+
 	// The solver stops; the awake dynamic bodies follow their arcs for the warped duration of the step.
 	void railsStep(const scene::Scene& iScene, const double iSeconds) {
 		gatherSources(iScene);
@@ -2316,9 +3260,26 @@ public:
 		std::vector<RailedBody> railed;
 		std::unordered_map<uint64_t, size_t> byOwner;
 		std::unordered_map<uint32_t, RailsTrack> kept;
+		std::set<uint32_t> grouped;
+		for (auto& [leader, group]: railsGroups) {
+			for (const auto& member: group.members) grouped.insert(member.body);
+			if (group.held) {
+				carryGroup(iScene, group);
+				continue;
+			}
+			railed.push_back({.body = leader,
+							  .owner = ownerOf(leader).value_or(core::UUID{0}),
+							  .fields = group.fields,
+							  .plane = false,
+							  .planeZ = 0.f,
+							  .start = group.start,
+							  .track = &group.track,
+							  .moved = false,
+							  .group = &group});
+		}
 		for (const auto& tracked: synced) {
 			const auto* sbody = isFree(iScene, tracked);
-			if (sbody == nullptr)
+			if (sbody == nullptr || grouped.contains(tracked.body))
 				continue;
 			const auto owner = ownerOf(tracked.body).value_or(core::UUID{0});
 			const auto start = railsStart(iScene, railsTracks, tracked.body, jolt->getSpaceVelocity(tracked.body));
@@ -2336,12 +3297,22 @@ public:
 		}
 		for (size_t index = 0; index < railed.size(); ++index) {
 			const auto& body = railed[index];
+			const float factor = body.group != nullptr ? body.group->gravityFactor : jolt->getGravityFactor(body.body);
+			const bool landed = body.track->landed;
 			prepareTrack(railed, byOwner, index,
-						 railsArc(fieldSources, worldGravity, body.start.position, body.owner,
-								  jolt->getGravityFactor(body.body), body.fields));
+						 railsArc(fieldSources, worldGravity, body.start.position, body.owner, factor, body.fields));
+			if (body.group == nullptr || body.track->elapsed > 0.0)
+				continue;
+			// The places of its bodies turned with the ground it leaves.
+			body.group->fresh = body.group->fresh || landed;
+			fitGroup(iScene, *body.group, iSeconds);
 		}
 		moveAllOnRails(railed, byOwner, iSeconds);
 		for (const auto& body: railed) {
+			if (body.group != nullptr) {
+				writeGroup(iScene, *body.group);
+				continue;
+			}
 			if (const auto& track = *body.track; track.landed && track.arc.source && !body.plane) {
 				// A resting body turns with its ground.
 				const auto& ground = railsGrounds[*track.arc.source];
@@ -2428,16 +3399,39 @@ public:
 	std::vector<RailsGround> railsGrounds;
 	// Arcs of the bodies on rails during a time warp, by Jolt body; cleared by a step in the solver.
 	std::unordered_map<uint32_t, RailsTrack> railsTracks;
+	// Bodies on rails joined by joints, by their heaviest body; cleared by a step in the solver.
+	std::map<uint32_t, RailsGroup> railsGroups;
 	// Arcs of the held bodies moved by `followRails`, by Jolt body; dropped when the body is simulated again.
 	std::unordered_map<uint32_t, RailsTrack> heldTracks;
 	// Bodies held out of the simulation (`PhysicCommand::setSimulated`).
 	std::set<uint32_t> heldBodies;
 	// The last step ran on rails.
 	bool onRails = false;
+	// Bodies at rest on a ground that moves, by Jolt body.
+	std::map<uint32_t, GroundRest> rests;
 	// Parts merged into each root body, in UUID order.
 	std::map<entt::entity, std::vector<entt::entity>> partsOf;
 	// Root body of each merged part.
 	std::unordered_map<entt::entity, entt::entity> partRoot;
+	// Relative speed of the air below which it has no direction, in metres per second.
+	static constexpr double g_stillAir = 1e-3;
+	// Shape and heat of the assemblies that need them, by root.
+	std::map<entt::entity, AssemblyExposure> exposures;
+	std::map<entt::entity, AssemblyHeat> heats;
+	ExposureRaster exposureRaster;
+	// Surfaces of the assembly being summed and the index of their part, reused from body to body.
+	std::vector<AeroPart> aeroParts;
+	std::vector<size_t> aeroIndices;
+	std::vector<AeroLoad> aeroShares;
+	// Assemblies whose loads are read, by root, and whether the contacts of some are kept.
+	std::map<entt::entity, LoadWatch> loadWatches;
+	bool loadsWatched = false;
+	// Assembly being measured, reused from one to the next: index of each part (sorted), colliders, parts, supports.
+	std::vector<std::pair<entt::entity, uint32_t>> loadIndices;
+	std::vector<ColliderMass> loadColliders;
+	std::vector<LoadNode> loadNodes;
+	std::vector<LoadSupport> loadSupports;
+	LoadSolver loadSolver;
 	// Region: 0 for the primary world (the one the scene keeps), the id of the region for the others.
 	uint32_t regionId = 0;
 	// Region: world position of the origin of its Jolt world, fixed.
@@ -2512,6 +3506,32 @@ auto readValue(const std::span<const uint8_t> iBytes, size_t& ioOffset) -> std::
 	std::ranges::copy(iBytes.subspan(ioOffset, sizeof(T)), bytes.begin());
 	ioOffset += sizeof(T);
 	return std::bit_cast<T>(bytes);
+}
+
+// The rests of `PhysicCommand::saveState`, none when the bytes stop before their end.
+auto readRests(const std::span<const uint8_t> iState, size_t& ioOffset)
+		-> std::optional<std::map<uint32_t, PhysicsWorld::GroundRest>> {
+	std::map<uint32_t, PhysicsWorld::GroundRest> rests;
+	const auto count = readValue<uint64_t>(iState, ioOffset);
+	if (!count)
+		return std::nullopt;
+	for (uint64_t i = 0; i < *count; ++i) {
+		const auto body = readValue<uint32_t>(iState, ioOffset);
+		const auto steps = readValue<uint32_t>(iState, ioOffset);
+		const auto flags = readValue<uint32_t>(iState, ioOffset);
+		const auto ground = readValue<uint64_t>(iState, ioOffset);
+		const auto local = readValue<std::array<double, 3>>(iState, ioOffset);
+		const auto rotation = readValue<std::array<float, 4>>(iState, ioOffset);
+		if (!body || !steps || !flags || !ground || !local || !rotation)
+			return std::nullopt;
+		rests[*body] = {.ground = core::UUID{*ground},
+						.local = {(*local)[0], (*local)[1], (*local)[2]},
+						.rotation = {(*rotation)[0], (*rotation)[1], (*rotation)[2], (*rotation)[3]},
+						.steps = *steps,
+						.frozen = (*flags & 1u) != 0,
+						.asking = (*flags & 2u) != 0};
+	}
+	return rests;
 }
 
 // The entity has a 3D PhysicBody.
@@ -2660,23 +3680,33 @@ void stepWorld(scene::Scene& ioScene, PhysicsWorld& impl, const double iRailsFac
 		impl.capturePrevious();
 	const double stepSeconds = ioScene.getSimulationClock().getStepSeconds();
 	impl.onRails = iRailsFactor > 1.0;
+	if (impl.onRails)
+		impl.gatherRailsGroups(ioScene);
+	impl.rideGround(ioScene, stepSeconds, impl.onRails);
 	impl.streamPlanetPatches(ioScene, stepSeconds, impl.onRails);
 	impl.followAnchors(ioScene, stepSeconds, impl.onRails);
-	if (impl.onRails)
+	impl.stepHeat(ioScene, stepSeconds * std::max(iRailsFactor, 1.0));
+	if (impl.onRails) {
 		impl.railsStep(ioScene, stepSeconds * iRailsFactor);
-	else {
+		for (auto& watch: impl.loadWatches | std::views::values) watch.pushes.clear();
+	} else {
 		impl.railsTracks.clear();
+		impl.railsGroups.clear();
 		impl.applyGravityFields(ioScene);
 		impl.applyDrag(ioScene, stepSeconds);
+		impl.applyAirSurfaces(ioScene, stepSeconds);
 		impl.applyFluids(ioScene, stepSeconds);
 		impl.driveVehicles(ioScene);
+		impl.beginLoads(ioScene);
 		impl.jolt->step(static_cast<float>(stepSeconds), impl.settings.solverSubSteps);
+		impl.endLoads(ioScene, stepSeconds);
 		impl.stepCharacters(ioScene, static_cast<float>(stepSeconds));
 		impl.readVehicles(ioScene);
 		impl.collectContactEvents();
 		if (!impl.breakableJoints.empty())
 			impl.breakOverloadedJoints(ioScene, static_cast<float>(stepSeconds) /
 														static_cast<float>(std::max(impl.settings.solverSubSteps, 1u)));
+		impl.judgeRests(ioScene, stepSeconds);
 	}
 	if (!impl.captureCurrent())
 		impl.freezeInvalidBodies(ioScene);
@@ -2881,6 +3911,16 @@ auto PhysicCommand::saveState(const scene::Scene& iScene) -> std::vector<uint8_t
 		appendValue(state, static_cast<uint64_t>(tracked.pair.first));
 		appendValue(state, static_cast<uint64_t>(tracked.pair.second));
 	}
+	appendValue(state, static_cast<uint64_t>(world->rests.size()));
+	for (const auto& [body, rest]: world->rests) {
+		appendValue(state, body);
+		appendValue(state, rest.steps);
+		appendValue(state, (rest.frozen ? 1u : 0u) | (rest.asking ? 2u : 0u));
+		appendValue(state, static_cast<uint64_t>(rest.ground));
+		for (const double value: {rest.local.x(), rest.local.y(), rest.local.z()}) appendValue(state, value);
+		for (const float value: {rest.rotation.x(), rest.rotation.y(), rest.rotation.z(), rest.rotation.w()})
+			appendValue(state, value);
+	}
 	return state;
 }
 
@@ -2921,10 +3961,19 @@ auto PhysicCommand::restoreState(scene::Scene& ioScene, const std::span<const ui
 				.dormant = values[5] != 0,
 				.awakeSteps = values[4]};
 	}
-	if (!contactCount || offset != iState.size()) {
+	const auto rests = readRests(iState, offset);
+	if (!contactCount || !rests || offset != iState.size()) {
 		OWL_CORE_WARN("Physics: State of {} bytes is malformed, not restored.", iState.size())
 		return false;
 	}
+	// The state of Jolt does not say which bodies are out of the solver.
+	for (const auto& [body, rest]: world->rests)
+		if (rest.frozen)
+			world->jolt->unfreeze(body);
+	world->rests = *rests;
+	for (const auto& [body, rest]: world->rests)
+		if (rest.frozen)
+			world->jolt->freeze(body);
 	if (!world->jolt->restoreState(simulation)) {
 		OWL_CORE_WARN("Physics: State saved with other bodies than the world holds, not restored.")
 		return false;
@@ -2988,11 +4037,13 @@ void PhysicCommand::rebuildCollider(const scene::Entity& iEntity) {
 }
 
 void PhysicCommand::impulse(const scene::Entity& iEntity, const math::vec2f& iImpulse) {
-	const auto* const world = runningWorld(iEntity, "impulse");
+	auto* const world = runningWorld(iEntity, "impulse");
 	if (world == nullptr)
 		return;
-	if (const auto body = movingBody(*world, iEntity); body)
+	if (const auto body = movingBody(*world, iEntity); body) {
+		world->disturb(*body);
 		world->jolt->addImpulse(*body, iImpulse);
+	}
 }
 
 auto PhysicCommand::getVelocity(const scene::Entity& iEntity) -> math::vec2f {
@@ -3016,6 +4067,7 @@ void PhysicCommand::setTransform(const scene::Entity& iEntity, const math::vec2f
 	if (iEntity.hasComponent<scene::component::PhysicBody>()) {
 		auto& [body] = iEntity.getComponent<scene::component::PhysicBody>();
 		if (const auto handle = world->find(body.bodyId); handle) {
+			world->disturb(*handle);
 			if (body.dimension == scene::SceneBody::Dimension::Space) {
 				auto spacePose = world->jolt->getSpacePose(*handle);
 				auto euler = JoltWorld::toEuler(spacePose.rotation);
@@ -3040,12 +4092,13 @@ void PhysicCommand::setTransform(const scene::Entity& iEntity, const math::vec2f
 }
 
 void PhysicCommand::setVelocity(const scene::Entity& iEntity, const math::vec2f& iVelocity) {
-	const auto* const world = runningWorld(iEntity, "setVelocity");
+	auto* const world = runningWorld(iEntity, "setVelocity");
 	if (world == nullptr)
 		return;
 	const auto body = movingBody(*world, iEntity);
 	if (!body)
 		return;
+	world->disturb(*body);
 	if (isInSpace(iEntity))
 		world->jolt->setSpaceVelocity(*body, {iVelocity.x(), iVelocity.y(), world->jolt->getSpaceVelocity(*body).z()});
 	else
@@ -3053,12 +4106,14 @@ void PhysicCommand::setVelocity(const scene::Entity& iEntity, const math::vec2f&
 }
 
 void PhysicCommand::impulse3D(const scene::Entity& iEntity, const math::vec3f& iImpulse) {
-	const auto* const world = runningWorld(iEntity, "impulse3D");
+	auto* const world = runningWorld(iEntity, "impulse3D");
 	if (world == nullptr)
 		return;
-	if (const auto body = movingBody(*world, iEntity); body)
+	if (const auto body = movingBody(*world, iEntity); body) {
+		world->disturb(*body);
 		world->jolt->addSpaceImpulse(*body,
 									 isInSpace(iEntity) ? iImpulse : math::vec3f{iImpulse.x(), iImpulse.y(), 0.f});
+	}
 }
 
 auto PhysicCommand::getVelocity3D(const scene::Entity& iEntity) -> math::vec3f {
@@ -3069,12 +4124,14 @@ auto PhysicCommand::getVelocity3D(const scene::Entity& iEntity) -> math::vec3f {
 }
 
 void PhysicCommand::setVelocity3D(const scene::Entity& iEntity, const math::vec3f& iVelocity) {
-	const auto* const world = runningWorld(iEntity, "setVelocity3D");
+	auto* const world = runningWorld(iEntity, "setVelocity3D");
 	if (world == nullptr)
 		return;
-	if (const auto body = movingBody(*world, iEntity); body)
+	if (const auto body = movingBody(*world, iEntity); body) {
+		world->disturb(*body);
 		world->jolt->setSpaceVelocity(*body,
 									  isInSpace(iEntity) ? iVelocity : math::vec3f{iVelocity.x(), iVelocity.y(), 0.f});
+	}
 }
 
 auto PhysicCommand::getAngularVelocity3D(const scene::Entity& iEntity) -> math::vec3f {
@@ -3089,12 +4146,14 @@ auto PhysicCommand::getAngularVelocity3D(const scene::Entity& iEntity) -> math::
 }
 
 void PhysicCommand::setAngularVelocity3D(const scene::Entity& iEntity, const math::vec3f& iVelocity) {
-	const auto* const world = runningWorld(iEntity, "setAngularVelocity3D");
+	auto* const world = runningWorld(iEntity, "setAngularVelocity3D");
 	if (world == nullptr)
 		return;
-	if (const auto body = movingBody(*world, iEntity); body)
+	if (const auto body = movingBody(*world, iEntity); body) {
+		world->disturb(*body);
 		world->jolt->setSpaceAngularVelocity(*body,
 											 isInSpace(iEntity) ? iVelocity : math::vec3f{0.f, 0.f, iVelocity.z()});
+	}
 }
 
 void PhysicCommand::setTransform3D(const scene::Entity& iEntity, const math::vec3f& iPosition,
@@ -3108,26 +4167,12 @@ void PhysicCommand::setTransform3D(const scene::Entity& iEntity, const math::vec
 		return;
 	const auto& [body] = iEntity.getComponent<scene::component::PhysicBody>();
 	if (const auto handle = world->find(body.bodyId); handle) {
+		world->disturb(*handle);
 		world->jolt->setSpacePose(*handle, {.position = iPosition + world->sceneOffset(*iEntity.getScene()),
 											.rotation = JoltWorld::toRotation(iRotation)});
 		world->snapBody(body.bodyId);
 	}
 }
-
-namespace {
-
-auto conjugate(const math::vec4f& iRotation) -> math::vec4f {
-	return {-iRotation.x(), -iRotation.y(), -iRotation.z(), iRotation.w()};
-}
-
-// A vector turned by a unit quaternion (x, y, z, w).
-auto rotate(const math::vec4f& iRotation, const math::vec3f& iVector) -> math::vec3f {
-	const math::vec3f axis{iRotation.x(), iRotation.y(), iRotation.z()};
-	const math::vec3f twice = (axis ^ iVector) * 2.f;
-	return iVector + twice * iRotation.w() + (axis ^ twice);
-}
-
-}// namespace
 
 auto PhysicCommand::setIslandTransform(const scene::Entity& iEntity, const math::vec3f& iPosition,
 									   const math::vec3f& iRotation, const math::vec3f& iVelocity) -> size_t {
@@ -3179,6 +4224,7 @@ auto PhysicCommand::setIslandTransform(const scene::Entity& iEntity, const math:
 		const auto body = world->bodyOf(scene, member);
 		if (!body)
 			continue;
+		world->disturb(*body);
 		const SpacePose pose = world->jolt->getSpacePose(*body);
 		world->jolt->setSpacePose(*body, {.position = to + rotate(turn, pose.position - from.position),
 										  .rotation = PhysicsWorld::multiply(turn, pose.rotation)});
@@ -3191,13 +4237,15 @@ auto PhysicCommand::setIslandTransform(const scene::Entity& iEntity, const math:
 }
 
 void PhysicCommand::setGravityScale(const scene::Entity& iEntity, const float iScale) {
-	const auto* const world = runningWorld(iEntity, "setGravityScale");
+	auto* const world = runningWorld(iEntity, "setGravityScale");
 	if (world == nullptr || !iEntity.hasComponent<scene::component::PhysicBody>())
 		return;
 	if (iEntity.getComponent<scene::component::PhysicBody>().body.type != scene::SceneBody::BodyType::Dynamic)
 		return;
-	if (const auto body = movingBody(*world, iEntity); body)
+	if (const auto body = movingBody(*world, iEntity); body) {
+		world->disturb(*body);
 		world->jolt->setGravityFactor(*body, iScale);
+	}
 }
 
 auto PhysicCommand::getSnapshot(const scene::Entity& iEntity) -> PhysicsSnapshot {
@@ -3215,12 +4263,13 @@ auto PhysicCommand::getSnapshot(const scene::Entity& iEntity) -> PhysicsSnapshot
 }
 
 void PhysicCommand::applySnapshot(const scene::Entity& iEntity, const PhysicsSnapshot& iSnapshot) {
-	const auto* const world = worldOf(iEntity);
+	auto* const world = worldOf(iEntity);
 	if (world == nullptr)
 		return;
 	const auto body = movingBody(*world, iEntity);
 	if (!body)
 		return;
+	world->disturb(*body);
 	world->jolt->setSpaceVelocity(*body, iSnapshot.linearVelocity);
 	world->jolt->setSpaceAngularVelocity(*body, iSnapshot.angularVelocity);
 	if (iSnapshot.awake)
@@ -3685,6 +4734,7 @@ void PhysicCommand::setSimulated(const scene::Entity& iEntity, const bool iSimul
 	}
 	if (!world->heldBodies.insert(*body).second)
 		return;
+	world->disturb(*body);
 	world->jolt->setSpaceVelocity(*body, {0.f, 0.f, 0.f});
 	world->jolt->setSpaceAngularVelocity(*body, {0.f, 0.f, 0.f});
 	world->jolt->sleep(*body);
@@ -3696,6 +4746,26 @@ auto PhysicCommand::isSimulated(const scene::Entity& iEntity) -> bool {
 		return true;
 	const auto body = movingBody(*world, iEntity);
 	return !body || !world->heldBodies.contains(*body);
+}
+
+auto PhysicCommand::isFrozen(const scene::Entity& iEntity) -> bool {
+	const auto* const world = worldOf(iEntity);
+	if (world == nullptr)
+		return false;
+	const auto body = readBody(*world, iEntity);
+	if (!body)
+		return false;
+	if (world->isFrozen(*body))
+		return true;
+	// On a still ground, the sleep of the solver does it.
+	const auto part = world->partRoot.find(static_cast<entt::entity>(iEntity));
+	const auto& sbody = scene::RegistryAccess::get(*iEntity.getScene())
+								.get<scene::component::PhysicBody>(part != world->partRoot.end()
+																		   ? part->second
+																		   : static_cast<entt::entity>(iEntity))
+								.body;
+	return sbody.freezeAtRest && sbody.type == scene::SceneBody::BodyType::Dynamic &&
+		   !world->heldBodies.contains(*body) && !world->jolt->isAwake(*body);
 }
 
 auto PhysicCommand::followRails(const scene::Entity& iEntity, const math::vec3f& iVelocity, const float iSeconds)
@@ -3871,13 +4941,15 @@ auto PhysicCommand::overlap(const scene::Scene& iScene, const QueryShape& iShape
 }
 
 void PhysicCommand::setJointTarget(const scene::Entity& iEntity, const float iTarget, const float iGain) {
-	if (const auto joint = jointOf(iEntity, "setJointTarget"); joint)
-		joint->first->jolt->setJointTarget(joint->second, iTarget, iGain);
+	const auto joint = jointOf(iEntity, "setJointTarget");
+	if (joint && joint->first->jolt->setJointTarget(joint->second, iTarget, iGain))
+		joint->first->disturbJoint(joint->second);
 }
 
 void PhysicCommand::setJointMotor(const scene::Entity& iEntity, const bool iEnabled, const float iSpeed) {
-	if (const auto joint = jointOf(iEntity, "setJointMotor"); joint)
-		joint->first->jolt->setJointMotor(joint->second, iEnabled, iSpeed);
+	const auto joint = jointOf(iEntity, "setJointMotor");
+	if (joint && joint->first->jolt->setJointMotor(joint->second, iEnabled, iSpeed))
+		joint->first->disturbJoint(joint->second);
 }
 
 auto PhysicCommand::getJointPosition(const scene::Entity& iEntity) -> float {
@@ -3920,6 +4992,19 @@ auto pushedBody(const scene::Entity& iEntity, const char* iFunc) -> std::optiona
 	return std::pair{world, *body};
 }
 
+// A force on the body of an entity, at its centre of mass without a point, noted for the loads of its assembly.
+void pushPart(const scene::Entity& iEntity, PhysicsWorld& ioWorld, const uint32_t iBody, const math::vec3f& iForce,
+			  const std::optional<math::vec3f>& iPoint) {
+	if (iForce.normSq() > 0.f)
+		ioWorld.disturb(iBody);
+	ioWorld.jolt->addForce(iBody, iForce, iPoint);
+	if (ioWorld.loadWatches.empty())
+		return;
+	const math::vec3f torque =
+			iPoint ? (*iPoint - ioWorld.jolt->getCenterOfMass(iBody)) ^ iForce : math::vec3f{0.f, 0.f, 0.f};
+	ioWorld.recordPush(static_cast<entt::entity>(iEntity), iForce, torque);
+}
+
 // The joints on an entity or linked to it are built again, on the body it moves now.
 void rebindJoints(PhysicsWorld& ioWorld, scene::Scene& ioScene, const scene::Entity& iEntity) {
 	const core::UUID uuid = iEntity.getUUID();
@@ -3928,6 +5013,7 @@ void rebindJoints(PhysicsWorld& ioWorld, scene::Scene& ioScene, const scene::Ent
 			continue;
 		if (component.joint.jointId != 0) {
 			ioWorld.breakableJoints.erase(static_cast<uint32_t>(component.joint.jointId));
+			ioWorld.disturbJoint(static_cast<uint32_t>(component.joint.jointId));
 			ioWorld.jolt->destroyJoint(static_cast<uint32_t>(component.joint.jointId));
 			component.joint.jointId = 0;
 		}
@@ -3971,25 +5057,29 @@ void PhysicCommand::addForce(const scene::Entity& iEntity, const math::vec3f& iF
 	std::optional<math::vec3f> point;
 	if (world->partRoot.contains(static_cast<entt::entity>(iEntity)))
 		point = iEntity.getScene()->getWorldTransform(iEntity).translation();
-	world->jolt->addForce(body, iForce, point);
+	pushPart(iEntity, *world, body, iForce, point);
 }
 
 void PhysicCommand::addForceAtPoint(const scene::Entity& iEntity, const math::vec3f& iForce,
 									const math::vec3f& iPoint) {
 	if (const auto pushed = pushedBody(iEntity, "addForceAtPoint"); pushed)
-		pushed->first->jolt->addForce(pushed->second, iForce, iPoint);
+		pushPart(iEntity, *pushed->first, pushed->second, iForce, iPoint);
 }
 
 void PhysicCommand::addForceAtWorldPoint(const scene::Entity& iEntity, const math::vec3f& iForce,
 										 const math::vec3d& iPoint) {
 	if (const auto pushed = pushedBody(iEntity, "addForceAtWorldPoint"); pushed)
-		pushed->first->jolt->addForce(pushed->second, iForce,
-									  PhysicsWorld::toFloat(iPoint - pushed->first->originOf(*iEntity.getScene())));
+		pushPart(iEntity, *pushed->first, pushed->second, iForce,
+				 PhysicsWorld::toFloat(iPoint - pushed->first->originOf(*iEntity.getScene())));
 }
 
 void PhysicCommand::addTorque(const scene::Entity& iEntity, const math::vec3f& iTorque) {
-	if (const auto pushed = pushedBody(iEntity, "addTorque"); pushed)
+	if (const auto pushed = pushedBody(iEntity, "addTorque"); pushed) {
+		if (iTorque.normSq() > 0.f)
+			pushed->first->disturb(pushed->second);
 		pushed->first->jolt->addTorque(pushed->second, iTorque);
+		pushed->first->recordPush(static_cast<entt::entity>(iEntity), {0.f, 0.f, 0.f}, iTorque);
+	}
 }
 
 auto PhysicCommand::attach(const scene::Entity& iEntity) -> bool {
@@ -4012,6 +5102,7 @@ auto PhysicCommand::attach(const scene::Entity& iEntity) -> bool {
 		return false;
 	}
 	world->release(sbody.bodyId);
+	world->forgetAssembly(static_cast<entt::entity>(iEntity));
 	world->joinPart(scene, static_cast<entt::entity>(iEntity), *root);
 	rebindJoints(*world, scene, iEntity);
 	return true;
@@ -4121,6 +5212,8 @@ auto PhysicCommand::setPartMass(const scene::Entity& iEntity, const float iMass)
 	world->partMass[handle] = iMass;
 	const auto it = world->partRoot.find(handle);
 	const entt::entity root = it != world->partRoot.end() ? it->second : handle;
+	if (const auto body = world->bodyOf(scene, root); body)
+		world->disturb(*body);
 	if (!world->setAssemblyMasses(scene, root))
 		world->rebuildAssembly(scene, root);
 	return true;
@@ -4204,9 +5297,10 @@ void PhysicCommand::readAssembly(const scene::Entity& iEntity, const bool iAir, 
 				iRoot ? rootPosition
 					  : rootPosition + PhysicsWorld::toDouble(transform.translation() - rootTransform.translation());
 		state.orientation = math::quat{transform.rotation()};
-		if (body)
-			state.velocity =
-					iRoot ? linear : linear + (angular ^ (placeInWorld(*world, transform, state.position) - centre));
+		if (body) {
+			state.placeVelocity = linear + (angular ^ (placeInWorld(*world, transform, state.position) - centre));
+			state.velocity = iRoot ? linear : state.placeVelocity;
+		}
 		if (!iAir)
 			return;
 		if (const auto air = getAtmosphereAt(*scene, state.position); air) {
@@ -4236,8 +5330,10 @@ void PhysicCommand::addAssemblyForces(const scene::Entity& iEntity, const std::s
 	math::vec3f torque{0.f, 0.f, 0.f};
 	// One force and one torque on the body: the sum of each part's force at its place, as Jolt sums them.
 	const auto push = [&](const entt::entity iPart, const size_t iIndex) -> void {
+		math::vec3f partTorque{0.f, 0.f, 0.f};
+		math::vec3f partForce{0.f, 0.f, 0.f};
 		if (iIndex < iForces.size()) {
-			math::vec3f partForce = iForces[iIndex];
+			partForce = iForces[iIndex];
 			if (!space)
 				partForce.z() = 0.f;
 			if (partForce.normSq() > 0.f) {
@@ -4246,16 +5342,155 @@ void PhysicCommand::addAssemblyForces(const scene::Entity& iEntity, const std::s
 				const math::vec3d position =
 						world->regionId == 0 ? math::vec3d{0.0, 0.0, 0.0} : scene->getEntityWorldPosition(part);
 				force += partForce;
-				torque += (placeInWorld(*world, transform, position) - centre) ^ partForce;
+				partTorque = (placeInWorld(*world, transform, position) - centre) ^ partForce;
+				torque += partTorque;
 			}
 		}
-		if (iIndex < iTorques.size())
+		if (iIndex < iTorques.size()) {
 			torque += iTorques[iIndex];
+			partTorque += iTorques[iIndex];
+		}
+		world->recordPush(iPart, partForce, partTorque);
 	};
 	push(assembly->first, 0);
 	for (size_t index = 0; index < assembly->second.size(); ++index) push(assembly->second[index], index + 1);
+	if (force.normSq() > 0.f || torque.normSq() > 0.f)
+		world->disturb(body);
 	world->jolt->addForce(body, force, std::nullopt);
 	world->jolt->addTorque(body, space ? torque : math::vec3f{0.f, 0.f, torque.z()});
+}
+
+auto PhysicCommand::readLoads(const scene::Entity& iEntity, std::vector<PartLoad>& oLoads) -> bool {
+	oLoads.clear();
+	auto* const world = worldOf(iEntity);
+	const auto assembly = world != nullptr ? assemblyOf(*world, iEntity) : std::nullopt;
+	if (!assembly)
+		return false;
+	auto& watch = world->loadWatches[assembly->first];
+	watch.unread = 0;
+	const size_t count = assembly->second.size() + 1;
+	const bool measured = watch.measured && watch.links.size() == count;
+	oLoads.reserve(count);
+	for (size_t index = 0; index < count; ++index) {
+		auto& load = oLoads.emplace_back();
+		load.part = scene::Entity{index == 0 ? assembly->first : assembly->second[index - 1], iEntity.getScene()};
+		if (!measured)
+			continue;
+		load.parent = watch.parents[index];
+		load.force = PhysicsWorld::toFloat(watch.links[index].force);
+		load.torque = PhysicsWorld::toFloat(watch.links[index].torque);
+	}
+	return measured;
+}
+
+void PhysicCommand::readExposedAreas(const scene::Entity& iEntity, const math::vec3f& iDirection,
+									 std::vector<PartExposure>& oAreas) {
+	oAreas.clear();
+	auto* const world = worldOf(iEntity);
+	const auto assembly = world != nullptr ? assemblyOf(*world, iEntity) : std::nullopt;
+	const math::vec3d direction = PhysicsWorld::toDouble(iDirection);
+	const double length = direction.norm();
+	if (!assembly || !(length > 0.0))
+		return;
+	auto* const scene = iEntity.getScene();
+	const scene::Entity root{assembly->first, scene};
+	const auto body = world->find(root.getComponent<scene::component::PhysicBody>().body.bodyId);
+	if (!body)
+		return;
+	const auto areas = world->areasAlong(*scene, world->exposureOf(*scene, assembly->first), *body, direction / length);
+	oAreas.reserve(areas.size());
+	for (size_t index = 0; index < areas.size(); ++index)
+		oAreas.push_back({.part = index == 0 ? root : scene::Entity{assembly->second[index - 1], scene},
+						  .area = static_cast<float>(areas[index].area),
+						  .silhouette = static_cast<float>(areas[index].silhouette)});
+}
+
+namespace {
+// Calls back with the index in the assembly and the `ThermalPart` of each part, null for a part without one.
+template<typename Visit>
+void visitThermalParts(const scene::Entity& iEntity, const Visit& iVisit) {
+	const auto* const world = worldOf(iEntity);
+	const auto assembly = world != nullptr ? assemblyOf(*world, iEntity) : std::nullopt;
+	if (!assembly)
+		return;
+	auto* const scene = iEntity.getScene();
+	auto& registry = scene::RegistryAccess::get(*scene);
+	iVisit(size_t{0}, scene::Entity{assembly->first, scene},
+		   registry.try_get<scene::component::ThermalPart>(assembly->first));
+	for (size_t index = 0; index < assembly->second.size(); ++index) {
+		const auto part = assembly->second[index];
+		iVisit(index + 1, scene::Entity{part, scene}, registry.try_get<scene::component::ThermalPart>(part));
+	}
+}
+}// namespace
+
+void PhysicCommand::readHeat(const scene::Entity& iEntity, std::vector<PartHeat>& oHeats) {
+	oHeats.clear();
+	visitThermalParts(iEntity,
+					  [&oHeats](const size_t /*iIndex*/, const scene::Entity& iPart,
+								const scene::component::ThermalPart* iThermal) -> void {
+						  auto& heat = oHeats.emplace_back();
+						  heat.part = iPart;
+						  if (iThermal == nullptr)
+							  return;
+						  heat.thermal = true;
+						  heat.temperature = iThermal->temperature;
+						  heat.power = static_cast<double>(iThermal->power);
+					  });
+}
+
+void PhysicCommand::setTemperatures(const scene::Entity& iEntity, const std::span<const double> iTemperatures) {
+	visitThermalParts(
+			iEntity,
+			[&iTemperatures](const size_t iIndex, const scene::Entity& /*iPart*/,
+							 scene::component::ThermalPart* ioThermal) -> void {
+				if (ioThermal == nullptr || iIndex >= iTemperatures.size())
+					return;
+				if (const double temperature = iTemperatures[iIndex]; std::isfinite(temperature) && temperature > 0.0)
+					ioThermal->temperature = std::min(temperature, scene::component::ThermalPart::maxTemperature);
+			});
+}
+
+void PhysicCommand::setHeatPowers(const scene::Entity& iEntity, const std::span<const double> iPowers) {
+	visitThermalParts(iEntity,
+					  [&iPowers](const size_t iIndex, const scene::Entity& /*iPart*/,
+								 scene::component::ThermalPart* ioThermal) -> void {
+						  if (ioThermal == nullptr || iIndex >= iPowers.size())
+							  return;
+						  if (const auto power = static_cast<float>(iPowers[iIndex]); std::isfinite(power))
+							  ioThermal->power = power;
+					  });
+}
+
+void PhysicCommand::setPartLooks(const scene::Entity& iEntity, const std::span<const float> iGlows,
+								 const std::span<const float> iSoots, const std::span<const float> iFrosts) {
+	using scene::component::PartLook;
+	const auto* const world = worldOf(iEntity);
+	const auto assembly = world != nullptr ? assemblyOf(*world, iEntity) : std::nullopt;
+	if (!assembly)
+		return;
+	auto& registry = scene::RegistryAccess::get(*iEntity.getScene());
+	const auto valueAt = [](const std::span<const float> iValues, const size_t iIndex) -> std::optional<float> {
+		if (iIndex >= iValues.size() || !std::isfinite(iValues[iIndex]))
+			return std::nullopt;
+		return std::clamp(iValues[iIndex], 0.f, 1.f);
+	};
+	const auto write = [&](const entt::entity iPart, const size_t iIndex) -> void {
+		const auto glow = valueAt(iGlows, iIndex);
+		const auto soot = valueAt(iSoots, iIndex);
+		const auto frost = valueAt(iFrosts, iIndex);
+		auto* look = registry.try_get<PartLook>(iPart);
+		if (look == nullptr) {
+			if (std::max({glow.value_or(0.f), soot.value_or(0.f), frost.value_or(0.f)}) <= 0.f)
+				return;
+			look = &registry.emplace<PartLook>(iPart);
+		}
+		look->glow = glow.value_or(look->glow);
+		look->soot = soot.value_or(look->soot);
+		look->frost = frost.value_or(look->frost);
+	};
+	write(assembly->first, 0);
+	for (size_t index = 0; index < assembly->second.size(); ++index) write(assembly->second[index], index + 1);
 }
 
 }// namespace owl::physics

@@ -1,0 +1,176 @@
+Scene: RenderTestPartLooks
+EnabledRenderers:
+- {Name: world, Enabled: false}
+- {Name: mesh_world, Enabled: true}
+- {Name: ui, Enabled: false}
+Entities:
+- Entity: 3520000000000000001
+  Tag: {tag: LooksCamera}
+  Transform:
+    translation: [0, 0, 7]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Camera:
+    camera: {projectionType: Perspective, perspectiveFOV: 0.785398185, perspectiveNear: 0.100000001, perspectiveFar: 100,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: true
+    fixedAspectRatio: false
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+- Entity: 3520000000000000002
+  Tag: {tag: Merged}
+  Transform:
+    translation: [0, 1.1, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true}
+- Entity: 3520000000000000003
+  Tag: {tag: MergedBare}
+  Transform:
+    translation: [-3.2, 0, 0]
+    rotation: [0.3, 0.5, 0]
+    scale: [0.8, 0.8, 0.8]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000002}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000004
+  Tag: {tag: MergedWarm}
+  Transform:
+    translation: [-1.6, 0, 0]
+    rotation: [0.3, 0.5, 0]
+    scale: [0.8, 0.8, 0.8]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000002}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.4}
+- Entity: 3520000000000000005
+  Tag: {tag: MergedHot}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0.3, 0.5, 0]
+    scale: [0.8, 0.8, 0.8]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000002}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 1}
+- Entity: 3520000000000000006
+  Tag: {tag: MergedSooty}
+  Transform:
+    translation: [1.6, 0, 0]
+    rotation: [0.3, 0.5, 0]
+    scale: [0.8, 0.8, 0.8]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000002}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000007
+  Tag: {tag: MergedFrosted}
+  Transform:
+    translation: [3.2, 0, 0]
+    rotation: [0.3, 0.5, 0]
+    scale: [0.8, 0.8, 0.8]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000002}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000008
+  Tag: {tag: Lone}
+  Transform:
+    translation: [0, -1.1, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+- Entity: 3520000000000000009
+  Tag: {tag: LoneBare}
+  Transform:
+    translation: [-3.2, 0, 0]
+    rotation: [0.3, 0.5, 0]
+    scale: [0.8, 0.8, 0.8]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000008}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000010
+  Tag: {tag: LoneWarm}
+  Transform:
+    translation: [-1.6, 0, 0]
+    rotation: [0.3, 0.5, 0]
+    scale: [0.8, 0.8, 0.8]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000008}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.4}
+- Entity: 3520000000000000011
+  Tag: {tag: LoneHot}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0.3, 0.5, 0]
+    scale: [0.8, 0.8, 0.8]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000008}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 1}
+- Entity: 3520000000000000012
+  Tag: {tag: LoneSooty}
+  Transform:
+    translation: [1.6, 0, 0]
+    rotation: [0.3, 0.5, 0]
+    scale: [0.8, 0.8, 0.8]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000008}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000013
+  Tag: {tag: LoneFrosted}
+  Transform:
+    translation: [3.2, 0, 0]
+    rotation: [0.3, 0.5, 0]
+    scale: [0.8, 0.8, 0.8]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000008}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}

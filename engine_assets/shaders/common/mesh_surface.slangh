@@ -18,6 +18,7 @@ struct FragmentInput {
 	[[vk::location(5)]] float2 clipDepth : TEXCOORD5;// clip z and w, for the shadow-map depth.
 	[[vk::location(6)]] nointerpolation float4 tint : TEXCOORD6;
 	[[vk::location(7)]] nointerpolation int entityId : TEXCOORD7;
+	[[vk::location(8)]] nointerpolation uint partLook : TEXCOORD8;// glow, soot, frost (`applyPartLook`), 0 for none.
 };
 
 struct FragmentOutput {
@@ -130,6 +131,26 @@ FragmentOutput shadowDepth(FragmentInput input) {
 	return output;
 }
 
+// Brightness of a full glow, in the pre-exposed values of the scene: the same whatever the exposure.
+static const float PART_GLOW = 8.0f;
+
+// The surface under the look of a part, ten bits each from the lowest: soot, frost over it, and the glow of hot metal.
+void applyPartLook(uint look, inout MaterialSurface m, inout float3 albedo) {
+	float glow = float(look & 1023u) / 1023.0f;
+	float soot = float((look >> 10u) & 1023u) / 1023.0f;
+	float frost = float((look >> 20u) & 1023u) / 1023.0f;
+	float covered = (1.0f - soot) * (1.0f - frost);
+	albedo = lerp(albedo, authoredColor(float3(0.07f, 0.065f, 0.06f)), soot);
+	albedo = lerp(albedo, authoredColor(float3(0.88f, 0.93f, 0.98f)), frost);
+	m.metallic *= covered;
+	m.roughness = lerp(lerp(m.roughness, 0.95f, soot), 0.8f, frost);
+	m.clearcoat *= covered;
+	m.sheenColor *= covered;
+	m.emissive *= covered;
+	float3 hue = authoredColor(lerp(float3(0.9f, 0.16f, 0.04f), float3(1.0f, 0.75f, 0.4f), glow));
+	m.emissive += hue * (PART_GLOW * glow * glow);
+}
+
 FragmentOutput shadeMeshSurface(FragmentInput input, bool frontFace, float4 pixel) {
 	// An opaque surface casts its shadow without evaluating its material, whose samples cannot be skipped later.
 	if (gScene.ids.z != 0 && gMaterial.model.y == 0)
@@ -157,6 +178,8 @@ FragmentOutput shadeMeshSurface(FragmentInput input, bool frontFace, float4 pixe
 		discard;
 	if (gScene.ids.z != 0)
 		return shadowDepth(input);
+	if (input.partLook != 0u)
+		applyPartLook(input.partLook, m, base.rgb);
 	float3 normal = m.normal;
 	float rotation = m.anisotropyRotation;
 	float3 tangent = normalize(surface.frame[0] * cos(rotation) + surface.frame[1] * sin(rotation));

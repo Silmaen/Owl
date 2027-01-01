@@ -53,6 +53,8 @@ void PhysicBody::serialize(const core::Serializer& iOut) const {
 	if (body.anchor != core::UUID{0})
 		iOut.getImpl()->emitter << core::yaml::Key << "anchor" << core::yaml::Value
 								<< static_cast<uint64_t>(body.anchor);
+	if (body.freezeAtRest)
+		iOut.getImpl()->emitter << core::yaml::Key << "freezeAtRest" << core::yaml::Value << body.freezeAtRest;
 	iOut.getImpl()->emitter << core::yaml::EndMap;
 }
 
@@ -84,6 +86,7 @@ void PhysicBody::deserialize(const core::Serializer& iNode) {
 	body.buoyancy = node["buoyancy"] ? std::max(node["buoyancy"].as<float>(), 0.f) : 0.f;
 	body.dragArea = node["dragArea"] ? std::max(node["dragArea"].as<float>(), 0.f) : 0.f;
 	body.anchor = core::UUID{node["anchor"] ? node["anchor"].as<uint64_t>() : uint64_t{0}};
+	body.freezeAtRest = node["freezeAtRest"] ? node["freezeAtRest"].as<bool>() : false;
 }
 
 }// namespace owl::scene::component

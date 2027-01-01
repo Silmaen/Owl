@@ -368,10 +368,12 @@ level picked by its screen size ([Skinned meshes](skinned_meshes.md)).
 
 #### AssemblyDrawing {#assembly-drawing}
 
-| Field      | Type   | Default | Description                                                                                            |
-|------------|--------|---------|--------------------------------------------------------------------------------------------------------|
-| `merge`    | `bool` | `true`  | Merge the static parts of the subtree of the entity into one draw per material                         |
-| `impostor` | `bool` | `false` | Far away (`QualitySettings::impostorScreenSize`), draw the merge as a card captured from 24 directions |
+| Field         | Type    | Default | Description                                                                                            |
+|---------------|---------|---------|--------------------------------------------------------------------------------------------------------|
+| `merge`       | `bool`  | `true`  | Merge the static parts of the subtree of the entity into one draw per material                         |
+| `impostor`    | `bool`  | `false` | Far away (`QualitySettings::impostorScreenSize`), draw the merge as a card captured from 24 directions |
+| `flexibility` | `float` | `0`     | Bending of the drawing: degrees a link one metre thick turns under 1 kN m; 0 for rigid                 |
+| `maxBend`     | `float` | `10`    | Most a part turns from the root when the drawing bends, in degrees (0 to 90)                           |
 
 YAML key: `AssemblyDrawing`, on the root of an assembly of parts (a vehicle of hundreds of `MeshRenderer` children).
 The parts that do not move relative to the root are drawn as one mesh per material and tint, built again on the workers
@@ -379,7 +381,80 @@ when a part is added, removed, detached or changes its mesh, material, tint or v
 own, an `Animator`, or one that moved once (a joint, a servo, a script) is drawn on its own. Picking and the outline of
 a part work as without the merge ([Renderer > Static meshes](renderer.md#renderer-meshes)). Owl Nest: *Add Component >
 Rendering > Assembly Drawing*, **Merge Static Parts**, **Impostor When Far**. With `impostor`, identical assemblies
-far away share one atlas of cards and one draw ([Renderer > Static meshes](renderer.md#renderer-meshes)).
+far away share one atlas of cards and one draw ([Renderer > Static meshes](renderer.md#renderer-meshes)). To heat or
+wear a part, give it a [PartLook](#part-look-component) rather than a tint: a new tint merges the assembly again.
+
+With a **Flexibility** (and its **Maximum Bend**; YAML keys written only when they differ from their default), the
+drawing bends in Play under the loads through the links: a tall rocket flexes, a boom sags, a tower sways.
+
+- Each link is a hinge halfway between a part and the one it hangs from. The torque through it
+  ([Physics](physics.md#assembly-loads)) turns the part by `flexibility` x kN m / thickness³ degrees, the thickness, in
+  metres, being the middle size of the mesh of the thinner of the two parts: one number suits the boom and the hull.
+- The turns add up from the root, which never moves, to the tips, up to `maxBend`. They follow the loads through a light
+  damped spring (1.5 swings per second) in the time of the scene: a pause holds them, and the frame rate changes nothing.
+- Parts must hang from each other: an assembly whose parts are all children of the root bends each of them alone.
+- Only the drawing bends, merged or not, with its shadows, its picking, its outline and the shape of its
+  `PlasmaGlow`. The body, its colliders, the transforms scripts read and the saves stay straight, so do the lights, the
+  particles and the cameras under a part, the cards of `impostor`, and a part with a body of its own with all that is
+  under it.
+- A detached part takes back its shape at once. An assembly on rails keeps the bend of its last step in the solver.
+- To tune it, read `physics.read_part_loads` during the strongest manoeuvre and divide the angle wanted by the torque.
+
+#### PartLook {#part-look-component}
+
+What heat and wear do to the look of the mesh of an entity, a part of an assembly or a lone one: it glows like hot
+metal, darkens with soot or whitens with frost. It lies over the surface of every material of its `MeshRenderer`.
+
+| Field       | Type    | Default | Description                                                                   |
+|-------------|---------|---------|-------------------------------------------------------------------------------|
+| `glow`      | `float` | `0`     | Glow of hot metal, 0 to 1: dull red, then yellow white                        |
+| `soot`      | `float` | `0`     | Soot over the surface, 0 to 1: black and dull                                 |
+| `frost`     | `float` | `0`     | Frost over the surface and its soot, 0 to 1: white                            |
+| `heatGlow`  | `bool`  | `false` | Glow from the temperature of the `ThermalPart` of the entity, `glow` at least |
+| `glowStart` | `float` | `800`   | Temperature the glow of `heatGlow` starts at, in kelvins                      |
+| `glowFull`  | `float` | `1500`  | Temperature the glow of `heatGlow` is full at, in kelvins                     |
+
+YAML key: `PartLook`; only the fields that differ from their default are written. Owl Nest: *Add Component > Rendering >
+Part Look*. The glow is as bright by day as by night, whatever the exposure; it lights nothing around it, so add a
+`Light` for that. The component acts on the mesh of its own entity, not on those of its children. Lua
+`physics.set_part_looks` writes every part of an assembly at once ([Physics](physics.md#part-looks)), and the parts stay
+merged ([Renderer > Static meshes](renderer.md#renderer-meshes)). Skinned and blended meshes and material graphs take
+it too; the cards of `impostor` do not show it.
+
+#### PlasmaGlow {#plasma-glow-component}
+
+The glow of the air around a craft entering an atmosphere: a bright layer ahead of what faces the flow, and a wake
+behind. Put it on the root of an assembly or on a lone mesh: the shape comes from every visible mesh of the entity and
+its children as the wind sees them, whatever the parts and their pose, without a model made for it
+([Renderer > Plasma glow](renderer.md#renderer-plasma)).
+
+| Field          | Type    | Default          | Description                                                                      |
+|----------------|---------|------------------|----------------------------------------------------------------------------------|
+| `enabled`      | `bool`  | `true`           | Whether the glow is drawn                                                        |
+| `automatic`    | `bool`  | `true`           | Strength and direction from the air and the velocity of the entity               |
+| `strength`     | `float` | `1`              | Factor of the strength the air gives, or the strength itself without `automatic` |
+| `heading`      | `vec3`  | `[0, 0, -1]`     | Direction the craft flies towards, local; without `automatic` and in the preview |
+| `startHeating` | `float` | `50000`          | Heating the automatic glow starts at, in W/m2                                    |
+| `fullHeating`  | `float` | `500000`         | Heating the automatic glow is full at, in W/m2                                   |
+| `frontColor`   | `vec3`  | `[1, 0.55, 0.3]` | Colour of the layer ahead, sRGB                                                  |
+| `wakeColor`    | `vec3`  | `[1, 0.3, 0.45]` | Colour the wake turns to, sRGB                                                   |
+| `standoff`     | `float` | `0.12`           | Distance of the layer ahead of the surface, in sizes of the craft                |
+| `wakeLength`   | `float` | `6`              | Length of the wake, in sizes of the craft; 0 for none                            |
+| `turbulence`   | `float` | `0.5`            | Share of the glow broken into moving streaks, 0 to 1                             |
+| `preview`      | `bool`  | `false`          | Show an automatic glow at its full strength while the scene is edited            |
+
+YAML key: `PlasmaGlow`; only the fields that differ from their default are written. Owl Nest: *Add Component >
+Rendering > Plasma Glow*. The size of a craft is half its width across the flow (the geometric mean of its two widths).
+
+With `automatic`, the flow is the air of the `Atmosphere` at the entity (its wind and its turn with the planet) against
+the velocity of its body or of its `Orbit`. The heating is the one of a blunt nose in the air of the Earth (Sutton and
+Graves): `1.74e-4 * sqrt(density) * speed^3`, 840 kW/m2 at 7 km/s in an air of 0.2 g/m3, and the strength grows evenly
+by ratio of heating from `startHeating` to `fullHeating`. Lower both for a game whose craft fly slower. Without it, a
+script drives the glow: `entity.set_field(id, "PlasmaGlow", "strength", value)` and `"heading"`. While the scene is edited, an
+automatic glow shows with `preview` only, a driven one always.
+
+The glow is as bright by day as by night, whatever the exposure, blooms with the camera, and lights nothing around it.
+A mesh layer draws the four glows that show the most; a glow of no strength or out of the screen costs nothing.
 
 #### Animator
 
@@ -1015,6 +1090,51 @@ network session (`player`, none by default). Its children without the component 
 A volume of liquid: `shape` (`Box` of `size`, or `Sphere` of `radius`, 0 for the radius of the `GravitySource` of the
 entity: the ocean of a planet), `density` and `enabled`. A `PhysicBody` with a `buoyancy` floats in it. YAML key:
 `Fluid`; see [Physics](physics.md#fluids).
+
+#### AeroSurface {#aero-surface-component}
+
+The forces of the air on one part of an assembly, or on a lone body, in an `Atmosphere`. The drag is the dynamic
+pressure times the area the part shows to the wind (nothing behind another part) times `drag`; the lift is the dynamic
+pressure times `liftArea` times `lift`, across the wind towards the side of `normal`, scaled by the share of the part
+that is not hidden. Both act at `centre`, with the velocity of the assembly there. They add to the `dragArea` of the
+body.
+
+| Field         | Type    | Default     | Description                                                              |
+|---------------|---------|-------------|--------------------------------------------------------------------------|
+| `enabled`     | `bool`  | `true`      | Whether the air pushes the part                                          |
+| `drag`        | `float` | `1`         | Drag coefficient of the area shown to the wind                           |
+| `lift`        | `float` | `0`         | Lift coefficient, 0 for a part without lift                              |
+| `liftArea`    | `float` | `1`         | Reference area of the lift, in square metres                             |
+| `normal`      | `vec3`  | `[0, 1, 0]` | Up side of the surface, in the frame of the part                         |
+| `centre`      | `vec3`  | `[0, 0, 0]` | Centre of pressure, in the frame of the part                             |
+| `dragByAngle` | `Curve` | empty       | Factor of `drag` by angle of attack, degrees from -90 to 90; empty for 1 |
+| `liftByAngle` | `Curve` | empty       | Factor of `lift` by angle of attack; empty for a flat plate (`sin(2 a)`) |
+| `dragByMach`  | `Curve` | empty       | Factor of `drag` by Mach number; empty for 1                             |
+| `liftByMach`  | `Curve` | empty       | Factor of `lift` by Mach number; empty for 1                             |
+
+YAML key: `AeroSurface`; see [Physics](physics.md).
+
+#### ThermalPart {#thermal-part-component}
+
+The temperature of a part of an assembly, or of a lone body, and how it exchanges heat: with its nearest parent of the
+assembly that has the component, with the part `link` names, with the air flowing against the area it shows to the
+wind, and by radiation. The physics step moves the temperatures of an assembly together, stable at any length of step,
+a time warp included.
+
+| Field             | Type     | Default  | Description                                                                 |
+|-------------------|----------|----------|-----------------------------------------------------------------------------|
+| `enabled`         | `bool`   | `true`   | Whether the temperature evolves                                             |
+| `temperature`     | `double` | `293.15` | Temperature, in kelvins, moved by the simulation                            |
+| `capacity`        | `float`  | `1000`   | Heat that warms the part by one kelvin, in J/K                              |
+| `conductance`     | `float`  | `10`     | Conductance to the nearest parent with the component, in W/K; 0 insulates   |
+| `link`            | `UUID`   | `0`      | Another part of the assembly heat flows to, 0 for none                      |
+| `linkConductance` | `float`  | `10`     | Conductance to `link`, in W/K                                               |
+| `emissivity`      | `float`  | `0.8`    | Share of the radiation of a black body, 0 to 1                              |
+| `radiatingArea`   | `float`  | `1`      | Area that radiates, in square metres                                        |
+| `airTransfer`     | `float`  | `0.01`   | Share of the heat of the air against the exposed area that reaches the part |
+| `power`           | `float`  | `0`      | Heat given to the part, in watts; a script writes it                        |
+
+YAML key: `ThermalPart`; see [Physics](physics.md).
 
 #### CharacterController
 

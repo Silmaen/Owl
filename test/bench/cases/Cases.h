@@ -231,8 +231,10 @@ void runReplayBenches(Runner& ioRunner);
 /**
  * @brief
  *  Assemblies of parts: the runtime frame of an assembly of 500 parts drawn part by part, then merged into one draw per
- *  material (`AssemblyDrawing`), and 200 far assemblies merged or drawn as impostors, with the draws of the last frame
- *  as metrics.
+ *  material (`AssemblyDrawing`), then merged with the look of 200 parts changing each frame, then as a rigid body pushed
+ *  with a straight or a bending drawing, and 200 far assemblies merged or drawn as impostors, with the draws of the last
+ *  frame as metrics; the exposed areas of 500 parts along a new direction and a kept one, one step of their heat and one
+ *  of their deflections.
  * @param[in,out] ioRunner The runner.
  */
 void runAssemblyBenches(Runner& ioRunner);

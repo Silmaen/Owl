@@ -23,7 +23,17 @@ void emitSpeedCurve(core::YamlEmitter& ioEmitter, const math::Curve& iCurve);
 
 /**
  * @brief
- *  Read a `speedCurve` map; the curve is cleared first and left empty when the node is not a map.
+ *  Emit a curve under a key: interpolation and keys, no key when the curve is empty.
+ * @param[in,out] ioEmitter Emitter positioned inside a map.
+ * @param[in] iKey Key of the curve.
+ * @param[in] iCurve Curve to write.
+ */
+void emitCurve(core::YamlEmitter& ioEmitter, const char* iKey, const math::Curve& iCurve);
+
+/**
+ * @brief
+ *  Read a curve map, a `speedCurve` or one of `emitCurve`; the curve is cleared first and left empty when the node is
+ *  not a map.
  * @param[in] iNode YAML map of the curve.
  * @param[out] oCurve Curve filled with the keys read.
  */

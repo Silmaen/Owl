@@ -1506,6 +1506,7 @@ void SceneRenderer::prepareShadowChanges() {
 			m_animatedCasterBoxes.push_back({.box = m_scene.m_meshIndex.getBox(index), .caster = index});
 	}
 	const bool editorMode = m_scene.status == Scene::Status::Editing;
+	addBentCasters();
 	// A volume drifts inside its unit cube; a ring of debris turns in Play where it is placed, about the eye.
 	for (const auto [handle, volume]: m_scene.m_registry.view<component::Volume>().each()) {
 		if (volume.enabled && volume.castShadows && m_scene.isEffectivelyVisible(Entity{handle, &m_scene}, editorMode))

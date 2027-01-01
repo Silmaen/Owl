@@ -62,6 +62,7 @@ class OutlinePass;
 class PixelArtPass;
 class DecalPass;
 class VolumePass;
+class PlasmaPass;
 class RendererVoxel;
 /**
  * @brief
@@ -455,6 +456,13 @@ public:
 
 	/**
 	 * @brief
+	 *  The glow of the craft entering an atmosphere.
+	 * @return The pass.
+	 */
+	[[nodiscard]] auto getPlasma() -> PlasmaPass& { return *mp_plasma; }
+
+	/**
+	 * @brief
 	 *  The voxel world renderer.
 	 * @return The renderer.
 	 */
@@ -538,6 +546,8 @@ private:
 	uniq<DecalPass> mp_decal;
 	/// The volume ray marcher.
 	uniq<VolumePass> mp_volume;
+	/// The plasma glows.
+	uniq<PlasmaPass> mp_plasma;
 	/// The voxel world renderer.
 	uniq<RendererVoxel> mp_voxel;
 };

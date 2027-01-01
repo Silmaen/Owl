@@ -16,9 +16,12 @@
 namespace owl::scene {
 
 void emitSpeedCurve(core::YamlEmitter& ioEmitter, const math::Curve& iCurve) {
-	if (iCurve.empty())
-		return;
-	ioEmitter << core::yaml::Key << "speedCurve";
+	if (!iCurve.empty())
+		emitCurve(ioEmitter, "speedCurve", iCurve);
+}
+
+void emitCurve(core::YamlEmitter& ioEmitter, const char* iKey, const math::Curve& iCurve) {
+	ioEmitter << core::yaml::Key << iKey;
 	ioEmitter << core::yaml::Value << core::yaml::BeginMap;
 	ioEmitter << core::yaml::Key << "interpolation" << core::yaml::Value
 			  << std::string{magic_enum::enum_name(iCurve.getInterpolation())};

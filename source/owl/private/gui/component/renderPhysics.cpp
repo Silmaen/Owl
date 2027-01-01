@@ -205,6 +205,12 @@ void renderProps(PhysicBody& ioComponent) {
 				 "are the ones of the assembly; Lua physics.detach breaks it off.");
 	if (ioComponent.body.type != SceneBody::BodyType::Dynamic)
 		renderBodyAnchor(ioComponent.body);
+	else if (ioComponent.body.dimension == SceneBody::Dimension::Space && !ioComponent.body.part) {
+		prop::Checkbox("Freeze at Rest", &ioComponent.body.freezeAtRest);
+		fieldTooltip("After a second at rest on a turning planet or an anchored body, this body and those joined to it "
+					 "leave the solver and ride on that ground, until another body touches them or a script pushes, "
+					 "moves or drives them. On a still ground, every body sleeps by itself.");
+	}
 }
 
 namespace {

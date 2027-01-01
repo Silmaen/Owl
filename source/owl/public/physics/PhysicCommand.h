@@ -576,17 +576,20 @@ public:
 		math::vec3d position{0.0, 0.0, 0.0};
 		/// World orientation.
 		math::quat orientation{1.f, 0.f, 0.f, 0.f};
-		/// Velocity of the assembly at the part (at the centre of mass for the root), in metres per second.
+		/// Velocity of the assembly at the part, in metres per second; for the root, that of the centre of mass.
 		math::vec3f velocity{0.f, 0.f, 0.f};
 		/// Density of the air at the part, in kilograms per cubic metre; 0 outside every atmosphere.
 		double airDensity = 0.0;
 		/// Velocity of the air at the part, in metres per second (`getWindAt`).
 		math::vec3d wind{0.0, 0.0, 0.0};
+		/// Velocity of the assembly at the place of the part, in metres per second, for the root too.
+		math::vec3f placeVelocity{0.f, 0.f, 0.f};
 	};
 
 	/**
 	 * @brief
-	 *  Read every part of an assembly at once: its world pose and the velocity of the assembly at its place.
+	 *  Read every part of an assembly at once: its world pose and the velocity of the assembly at its place. The
+	 *  `velocity` of the root is that of the centre of mass; `placeVelocity` is at the place of each part, root too.
 	 * @param[in] iEntity The root or any part of the assembly.
 	 * @param[in] iAir Also sample the air density and the wind at each part.
 	 * @param[out] oStates The states, in the order of `getAssemblyParts` (its storage is reused).
@@ -605,6 +608,123 @@ public:
 	static void addAssemblyForces(const scene::Entity& iEntity, std::span<const math::vec3f> iForces,
 								  std::span<const math::vec3f> iTorques);
 
+	/**
+	 * @brief
+	 *  The load through the link between a part of an assembly and the part it hangs from, as `readLoads` gives it.
+	 */
+	struct PartLoad {
+		/// The part.
+		scene::Entity part;
+		/// Index, in the list, of the part it is linked to: its nearest ancestor in the assembly; 0 for the root.
+		size_t parent = 0;
+		/// Force that part applies on this one, in newtons, in world axes; zero for the root.
+		math::vec3f force{0.f, 0.f, 0.f};
+		/// Torque that part applies on this one, taken at the place of this one, in newton metres, in world axes.
+		math::vec3f torque{0.f, 0.f, 0.f};
+	};
+
+	/**
+	 * @brief
+	 *  Read the force and the torque through each link of an assembly during the last step: what holds a part to its
+	 *  parent, from the forces given to the parts, the contacts, the joints and the motion of the body.
+	 *
+	 * The first call asks for the measure, which the next step makes; it goes on while the loads are read, and stops
+	 * after 120 steps without a call: an assembly nobody asks about costs nothing. A force on a part is its own; the
+	 * gravity, the drag area and the buoyancy pull every part alike and load no link. The contacts and the joints are
+	 * shared by the smallest forces that give their sum. Impulses and velocities set by hand are left out. The loads
+	 * of a body that sleeps, is held or is on rails stay those of its last step in the solver.
+	 * @param[in] iEntity The root or any part of the assembly.
+	 * @param[out] oLoads The loads, in the order of `getAssemblyParts` (its storage is reused).
+	 * @return False while nothing is measured yet: every load is then zero. A lone body has no load.
+	 */
+	static auto readLoads(const scene::Entity& iEntity, std::vector<PartLoad>& oLoads) -> bool;
+
+	/**
+	 * @brief
+	 *  What one part of an assembly shows along a direction, as `readExposedAreas` gives it.
+	 */
+	struct PartExposure {
+		/// The part.
+		scene::Entity part;
+		/// Area reached by the flow or the light, in square metres: what no other part hides.
+		float area = 0.f;
+		/// Area of the whole outline of the part, hidden or not, in square metres.
+		float silhouette = 0.f;
+	};
+
+	/**
+	 * @brief
+	 *  Measure the area each part of an assembly shows along a direction: to the wind (nothing behind a shield) or to
+	 *  the sun (the panels).
+	 *
+	 * The parts are drawn in an orthographic raster of 128 x 128 pixels fitted to the assembly, on the processor, and
+	 * their pixels counted: a part is measured to about one 128th of the size of the assembly. A part has the shape of
+	 * the mesh of its `MeshRenderer`, else of its collider. The result is kept until the direction, rounded to a grid
+	 * of about 3 degrees in the frame of the root, or the assembly changes.
+	 * @param[in] iEntity The root or any part of the assembly.
+	 * @param[in] iDirection The way the wind blows or the light goes, in world axes (any length).
+	 * @param[out] oAreas The areas, in the order of `getAssemblyParts` (its storage is reused); empty without a body or
+	 *  with a null direction.
+	 */
+	static void readExposedAreas(const scene::Entity& iEntity, const math::vec3f& iDirection,
+								 std::vector<PartExposure>& oAreas);
+
+	/**
+	 * @brief
+	 *  The heat of one part of an assembly, as `readHeat` gives it.
+	 */
+	struct PartHeat {
+		/// The part.
+		scene::Entity part;
+		/// The part has a `ThermalPart`.
+		bool thermal = false;
+		/// Its temperature, in kelvins; 0 without the component.
+		double temperature = 0.0;
+		/// Heat given to it by `setHeatPowers` or its component, in watts.
+		double power = 0.0;
+	};
+
+	/**
+	 * @brief
+	 *  Read the temperatures of the parts of an assembly (`scene::component::ThermalPart`) at once.
+	 * @param[in] iEntity The root or any part of the assembly.
+	 * @param[out] oHeats The heat of each part, in the order of `getAssemblyParts` (its storage is reused).
+	 */
+	static void readHeat(const scene::Entity& iEntity, std::vector<PartHeat>& oHeats);
+
+	/**
+	 * @brief
+	 *  Write the temperatures of the parts of an assembly at once.
+	 * @param[in] iEntity The root or any part of the assembly.
+	 * @param[in] iTemperatures Temperature of each part, in kelvins, in the order of `getAssemblyParts`; a part without
+	 *  `ThermalPart`, an entry that is not above 0 and the parts past the end of the list are left alone.
+	 */
+	static void setTemperatures(const scene::Entity& iEntity, std::span<const double> iTemperatures);
+
+	/**
+	 * @brief
+	 *  Write the heat given to the parts of an assembly (`ThermalPart::power`) at once; it stays until it is written
+	 *  again.
+	 * @param[in] iEntity The root or any part of the assembly.
+	 * @param[in] iPowers Heat of each part, in watts, in the order of `getAssemblyParts`; a part without `ThermalPart`,
+	 *  an entry that is not finite and the parts past the end of the list are left alone.
+	 */
+	static void setHeatPowers(const scene::Entity& iEntity, std::span<const double> iPowers);
+
+	/**
+	 * @brief
+	 *  Write the look of the parts of an assembly (`scene::component::PartLook`) at once, a part without the component
+	 *  getting it with its first value above 0.
+	 *
+	 * Each list is in the order of `getAssemblyParts`, its values from 0 to 1. An empty list leaves that value of every
+	 * part alone; an entry that is not finite and the parts past the end of a list are left alone too.
+	 * @param[in] iEntity The root or any part of the assembly.
+	 * @param[in] iGlows Glow of each part.
+	 * @param[in] iSoots Soot of each part.
+	 * @param[in] iFrosts Frost of each part.
+	 */
+	static void setPartLooks(const scene::Entity& iEntity, std::span<const float> iGlows, std::span<const float> iSoots,
+							 std::span<const float> iFrosts);
 
 	/**
 	 * @brief
@@ -1181,6 +1301,19 @@ public:
 	 * @return False while held; true otherwise, without a body too.
 	 */
 	[[nodiscard]] static auto isSimulated(const scene::Entity& iEntity) -> bool;
+
+	/**
+	 * @brief
+	 *  Whether a body with `SceneBody::freezeAtRest` is at rest out of the solver: frozen on a ground that moves, which
+	 *  it rides, or asleep on a still one.
+	 *
+	 * It goes back to the solver, at the velocity of its ground, when a body touches it, when it is pushed by a force,
+	 * a torque or an impulse that is not zero, when it is moved, gets a velocity, another mass or other parts, and when a
+	 * joint of it is built, broken or driven elsewhere.
+	 * @param[in] iEntity The entity, or any part of the assembly.
+	 * @return True while it rests; false without a body.
+	 */
+	[[nodiscard]] static auto isFrozen(const scene::Entity& iEntity) -> bool;
 
 	/**
 	 * @brief

@@ -109,6 +109,45 @@ struct BodyDescription {
 
 /**
  * @brief
+ *  One collider of a body: its mass and where it is, in world axes from the centre of mass of the body.
+ */
+struct ColliderMass {
+	/// Mass, in kilograms.
+	float mass = 0.f;
+	/// Centre of mass of the collider.
+	math::vec3f centre{0.f, 0.f, 0.f};
+	/// Origin of the collider: where its part is.
+	math::vec3f place{0.f, 0.f, 0.f};
+	/// Rows of its inertia around its own centre of mass.
+	std::array<math::vec3f, 3> inertia{};
+};
+
+/**
+ * @brief
+ *  The two bodies a joint links.
+ */
+struct JointLink {
+	/// The body the joint belongs to, none for the world.
+	std::optional<uint32_t> body;
+	/// The body it is connected to, none for the world.
+	std::optional<uint32_t> other;
+};
+
+/**
+ * @brief
+ *  What pushes a dynamic body over the next step.
+ */
+struct PendingLoad {
+	/// Sum of the forces added since the last step, in newtons.
+	math::vec3f force{0.f, 0.f, 0.f};
+	/// Sum of the torques around its centre of mass, in newton metres.
+	math::vec3f torque{0.f, 0.f, 0.f};
+	/// Acceleration the gravity of the world gives it.
+	math::vec3f gravity{0.f, 0.f, 0.f};
+};
+
+/**
+ * @brief
  *  Two bodies whose colliders started or stopped touching during a step.
  */
 struct BodyContact {
@@ -615,6 +654,28 @@ public:
 
 	/**
 	 * @brief
+	 *  Take a dynamic body out of the solver: it moves as a kinematic one, and keeps its mass and its velocities.
+	 * @param[in] iBody The body id.
+	 */
+	void freeze(uint32_t iBody);
+
+	/**
+	 * @brief
+	 *  Give a frozen body back to the solver, awake, at the velocities it has.
+	 * @param[in] iBody The body id.
+	 */
+	void unfreeze(uint32_t iBody);
+
+	/**
+	 * @brief
+	 *  Check if the solver moves a body: dynamic and not frozen.
+	 * @param[in] iBody The body id.
+	 * @return True if it does, awake or not.
+	 */
+	[[nodiscard]] auto isDynamic(uint32_t iBody) const -> bool;
+
+	/**
+	 * @brief
 	 *  Move a kinematic 3D body to a pose over the next step: it takes the linear and angular velocities that bring it
 	 *  there, which the bodies touching it feel.
 	 * @param[in] iBody The body id.
@@ -696,11 +757,62 @@ public:
 
 	/**
 	 * @brief
+	 *  Read the colliders of a body as it stands: masses, places and inertias.
+	 * @param[in] iBody The body.
+	 * @param[in] iMasses The mass of each collider, as `setColliderMasses` takes them.
+	 * @param[out] oColliders The body's own collider, then its parts, in the order `setShape` places them.
+	 * @return False when the body does not hold that many colliders.
+	 */
+	auto readColliders(uint32_t iBody, std::span<const std::optional<float>> iMasses,
+					   std::vector<ColliderMass>& oColliders) const -> bool;
+
+	/**
+	 * @brief
+	 *  Read what pushes a dynamic body over the next step.
+	 * @param[in] iBody The body.
+	 * @return The load, zero for a body that is not dynamic.
+	 */
+	[[nodiscard]] auto getPendingLoad(uint32_t iBody) const -> PendingLoad;
+
+	/**
+	 * @brief
+	 *  Choose the bodies whose contact points are kept during the next steps, and forget the points kept so far.
+	 * @param[in] iBodies The bodies.
+	 */
+	void watchContacts(std::vector<uint32_t> iBodies);
+
+	/**
+	 * @brief
+	 *  Read where a watched body touches others, sensors left out.
+	 * @param[in] iBody The body.
+	 * @return The points from its centre of mass, in world axes; when none touches, those about to.
+	 */
+	[[nodiscard]] auto getContactArms(uint32_t iBody) const -> std::vector<math::vec3f>;
+
+	/**
+	 * @brief
+	 *  Find the collider of an assembly nearest to a point.
+	 * @param[in] iBody The body.
+	 * @param[in] iArm The point from the centre of mass of the body, in world axes.
+	 * @return 0 for the body's own collider, `i` for its part `i - 1`.
+	 */
+	[[nodiscard]] auto getNearestCollider(uint32_t iBody, const math::vec3f& iArm) const -> uint32_t;
+
+	/**
+	 * @brief
 	 *  Get the mass of a body.
 	 * @param[in] iBody The body.
 	 * @return The mass, 0 for a static or kinematic body.
 	 */
 	[[nodiscard]] auto getMass(uint32_t iBody) const -> float;
+
+	/**
+	 * @brief
+	 *  Get the largest component of the inverse inertia of a body: how easily a torque turns it, at most.
+	 * @param[in] iBody The body.
+	 * @return The component in 1/(kg m2), 0 for a static or kinematic body or a fixed rotation.
+	 */
+	[[nodiscard]] auto getLargestInverseInertia(uint32_t iBody) const -> float;
 
 	/**
 	 * @brief
@@ -799,8 +911,9 @@ public:
 	 * @param[in] iJoint The joint id.
 	 * @param[in] iEnabled Whether the motor runs.
 	 * @param[in] iSpeed Target speed, radians or units per second.
+	 * @return False when the motor already did that.
 	 */
-	void setJointMotor(uint32_t iJoint, bool iEnabled, float iSpeed);
+	auto setJointMotor(uint32_t iJoint, bool iEnabled, float iSpeed) -> bool;
 
 	/**
 	 * @brief
@@ -808,8 +921,24 @@ public:
 	 * @param[in] iJoint The joint id.
 	 * @param[in] iTarget Target angle (radians) or position.
 	 * @param[in] iGain Stiffness: the frequency of the spring, in Hz.
+	 * @return False when the joint was already held there.
 	 */
-	void setJointTarget(uint32_t iJoint, float iTarget, float iGain);
+	auto setJointTarget(uint32_t iJoint, float iTarget, float iGain) -> bool;
+
+	/**
+	 * @brief
+	 *  The bodies a joint links.
+	 * @param[in] iJoint The joint id.
+	 * @return The bodies, none for an unknown joint.
+	 */
+	[[nodiscard]] auto getJointLink(uint32_t iJoint) const -> JointLink;
+
+	/**
+	 * @brief
+	 *  The bodies every joint of the world links.
+	 * @return The links, in the order the joints were created.
+	 */
+	[[nodiscard]] auto getJointLinks() const -> std::vector<JointLink>;
 
 	/**
 	 * @brief
@@ -827,6 +956,15 @@ public:
 	 * @return The force (newtons) and the torque (newton metres), zero for an unknown joint.
 	 */
 	[[nodiscard]] auto getJointLoad(uint32_t iJoint, float iSubStepSeconds) const -> std::pair<float, float>;
+
+	/**
+	 * @brief
+	 *  Where a joint holds one of its bodies.
+	 * @param[in] iJoint The joint.
+	 * @param[in] iBody The body.
+	 * @return The point from the centre of mass of the body, in world axes; none for another body or an unknown joint.
+	 */
+	[[nodiscard]] auto getJointArm(uint32_t iJoint, uint32_t iBody) const -> std::optional<math::vec3f>;
 
 	/**
 	 * @brief

@@ -252,6 +252,9 @@ Entities:
       density: 1
       restitution: 0
       friction: 1
+      freezeAtRest: true
+    LuaScript:
+      scriptPath: gid:f60e76f8ed3b0987:scripts/orbit/carousel_crate.lua
     Visibility:
       gameVisible: true
   - Entity: 4300000000000000033

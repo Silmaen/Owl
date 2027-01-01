@@ -939,6 +939,25 @@ flowchart LR
   the outline mask, drawn for the outlined subtree alone, draws its parts one by one. `Scene::getCullingStatistics`
   reports `mergedParts` and `mergedDraws`. An assembly of 500 parts of four meshes (`owl_bench` `assembly/frame`, Null
   backend) queues 4 draws in place of 500 instances, and its frame takes 0.10 ms of CPU against 0.37 ms part by part.
+- **Part looks** (`scene::component::PartLook`): the glow, soot and frost of a part, packed in 32 bits
+  (`packPartLook`, ten bits each) and put over the surface of any material by `applyPartLook` of
+  `common/mesh_surface.slangh`. A part drawn alone carries them in its instance (`MeshDrawParams::partLook`, from bit 1
+  of `MeshInstance::ids.y`), or in `Scene3D.flags.y` for a skinned or blended draw. Each merged vertex carries the index
+  of its part (`z` of its tile rect), which reads the look in one storage buffer by assembly (binding 8,
+  `Renderer3D::g_partLookBinding`, `MeshDrawParams::partLooks`, `ids.z` at 2). `prepareMeshRenderData` writes the range
+  that changed and nothing else (`Scene::getCullingStatistics`, `partLookUploads`); an assembly without a look has no
+  buffer, and a surface without one skips the computation.
+- **Part bends** (`AssemblyDrawing::flexibility`): `prepareMeshRenderData` walks the tree of each assembly that asks for
+  it once, turns the loads of its links into one rigid transform by part (`scene::render::AssemblyFlex`), and writes them
+  in one storage buffer by merge (32 bytes a part, `renderer::PartBend`, binding 9, `Renderer3D::g_partBendBinding`),
+  the range that changed only (`Scene::getCullingStatistics`, `partBendUploads`). `mesh3d` moves each merged vertex and
+  its normal by the bend of its part, in the frame of the root before the model matrix (`MeshDrawParams::partBends`, 4
+  more in `MeshInstance::ids.z`), and the culling box grows by the farthest move (`bendReach`). A part drawn alone gets
+  the same bend in its model matrix. The shadow passes, the picking ids, the outline mask and the depth a `PlasmaGlow`
+  reads go through these two paths and follow; a bend that moves refreshes the kept shadow maps around its assembly. The
+  impostor cards stay straight, and the temporal anti-aliasing reprojects by the camera and its anchor alone: a swaying
+  tip is found again by its colours, as any moving part. An assembly at rest writes nothing, a rigid one has neither
+  loads measured nor a buffer.
 - **Impostors** (`AssemblyDrawing::impostor`): a merged assembly whose bounding sphere covers less than
   `QualitySettings::impostorScreenSize` of the screen height (after `lodBias`) is drawn as one card. Its merge is
   captured once into an atlas (`renderTargets`, two atlases a frame at most): 8 directions around the Y axis of the root
@@ -1205,8 +1224,8 @@ equirectangular Radiance `.hdr` image (`EnvironmentMap`, `Equirectangular`).
 ## Decals {#renderer-decals}
 
 `renderer::DecalPass` (`engine_assets/shaders/decal/decal.slang`) projects the image of a `Decal` component onto the 3D
-scene. The frame keeps an `effect depth` target when a decal, a volume, a soft emitter or a material reading the scene
-exists. When every 3D layer draws into one target, the scene colour or the reduced target of a render scale, it holds
+scene. The frame keeps an `effect depth` target when a decal, a volume, a plasma glow, a soft emitter or a
+material reading the scene exists. When every 3D layer draws into one target, the scene colour or the reduced target of a render scale, it holds
 copies of the depth of that target (`Framebuffer::copyAttachment`, no geometry drawn again): a particle layer copies it before its particles, a mesh layer
 before its meshes and again once its opaque meshes are drawn (`RendererMesh::setAfterOpaque`), before its volumes, its
 blended meshes and its decals. With layers in several targets (pixel art, multisampling, a layer splitting those at a
@@ -1238,6 +1257,35 @@ flowchart LR
   depth ([Lights and shadows](#renderer-lights)).
 - The volumetric clouds of a planet use the same march in a layer between two spheres
   (`engine_assets/shaders/planet/planet_clouds.slang`, [Planets](planets.md#planets-shells)).
+
+## Plasma glow {#renderer-plasma}
+
+`renderer::PlasmaPass` (`engine_assets/shaders/plasma/`) draws the glow of a craft entering an atmosphere, the
+`PlasmaGlow` component ([Scene](scene.md#plasma-glow-component)), from the shape of the craft:
+
+```mermaid
+flowchart LR
+    A["plasma depth<br/>the craft seen along the wind"] --> B["plasma rows"]
+    B --> C["plasma shape"]
+    C --> D["March over the scene,<br/>after the volumes"]
+    E["effect depth"] --> D
+```
+
+- **Depth**: the meshes of the subtree, merged or not, drawn with the shadow shader from an orthographic camera looking
+  along the flow (`PlasmaFlow::getCamera`), in a map of 96 texels a side. The axes across the flow follow the craft.
+- **Shape**: two full-screen passes, rows then columns, take for each place across the flow the minimum of the depth
+  around it raised by the square of the distance: the surface facing the flow, swept back beside its edges as a bow shock
+  is. They keep the slope of that surface and the distance to the outline of the craft, from outside and from inside.
+- **March**: a quad over the part of the screen the glow covers marches each view ray through its box up to the effect
+  depth, with the `volumeSteps` of the graphics quality (64 at most), and adds its light to the linear scene colour. The
+  layer is integrated in closed form between two steps, so it stays smooth when it is thinner than a step. The wake
+  narrows from the outline and fades along its length.
+
+The points are relative to the eye, so a glow keeps its place in a large world. The pass creates its resources at the
+first glow and its maps are transient targets: a scene without one allocates and draws nothing, and the warm-up of a level
+draws its glows once, even at no strength, so the pipelines are ready. `Scene::CullingStatistics::plasmaGlows` counts the
+glows of the last view, `g_maxPlasmas` (4) at most. The Null and WebGPU backends draw none. Blended meshes shape no glow,
+and a pixel-art layer shows the glow over its own meshes only.
 
 ## Graphics quality {#renderer-quality}
 

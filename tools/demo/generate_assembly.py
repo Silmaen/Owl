@@ -2,7 +2,10 @@
 """Generate the large assembly of the Engine Demo: the part meshes (``engine_demo/meshes/assembly/*.glb``) and the scene
 ``engine_demo/scenes/large_assembly.owl``, a craft of 500 parts (a hull and 499 merged parts in a 10 x 10 x 5 block)
 flying through the air of a large world, its aerodynamics written in Lua over every part at once and its static parts
-drawn as one merged mesh per material, with sixteen small craft far away drawn as impostors."""
+drawn as one merged mesh per material, with sixteen small craft far away drawn as impostors. A small capsule flies
+beside it behind its heat shield, pushed by the engine (``AeroSurface``), warmed by the air (``ThermalPart``) and
+glowing with it (``PartLook``), the air itself glowing around it (``PlasmaGlow``). A mast of ten tanks on a hull, shaken
+by its engine, bends in its drawing alone (``AssemblyDrawing.flexibility``)."""
 
 import math
 from pathlib import Path
@@ -22,9 +25,14 @@ GUIDS = {
     "dish": "5a1e0b7c2d9f4e05",
 }
 SCRIPT = "gid:5a1e0b7c2d9f4e10:scripts/world/large_assembly.lua"
+CAPSULE_SCRIPT = "gid:5a1e0b7c2d9f4e11:scripts/world/heat_shield.lua"
+MAST_SCRIPT = "gid:5a1e0b7c2d9f4e12:scripts/world/shaken_mast.lua"
 PARTS = 500
 FAR_CRAFTS = 16
 FIRST_ID = 4600000000000000000
+CAPSULE_ID = 3000
+MAST_ID = 4000
+MAST_TANKS = 10
 
 
 def hull() -> MeshBuilder:
@@ -141,7 +149,76 @@ Entities:
              " colliderSize: [0.6, 1, 0.6], density: 1, restitution: 0, friction: 0.5, part: true}\n"
              f"    Hierarchy: {{parentId: {FIRST_ID + 3}}}\n"
              "    Visibility: {gameVisible: true}\n")
-    return text + far_crafts()
+    return text + capsule() + mast() + far_crafts()
+
+
+def capsule_part(index: int, tag: str, pose: str, mesh: str, body: str, extra: str) -> str:
+    """One part of the capsule: a merged collider, a mesh and what the air does to it."""
+    return (f"  - Entity: {FIRST_ID + CAPSULE_ID + index}\n"
+            f"    Tag: {{tag: {tag}}}\n"
+            f"    Transform: {{{pose}}}\n"
+            f"    MeshRenderer: {{mesh: '{mesh_ref(mesh)}', color: [1, 1, 1, 1], transparent: false}}\n"
+            f"    PhysicBody: {{type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, {body},"
+            " restitution: 0, friction: 0.5, part: true}\n"
+            f"{extra}"
+            f"    Hierarchy: {{parentId: {FIRST_ID + CAPSULE_ID}}}\n"
+            "    Visibility: {gameVisible: true}\n")
+
+
+def capsule() -> str:
+    """A cold capsule behind a wide heat shield, with four fins that reach out of its wake."""
+    text = (f"  - Entity: {FIRST_ID + CAPSULE_ID}\n"
+            "    Tag: {tag: Capsule}\n"
+            "    Transform: {translation: [-6, 8, 9], rotation: [0, 0, 0], scale: [1, 1, 1]}\n"
+            f"    MeshRenderer: {{mesh: '{mesh_ref('tank')}', color: [1, 1, 1, 1], transparent: false}}\n"
+            "    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false,"
+            " colliderSize: [0.9, 0.9, 0.9], density: 300, restitution: 0, friction: 0.5}\n"
+            "    AeroSurface: {enabled: true, drag: 1}\n"
+            "    ThermalPart: {enabled: true, temperature: 150, capacity: 2000, conductance: 0}\n"
+            "    AssemblyDrawing: {merge: true, impostor: false}\n"
+            "    PlasmaGlow: {strength: 0.35, heading: [1, 0, 0], startHeating: 0.02, fullHeating: 0.6,"
+            " wakeLength: 3}\n"
+            f"    LuaScript: {{scriptPath: '{CAPSULE_SCRIPT}'}}\n"
+            "    Visibility: {gameVisible: true}\n")
+    text += capsule_part(1, "CapsuleShield", "translation: [0.7, 0, 0], rotation: [0, 0, 0], scale: [0.1, 1, 1]",
+                         "hull", "colliderSize: [2, 2, 2], density: 300",
+                         "    AeroSurface: {enabled: true, drag: 1}\n"
+                         "    ThermalPart: {enabled: true, temperature: 150, capacity: 400, conductance: 5}\n"
+                         "    PartLook: {heatGlow: true, glowStart: 150, glowFull: 290}\n")
+    quarter = math.pi / 2
+    fins = [("Top", (1.1, 0.0), (0.0, quarter, 0.0)), ("Bottom", (-1.1, 0.0), (math.pi, quarter, 0.0)),
+            ("Left", (0.0, -1.1), (-quarter, 0.0, -quarter)), ("Right", (0.0, 1.1), (quarter, 0.0, quarter))]
+    for index, (name, (y, z), (rx, ry, rz)) in enumerate(fins):
+        text += capsule_part(2 + index, f"CapsuleFin{name}",
+                             f"translation: [-1, {y:g}, {z:g}], rotation: [{rx:.6g}, {ry:.6g}, {rz:.6g}],"
+                             " scale: [1, 1, 1]",
+                             "fin", "colliderSize: [0.9, 0.3, 0.9], density: 50",
+                             "    AeroSurface: {enabled: true, drag: 0.1, lift: 1, liftArea: 1, normal: [1, 0, 0]}\n")
+    return text
+
+
+def mast() -> str:
+    """A hull shaken from side to side with a mast of ten tanks, each hanging from the one below: the mast sways."""
+    text = (f"  - Entity: {FIRST_ID + MAST_ID}\n"
+            "    Tag: {tag: Mast}\n"
+            "    Transform: {translation: [-10, -3, -3], rotation: [0, 0, 0], scale: [1, 1, 1]}\n"
+            f"    MeshRenderer: {{mesh: '{mesh_ref('hull')}', color: [0.85, 0.85, 0.9, 1], transparent: false}}\n"
+            "    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false,"
+            " colliderSize: [2, 2, 2], density: 300, restitution: 0, friction: 0.5}\n"
+            "    AssemblyDrawing: {merge: true, impostor: false, flexibility: 0.2, maxBend: 20}\n"
+            f"    LuaScript: {{scriptPath: '{MAST_SCRIPT}'}}\n"
+            "    Visibility: {gameVisible: true}\n")
+    for index in range(MAST_TANKS):
+        text += (f"  - Entity: {FIRST_ID + MAST_ID + 1 + index}\n"
+                 f"    Tag: {{tag: MastTank{index}}}\n"
+                 f"    Transform: {{translation: [0, {1.45 if index == 0 else 0.9:g}, 0], rotation: [0, 0, 0],"
+                 " scale: [1, 1, 1]}\n"
+                 f"    MeshRenderer: {{mesh: '{mesh_ref('tank')}', color: [0.9, 0.9, 0.95, 1], transparent: false}}\n"
+                 "    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false,"
+                 " colliderSize: [0.9, 0.9, 0.9], density: 100, restitution: 0, friction: 0.5, part: true}\n"
+                 f"    Hierarchy: {{parentId: {FIRST_ID + MAST_ID + index}}}\n"
+                 "    Visibility: {gameVisible: true}\n")
+    return text
 
 
 def far_crafts() -> str:

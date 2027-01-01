@@ -1272,12 +1272,21 @@ void renderProps(Decal& ioComponent) {
 }
 
 void renderProps(AssemblyDrawing& ioComponent) {
+	const AssemblyDrawing defaults;
 	prop::Checkbox("Merge Static Parts", &ioComponent.merge);
 	fieldTooltip("Draw the parts of this subtree that do not move relative to it as one mesh per material, built again "
 				 "when a part changes; a part with a body of its own, an animator or one that moves stays separate.");
 	prop::Checkbox("Impostor When Far", &ioComponent.impostor);
 	fieldTooltip("Draw the merged assembly as a card captured from a few directions once it is smaller on screen than "
 				 "the impostor size of the graphics quality; identical assemblies share their cards and one draw.");
+	resetFloat("Flexibility", ioComponent.flexibility, defaults.flexibility, 0.01f, 0.f, 10000.f, "%.3f deg/kN m");
+	fieldTooltip("Bend the drawing in Play under the loads through the links: degrees a link one metre thick turns "
+				 "under a torque of 1 kN m; twice as thick is eight times stiffer. 0 draws it rigid. The physics, the "
+				 "colliders and the transforms stay straight.");
+	if (ioComponent.flexibility <= 0.f)
+		return;
+	resetFloat("Maximum Bend", ioComponent.maxBend, defaults.maxBend, 0.1f, 0.f, 90.f, "%.1f deg");
+	fieldTooltip("Most a part turns from the root, however long the chain and strong the load.");
 }
 
 void renderProps(Volume& ioComponent) {

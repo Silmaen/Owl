@@ -74,6 +74,65 @@ Entities:
       color: [0.95, 0.65, 0.3, 1]
       transparent: false
     Spin: {enabled: true, axis: [0, 1, 0], period: 20, angle: 0}
+    GravitySource: {type: Spherical, enabled: true, strength: 2, radius: 1.25, range: 4, direction: [0, -1, 0]}
+    Subspace: {id: 1}
+    Visibility:
+      gameVisible: true
+  - Entity: 4500000000000000006
+    Tag:
+      tag: StationHub
+    Transform:
+      translation: [4, 2.8, 0]
+      rotation: [0, 0, 0]
+      scale: [0.5, 0.5, 0.5]
+    MeshRenderer:
+      mesh: gid:fbf1cf1eb4d15448:meshes/orbit/rock_b.glb
+      color: [0.75, 0.8, 0.9, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    LuaScript:
+      scriptPath: gid:56dd90c24f967715:scripts/world/orbit_station.lua
+    Subspace: {id: 1}
+    Visibility:
+      gameVisible: true
+  - Entity: 4500000000000000007
+    Tag:
+      tag: StationArm
+    Transform:
+      translation: [4.75, 2.8, 0]
+      rotation: [0, 0, 0]
+      scale: [0.9, 0.15, 0.15]
+    MeshRenderer:
+      mesh: gid:292cf317f81ff140:meshes/orbit/bead.glb
+      color: [0.9, 0.7, 0.3, 1]
+      transparent: false
+    PhysicBody:
+      type: Dynamic
+      dimension: Space
+      shape: Box
+      fixedRotation: false
+      colliderSize: [1, 1, 1]
+      density: 1
+      restitution: 0
+      friction: 0.5
+    PhysicJoint:
+      type: Hinge
+      connected: 4500000000000000006
+      anchor: [-0.5, 0, 0]
+      axis: [0, 0, 1]
+      motor: true
+      motorForce: 100
+      motorMode: Position
+      motorTarget: 0.6
+      motorGain: 2
     Subspace: {id: 1}
     Visibility:
       gameVisible: true

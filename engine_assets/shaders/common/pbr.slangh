@@ -10,7 +10,7 @@ struct Scene3D {
 	float4 tint;        // per-entity colour multiplied with the base colour.
 	int4 ids;           // x: entity id (-1 none); y: 1 when the target stores linear colour; z: 1 in a shadow pass; w: first visible instance (-1 for a single draw).
 	float4 origin;      // xyz: world position of the eye, origin of the camera-relative space of the shading; w: -1 when the projection winds the faces backwards.
-	int4 flags;         // x: 1 when the draw is flat in depth (flattenDepth); yzw unused.
+	int4 flags;         // x: 1 when the draw is flat in depth (flattenDepth); y: look of the part (mesh_surface.slangh); zw unused.
 	float4 receiver;    // x: drawn to true position factor for the stars; yzw: share of stars 0-2 seen (< 0: the eye's).
 };
 

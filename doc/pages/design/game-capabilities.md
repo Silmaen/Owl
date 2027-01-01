@@ -246,6 +246,11 @@ A game of large worlds is playable on modest hardware and a handheld only when e
 - **One draw per material**: `AssemblyDrawing` merges the static parts of an assembly into one mesh per material, built
   again on the workers when a part changes, each part still picked and outlined on its own
   ([Scene](../scene.md#assembly-drawing)).
+- **Heat and wear by part**: `PartLook` makes a part glow, darken with soot or whiten with frost, from its temperature
+  or from `physics.set_part_looks`, through one small buffer by assembly that leaves the merge alone
+  ([Scene](../scene.md#part-look-component)).
+- **Bending drawn only**: `AssemblyDrawing::flexibility` bends the drawing of a rigid assembly under the loads through
+  its links, the body and its colliders staying straight ([Scene](../scene.md#assembly-drawing)).
 - **Far assemblies as cards**: `AssemblyDrawing::impostor` draws an assembly smaller on screen than
   `QualitySettings::impostorScreenSize` as a card of an atlas captured from 24 directions, shared by identical
   assemblies and drawn in one call ([Renderer](../renderer.md#renderer-meshes)).

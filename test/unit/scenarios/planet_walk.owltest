@@ -2,7 +2,8 @@
 # jumps once and lands again), while a craft burns the fuel of its tank in flight: the mass of the part drops, the craft
 # gets lighter and its centre of mass moves toward the hull, its speed unchanged. In a turning habitat (an axial
 # gravity source) a crate falls away from the axis onto the floor of the ring; on a carousel a pad anchored to the
-# turning hub carries a crate round with it, and a floating astronaut holds on to the pad, then lets go and drifts.
+# turning hub carries a crate round with it, and a floating astronaut holds on to the pad, then lets go and drifts. The
+# crate, at rest on the pad, freezes to it and keeps riding round.
 scene: ../../../engine_demo/scenes/planet_walk.owl
 steps:
   - frames: 20
@@ -34,3 +35,7 @@ steps:
   - expect: {gamestate: habitat_mesh, equals: 1}
   - expect: {gamestate: astronaut_held, equals: 0}
   - expect: {gamestate: astronaut_speed, greater: 2.5}
+  - frames: 120
+  - expect: {gamestate: carousel_frozen, equals: 1}
+  - expect: {entity: CarouselCrate, translation.y: {greater: 0.4}}
+  - expect: {entity: CarouselCrate, translation.x: {less: 296}}

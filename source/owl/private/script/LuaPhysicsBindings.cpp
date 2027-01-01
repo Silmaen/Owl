@@ -734,6 +734,12 @@ auto luaPhysicsIsOnRails(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaPhysicsIsFrozen(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	lua_pushboolean(iState, entity && physics::PhysicCommand::isFrozen(*entity) ? 1 : 0);
+	return 1;
+}
+
 auto luaArg(lua_State* iState, const int iIndex) -> float {
 	return static_cast<float>(luaL_checknumber(iState, iIndex));
 }
@@ -1584,10 +1590,12 @@ auto luaPhysicsReadParts(lua_State* iState) -> int {
 		physics::PhysicCommand::readAssembly(*entity, air, states);
 	else
 		states.clear();
-	const int table = prepareOutTable(iState, 2, air ? 16 : 12);
-	lua_pushstring(iState, "count");
-	lua_pushnumber(iState, static_cast<lua_Number>(states.size()));
-	lua_rawset(iState, table);
+	const int table = prepareOutTable(iState, 2, air ? 19 : 15);
+	setNumberField(iState, "count", static_cast<double>(states.size()));
+	const math::vec3f rootVelocity = states.empty() ? math::vec3f{0.f, 0.f, 0.f} : states.front().placeVelocity;
+	setNumberField(iState, "root_vx", static_cast<double>(rootVelocity.x()));
+	setNumberField(iState, "root_vy", static_cast<double>(rootVelocity.y()));
+	setNumberField(iState, "root_vz", static_cast<double>(rootVelocity.z()));
 	const auto* boundScene = getBoundScene(iState);
 	fillArray(iState, table, "part", states, [boundScene](const State& iPart) -> double {
 		return boundScene != nullptr ? static_cast<double>(getEntityHandle(*boundScene, iPart.part)) : 0.0;
@@ -2102,6 +2110,91 @@ auto luaPhysicsAddPartForces(lua_State* iState) -> int {
 	return 0;
 }
 
+auto luaPhysicsReadExposedAreas(lua_State* iState) -> int {
+	using Exposure = physics::PhysicCommand::PartExposure;
+	thread_local std::vector<Exposure> exposures;
+	exposures.clear();
+	const auto entity = findEntity(iState);
+	const math::vec3f direction{static_cast<float>(luaL_checknumber(iState, 2)),
+								static_cast<float>(luaL_checknumber(iState, 3)),
+								static_cast<float>(luaL_checknumber(iState, 4))};
+	if (entity)
+		physics::PhysicCommand::readExposedAreas(*entity, direction, exposures);
+	const int table = prepareOutTable(iState, 5, 3);
+	setNumberField(iState, "count", static_cast<double>(exposures.size()));
+	fillArray(iState, table, "area", exposures, [](const Exposure& iPart) -> float { return iPart.area; });
+	fillArray(iState, table, "silhouette", exposures, [](const Exposure& iPart) -> float { return iPart.silhouette; });
+	return 1;
+}
+
+auto luaPhysicsReadTemperatures(lua_State* iState) -> int {
+	using Heat = physics::PhysicCommand::PartHeat;
+	thread_local std::vector<Heat> heats;
+	heats.clear();
+	if (const auto entity = findEntity(iState); entity)
+		physics::PhysicCommand::readHeat(*entity, heats);
+	const int table = prepareOutTable(iState, 2, 3);
+	setNumberField(iState, "count", static_cast<double>(heats.size()));
+	fillArray(iState, table, "temperature", heats, [](const Heat& iPart) -> double { return iPart.temperature; });
+	fillArray(iState, table, "power", heats, [](const Heat& iPart) -> double { return iPart.power; });
+	return 1;
+}
+
+auto luaPhysicsReadPartLoads(lua_State* iState) -> int {
+	using Load = physics::PhysicCommand::PartLoad;
+	thread_local std::vector<Load> loads;
+	loads.clear();
+	bool measured = false;
+	if (const auto entity = findEntity(iState); entity)
+		measured = physics::PhysicCommand::readLoads(*entity, loads);
+	const int table = prepareOutTable(iState, 2, 11);
+	setNumberField(iState, "count", static_cast<double>(loads.size()));
+	lua_pushboolean(iState, measured ? 1 : 0);
+	lua_setfield(iState, -2, "measured");
+	// Lua counts from 1: the root, linked to nothing, has 0.
+	size_t index = 0;
+	fillArray(iState, table, "parent", loads, [&index](const Load& iLoad) -> double {
+		return index++ == 0 ? 0.0 : static_cast<double>(iLoad.parent + 1);
+	});
+	fillArray(iState, table, "fx", loads, [](const Load& iLoad) -> float { return iLoad.force.x(); });
+	fillArray(iState, table, "fy", loads, [](const Load& iLoad) -> float { return iLoad.force.y(); });
+	fillArray(iState, table, "fz", loads, [](const Load& iLoad) -> float { return iLoad.force.z(); });
+	fillArray(iState, table, "tx", loads, [](const Load& iLoad) -> float { return iLoad.torque.x(); });
+	fillArray(iState, table, "ty", loads, [](const Load& iLoad) -> float { return iLoad.torque.y(); });
+	fillArray(iState, table, "tz", loads, [](const Load& iLoad) -> float { return iLoad.torque.z(); });
+	fillArray(iState, table, "force", loads, [](const Load& iLoad) -> float { return iLoad.force.norm(); });
+	fillArray(iState, table, "torque", loads, [](const Load& iLoad) -> float { return iLoad.torque.norm(); });
+	return 1;
+}
+
+auto luaPhysicsSetTemperatures(lua_State* iState) -> int {
+	thread_local std::vector<double> temperatures;
+	readNumberArray(iState, 2, temperatures);
+	if (const auto entity = findEntity(iState); entity)
+		physics::PhysicCommand::setTemperatures(*entity, temperatures);
+	return 0;
+}
+
+auto luaPhysicsSetHeatPowers(lua_State* iState) -> int {
+	thread_local std::vector<double> powers;
+	readNumberArray(iState, 2, powers);
+	if (const auto entity = findEntity(iState); entity)
+		physics::PhysicCommand::setHeatPowers(*entity, powers);
+	return 0;
+}
+
+auto luaPhysicsSetPartLooks(lua_State* iState) -> int {
+	thread_local std::vector<float> glows;
+	thread_local std::vector<float> soots;
+	thread_local std::vector<float> frosts;
+	readNumberArray(iState, 2, glows);
+	readNumberArray(iState, 3, soots);
+	readNumberArray(iState, 4, frosts);
+	if (const auto entity = findEntity(iState); entity)
+		physics::PhysicCommand::setPartLooks(*entity, glows, soots, frosts);
+	return 0;
+}
+
 using enum LuaType;
 
 }// namespace
@@ -2401,6 +2494,11 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "physics", .name = "is_on_rails", .function = guarded<luaPhysicsIsOnRails>,
 		 .description = "Whether the last physics step ran on rails: a time warp beyond the scene's rails time scale.",
 		 .returns = {{"on_rails", Boolean}}},
+		{.table = "physics", .name = "is_frozen", .function = guarded<luaPhysicsIsFrozen>,
+		 .description = "Whether the body of the entity (or of its assembly) rests out of the solver, with *Freeze at "
+						"Rest*: it rides on the turning ground it stands on, or sleeps on a still one, until it is "
+						"touched, pushed, moved or driven.",
+		 .params = {entityId}, .returns = {{"frozen", Boolean}}},
 		{.table = "physics", .name = "raycast", .function = guarded<luaPhysicsRaycast>,
 		 .description = "First body a 2D ray meets, sensors ignored: `{entity, x, y, nx, ny, distance}`, nil for none; "
 						"the ray and the hit in scene coordinates (relative to `scene.get_world_origin`).",
@@ -2649,8 +2747,10 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Every part of the assembly of the entity in one call, as flat arrays in the order of "
 						"`get_parts`: `count`, `part`, world position `x` `y` `z` (as `transform.get_world_position`), "
 						"world orientation `qx` `qy` `qz` `qw`, velocity at the part `vx` `vy` `vz` (as "
-						"`get_velocity`); with `air`, also `density` and `wind_x` `wind_y` `wind_z` (as "
-						"`get_atmosphere` and `get_wind`). Pass the table of the last call as `out` to reuse its arrays.",
+						"`get_velocity`: that of the centre of mass for the root, the first entry) and the velocity at "
+						"the place of the root `root_vx` `root_vy` `root_vz` (three numbers); with `air`, also "
+						"`density` and `wind_x` `wind_y` `wind_z` (as `get_atmosphere` and `get_wind`). Pass the "
+						"table of the last call as `out` to reuse its arrays.",
 		 .params = {entityId, {"out", Table, true}, {"air", Boolean, true}}, .returns = {{"state", Table}}},
 		{.table = "physics", .name = "add_part_forces", .function = guarded<luaPhysicsAddPartForces>,
 		 .description = "Push the parts of an assembly over the next step in one call: arrays of force (newtons, world "
@@ -2658,6 +2758,42 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 						"missing entry is zero. The assembly moves as with `add_force` on each part.",
 		 .params = {entityId, {"fx", Table}, {"fy", Table}, {"fz", Table}, {"tx", Table, true}, {"ty", Table, true},
 					{"tz", Table, true}}},
+		{.table = "physics", .name = "read_exposed_areas", .function = guarded<luaPhysicsReadExposedAreas>,
+		 .description = "Area each part of the assembly of the entity shows along a direction (world axes: the way the "
+						"wind blows, or the light of the sun goes), as flat arrays in the order of `get_parts`: `count`, "
+						"`area` in square metres, without what another part hides (0 behind a shield), and "
+						"`silhouette`, the whole outline of the part. Pass the table of the last call as `out` to reuse "
+						"its arrays.",
+		 .params = {entityId, {"dx", Number}, {"dy", Number}, {"dz", Number}, {"out", Table, true}},
+		 .returns = {{"areas", Table}}},
+		{.table = "physics", .name = "read_temperatures", .function = guarded<luaPhysicsReadTemperatures>,
+		 .description = "Temperatures of the parts of the assembly of the entity (`ThermalPart`), as flat arrays in the "
+						"order of `get_parts`: `count`, `temperature` in kelvins (0 for a part without the component) and "
+						"`power` in watts. Pass the table of the last call as `out` to reuse its arrays.",
+		 .params = {entityId, {"out", Table, true}}, .returns = {{"heat", Table}}},
+		{.table = "physics", .name = "read_part_loads", .function = guarded<luaPhysicsReadPartLoads>,
+		 .description = "What holds each part of the assembly of the entity to the part it hangs from, over the last "
+						"step, as flat arrays in the order of `get_parts`: `count`, `measured` (false until the step "
+						"after the first call), `parent` (index of that part, 0 for the root), the force on the part "
+						"`fx` `fy` `fz` in newtons and the torque at its place `tx` `ty` `tz` in newton metres (world "
+						"axes), and their sizes `force` and `torque`. Compare them with what a link can stand and call "
+						"`detach` to break it. Pass the table of the last call as `out` to reuse its arrays.",
+		 .params = {entityId, {"out", Table, true}}, .returns = {{"loads", Table}}},
+		{.table = "physics", .name = "set_temperatures", .function = guarded<luaPhysicsSetTemperatures>,
+		 .description = "Write the temperatures of the parts of an assembly, in kelvins, in the order of `get_parts`; an "
+						"entry missing or not above 0 and a part without `ThermalPart` are left alone.",
+		 .params = {entityId, {"temperatures", Table}}},
+		{.table = "physics", .name = "set_heat_powers", .function = guarded<luaPhysicsSetHeatPowers>,
+		 .description = "Write the heat given to the parts of an assembly (`ThermalPart` `power`), in watts, in the order "
+						"of `get_parts`: an engine, the sun on an area of `read_exposed_areas`, a radiator when negative. "
+						"It stays until it is written again; a missing entry inside the list is zero.",
+		 .params = {entityId, {"powers", Table}}},
+		{.table = "physics", .name = "set_part_looks", .function = guarded<luaPhysicsSetPartLooks>,
+		 .description = "Write the look of the parts of an assembly (`PartLook`): arrays of glow (hot metal), soot and "
+						"frost, each from 0 to 1, in the order of `get_parts`. Nil in place of an array leaves that "
+						"value of every part alone, as does an array shorter than the parts for those past its end; a "
+						"missing entry inside a list is zero. Merged parts stay merged.",
+		 .params = {entityId, {"glow", Table, true}, {"soot", Table, true}, {"frost", Table, true}}},
 		{.table = "physics", .name = "get_mass", .function = guarded<luaPhysicsGetMass>,
 		 .description = "Mass of the body the entity moves (its whole assembly for a part), 0 when static.",
 		 .params = {entityId}, .returns = {{"mass", Number}}},

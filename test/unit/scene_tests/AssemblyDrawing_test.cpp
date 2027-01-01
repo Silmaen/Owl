@@ -14,6 +14,7 @@
 #include <core/Timestep.h>
 #include <core/task/Scheduler.h>
 #include <data/geometry/MeshLoader.h>
+#include <physics/PhysicCommand.h>
 #include <renderer/MeshCache.h>
 #include <renderer/RenderStack.h>
 #include <renderer/Renderer.h>
@@ -113,6 +114,18 @@ protected:
 		return sc;
 	}
 
+	// The root becomes a 3D body and its cubes parts of it.
+	void makeRigid() {
+		const auto addBody = [](scene::Entity& ioEntity, const bool iPart) -> void {
+			auto& [body] = ioEntity.addComponent<scene::component::PhysicBody>();
+			body.type = scene::SceneBody::BodyType::Dynamic;
+			body.dimension = scene::SceneBody::Dimension::Space;
+			body.part = iPart;
+		};
+		addBody(m_root, false);
+		for (auto& part: m_parts) addBody(part, true);
+	}
+
 	inline static shared<app::Application> s_app;
 	scene::Entity m_root;
 	std::vector<scene::Entity> m_parts;
@@ -203,18 +216,96 @@ TEST_F(AssemblyDrawingTest, MergeOffDrawsEveryPart) {
 	sc->onEndRuntime();
 }
 
+TEST_F(AssemblyDrawingTest, ThePartLooksAreUploadedOnlyWhenTheyChange) {
+	using scene::component::PartLook;
+	const auto sc = makeScene(true);
+	sc->onStartRuntime();
+	runFrame(*sc);
+	runFrame(*sc);
+	const auto& stats = sc->getCullingStatistics();
+	ASSERT_EQ(stats.mergedParts, 20u);
+	EXPECT_EQ(stats.partLookUploads, 0u);
+	// A component without a value shows nothing.
+	auto& look = m_parts[5].addComponent<PartLook>();
+	runFrame(*sc);
+	EXPECT_EQ(stats.partLookUploads, 0u);
+	look.glow = 0.5f;
+	runFrame(*sc);
+	EXPECT_EQ(stats.partLookUploads, 1u);
+	EXPECT_EQ(stats.mergedParts, 20u);
+	EXPECT_EQ(meshStats().opaqueDrawCount, 2u);
+	runFrame(*sc);
+	EXPECT_EQ(stats.partLookUploads, 0u);
+	// The glow follows the temperature once it passes the start.
+	look.heatGlow = true;
+	auto& thermal = m_parts[5].addComponent<scene::component::ThermalPart>();
+	thermal.enabled = false;
+	runFrame(*sc);
+	EXPECT_EQ(stats.partLookUploads, 0u);
+	thermal.temperature = 1400.0;
+	runFrame(*sc);
+	EXPECT_EQ(stats.partLookUploads, 1u);
+	// A part that leaves the merge keeps the others merged, their looks written in the new order.
+	sc->destroyEntity(m_parts[3]);
+	runFrame(*sc);
+	uint32_t uploads = stats.partLookUploads;
+	runFrame(*sc);
+	uploads += stats.partLookUploads;
+	EXPECT_EQ(stats.mergedParts, 19u);
+	EXPECT_EQ(uploads, 1u);
+	sc->onEndRuntime();
+}
+
+TEST_F(AssemblyDrawingTest, WritesTheBendingOnlyWhenItDiffersFromTheDefaults) {
+	const auto sc = mkShared<scene::Scene>();
+	auto root = sc->createEntity("Root");
+	auto& drawing = root.addComponent<scene::component::AssemblyDrawing>();
+	const auto rigid = scene::SceneSerializer::serializeEntityToString(root);
+	EXPECT_EQ(rigid.find("flexibility"), std::string::npos);
+	EXPECT_EQ(rigid.find("maxBend"), std::string::npos);
+	drawing.flexibility = 0.25f;
+	drawing.maxBend = 20.f;
+	const auto copy = mkShared<scene::Scene>();
+	ASSERT_TRUE(scene::SceneSerializer::deserializeEntityFromString(
+			copy, scene::SceneSerializer::serializeEntityToString(root)));
+	const auto& restored = copy->findEntityByUUID(root.getUUID()).getComponent<scene::component::AssemblyDrawing>();
+	EXPECT_FLOAT_EQ(restored.flexibility, 0.25f);
+	EXPECT_FLOAT_EQ(restored.maxBend, 20.f);
+}
+
+TEST_F(AssemblyDrawingTest, APushedAssemblyBendsInItsDrawingAlone) {
+	OWL_REQUIRE_MODULE(PHYSICS);
+	const auto sc = makeScene(true);
+	makeRigid();
+	sc->getPhysicsSettings().gravity = {0.f, 0.f, 0.f};
+	sc->onStartRuntime();
+	const auto& stats = sc->getCullingStatistics();
+	const auto place = m_parts[4].getComponent<scene::component::Transform>().transform.translation();
+	const auto push = [&]() -> uint32_t {
+		uint32_t uploads = 0;
+		for (int frame = 0; frame < 10; ++frame) {
+			physics::PhysicCommand::addForce(m_root, {0.f, 1e5f, 0.f});
+			runFrame(*sc);
+			uploads += stats.partBendUploads;
+		}
+		return uploads;
+	};
+	EXPECT_EQ(push(), 0u);
+	m_root.getComponent<scene::component::AssemblyDrawing>().flexibility = 100.f;
+	EXPECT_GT(push(), 0u);
+	EXPECT_EQ(stats.mergedParts, 20u);
+	EXPECT_EQ(meshStats().opaqueDrawCount, 2u);
+	EXPECT_EQ(m_parts[4].getComponent<scene::component::Transform>().transform.translation(), place);
+	// Without the push it swings back to its shape, and nothing more is written.
+	for (int frame = 0; frame < 300; ++frame) runFrame(*sc);
+	EXPECT_EQ(stats.partBendUploads, 0u);
+	sc->onEndRuntime();
+}
+
 TEST_F(AssemblyDrawingTest, AFallingRigidAssemblyStaysMerged) {
 	OWL_REQUIRE_MODULE(PHYSICS);
 	const auto sc = makeScene(true);
-	auto& [body] = m_root.addComponent<scene::component::PhysicBody>();
-	body.type = scene::SceneBody::BodyType::Dynamic;
-	body.dimension = scene::SceneBody::Dimension::Space;
-	for (auto& part: m_parts) {
-		auto& [partBody] = part.addComponent<scene::component::PhysicBody>();
-		partBody.type = scene::SceneBody::BodyType::Dynamic;
-		partBody.dimension = scene::SceneBody::Dimension::Space;
-		partBody.part = true;
-	}
+	makeRigid();
 	sc->onStartRuntime();
 	for (int frame = 0; frame < 20; ++frame) runFrame(*sc);
 	EXPECT_LT(m_root.getComponent<scene::component::Transform>().transform.translation().y(), -0.1f);

@@ -22,6 +22,7 @@
 #include "renderer/LocalShadows.h"
 #include "renderer/MeshMerge.h"
 #include "renderer/PlanetScatter.h"
+#include "renderer/PlasmaPass.h"
 #include "renderer/ReflectionProbes.h"
 #include "renderer/RenderGraph.h"
 #include "renderer/RenderLayer.h"
@@ -36,6 +37,7 @@
 #include "renderer/utils/ScatterCullingPass.h"
 #include "scene/Accessibility.h"
 #include "scene/component/DebrisField.h"
+#include "scene/render/AssemblyFlex.h"
 #include "scene/render/ScatterModels.h"
 
 #include <entt/entt.hpp>
@@ -69,9 +71,11 @@ class Entity;
 class Scene;
 struct Layer2DLighting;
 namespace component {
+struct AssemblyDrawing;
 struct Environment;
 struct MeshRenderer;
 struct PlanetFrame;
+struct PlasmaGlow;
 struct ProceduralSky;
 struct RenderTarget;
 }// namespace component
@@ -574,8 +578,8 @@ private:
 	void recordWorldPasses(renderer::RenderGraph& ioGraph, renderer::RenderGraph::Resource iSceneColor);
 	/**
 	 * @brief
-	 *  Add the pass giving the effects of the 3D layers (soft particles, decals, volumes, materials reading the scene) a
-	 *  depth to read: every 3D layer drawn into one target, or a copy taken in the world passes.
+	 *  Add the pass giving the effects of the 3D layers (soft particles, decals, volumes, plasma glows, materials
+	 *  reading the scene) a depth to read: every 3D layer drawn into one target, or a copy taken in the world passes.
 	 * @param[in,out] ioGraph The frame graph.
 	 * @param[in] iEditorMode Whether the scene is edited.
 	 * @param[in] iSceneReaders Whether a material reads the scene behind it.
@@ -1078,6 +1082,53 @@ private:
 	 * @param[in] iDepth Depth of the opaque world.
 	 */
 	void queueVolumes(const shared<renderer::gpu::Texture2D>& iDepth);
+	/**
+	 * @brief
+	 *  Record the volumes and the plasma glows of the current mesh layer, drawn by it before its blended meshes.
+	 * @param[in] iContext The pass drawing the layer, which reads the effect depth.
+	 */
+	void queueEffects(const renderer::RenderGraph::PassContext& iContext);
+	/// The air a `PlasmaGlow` meets.
+	struct PlasmaWind {
+		/// Direction the air goes, in world space (of any length).
+		math::vec3 along{0.f, 0.f, 1.f};
+		/// Strength of the glow.
+		float strength = 0.f;
+	};
+	/**
+	 * @brief
+	 *  The air a `PlasmaGlow` meets: that of the atmosphere, or the authored one.
+	 * @param[in] iEntity The entity of the glow.
+	 * @param[in] iGlow The glow.
+	 * @return The air.
+	 */
+	[[nodiscard]] auto getPlasmaWind(const Entity& iEntity, const component::PlasmaGlow& iGlow) const -> PlasmaWind;
+	/**
+	 * @brief
+	 *  The box of the visible meshes of a subtree along some axes: one box for a merged assembly and its moving parts.
+	 * @param[in] iRoot Root of the subtree.
+	 * @param[in] iAxes Matrix from the world to the axes.
+	 * @return The box, none without a mesh.
+	 */
+	[[nodiscard]] auto getCraftBounds(entt::entity iRoot, const math::mat4& iAxes) -> std::optional<math::box3f>;
+	/**
+	 * @brief
+	 *  Choose the plasma glows of the view: the ones on screen that show the most, `renderer::g_maxPlasmas` at most.
+	 */
+	void selectPlasmas();
+	/**
+	 * @brief
+	 *  Choose the plasma glows of the view and add the passes drawing the shape of each, read by the 3D passes.
+	 * @param[in,out] ioGraph The frame graph.
+	 */
+	void recordPlasmaPasses(renderer::RenderGraph& ioGraph);
+	/**
+	 * @brief
+	 *  Whether a mesh pass draws the merged assemblies, or the parts of its subtree one by one.
+	 * @param[in] iRoot Root of the subtree the pass draws alone, `entt::null` for every mesh.
+	 * @return True for the merges.
+	 */
+	[[nodiscard]] auto drawsMergesOf(entt::entity iRoot) const -> bool;
 	/**
 	 * @brief
 	 *  Whether a planet of a layer draws a ray marched cloud layer for the render camera (`isCloudLayerMarched`).
@@ -1795,8 +1846,35 @@ private:
 	renderer::RenderGraph::Resource m_occlusionToken{};
 	/// View-projection of the last main (not shadow) mesh pass, the camera of the level-of-detail pick.
 	math::mat4 m_lodViewProjection = math::identity<float, 4>();
-	/// Root of the subtree `renderMeshes` draws alone (the outline mask), `entt::null` for every mesh.
+	/// Root of the subtree `renderMeshes` draws alone (an outline mask, a craft in a flow), `entt::null` for every mesh.
 	entt::entity m_meshFilterRoot = entt::null;
+	/// Whether `renderMeshes` draws the craft of `m_meshFilterRoot` as the flow of a plasma glow sees it.
+	bool m_flowPass = false;
+	/// Whether the frame is a warm-up: it draws the plasma glows that do not show yet.
+	bool m_warmingUp = false;
+	/// A plasma glow of the frame being drawn.
+	struct PlasmaDraw {
+		/// The entity of the glow.
+		entt::entity handle = entt::null;
+		/// The glow.
+		const component::PlasmaGlow* glow = nullptr;
+		/// Its strength.
+		float strength = 0.f;
+		/// How much it shows: its strength by its size on screen.
+		float weight = 0.f;
+		/// The flow around the craft.
+		renderer::PlasmaFlow flow{};
+		/// The craft seen along the flow.
+		renderer::RenderGraph::Resource depth{};
+		/// First half of the shape of the flow.
+		renderer::RenderGraph::Resource rows{};
+		/// Shape of the flow.
+		renderer::RenderGraph::Resource shape{};
+	};
+	/// The plasma glows of the frame, the most visible first.
+	std::vector<PlasmaDraw> m_plasmas;
+	/// Entities left to visit by `getCraftBounds`.
+	std::vector<entt::entity> m_plasmaStack;
 
 	/// The static parts of the subtree of an `AssemblyDrawing` root, drawn as one mesh per material and tint.
 	struct MergedAssembly {
@@ -1859,6 +1937,78 @@ private:
 		size_t design = 0;
 		/// Whether this frame draws it as an impostor.
 		bool impostor = false;
+		/// The merged parts, in the order of the part index their vertices carry.
+		std::vector<entt::entity> parts;
+		/// Look of each part (`packPartLook`) this frame, empty until one has some.
+		std::vector<uint32_t> looks;
+		/// Looks `lookBuffer` holds.
+		std::vector<uint32_t> uploadedLooks;
+		/// The looks the merged vertices read, null until a part has one.
+		shared<renderer::gpu::StorageBuffer> lookBuffer;
+		/// Whether a part has a look this frame.
+		bool looksShown = false;
+		/// Bend of each part this frame, in the frame of the root.
+		std::vector<renderer::PartBend> bends;
+		/// Bends `bendBuffer` holds.
+		std::vector<renderer::PartBend> uploadedBends;
+		/// The bends the merged vertices read, null until the assembly bends.
+		shared<renderer::gpu::StorageBuffer> bendBuffer;
+		/// Farthest a vertex moves this frame, in world units; 0 when nothing bends.
+		float bendReach = 0.f;
+	};
+	/// An assembly whose drawing bends (`AssemblyDrawing::flexibility`).
+	struct BentAssembly {
+		/// One entity of the subtree: a part, or what is drawn with the part it is under.
+		struct Node {
+			/// The entity.
+			entt::entity handle = entt::null;
+			/// Its parent.
+			core::UUID parentId{0};
+			/// Number of its children.
+			size_t children = 0;
+			/// Index of its parent in the nodes.
+			uint32_t parent = 0;
+			/// Index of the part it is drawn with.
+			uint32_t link = 0;
+			/// Whether it is a part itself.
+			bool part = false;
+			/// Its mesh, null without one.
+			const renderer::MeshResource* mesh = nullptr;
+			/// Its local transform.
+			math::Transform local;
+			/// Its transform in the frame of the root.
+			math::mat4 toRoot = math::identity<float, 4>();
+		};
+		/// The subtree, the root first; the bodies of their own and what is under them are left out.
+		std::vector<Node> nodes;
+		/// The bodies of their own left out.
+		std::vector<entt::entity> ownBodies;
+		/// Index of each part, by entity.
+		std::unordered_map<entt::entity, uint32_t> links;
+		/// The deflections.
+		AssemblyFlex flex;
+		/// Bend of each part, in the frame of the root.
+		std::vector<renderer::PartBend> bends;
+		/// Scale of the root in the world.
+		math::vec3 scale{1.f, 1.f, 1.f};
+		/// Scene time of the last step, in seconds; none before the first one.
+		std::optional<double> seconds;
+		/// Whether the last step moved a part.
+		bool moved = false;
+	};
+	/// Where a bent assembly holds an entity.
+	struct BentPart {
+		/// The assembly, null when the entity does not bend.
+		const BentAssembly* assembly = nullptr;
+		/// Index in `BentAssembly::nodes`.
+		uint32_t node = 0;
+	};
+	/// Where a merge holds an entity.
+	struct MergedPart {
+		/// Root of the assembly.
+		entt::entity root = entt::null;
+		/// Index in `MergedAssembly::parts`.
+		uint32_t index = 0;
 	};
 	/// The identical assemblies of one design drawn as impostors: the atlas of their merge and the cards of the frame.
 	struct AssemblyImpostors {
@@ -1890,6 +2040,14 @@ private:
 	std::unordered_map<entt::entity, MergedAssembly> m_mergedAssemblies;
 	/// 1 for the entities drawn by a merge, indexed by `entt::to_entity`.
 	std::vector<uint8_t> m_mergedParts;
+	/// Where the last merge taken holds each entity, indexed by `entt::to_entity`; checked against its parts.
+	std::vector<MergedPart> m_partPlaces;
+	/// Bending assemblies, by root.
+	std::unordered_map<entt::entity, BentAssembly> m_bentAssemblies;
+	/// Where the bent assemblies of this frame hold each entity, indexed by `entt::to_entity`.
+	std::vector<BentPart> m_bentParts;
+	/// Parts given to an `AssemblyFlex`, kept for its storage.
+	std::vector<FlexLink> m_flexLinks;
 
 	/**
 	 * @brief
@@ -1927,9 +2085,96 @@ private:
 	/**
 	 * @brief
 	 *  Take the merge a worker built for the current generation and upload it.
+	 * @param[in] iRoot The root.
 	 * @param[in,out] ioState The merge.
 	 */
-	void takeMerge(MergedAssembly& ioState);
+	void takeMerge(entt::entity iRoot, MergedAssembly& ioState);
+	/**
+	 * @brief
+	 *  Get the look of an entity: its `PartLook`, with the glow of its `ThermalPart`.
+	 * @param[in] iHandle The entity.
+	 * @return The look (`packPartLook`), 0 for none.
+	 */
+	[[nodiscard]] auto getPartLook(entt::entity iHandle) const -> uint32_t;
+	/**
+	 * @brief
+	 *  Gather the looks of the merged parts and upload those of the assemblies where one changed.
+	 */
+	void updatePartLooks();
+	/**
+	 * @brief
+	 *  Write the looks of a merge that differ from those its buffer holds.
+	 * @param[in,out] ioState The merge.
+	 * @return True when the buffer was written.
+	 */
+	auto uploadPartLooks(MergedAssembly& ioState) -> bool;
+	/**
+	 * @brief
+	 *  Write the bends of a merge that differ from those its buffer holds.
+	 * @param[in,out] ioState The merge.
+	 * @return True when the buffer was written.
+	 */
+	auto uploadPartBends(MergedAssembly& ioState) -> bool;
+	/**
+	 * @brief
+	 *  Bend the assemblies that ask for it from the loads of their links, and give their merges the bends.
+	 */
+	void updateBends();
+	/**
+	 * @brief
+	 *  Bend one assembly and note where it holds its entities.
+	 * @param[in] iRoot The root.
+	 * @param[in] iDrawing Its component.
+	 * @param[in,out] ioState What is known of it.
+	 */
+	void bendAssembly(entt::entity iRoot, const component::AssemblyDrawing& iDrawing, BentAssembly& ioState);
+	/**
+	 * @brief
+	 *  Check the subtree of a bending assembly against the scene and note the local transforms and meshes that changed.
+	 * @param[in,out] ioState What is known of it.
+	 * @param[out] oPlaced Whether the places of the parts still hold.
+	 * @return False when the subtree is another one.
+	 */
+	auto isBentSubtreeCurrent(BentAssembly& ioState, bool& oPlaced) const -> bool;
+	/**
+	 * @brief
+	 *  Read the subtree of a bending assembly again.
+	 * @param[in] iRoot The root.
+	 * @param[in,out] ioState What is known of it.
+	 */
+	void collectBentNodes(entt::entity iRoot, BentAssembly& ioState) const;
+	/**
+	 * @brief
+	 *  Place the parts of a bending assembly and measure them from their meshes.
+	 * @param[in,out] ioState What is known of it.
+	 */
+	void placeBentNodes(BentAssembly& ioState);
+	/**
+	 * @brief
+	 *  Get where a bent assembly holds an entity.
+	 * @param[in] iHandle The entity.
+	 * @return The place, null when the entity does not bend this frame.
+	 */
+	[[nodiscard]] auto getBentPart(entt::entity iHandle) const -> const BentPart*;
+	/**
+	 * @brief
+	 *  Get the matrix the mesh of an entity is drawn with: `drawnWorld`, bent with its assembly.
+	 * @param[in] iEntity The entity.
+	 * @return The model matrix.
+	 */
+	[[nodiscard]] auto drawnMeshModel(const Entity& iEntity) const -> math::mat4;
+	/**
+	 * @brief
+	 *  Get the farthest a point of an assembly is drawn from its place.
+	 * @param[in] iRoot The root.
+	 * @return The distance in world units, 0 when it does not bend.
+	 */
+	[[nodiscard]] auto getBendReach(entt::entity iRoot) const -> float;
+	/**
+	 * @brief
+	 *  Add the boxes of the assemblies whose bend moved to the shadow casters that changed.
+	 */
+	void addBentCasters();
 	/**
 	 * @brief
 	 *  Bring the merges of the `AssemblyDrawing` roots up to date and mark the parts they draw.

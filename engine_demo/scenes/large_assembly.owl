@@ -3533,6 +3533,137 @@ Entities:
     PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.6, 1, 0.6], density: 1, restitution: 0, friction: 0.5, part: true}
     Hierarchy: {parentId: 4600000000000000003}
     Visibility: {gameVisible: true}
+  - Entity: 4600000000000003000
+    Tag: {tag: Capsule}
+    Transform: {translation: [-6, 8, 9], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e03:meshes/assembly/tank.glb', color: [1, 1, 1, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.9, 0.9], density: 300, restitution: 0, friction: 0.5}
+    AeroSurface: {enabled: true, drag: 1}
+    ThermalPart: {enabled: true, temperature: 150, capacity: 2000, conductance: 0}
+    AssemblyDrawing: {merge: true, impostor: false}
+    PlasmaGlow: {strength: 0.35, heading: [1, 0, 0], startHeating: 0.02, fullHeating: 0.6, wakeLength: 3}
+    LuaScript: {scriptPath: 'gid:5a1e0b7c2d9f4e11:scripts/world/heat_shield.lua'}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000003001
+    Tag: {tag: CapsuleShield}
+    Transform: {translation: [0.7, 0, 0], rotation: [0, 0, 0], scale: [0.1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e01:meshes/assembly/hull.glb', color: [1, 1, 1, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [2, 2, 2], density: 300, restitution: 0, friction: 0.5, part: true}
+    AeroSurface: {enabled: true, drag: 1}
+    ThermalPart: {enabled: true, temperature: 150, capacity: 400, conductance: 5}
+    PartLook: {heatGlow: true, glowStart: 150, glowFull: 290}
+    Hierarchy: {parentId: 4600000000000003000}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000003002
+    Tag: {tag: CapsuleFinTop}
+    Transform: {translation: [-1, 1.1, 0], rotation: [0, 1.5708, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e04:meshes/assembly/fin.glb', color: [1, 1, 1, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.3, 0.9], density: 50, restitution: 0, friction: 0.5, part: true}
+    AeroSurface: {enabled: true, drag: 0.1, lift: 1, liftArea: 1, normal: [1, 0, 0]}
+    Hierarchy: {parentId: 4600000000000003000}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000003003
+    Tag: {tag: CapsuleFinBottom}
+    Transform: {translation: [-1, -1.1, 0], rotation: [3.14159, 1.5708, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e04:meshes/assembly/fin.glb', color: [1, 1, 1, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.3, 0.9], density: 50, restitution: 0, friction: 0.5, part: true}
+    AeroSurface: {enabled: true, drag: 0.1, lift: 1, liftArea: 1, normal: [1, 0, 0]}
+    Hierarchy: {parentId: 4600000000000003000}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000003004
+    Tag: {tag: CapsuleFinLeft}
+    Transform: {translation: [-1, 0, -1.1], rotation: [-1.5708, 0, -1.5708], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e04:meshes/assembly/fin.glb', color: [1, 1, 1, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.3, 0.9], density: 50, restitution: 0, friction: 0.5, part: true}
+    AeroSurface: {enabled: true, drag: 0.1, lift: 1, liftArea: 1, normal: [1, 0, 0]}
+    Hierarchy: {parentId: 4600000000000003000}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000003005
+    Tag: {tag: CapsuleFinRight}
+    Transform: {translation: [-1, 0, 1.1], rotation: [1.5708, 0, 1.5708], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e04:meshes/assembly/fin.glb', color: [1, 1, 1, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.3, 0.9], density: 50, restitution: 0, friction: 0.5, part: true}
+    AeroSurface: {enabled: true, drag: 0.1, lift: 1, liftArea: 1, normal: [1, 0, 0]}
+    Hierarchy: {parentId: 4600000000000003000}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000004000
+    Tag: {tag: Mast}
+    Transform: {translation: [-10, -3, -3], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e01:meshes/assembly/hull.glb', color: [0.85, 0.85, 0.9, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [2, 2, 2], density: 300, restitution: 0, friction: 0.5}
+    AssemblyDrawing: {merge: true, impostor: false, flexibility: 0.2, maxBend: 20}
+    LuaScript: {scriptPath: 'gid:5a1e0b7c2d9f4e12:scripts/world/shaken_mast.lua'}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000004001
+    Tag: {tag: MastTank0}
+    Transform: {translation: [0, 1.45, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e03:meshes/assembly/tank.glb', color: [0.9, 0.9, 0.95, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.9, 0.9], density: 100, restitution: 0, friction: 0.5, part: true}
+    Hierarchy: {parentId: 4600000000000004000}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000004002
+    Tag: {tag: MastTank1}
+    Transform: {translation: [0, 0.9, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e03:meshes/assembly/tank.glb', color: [0.9, 0.9, 0.95, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.9, 0.9], density: 100, restitution: 0, friction: 0.5, part: true}
+    Hierarchy: {parentId: 4600000000000004001}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000004003
+    Tag: {tag: MastTank2}
+    Transform: {translation: [0, 0.9, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e03:meshes/assembly/tank.glb', color: [0.9, 0.9, 0.95, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.9, 0.9], density: 100, restitution: 0, friction: 0.5, part: true}
+    Hierarchy: {parentId: 4600000000000004002}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000004004
+    Tag: {tag: MastTank3}
+    Transform: {translation: [0, 0.9, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e03:meshes/assembly/tank.glb', color: [0.9, 0.9, 0.95, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.9, 0.9], density: 100, restitution: 0, friction: 0.5, part: true}
+    Hierarchy: {parentId: 4600000000000004003}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000004005
+    Tag: {tag: MastTank4}
+    Transform: {translation: [0, 0.9, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e03:meshes/assembly/tank.glb', color: [0.9, 0.9, 0.95, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.9, 0.9], density: 100, restitution: 0, friction: 0.5, part: true}
+    Hierarchy: {parentId: 4600000000000004004}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000004006
+    Tag: {tag: MastTank5}
+    Transform: {translation: [0, 0.9, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e03:meshes/assembly/tank.glb', color: [0.9, 0.9, 0.95, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.9, 0.9], density: 100, restitution: 0, friction: 0.5, part: true}
+    Hierarchy: {parentId: 4600000000000004005}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000004007
+    Tag: {tag: MastTank6}
+    Transform: {translation: [0, 0.9, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e03:meshes/assembly/tank.glb', color: [0.9, 0.9, 0.95, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.9, 0.9], density: 100, restitution: 0, friction: 0.5, part: true}
+    Hierarchy: {parentId: 4600000000000004006}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000004008
+    Tag: {tag: MastTank7}
+    Transform: {translation: [0, 0.9, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e03:meshes/assembly/tank.glb', color: [0.9, 0.9, 0.95, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.9, 0.9], density: 100, restitution: 0, friction: 0.5, part: true}
+    Hierarchy: {parentId: 4600000000000004007}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000004009
+    Tag: {tag: MastTank8}
+    Transform: {translation: [0, 0.9, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e03:meshes/assembly/tank.glb', color: [0.9, 0.9, 0.95, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.9, 0.9], density: 100, restitution: 0, friction: 0.5, part: true}
+    Hierarchy: {parentId: 4600000000000004008}
+    Visibility: {gameVisible: true}
+  - Entity: 4600000000000004010
+    Tag: {tag: MastTank9}
+    Transform: {translation: [0, 0.9, 0], rotation: [0, 0, 0], scale: [1, 1, 1]}
+    MeshRenderer: {mesh: 'gid:5a1e0b7c2d9f4e03:meshes/assembly/tank.glb', color: [0.9, 0.9, 0.95, 1], transparent: false}
+    PhysicBody: {type: Dynamic, dimension: Space, shape: Box, fixedRotation: false, colliderSize: [0.9, 0.9, 0.9], density: 100, restitution: 0, friction: 0.5, part: true}
+    Hierarchy: {parentId: 4600000000000004009}
+    Visibility: {gameVisible: true}
   - Entity: 4600000000000002000
     Tag: {tag: FarCraft00}
     Transform: {translation: [-677.7, 40, -1338.2], rotation: [0, -0.469, 0], scale: [4, 4, 4]}

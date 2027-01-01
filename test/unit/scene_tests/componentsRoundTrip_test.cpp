@@ -1713,6 +1713,144 @@ TEST(ComponentRoundTrip, Polyline) {
 			});
 }
 
+TEST(ComponentRoundTrip, AeroSurface) {
+	roundTrip(
+			"AeroSurface",
+			[](scene::Entity& ioEnt) -> void {
+				auto& surface = ioEnt.addComponent<scene::component::AeroSurface>();
+				surface.enabled = false;
+				surface.drag = 0.25f;
+				surface.lift = -1.5f;
+				surface.liftArea = 12.f;
+				surface.normal = {0.f, 0.f, 1.f};
+				surface.centre = {0.5f, -0.25f, 2.f};
+				surface.liftByAngle.setInterpolation(math::CurveInterpolation::Smooth);
+				surface.liftByAngle.addKey({-20.f, -1.f});
+				surface.liftByAngle.addKey({15.f, 1.25f});
+				surface.dragByMach.addKey({1.f, 2.f});
+			},
+			[](const scene::Entity& iEnt) -> void {
+				ASSERT_TRUE(iEnt.hasComponent<scene::component::AeroSurface>());
+				const auto& surface = iEnt.getComponent<scene::component::AeroSurface>();
+				EXPECT_FALSE(surface.enabled);
+				EXPECT_FLOAT_EQ(surface.drag, 0.25f);
+				EXPECT_FLOAT_EQ(surface.lift, -1.5f);
+				EXPECT_FLOAT_EQ(surface.liftArea, 12.f);
+				EXPECT_FLOAT_EQ(surface.normal.z(), 1.f);
+				EXPECT_FLOAT_EQ(surface.centre.y(), -0.25f);
+				EXPECT_EQ(surface.liftByAngle.getInterpolation(), math::CurveInterpolation::Smooth);
+				ASSERT_EQ(surface.liftByAngle.keyCount(), 2u);
+				EXPECT_FLOAT_EQ(surface.liftByAngle.key(1).value, 1.25f);
+				ASSERT_EQ(surface.dragByMach.keyCount(), 1u);
+				EXPECT_TRUE(surface.dragByAngle.empty());
+				EXPECT_TRUE(surface.liftByMach.empty());
+			});
+}
+
+TEST(ComponentRoundTrip, ThermalPart) {
+	roundTrip(
+			"ThermalPart",
+			[](scene::Entity& ioEnt) -> void {
+				auto& thermal = ioEnt.addComponent<scene::component::ThermalPart>();
+				thermal.enabled = false;
+				thermal.temperature = 1234.567890123;
+				thermal.capacity = 900.f;
+				thermal.conductance = 2.5f;
+				thermal.link = core::UUID{77};
+				thermal.linkConductance = 30.f;
+				thermal.emissivity = 0.1f;
+				thermal.radiatingArea = 6.f;
+				thermal.airTransfer = 0.02f;
+				thermal.power = -150.f;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				ASSERT_TRUE(iEnt.hasComponent<scene::component::ThermalPart>());
+				const auto& thermal = iEnt.getComponent<scene::component::ThermalPart>();
+				EXPECT_FALSE(thermal.enabled);
+				EXPECT_DOUBLE_EQ(thermal.temperature, 1234.567890123);
+				EXPECT_FLOAT_EQ(thermal.capacity, 900.f);
+				EXPECT_FLOAT_EQ(thermal.conductance, 2.5f);
+				EXPECT_EQ(thermal.link, core::UUID{77});
+				EXPECT_FLOAT_EQ(thermal.linkConductance, 30.f);
+				EXPECT_FLOAT_EQ(thermal.emissivity, 0.1f);
+				EXPECT_FLOAT_EQ(thermal.radiatingArea, 6.f);
+				EXPECT_FLOAT_EQ(thermal.airTransfer, 0.02f);
+				EXPECT_FLOAT_EQ(thermal.power, -150.f);
+			});
+}
+
+TEST(ComponentRoundTrip, PartLook) {
+	roundTrip(
+			"PartLook",
+			[](scene::Entity& ioEnt) -> void {
+				auto& look = ioEnt.addComponent<scene::component::PartLook>();
+				look.glow = 0.25f;
+				look.soot = 0.5f;
+				look.frost = 0.75f;
+				look.heatGlow = true;
+				look.glowStart = 600.f;
+				look.glowFull = 1200.f;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				ASSERT_TRUE(iEnt.hasComponent<scene::component::PartLook>());
+				const auto& look = iEnt.getComponent<scene::component::PartLook>();
+				EXPECT_FLOAT_EQ(look.glow, 0.25f);
+				EXPECT_FLOAT_EQ(look.soot, 0.5f);
+				EXPECT_FLOAT_EQ(look.frost, 0.75f);
+				EXPECT_TRUE(look.heatGlow);
+				EXPECT_FLOAT_EQ(look.glowAt(600.0), 0.f);
+				EXPECT_FLOAT_EQ(look.glowAt(900.0), 0.5f);
+				EXPECT_FLOAT_EQ(look.glowAt(5000.0), 1.f);
+			});
+}
+
+TEST(ComponentRoundTrip, PlasmaGlow) {
+	roundTrip(
+			"PlasmaGlow",
+			[](scene::Entity& ioEnt) -> void {
+				auto& glow = ioEnt.addComponent<scene::component::PlasmaGlow>();
+				glow.enabled = false;
+				glow.automatic = false;
+				glow.strength = 0.5f;
+				glow.heading = {1.f, 0.f, 0.f};
+				glow.startHeating = 10.f;
+				glow.fullHeating = 1000.f;
+				glow.look.frontColor = {0.1f, 0.2f, 0.3f};
+				glow.look.wakeColor = {0.4f, 0.5f, 0.6f};
+				glow.look.standoff = 0.3f;
+				glow.look.wakeLength = 2.f;
+				glow.look.turbulence = 0.25f;
+				glow.preview = true;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				ASSERT_TRUE(iEnt.hasComponent<scene::component::PlasmaGlow>());
+				const auto& glow = iEnt.getComponent<scene::component::PlasmaGlow>();
+				EXPECT_FALSE(glow.enabled);
+				EXPECT_FALSE(glow.automatic);
+				EXPECT_FLOAT_EQ(glow.strength, 0.5f);
+				EXPECT_FLOAT_EQ(glow.heading.x(), 1.f);
+				EXPECT_FLOAT_EQ(glow.heading.z(), 0.f);
+				EXPECT_FLOAT_EQ(glow.startHeating, 10.f);
+				EXPECT_FLOAT_EQ(glow.fullHeating, 1000.f);
+				EXPECT_FLOAT_EQ(glow.look.frontColor.y(), 0.2f);
+				EXPECT_FLOAT_EQ(glow.look.wakeColor.y(), 0.5f);
+				EXPECT_FLOAT_EQ(glow.look.standoff, 0.3f);
+				EXPECT_FLOAT_EQ(glow.look.wakeLength, 2.f);
+				EXPECT_FLOAT_EQ(glow.look.turbulence, 0.25f);
+				EXPECT_TRUE(glow.preview);
+			});
+}
+
+TEST(ComponentRoundTrip, PartLookWritesOnlyWhatDiffersFromTheDefaults) {
+	const auto sc = mkShared<scene::Scene>();
+	auto entity = sc->createEntity("Part");
+	entity.addComponent<scene::component::PartLook>().soot = 0.5f;
+	const auto yaml = scene::SceneSerializer::serializeEntityToString(entity);
+	EXPECT_NE(yaml.find("soot"), std::string::npos);
+	EXPECT_EQ(yaml.find("frost"), std::string::npos);
+	EXPECT_EQ(yaml.find("glow"), std::string::npos);
+}
+
 TEST(Polyline, SegmentCountFollowsThePointsAndTheClosure) {
 	scene::component::Polyline line;
 	EXPECT_EQ(line.segmentCount(), 0u);

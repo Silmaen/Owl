@@ -209,6 +209,11 @@ auto PhysicCommand::setPartMass([[maybe_unused]] const scene::Entity& iEntity, [
 	return false;
 }
 
+auto PhysicCommand::setOrbit([[maybe_unused]] const scene::Entity& iEntity,
+							 [[maybe_unused]] const scene::RailsOrbit& iOrbit) -> bool {
+	return false;
+}
+
 auto PhysicCommand::setRailsOrbit([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId,
 								  [[maybe_unused]] const scene::RailsOrbit& iOrbit) -> bool {
 	return false;
@@ -298,6 +303,32 @@ void PhysicCommand::readAssembly([[maybe_unused]] const scene::Entity& iEntity, 
 void PhysicCommand::addAssemblyForces([[maybe_unused]] const scene::Entity& iEntity,
 									  [[maybe_unused]] const std::span<const math::vec3f> iForces,
 									  [[maybe_unused]] const std::span<const math::vec3f> iTorques) {}
+
+void PhysicCommand::readExposedAreas([[maybe_unused]] const scene::Entity& iEntity,
+									 [[maybe_unused]] const math::vec3f& iDirection,
+									 std::vector<PartExposure>& oAreas) {
+	oAreas.clear();
+}
+
+auto PhysicCommand::readLoads([[maybe_unused]] const scene::Entity& iEntity, std::vector<PartLoad>& oLoads) -> bool {
+	oLoads.clear();
+	return false;
+}
+
+void PhysicCommand::readHeat([[maybe_unused]] const scene::Entity& iEntity, std::vector<PartHeat>& oHeats) {
+	oHeats.clear();
+}
+
+void PhysicCommand::setTemperatures([[maybe_unused]] const scene::Entity& iEntity,
+									[[maybe_unused]] const std::span<const double> iTemperatures) {}
+
+void PhysicCommand::setHeatPowers([[maybe_unused]] const scene::Entity& iEntity,
+								  [[maybe_unused]] const std::span<const double> iPowers) {}
+
+void PhysicCommand::setPartLooks([[maybe_unused]] const scene::Entity& iEntity,
+								 [[maybe_unused]] const std::span<const float> iGlows,
+								 [[maybe_unused]] const std::span<const float> iSoots,
+								 [[maybe_unused]] const std::span<const float> iFrosts) {}
 
 auto PhysicCommand::getGravityAt(const scene::Scene& iScene, const math::vec3f& iPoint) -> math::vec3f {
 	std::vector<FieldSource> sources;
@@ -409,6 +440,8 @@ void PhysicCommand::setSimulated([[maybe_unused]] const scene::Entity& iEntity, 
 								 [[maybe_unused]] const math::vec3f& iVelocity) {}
 
 auto PhysicCommand::isSimulated([[maybe_unused]] const scene::Entity& iEntity) -> bool { return true; }
+
+auto PhysicCommand::isFrozen([[maybe_unused]] const scene::Entity& iEntity) -> bool { return false; }
 
 auto PhysicCommand::followRails([[maybe_unused]] const scene::Entity& iEntity, const math::vec3f& iVelocity,
 								[[maybe_unused]] const float iSeconds) -> math::vec3f {

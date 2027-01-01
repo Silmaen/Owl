@@ -8,6 +8,7 @@
 #include "owlpch.h"
 
 #include "renderer/ClipSpace.h"
+#include "renderer/PlasmaPass.h"
 #include "renderer/Renderer.h"
 #include "renderer/RendererMesh.h"
 #include "renderer/VolumePass.h"
@@ -55,6 +56,8 @@ struct OpaqueDraw {
 	Renderer3D::MeshHandle mesh;
 	const Material* material = nullptr;
 	shared<gpu::Texture2D> texture;
+	gpu::StorageBuffer* partLooks = nullptr;
+	gpu::StorageBuffer* partBends = nullptr;
 	MeshInstance instance;
 	math::box3f box;
 };
@@ -64,6 +67,8 @@ struct DrawGroup {
 	Renderer3D::MeshHandle mesh;
 	const Material* material = nullptr;
 	shared<gpu::Texture2D> texture;
+	gpu::StorageBuffer* partLooks = nullptr;
+	gpu::StorageBuffer* partBends = nullptr;
 };
 
 // Copies queued together, the range of their instances in `copies` and `copyBoxes`.
@@ -115,12 +120,34 @@ static void draw(FrameData& ioData, const Renderer3D::MeshHandle& iMesh, const m
 }
 
 static auto sameGroup(const OpaqueDraw& iA, const DrawGroup& iB) -> bool {
-	return iA.mesh == iB.mesh && iA.material == iB.material && iA.texture == iB.texture;
+	return iA.mesh == iB.mesh && iA.material == iB.material && iA.texture == iB.texture &&
+		   iA.partLooks == iB.partLooks && iA.partBends == iB.partBends;
+}
+
+// The `MeshInstance::ids` of a draw.
+static auto instanceIds(const MeshDrawParams& iParams) -> std::array<int32_t, 4> {
+	const uint32_t flatAndLook = (iParams.partLook << 1U) | (iParams.flatDepth ? 1U : 0U);
+	int32_t vertexData = iParams.vertexEntityIds ? 1 : 0;
+	if (iParams.vertexEntityIds && iParams.partLooks != nullptr)
+		vertexData = 2;
+	if (iParams.vertexEntityIds && iParams.partBends != nullptr)
+		vertexData += 4;
+	return {iParams.entityId, static_cast<int32_t>(flatAndLook), vertexData, iParams.atlasTile};
 }
 
 static auto worldBox(const MeshResource& iMesh, const math::mat4& iModel) -> math::box3f {
 	const auto& geometry = iMesh.getGeometry();
 	return math::transformBox(iModel, math::box3f{geometry.boundsMin, geometry.boundsMax});
+}
+
+// The box of a draw, grown by what its vertices move.
+static auto drawnBox(const MeshResource& iMesh, const math::mat4& iModel, const MeshDrawParams& iParams)
+		-> math::box3f {
+	const auto box = worldBox(iMesh, iModel);
+	if (iParams.partBends == nullptr)
+		return box;
+	const math::vec3 reach{iParams.bendReach, iParams.bendReach, iParams.bendReach};
+	return math::box3f{box.min() - reach, box.max() + reach};
 }
 
 static void queueOpaque(FrameData& ioData, const Renderer3D::MeshHandle& iMesh, const MeshResource& iResource,
@@ -130,11 +157,10 @@ static void queueOpaque(FrameData& ioData, const Renderer3D::MeshHandle& iMesh, 
 	data.opaque.push_back(OpaqueDraw{.mesh = iMesh,
 									 .material = iParams.material,
 									 .texture = iParams.material == nullptr ? iTexture : nullptr,
-									 .instance = {.model = iModel,
-												  .tint = iParams.tint,
-												  .ids = {iParams.entityId, iParams.flatDepth ? 1 : 0,
-														  iParams.vertexEntityIds ? 1 : 0, iParams.atlasTile}},
-									 .box = worldBox(iResource, iModel)});
+									 .partLooks = iParams.partLooks,
+									 .partBends = iParams.partBends,
+									 .instance = {.model = iModel, .tint = iParams.tint, .ids = instanceIds(iParams)},
+									 .box = drawnBox(iResource, iModel, iParams)});
 }
 
 static void pushGroup(FrameData& ioData, DrawGroup iGroup) {
@@ -184,7 +210,11 @@ static void flushOpaque(FrameData& ioData) {
 	for (const uint32_t index: data.order) {
 		const auto& draw = data.opaque[index];
 		if (data.drawGroups.empty() || !sameGroup(draw, data.drawGroups.back()))
-			pushGroup(data, {.mesh = draw.mesh, .material = draw.material, .texture = draw.texture});
+			pushGroup(data, {.mesh = draw.mesh,
+							 .material = draw.material,
+							 .texture = draw.texture,
+							 .partLooks = draw.partLooks,
+							 .partBends = draw.partBends});
 		pushInstance(data, draw.instance, draw.box);
 	}
 	for (const auto& draw: data.copiesDraws) {
@@ -214,7 +244,9 @@ static void flushOpaque(FrameData& ioData) {
 		const auto& leader = data.drawGroups[group];
 		const MeshInstanceBuffers buffers{.instances = data.instanceBuffer,
 										  .visible = data.culling.getVisibleBuffer(),
-										  .visibleBase = data.groups[group].visibleBase};
+										  .visibleBase = data.groups[group].visibleBase,
+										  .partLooks = leader.partLooks,
+										  .partBends = leader.partBends};
 		const MeshDrawParams params{.material = leader.material};
 		const std::array<shared<gpu::Texture2D>, 1> textures{
 				leader.texture ? leader.texture : (*ioData.renderer).get3D().getWhiteTexture()};
@@ -370,8 +402,10 @@ void RendererMesh::endScene() {
 	data.polylines.flush(m_renderer.get3D().getExposure());
 	if (m_afterOpaque && !m_renderer.get3D().isShadowPass())
 		m_afterOpaque();
-	if (!m_renderer.get3D().isShadowPass())
+	if (!m_renderer.get3D().isShadowPass()) {
 		m_renderer.getVolume().flush();
+		m_renderer.getPlasma().flush();
+	}
 	std::ranges::sort(data.transparent,
 					  [](const QueuedMesh& iA, const QueuedMesh& iB) -> bool { return iA.distanceSq > iB.distanceSq; });
 	for (const auto& queued: data.transparent) {
@@ -519,15 +553,18 @@ void RendererMesh::drawSubmeshCopies(MeshResource& ioMesh, const size_t iSubmesh
 		return;
 	auto& data = *mp_data;
 	const auto count = static_cast<uint32_t>(iModels.size());
-	data.copiesDraws.push_back({.group = {.mesh = mesh, .material = iParams.material, .texture = nullptr},
+	data.copiesDraws.push_back({.group = {.mesh = mesh,
+										  .material = iParams.material,
+										  .texture = nullptr,
+										  .partLooks = iParams.partLooks,
+										  .partBends = iParams.partBends},
 								.first = static_cast<uint32_t>(data.copies.size()),
 								.count = count});
-	std::array<int32_t, 4> ids{iParams.entityId, iParams.flatDepth ? 1 : 0, iParams.vertexEntityIds ? 1 : 0,
-							   iParams.atlasTile};
+	auto ids = instanceIds(iParams);
 	for (size_t index = 0; index < iModels.size(); ++index) {
 		ids[3] = index < iTiles.size() ? iTiles[index] : iParams.atlasTile;
 		data.copies.push_back({.model = iModels[index], .tint = iParams.tint, .ids = ids});
-		data.copyBoxes.push_back(worldBox(ioMesh, iModels[index]));
+		data.copyBoxes.push_back(drawnBox(ioMesh, iModels[index], iParams));
 	}
 	if (renderer.isShadowPass())
 		return;

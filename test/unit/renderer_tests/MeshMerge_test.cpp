@@ -8,6 +8,7 @@
 
 #include "testHelper.h"
 
+#include <math/linAlgebra.h>
 #include <math/matrixCreation.h>
 #include <renderer/MeshMerge.h>
 
@@ -93,6 +94,32 @@ TEST(MeshMerge, SkipsAPieceOutOfItsMesh) {
 	const auto merged = mergeMeshes(pieces, 1);
 	EXPECT_TRUE(merged.geometry.isEmpty());
 	EXPECT_EQ(merged.batchIndexCounts, (std::vector<uint32_t>{0}));
+}
+
+TEST(MeshMerge, VerticesCarryTheIndexOfTheirPart) {
+	const auto source = triangle();
+	const std::array pieces{MeshMergePiece{.geometry = &source, .indexCount = 3, .entityId = 70000, .part = 499}};
+	const auto merged = mergeMeshes(pieces, 1);
+	ASSERT_EQ(merged.geometry.vertices.size(), 3u);
+	EXPECT_FLOAT_EQ(merged.geometry.vertices[2].tileRect.z(), 499.f);
+	EXPECT_EQ(unpackVertexEntityId(merged.geometry.vertices[2].tileRect), 70000);
+}
+
+TEST(MeshMerge, PacksTheLookOfAPartOnTenBitsEach) {
+	EXPECT_EQ(packPartLook({0.f, 0.f, 0.f}), 0u);
+	EXPECT_EQ(packPartLook({1.f, 0.f, 0.f}), 1023u);
+	EXPECT_EQ(packPartLook({0.f, 1.f, 0.f}), 1023u << 10U);
+	EXPECT_EQ(packPartLook({-1.f, 0.f, 2.f}), 1023u << 20U);
+}
+
+TEST(MeshMerge, TheMatrixOfABendTurnsThenMoves) {
+	// A quarter turn about Z, then two up.
+	const float half = std::sqrt(0.5f);
+	const auto matrix = toMatrix({.rotation = {0.f, 0.f, half, half}, .offset = {0.f, 2.f, 0.f, 0.f}});
+	const auto moved = matrix * math::vec4{1.f, 0.f, 0.f, 1.f};
+	EXPECT_NEAR(moved.x(), 0.f, 1e-6f);
+	EXPECT_NEAR(moved.y(), 3.f, 1e-6f);
+	EXPECT_NEAR(moved.w(), 1.f, 1e-6f);
 }
 
 TEST(MeshMerge, PacksEveryEntityIdExactly) {

@@ -3,6 +3,7 @@
 -- orange one turns eight times as fast. In a lockstep session each subspace has its own inputs and clock too, and a
 -- player moves between them with `net.request_subspace`. Enter warps subspace 1 on rails, fifty times its time per tick,
 -- and back (`net.set_subspace_rails`). Escape returns to the hub.
+-- A station of two jointed bodies orbits the orange rock (`orbit_station.lua`): its servo keeps its pose on rails.
 -- Between the rocks, a drone prefab (a body and its mast) is spawned at the start; the scene script hears each of its
 -- entities spawn (`on_entity_spawn`), reads its hierarchy and hangs the red lamp placed in the scene under the drone
 -- (`entity.set_parent`), which keeps the lamp where it stands: from then on the lamp bobs with the drone.
