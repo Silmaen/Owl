@@ -2,23 +2,12 @@
 Action to test the project using CTest for a given preset.
 """
 
-import os
 from pathlib import Path
 
 from ci import log
 from ci.actions.base.action import BaseAction, PresetConfig
+from ci.utils.jobs import default_jobs
 from ci.utils.run import run_command
-
-
-def default_jobs() -> int:
-    """
-    Number of tests run at once by default: the processors this process may use.
-
-    :return: The processor count of the CPU affinity mask where it exists, else of the machine, at least 1.
-    """
-    if hasattr(os, "sched_getaffinity"):
-        return max(1, len(os.sched_getaffinity(0)))
-    return max(1, os.cpu_count() or 1)
 
 
 def ctest_command(build_dir: Path, jobs: int, label_exclude: str = "") -> list[str]:

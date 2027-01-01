@@ -1,5 +1,9 @@
 """Parsing of the ruff and mypy outputs by the `CodeStyle` python sub-check."""
 
+import threading
+
+import pytest
+
 from ci.utils.python_lint import Finding, parse_mypy, parse_pytest, parse_ruff, parse_ruff_format, unexplained_exit
 
 
@@ -85,3 +89,39 @@ def test_the_coverage_total_is_read_from_the_term_report() -> None:
     assert parse_coverage_total(output) == 76.0
     assert parse_coverage_total("TOTAL   10   1   90.5%") == 90.5
     assert parse_coverage_total("3 passed") is None
+
+
+def test_the_four_tools_run_at_the_same_time_and_findings_keep_their_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ci.utils import python_lint
+
+    barrier = threading.Barrier(4, timeout=5)
+    outputs = {
+        ("ruff", "check"): (1, "ci/a.py:1:1: F401 unused\n"),
+        ("ruff", "format"): (1, "Would reformat: ci/b.py\n"),
+        ("mypy", "--no-error-summary"): (1, "ci/c.py:2: error: bad type  [misc]\n"),
+        ("pytest", "-q"): (1, "FAILED ci/tests/test_d.py::test_x - boom\n"),
+    }
+
+    def fake_run(args: list[str]) -> tuple[int, str]:
+        barrier.wait()  # Breaks unless the four tools run together.
+        return outputs[(args[0], args[1])]
+
+    monkeypatch.setattr(python_lint, "_run", fake_run)
+
+    assert [(f.tool, f.path) for f in python_lint.lint_python()] == [
+        ("ruff", "ci/a.py"),
+        ("ruff-format", "ci/b.py"),
+        ("mypy", "ci/c.py"),
+        ("pytest", "ci/tests/test_d.py"),
+    ]
+
+
+def test_a_tool_failing_without_output_does_not_hide_the_others(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ci.utils import python_lint
+
+    def fake_run(args: list[str]) -> tuple[int, str]:
+        return (2, "") if args[0] == "mypy" else (0, "")
+
+    monkeypatch.setattr(python_lint, "_run", fake_run)
+
+    assert python_lint.lint_python() == [Finding("mypy", "pyproject.toml", 1, 1, "`mypy` exited with code 2")]

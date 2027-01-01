@@ -1,0 +1,35 @@
+# The two cache servers of the CI runners, see doc/pages/ci_cache_servers.md. `setup.sh` writes the files they read.
+name: owl-ci-cache
+
+services:
+  # Compiled objects (ccache): bounded on disk, the least recently used go first.
+  ccache:
+    image: buchgr/bazel-remote-cache:v2.6.4
+    restart: unless-stopped
+    user: "${OWL_CACHE_UID}:${OWL_CACHE_GID}"
+    command:
+      - --max_size=${OWL_CCACHE_GIB}
+      - --htpasswd_file=/etc/htpasswd
+      # A ccache entry is not a Bazel action result.
+      - --disable_http_ac_validation
+      - --grpc_address=none
+      - --access_log_level=none
+    ports: ["${OWL_CACHE_BIND}:8380:8080"]
+    volumes:
+      - ./data/ccache:/data
+      - ./config/htpasswd:/etc/htpasswd:ro
+
+  # The GitLab `cache:` archives (S3).
+  s3:
+    image: dxflrs/garage:v2.6.0
+    restart: unless-stopped
+    user: "${OWL_CACHE_UID}:${OWL_CACHE_GID}"
+    command: [/garage, server, --single-node, --default-bucket]
+    environment:
+      GARAGE_DEFAULT_ACCESS_KEY: ${OWL_S3_ACCESS_KEY}
+      GARAGE_DEFAULT_SECRET_KEY: ${OWL_S3_SECRET_KEY}
+      GARAGE_DEFAULT_BUCKET: gitlab-cache
+    ports: ["${OWL_CACHE_BIND}:3900:3900"]
+    volumes:
+      - ./data/s3:/data
+      - ./config/garage.toml:/etc/garage.toml:ro

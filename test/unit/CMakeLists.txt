@@ -7,6 +7,7 @@ set(${PROJECT_PREFIX}_RENDER_TEST_SHARDS 12 CACHE STRING "Parallel ctest entries
 set(${PROJECT_PREFIX}_TEST_TIMEOUT 600 CACHE STRING "Per test binary ctest timeout in seconds (a hung binary costs this much)")
 # Outside the build tree, which a CI job cleans first: the cache keys are content hashes, every preset shares it.
 set(${PROJECT_PREFIX}_TEST_COOK_CACHE "${CMAKE_SOURCE_DIR}/output/cook_cache" CACHE PATH "Cook cache the end-to-end export tests keep across runs")
+set(${PROJECT_PREFIX}_TEST_SHADER_CACHE "${CMAKE_SOURCE_DIR}/output/shader_cache" CACHE PATH "Mesa shader cache the software-rendered image tests keep across runs")
 set(${PROJECT_PREFIX}_TEST_EXTRA_ARGS)
 if (${PROJECT_PREFIX}_TEST_SHUFFLE)
     list(APPEND ${PROJECT_PREFIX}_TEST_EXTRA_ARGS --gtest_shuffle)
@@ -164,7 +165,8 @@ foreach (child ${children})
             # a display, so ctest starts them under xvfb-run when it exists. Label `render` to run or skip them alone.
             if (${child} STREQUAL "render_tests")
                 target_compile_definitions(${PROJECT_PREFIX_LOWER}_${child}_unit_test PRIVATE
-                        OWL_RENDER_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/render_tests")
+                        OWL_RENDER_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/render_tests"
+                        OWL_TEST_SHADER_CACHE="${${PROJECT_PREFIX}_TEST_SHADER_CACHE}")
                 if (TARGET ${CMAKE_PROJECT_NAME}Runner)
                     add_dependencies(${PROJECT_PREFIX_LOWER}_${child}_unit_test ${CMAKE_PROJECT_NAME}Runner)
                     target_compile_definitions(${PROJECT_PREFIX_LOWER}_${child}_unit_test PRIVATE

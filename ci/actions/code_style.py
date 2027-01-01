@@ -70,10 +70,12 @@ import re
 import shutil
 import subprocess
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ci import log, root
 from ci.actions.base.action import BaseAction, PresetConfig
+from ci.utils.jobs import default_jobs
 from ci.utils.std_includes import audit_file, provided_to
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -198,8 +200,8 @@ _CODESPELL_DIAG_RE = re.compile(r"^(?P<path>[^:]+):(?P<line>\d+):\s*(?P<msg>.+)$
 
 def _check_clang_format() -> int:
     """
-    Run `clang-format --dry-run --Werror` on every C++ source. Returns 0 when
-    every file is already formatted, or a non-zero count of misformatted files.
+    Run `clang-format --dry-run --Werror` on every C++ source, in batches run at once. Returns 0 when
+    every file is already formatted, or a non-zero count of failing batches.
     """
     log.info("code-style: clang-format dry-run...")
     if shutil.which("clang-format") is None:
@@ -209,16 +211,24 @@ def _check_clang_format() -> int:
     if not files:
         log.warning("[clang-format] no C++ sources discovered")
         return 0
-    failures = 0
     batch_size = 32
-    for i in range(0, len(files), batch_size):
-        chunk = [str(p) for p in files[i : i + batch_size]]
-        result = subprocess.run(
-            ["clang-format", "--dry-run", "--Werror", *chunk],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
+    batches = [[str(p) for p in files[i : i + batch_size]] for i in range(0, len(files), batch_size)]
+    # The batches run at once, as many as the processors of the affinity mask; `map` yields them in batch order,
+    # so the diagnostics are reported from this thread in file order.
+    with ThreadPoolExecutor(max_workers=min(len(batches), default_jobs())) as pool:
+        results = list(
+            pool.map(
+                lambda chunk: subprocess.run(
+                    ["clang-format", "--dry-run", "--Werror", *chunk],
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                ),
+                batches,
+            )
         )
+    failures = 0
+    for result in results:
         if result.returncode != 0:
             for line in (result.stderr or "").splitlines():
                 if not line.strip():

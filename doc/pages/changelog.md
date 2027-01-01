@@ -329,6 +329,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CI: the runners share their compiled objects and GitLab caches through two optional servers ([CI Cache Servers](ci_cache_servers.md)), a Conan package built by a job being taken back from the Conan cache so its path is the same everywhere.
+- CI: the style gate runs its Python tools and clang-format batches at once, the fuzzers run one per processor, and the image tests keep their Mesa shader cache between jobs (`OWL_TEST_SHADER_CACHE`).
 - `docker_run.sh` bounds the build container to 8 cores at low priority; `OWL_DOCKER_CPUS` chooses others.
 - The rivers of a planet are sampled again only when their component, curve or transform changes, and a ground query no longer compares their points.
 - Consecutive 3D layers at a render scale below 1 share one reduced target and one composite, in place of a scene copy and a composite each: surfaces of different layers meet and blend as at full scale, for less GPU time ([Graphics quality](renderer.md#renderer-quality)).

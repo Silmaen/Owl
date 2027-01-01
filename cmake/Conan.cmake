@@ -302,13 +302,15 @@ if (${PROJECT_PREFIX}_CONAN_INSTALL)
     endif ()
 
     message(STATUS "Conan install (build type ${${PROJECT_PREFIX}_CONAN_BUILD_TYPE}) into ${_owl_conan_output}")
-    execute_process(COMMAND ${_owl_conan} install "${CMAKE_SOURCE_DIR}"
+    set(_owl_conan_install ${_owl_conan} install "${CMAKE_SOURCE_DIR}"
             --output-folder "${_owl_conan_output}"
             --profile:host "${_owl_conan_host_profile}"
             --profile:build "${${PROJECT_PREFIX}_CONAN_BUILD_PROFILE}"
             --build=${${PROJECT_PREFIX}_CONAN_BUILD}
             ${_owl_conan_update}
             ${_owl_conan_lock}
+            --format=json --out-file "${_owl_conan_output}/install.json")
+    execute_process(COMMAND ${_owl_conan_install}
             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
             RESULT_VARIABLE _owl_conan_install_result)
 
@@ -331,6 +333,18 @@ if (${PROJECT_PREFIX}_CONAN_INSTALL)
         endif ()
         if (NOT _owl_conan_result EQUAL 0)
             message(WARNING "Conan binary cache: upload failed, the next build will build those packages again.")
+        elseif (_owl_conan_install_result EQUAL 0)
+            # A package built here sits in a folder of a random name, which would make the ccache keys of this agent
+            # its own: it is taken back from the cache (conan/built_list.py).
+            set(_owl_conan_built "${_owl_conan_output}/built.json")
+            execute_process(COMMAND ${Poetry_PREFIX} python "${CMAKE_SOURCE_DIR}/conan/built_list.py"
+                    "${_owl_conan_output}/install.json" "${_owl_conan_built}")
+            if (EXISTS "${_owl_conan_built}")
+                execute_process(COMMAND ${_owl_conan} remove "--list=${_owl_conan_built}" -c)
+                execute_process(COMMAND ${_owl_conan_install}
+                        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                        RESULT_VARIABLE _owl_conan_install_result)
+            endif ()
         endif ()
     endif ()
 
@@ -405,7 +419,9 @@ unset(_owl_conan_version)
 unset(_owl_conan_lock)
 unset(_owl_conan_home)
 unset(_owl_conan_cache)
+unset(_owl_conan_install)
 unset(_owl_conan_install_result)
+unset(_owl_conan_built)
 unset(_owl_conan_upload)
 unset(_owl_conan_remotes)
 unset(_owl_conan_local_url)

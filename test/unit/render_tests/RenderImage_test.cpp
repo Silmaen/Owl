@@ -128,10 +128,11 @@ auto getOutputDir() -> std::filesystem::path {
 
 // Environment selecting the software driver of a backend (lavapipe or llvmpipe). The CPU features are capped at
 // SSE4.1, so the tilemap seams do not drift with the host (AVX or not); Mesa's shader cache ignores that cap, so the
-// image tests keep a cache of their own that only capped runs fill (the default one hands back AVX code and crashes).
+// image tests keep a cache of their own (OWL_TEST_SHADER_CACHE) that only capped runs fill (the default one hands back
+// AVX code and crashes).
 auto getDriverEnvironment(const std::string& iBackend) -> std::string {
-	const auto softwareCpu = std::format(R"(GALLIUM_OVERRIDE_CPU_CAPS=sse4.1 MESA_SHADER_CACHE_DIR="{}")",
-										 (getOutputDir() / "mesa_shader_cache").string());
+	const auto softwareCpu =
+			std::format(R"(GALLIUM_OVERRIDE_CPU_CAPS=sse4.1 MESA_SHADER_CACHE_DIR="{}")", OWL_TEST_SHADER_CACHE);
 	// The Vulkan runs check the synchronization too: a missing barrier fails the test (`SYNC-HAZARD`).
 	if (iBackend == "vulkan")
 		return std::format("{} VK_ICD_FILENAMES={} VK_KHRONOS_VALIDATION_VALIDATE_SYNC=true", softwareCpu,

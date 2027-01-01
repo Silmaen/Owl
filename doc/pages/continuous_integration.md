@@ -250,26 +250,29 @@ The development image is public ([Development image](building.md#building-dev-im
   fix the next morning, apart from the jobs marked unstable. A job is marked unstable with `allow_failure: true` and the
   reason in a comment above it: it fails without turning the nightly red, and the triage still lists it.
 
-## Runners and secrets
+## Runners and secrets {#ci-runners}
 
 Jobs take tagged runners: `linux` + `docker` + `amd64` (an arm64 runner never takes an x64 image), `windows`, and
 `bench` (one machine, so timings stay comparable). The runner configuration provides `CONAN_HOME` and `CCACHE_DIR` on persistent volumes, `SYS_PTRACE` and
 `seccomp=unconfined` for the sanitizers, and qemu-user (`binfmt_misc`) for the arm64 tests; the YAML sets none of them. The YAML sets `CCACHE_MAXSIZE` to 100 GiB, since every preset of a runner shares the one cache.
+The runners share their compiled objects and their GitLab caches through two optional servers, see
+[CI Cache Servers](ci_cache_servers.md).
 Conan's cache takes one writer at a time, so each concurrent slot of a runner uses its own `$CONAN_HOME/slot-<n>`.
 
 The secrets are masked project CI/CD variables, never in the repository:
 
-| Variable                                                      | Used for                                     |
-|---------------------------------------------------------------|----------------------------------------------|
-| `OWL_DEPLOY_URL`, `OWL_DEPLOY_LOGIN`, `OWL_DEPLOY_PASSWORD`   | Publishing packages and documentation        |
-| `OWL_CONAN_CACHE_URL`, `CONAN_LOGIN_USERNAME_OWL_CACHE`, `CONAN_PASSWORD_OWL_CACHE` | The Conan binary cache |
-| `OWL_GITLAB_API_TOKEN`                                        | Coverage reference and nightly gate (`read_api`) |
+| Variable                                                                            | Used for                                                                             |
+|-------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| `OWL_DEPLOY_URL`, `OWL_DEPLOY_LOGIN`, `OWL_DEPLOY_PASSWORD`                         | Publishing packages and documentation                                                |
+| `OWL_CONAN_CACHE_URL`, `CONAN_LOGIN_USERNAME_OWL_CACHE`, `CONAN_PASSWORD_OWL_CACHE` | The Conan binary cache                                                               |
+| `OWL_GITLAB_API_TOKEN`                                                              | Coverage reference and nightly gate (`read_api`)                                     |
+| `CCACHE_REMOTE_STORAGE`                                                             | The compiled objects shared by the runners ([CI Cache Servers](ci_cache_servers.md)) |
 
 ## Fuzzing {#ci-fuzzing}
 
 `linux-fuzz` builds every `test/fuzz/*_fuzzer.cpp` (libFuzzer, `OWL_FUZZING=ON`) with AddressSanitizer. The `Fuzz` action
-runs each `owl_*_fuzzer` for five minutes, a minute in the nightly job (`-- --time=<seconds>`, `-- --fuzzer=<name>`
-for one) on `output/fuzz/<fuzzer>/corpus`, seeded from `test/fuzz/corpus/<name>/` when that folder exists. A crash, a leak or a
+runs the `owl_*_fuzzer` programs, one per processor at a time (`-- --jobs=<n>`), each for five minutes, a minute in the
+nightly job (`-- --time=<seconds>`, `-- --fuzzer=<name>` for one) on `output/fuzz/<fuzzer>/corpus`, seeded from `test/fuzz/corpus/<name>/` when that folder exists. A crash, a leak or a
 timeout fails the job; its input lands in `output/fuzz/<fuzzer>/artifacts/`, kept as the job's artifacts, and
 replays with `bin/<fuzzer> <input>`.
 

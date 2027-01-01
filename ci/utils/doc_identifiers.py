@@ -42,6 +42,7 @@ EXCEPTIONS: dict[str, str] = {
     "LockableBase": "Tracy API, a dependency",
     "registry.argawaen.net/builder/builder-web-ubuntu2604": "Web build image, made outside the repository",
     "OWL_CHROME": "variable of the Web build image, its headless Chrome",
+    "config.toml": "configuration of a GitLab runner, on its machine",
     "files.json": "list of the game files next to the Web runner page, written with the game",
     "imgui::imgui": "CMake target of the imgui package, defined by Conan or by the installed package",
     "crash_reports/": "folder of the crash reports, written in the user directory at a crash",

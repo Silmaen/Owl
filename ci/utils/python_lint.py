@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from ci import log, root
@@ -135,11 +137,13 @@ def _run(args: list[str]) -> tuple[int, str]:
 
 def lint_python() -> list[Finding]:
     """
-    Run the four tools over the CI code.
+    Run the four tools over the CI code, at the same time.
+
+    The findings keep the order of the tools (ruff, ruff-format, mypy, pytest), whatever the order they finish in.
 
     :return: Every finding, empty when the code is clean; a tool failing without a parsable finding is one finding.
     """
-    checks = (
+    checks: tuple[tuple[str, list[str], Callable[[str], list[Finding]]], ...] = (
         ("ruff", ["ruff", "check", "--output-format=concise", "--no-fix"], parse_ruff),
         ("ruff-format", ["ruff", "format", "--check"], parse_ruff_format),
         ("mypy", ["mypy", "--no-error-summary"], parse_mypy),
@@ -150,9 +154,11 @@ def lint_python() -> list[Finding]:
             parse_pytest,
         ),
     )
+    with ThreadPoolExecutor(max_workers=len(checks)) as pool:
+        futures = [pool.submit(_run, args) for _, args, _ in checks]
+        outcomes = [future.result() for future in futures]
     findings: list[Finding] = []
-    for tool, args, parse in checks:
-        code, output = _run(args)
+    for (tool, _, parse), (code, output) in zip(checks, outcomes, strict=True):
         findings += unexplained_exit(tool, code, parse(output), output)
         if tool == "pytest" and (percent := parse_coverage_total(output)) is not None:
             log.info(f"code-style: the CI code (ci/) is {percent:g} % covered by its tests.")

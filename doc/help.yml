@@ -116,6 +116,7 @@ Groups:
       - doc/pages/contributing.md
       - doc/pages/building.md
       - doc/pages/continuous_integration.md
+      - doc/pages/ci_cache_servers.md
   - title: Roadmap and changes
     pages:
       - doc/pages/roadmap.md

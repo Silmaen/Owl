@@ -606,6 +606,7 @@ it nothing.
 | `OWL_RENDER_TEST_SHARDS`                   | 12      | Parallel CTest entries the image tests are split into                                               |
 | `OWL_TEST_TIMEOUT`                         | 600     | Per test binary CTest timeout, s (coverage 1200, sanitizers 1800, `export_tests` ≥ 1200, ×2 QEMU)   |
 | `OWL_TEST_COOK_CACHE`                      | (auto)  | Cook cache of the end-to-end export tests, default `output/cook_cache` (kept by the CI jobs)        |
+| `OWL_TEST_SHADER_CACHE`                    | (auto)  | Mesa shader cache of the image tests, default `output/shader_cache` (kept by the CI jobs)           |
 | `OWL_SCRIPT_TIME_SCALE`                    | 1       | Lua quota multiplier, scenario and export tests (12 thread sanitizer, 8 arm64, 4 other checks)      |
 | `OWL_CONAN_PROFILE`                        | (auto)  | Conan host profile, default `conan/profiles/<os>-<compiler>[-<arch>]`                               |
 | `OWL_CONAN_BUILD_PROFILE`                  | (auto)  | Conan build profile, default `conan/profiles/<os>-<compiler>`                                       |
