@@ -11,6 +11,7 @@
 #include <core/Log.h>
 #include <core/Timestep.h>
 #include <core/task/Scheduler.h>
+#include <scene/Entity.h>
 #include <scene/SaveManager.h>
 #include <scene/Scene.h>
 
