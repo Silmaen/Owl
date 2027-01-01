@@ -483,6 +483,21 @@ function on_create()
 end
 ```
 
+The icon of a node is a cell of the sprite sheet grid of its list: `ui.list_set_icon_grid` sets the columns and rows
+(1 by 1 shows the whole texture), `icon_frame` picks the cell (0-based, row-major from the top left) and `icon_color`
+tints it (`icon_color = false` in `ui.set_tree_node` gives the white icon back):
+
+```lua
+function on_create()
+    local tree = ui.find("Parts")
+    ui.list_set_icon_grid(tree, 12, 38)
+    ui.set_tree(tree, {
+        {text = "Tower", depth = 0, icon = "textures/atlases/town_atlas.png", icon_frame = 148,
+         icon_color = {1, 0.8, 0.3}},
+    })
+end
+```
+
 A `UiTable` is a list with columns whose rows a script gives at once; a click on a header sorts by the column, and
 the selection and the sort are events:
 
@@ -513,17 +528,19 @@ calls the Lua function named in `callback`, in the script that opened the menu w
 `_menu_index` (1-based), `_menu_text`, `_menu_id` (empty when the row has none), `_menu_path` (1-based rows from the
 root, `"2.3"` for row 3 of the submenu of row 2) and `_menu_checked`.
 
-| Field       | Meaning                                                                 |
-|-------------|-------------------------------------------------------------------------|
-| `text`      | Text of the row.                                                        |
-| `id`        | Identifier passed as `_menu_id`.                                        |
-| `enabled`   | `false` dims the row; it cannot be chosen.                              |
-| `checked`   | Shows a check mark; choosing the row toggles it.                        |
-| `header`    | A title in the header colour, with a rule under it; never chosen.       |
-| `keep_open` | Choosing the row keeps the menu open.                                   |
-| `items`     | A submenu, opened by a click or the right arrow; nested up to 8 levels. |
+| Field       | Meaning                                                                         |
+|-------------|---------------------------------------------------------------------------------|
+| `text`      | Text of the row.                                                                |
+| `id`        | Identifier passed as `_menu_id`.                                                |
+| `enabled`   | `false` dims the row; it cannot be chosen.                                      |
+| `checked`   | Shows a check mark; choosing the row toggles it.                                |
+| `header`    | A title in the header colour, with a rule under it; never chosen.               |
+| `keep_open` | Choosing the row keeps the menu open.                                           |
+| `width`     | Width of the submenu the row opens, in pixels; without it, as wide as its rows. |
+| `items`     | A submenu, opened by a click or the right arrow; nested up to 8 levels.         |
 
-The optional `options` table holds `width`, `font_size`, `max_visible` (rows shown before the menu scrolls) and the
+The optional `options` table holds `width` (pixels; without it the menu is as wide as its rows), `font_size`,
+`max_visible` (rows shown before the menu scrolls) and the
 colours `background_color`, `hover_color`, `text_color`, `disabled_color`, `header_color`, `check_color` and
 `border_color`, each `{r, g, b[, a]}`. `ui.close_menu` closes the menu, and `ui.is_menu_open` tells whether it is open;
 `ui.is_dropdown_open([id])` tells whether a drop-down's list is open, or any drop-down's when no id is given.

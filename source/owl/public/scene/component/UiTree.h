@@ -57,6 +57,11 @@ struct OWL_API UiTree {
 		/// Colour of the text and the detail of the row, the colour of the list when none.
 		// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
 		std::optional<math::vec4> color{};
+		/// Cell of the sprite sheet grid of the list shown as the icon, 0 based, row-major from the top left.
+		uint32_t iconFrame{0};
+		/// Colour multiplied with the icon, white when none.
+		// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
+		std::optional<math::vec4> iconColor{};
 	};
 
 	/// The nodes, in display order.

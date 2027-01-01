@@ -21,6 +21,7 @@
 #include <scene/UiInputSystem.h>
 #include <scene/component/Transform.h>
 #include <scene/component/components.h>
+#include <scene/ui/HudPopup.h>
 #include <script/EntityHandle.h>
 #include <script/ScriptEngine.h>
 #include <script/ScriptInstance.h>
@@ -921,6 +922,69 @@ TEST(LuaBindings, uiTreeNodeFieldsSetAndChangedOneAtATime) {
 	EXPECT_NEAR(c.nodes[1].color->w(), 0.5f, 0.001f);
 	ASSERT_EQ(list.rows.size(), 2u);
 	EXPECT_EQ(list.rows[1].detail, "9");
+	core::Log::invalidate();
+}
+
+TEST(LuaBindings, uiIconFrameAndColourOfTreeNodesAndListRows) {
+	core::Log::init(core::Log::Level::Off);
+	auto scn = mkShared<scene::Scene>();
+	auto owner = scn->createEntity("Owner");
+	auto tree = scn->createEntity("Tree");
+	tree.addComponent<scene::component::UiTree>();
+
+	const auto uuid = static_cast<uint64_t>(owner.getUUID());
+	const std::string script = "function on_create()\n"
+							   "  local t = scene.find_entity('Tree')\n"
+							   "  ui.list_set_icon_grid(t, 4, 2)\n"
+							   "  ui.set_tree(t, {{text='A', icon='a.png', icon_frame=5, icon_color={1, 0, 0}},\n"
+							   "                  {text='B', icon_frame=3}})\n"
+							   "  ui.set_tree_node(t, 2, {icon_frame=1, icon_color=false})\n"
+							   "  ui.list_set_row(t, 1, 'Row', '', 'b.png', 6, {0, 1, 0})\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "icon_frame_test", uuid));
+	inst.onCreate();
+	const auto& c = tree.getComponent<scene::component::UiTree>();
+	const auto& list = tree.getComponent<scene::component::UiList>();
+	ASSERT_EQ(c.nodes.size(), 2u);
+	EXPECT_EQ(c.nodes[0].iconFrame, 5u);
+	ASSERT_TRUE(c.nodes[0].iconColor.has_value());
+	EXPECT_NEAR(c.nodes[0].iconColor->x(), 1.f, 0.001f);
+	EXPECT_EQ(c.nodes[1].iconFrame, 1u);
+	EXPECT_FALSE(c.nodes[1].iconColor.has_value());
+	EXPECT_EQ(list.iconColumns, 4u);
+	EXPECT_EQ(list.iconRows, 2u);
+	ASSERT_EQ(list.rows.size(), 2u);
+	EXPECT_EQ(list.rows[0].iconFrame, 6u);
+	ASSERT_TRUE(list.rows[0].iconColor.has_value());
+	EXPECT_NEAR(list.rows[0].iconColor->y(), 1.f, 0.001f);
+	core::Log::invalidate();
+}
+
+TEST(LuaBindings, uiMenuRowWidthAndRootFitFromText) {
+	core::Log::init(core::Log::Level::Off);
+	auto scn = mkShared<scene::Scene>();
+	auto owner = scn->createEntity("Owner");
+
+	const auto uuid = static_cast<uint64_t>(owner.getUUID());
+	const std::string script =
+			"function on_create()\n"
+			"  ui.open_menu({{text = 'Open', width = 300, items = {'a'}},\n"
+			"                'A row of a menu whose text is long enough to widen it'}, 10, 20, 'pick')\n"
+			"end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "menu_width_test", uuid));
+	inst.onCreate();
+	const auto& popup = scn->getUiInputState().popup;
+	ASSERT_EQ(popup.rows.size(), 2U);
+	EXPECT_FLOAT_EQ(popup.rows[0].width, 300.f);
+	EXPECT_FLOAT_EQ(popup.rows[1].width, 0.f);
+	EXPECT_GE(popup.size.x(), 14.f * 14.f);
+	EXPECT_GE(popup.size.x(), scene::ui::fittedPopupWidth(popup));
 	core::Log::invalidate();
 }
 

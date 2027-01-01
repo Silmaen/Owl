@@ -66,6 +66,10 @@ void UiList::serialize(const core::Serializer& iOut) const {
 	emitter << core::yaml::Key << "hoverColor" << core::yaml::Value << hoverColor;
 	emitter << core::yaml::Key << "selectedColor" << core::yaml::Value << selectedColor;
 	emitter << core::yaml::Key << "textColor" << core::yaml::Value << textColor;
+	if (iconColumns != 1)
+		emitter << core::yaml::Key << "iconColumns" << core::yaml::Value << iconColumns;
+	if (iconRows != 1)
+		emitter << core::yaml::Key << "iconRows" << core::yaml::Value << iconRows;
 	emitter << core::yaml::Key << "showScrollBar" << core::yaml::Value << showScrollBar;
 	emitter << core::yaml::Key << "scrollBarWidth" << core::yaml::Value << scrollBarWidth;
 	emitter << core::yaml::Key << "trackColor" << core::yaml::Value << trackColor;
@@ -103,6 +107,8 @@ void UiList::deserialize(const core::Serializer& iNode) {
 	readValue(node, "hoverColor", hoverColor);
 	readValue(node, "selectedColor", selectedColor);
 	readValue(node, "textColor", textColor);
+	readValue(node, "iconColumns", iconColumns);
+	readValue(node, "iconRows", iconRows);
 	readValue(node, "showScrollBar", showScrollBar);
 	readValue(node, "scrollBarWidth", scrollBarWidth);
 	readValue(node, "trackColor", trackColor);

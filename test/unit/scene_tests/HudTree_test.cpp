@@ -272,3 +272,20 @@ TEST(HudTree, updateRowChangesOneShownNodeOnly) {
 	EXPECT_EQ(list.rows[1].text, "Other");
 	EXPECT_EQ(list.rows[1].detail, "8");
 }
+
+TEST(HudTree, iconFrameAndColourReachTheRow) {
+	UiTree tree;
+	tree.nodes = {node("Root", 0, true), node("Leaf", 1, true)};
+	tree.nodes[1].icon = "icons/sheet.png";
+	tree.nodes[1].iconFrame = 3;
+	tree.nodes[1].iconColor = math::vec4{0.f, 1.f, 0.f, 1.f};
+	UiList list;
+	tree.rebuild(list);
+	ASSERT_EQ(list.rows.size(), 2u);
+	EXPECT_EQ(list.iconColumns, 1u);
+	EXPECT_EQ(list.rows[0].iconFrame, 0u);
+	EXPECT_FALSE(list.rows[0].iconColor.has_value());
+	EXPECT_EQ(list.rows[1].iconFrame, 3u);
+	ASSERT_TRUE(list.rows[1].iconColor.has_value());
+	EXPECT_FLOAT_EQ(list.rows[1].iconColor->y(), 1.f);
+}

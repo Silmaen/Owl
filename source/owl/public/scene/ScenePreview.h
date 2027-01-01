@@ -43,9 +43,13 @@ struct OWL_API PreviewSettings {
  *  Show a mesh or a prefab as an image: a thumbnail of an item, a unit, a building.
  *
  * The object is placed in a small rig of entities far from the world (a pivot, a camera carrying a `RenderTarget`
- * and a light), framed to fill the view. The next `Scene::onRenderRuntime` draws it into `Scene::getRenderTarget`
- * of `targetName`. Calling it again with the same source and size only turns the pivot (`yaw`, `pitch`); a new source
- * or size builds the rig again. The scene needs the renderer layer that draws meshes, as the world does.
+ * and a light), framed to fill the view. The rigs sit side by side along X, each in the first free place. The next
+ * `Scene::onRenderRuntime` draws it into `Scene::getRenderTarget` of `targetName`. The image is drawn on request
+ * (`RenderTarget::Update::OnRequest`): it keeps its picture until a new rig or a turn asks for one, unless the source
+ * moves by itself (an animator, a sprite animation, a particle emitter, a script), then it is drawn each frame.
+ * Calling it again with the same source and size only turns the pivot (`yaw`, `pitch`) and asks for a new image when
+ * one of them changed; a new source or size builds the rig again. The scene needs the renderer layer that draws
+ * meshes, as the world does.
  * @param[in,out] ioScene The scene holding the rig.
  * @param[in] iSettings The source, the target and the framing.
  * @return False when the source cannot be read (a mesh is checked with the mesh cache of the engine context) or the target has no name.

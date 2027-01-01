@@ -44,7 +44,12 @@ struct OWL_API UiMenuRow {
 	bool keepOpen = false;
 	/// Rows of the submenu this row opens, shared with the level showing them; null or empty for none.
 	shared<std::vector<UiMenuRow>> items;
+	/// Width of the submenu this row opens, in viewport pixels; 0 fits it to its rows.
+	float width = 0.f;
 };
+
+/// Inner margin of a popup row on each side, in viewport pixels.
+inline constexpr float popupRowPadding = 6.f;
 
 /**
  * @brief
@@ -163,9 +168,29 @@ OWL_API auto hasSubmenu(const UiPopup& iPopup, size_t iRow) -> bool;
 
 /**
  * @brief
+ *  Left edge of the text of the rows of a popup, from the left edge of a row: the padding and the check slot.
+ * @param[in] iPopup The popup; its check slot is kept when one of its rows is checked.
+ * @return The offset of the text, in viewport pixels.
+ */
+OWL_API auto popupTextLeft(const UiPopup& iPopup) -> float;
+
+/**
+ * @brief
+ *  Width that fits the longest row of a popup: its text, the check slot, and the submenu arrow of the rows opening one.
+ *
+ * The text is measured with the default font at the font size of the popup, half an em per character without one.
+ * @param[in] iPopup The popup, its rows, font size and row height set.
+ * @return The width, in viewport pixels, without any minimum or maximum.
+ */
+OWL_API auto fittedPopupWidth(const UiPopup& iPopup) -> float;
+
+/**
+ * @brief
  *  Open the submenu of a row of a level of the popup, and close the levels deeper than that row's level.
  *
  * Level 0 is the root popup, level n is `submenus[n - 1]`. Opening the submenu already open for the row keeps it.
+ * The submenu is as wide as the row's `width` when it has one, else as wide as its rows need, and never narrower than
+ * the popup holding the row; a known viewport bounds it.
  * @param[in,out] ioRoot The root popup.
  * @param[in] iLevel The level holding the row.
  * @param[in] iRow The row, 0 based.

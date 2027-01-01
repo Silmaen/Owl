@@ -1079,6 +1079,17 @@ auto luaEntitySetRenderTargetIsolated(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaEntityRefreshRenderTarget(lua_State* iState) -> int {
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::RenderTarget>()) {
+		lua_pushboolean(iState, 0);
+		return 1;
+	}
+	entity->getComponent<scene::component::RenderTarget>().requestUpdate();
+	lua_pushboolean(iState, 1);
+	return 1;
+}
+
 auto luaEntitySetLightCascadeSplits(lua_State* iState) -> int {
 	luaL_checktype(iState, 2, LUA_TTABLE);
 	const auto entity = findEntity(iState);
@@ -1583,6 +1594,11 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 						"view then leaves the layer out), or give it back to the world; false when it has no "
 						"`RenderTarget`.",
 		 .params = {entityId, {"layer", String}, {"isolated", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "entity", .name = "refresh_render_target", .function = guarded<luaEntityRefreshRenderTarget>,
+		 .description = "Ask for a redraw of the entity's `RenderTarget` when it is drawn on request (`Update` "
+						"`OnRequest`): its image is drawn for the next frames, then kept. False when it has no "
+						"`RenderTarget`.",
+		 .params = {entityId}, .returns = {{"done", Boolean}}},
 		{.table = "entity", .name = "set_light_cascade_splits", .function = guarded<luaEntitySetLightCascadeSplits>,
 		 .description = "Set the end distance of the first shadow cascades of the entity's directional `Light`, from the "
 						"camera, in world units and increasing (at most 4, such as `{20, 200, 2000}`); an empty "
@@ -1632,7 +1648,7 @@ void appendEntityBindings(std::vector<LuaBinding>& ioBindings) {
 		 .returns = {{"done", Boolean}}},
 		{.table = "entity", .name = "is_render_target_enabled",
 		 .function = guarded<luaEntityIsBehaviourEnabled<scene::component::RenderTarget>>,
-		 .description = "Whether the entity's `RenderTarget` draws its image each frame; nothing when it has none.",
+		 .description = "Whether the entity's `RenderTarget` is switched on; nothing when it has none.",
 		 .params = {entityId}, .returns = {{"enabled", Boolean}}},
 	};
 	// clang-format on

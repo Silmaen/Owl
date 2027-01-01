@@ -614,8 +614,11 @@ void drawListRow(renderer::Renderer& ioRenderer, const component::UiList& iList,
 		const component::UiRect::Bounds iconBox{.position = {left, iRowBox.position.y() + 2.f * iScale},
 												.size = {side, side}};
 		ioOrder.drawShape({.transform = pixelTransform(iconBox, iHeight),
-						   .color = {1.f, 1.f, 1.f, 1.f},
+						   .color = row != nullptr ? row->iconColor.value_or(math::vec4{1.f, 1.f, 1.f, 1.f})
+												   : math::vec4{1.f, 1.f, 1.f, 1.f},
 						   .texture = icon,
+						   .textureCoords = component::getGridFrameCoords(iList.iconColumns, iList.iconRows,
+																		  row != nullptr ? row->iconFrame : 0u),
 						   .entityId = iEntityId},
 						  iRank);
 		left += side + margin;
@@ -1115,13 +1118,10 @@ void drawTooltip(renderer::Renderer& ioRenderer, Scene& ioSurface, const Scene::
 
 // One level of an open popup: background, rows, check marks, submenu chevrons, header rules and the frame.
 void drawPopupLevel(renderer::Renderer& ioRenderer, const UiPopup& iPopup, const float iHeight) {
-	constexpr float padding = 6.f;
 	const component::UiRect::Bounds box{.position = iPopup.position, .size = iPopup.size};
 	ioRenderer.get2D().drawQuad(
 			{.transform = pixelTransform(box, iHeight), .color = iPopup.backgroundColor, .entityId = -1});
-	const bool withChecks =
-			std::ranges::any_of(iPopup.rows, [](const UiMenuRow& iRow) -> bool { return iRow.checked.has_value(); });
-	const float checkSlot = withChecks ? iPopup.rowHeight * 0.6f : 0.f;
+	const float textLeft = popupTextLeft(iPopup);
 	const int32_t first = iPopup.scroll;
 	const int32_t last = std::min(static_cast<int32_t>(iPopup.items.size()), first + std::max(1, iPopup.maxVisible));
 	for (int32_t row = first; row < last; ++row) {
@@ -1137,16 +1137,14 @@ void drawPopupLevel(renderer::Renderer& ioRenderer, const UiPopup& iPopup, const
 					{.transform = pixelTransform(rowBounds, iHeight), .color = iPopup.hoverColor, .entityId = -1});
 		if (menuRow != nullptr && menuRow->checked.value_or(false)) {
 			const float side = iPopup.rowHeight * 0.4f;
-			const component::UiRect::Bounds mark{.position = rowBounds.position +
-															 math::vec2{padding, (rowBounds.size.y() - side) * 0.5f},
-												 .size = {side, side}};
+			const math::vec2 markOffset{popupRowPadding, (rowBounds.size.y() - side) * 0.5f};
+			const component::UiRect::Bounds mark{.position = rowBounds.position + markOffset, .size = {side, side}};
 			ioRenderer.get2D().drawQuad(
 					{.transform = pixelTransform(mark, iHeight), .color = iPopup.checkColor, .entityId = -1});
 		}
-		const float textLeft = padding + checkSlot;
 		const component::UiRect::Bounds textBounds{
 				.position = rowBounds.position + math::vec2{textLeft, 0.f},
-				.size = {std::max(0.f, rowBounds.size.x() - textLeft - padding), rowBounds.size.y()}};
+				.size = {std::max(0.f, rowBounds.size.x() - textLeft - popupRowPadding), rowBounds.size.y()}};
 		const math::vec4* textColor = &iPopup.textColor;
 		if (header)
 			textColor = &iPopup.headerColor;

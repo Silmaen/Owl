@@ -1325,8 +1325,12 @@ void renderProps(Volume& ioComponent) {
 }
 
 void renderProps(RenderTarget& ioComponent) {
+	const RenderTarget defaults;
 	prop::Checkbox("Enabled", &ioComponent.enabled);
-	fieldTooltip("Draw the image each frame; off keeps the last one.");
+	fieldTooltip("Draw the image; off keeps the last one.");
+	resettable("Update", ioComponent.update, defaults.update, drawEnum<RenderTarget::Update>);
+	fieldTooltip("Every frame, or on request only for a still picture: redrawn for a few frames after a request "
+				 "(a resize, or the refresh_render_target script call), then kept.");
 	prop::InputText("Target Name", &ioComponent.targetName);
 	fieldTooltip("Name a HUD UI Image gives in its Render Target field to show this image.");
 	std::array size{static_cast<int>(ioComponent.size.x()), static_cast<int>(ioComponent.size.y())};

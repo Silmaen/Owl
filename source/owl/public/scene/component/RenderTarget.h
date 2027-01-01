@@ -13,6 +13,7 @@
 #include "math/vectors.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -27,13 +28,25 @@ namespace owl::scene::component {
  *  Draws the view of the entity's camera into an off-screen image, shown by a HUD `UiImage` naming it: a minimap, a
  *  rear-view mirror, a security monitor.
  *
- * Each frame, before the main view, the scene renders the world through the `Camera` of the entity (which is not the
- * primary camera) into an image of `size` pixels, the overlays, the HUD and the `hiddenLayers` of the renderer stack
- * left out. A `UiImage` whose `renderTarget` is `targetName` displays it.
+ * Before the main view, the scene renders the world through the `Camera` of the entity (which is not the primary
+ * camera) into an image of `size` pixels, the overlays, the HUD and the `hiddenLayers` of the renderer stack left out.
+ * The image is redrawn every frame, or on request with `Update::OnRequest`, where it keeps its last picture. A
+ * `UiImage` whose `renderTarget` is `targetName` displays it.
  */
 struct OWL_API RenderTarget {
-	/// Whether the image is drawn each frame; off keeps the last image.
+	/// Number of frames an `Update::OnRequest` image is drawn for after a request.
+	static constexpr uint32_t s_requestFrames = 8;
+
+	/// When the image is drawn: every frame, or on request only (a still picture).
+	enum struct Update : uint8_t {
+		EveryFrame,///< Drawn each frame.
+		OnRequest,///< Drawn until `s_requestFrames` frames are made with everything loaded, then kept.
+	};
+
+	/// Whether the image is drawn; off keeps the last image.
 	bool enabled = true;
+	/// When the image is drawn; `OnRequest` suits a picture that does not move.
+	Update update = Update::EveryFrame;
 	/// Name the `UiImage` of the HUD refers to.
 	std::string targetName = "minimap";
 	/// Size of the image, in pixels.
@@ -52,6 +65,25 @@ struct OWL_API RenderTarget {
 
 	/// Runtime: the image drawn into, made on the first frame.
 	shared<renderer::gpu::Framebuffer> m_framebuffer;
+	/// Runtime: frames an `Update::OnRequest` image is still drawn for.
+	uint32_t m_pendingFrames = s_requestFrames;
+
+	/**
+	 * @brief
+	 *  Ask for a redraw: an `Update::OnRequest` image is drawn for the next `s_requestFrames` frames, those made
+	 *  while a texture, a mesh or a pipeline still loads not counted, then kept.
+	 */
+	void requestUpdate() { m_pendingFrames = s_requestFrames; }
+
+	/**
+	 * @brief
+	 *  Whether the image is drawn this frame.
+	 * @return False when the image is off; otherwise true for `Update::EveryFrame`, while requested frames are left,
+	 *  and while the image has no framebuffer yet.
+	 */
+	[[nodiscard]] auto needsUpdate() const -> bool {
+		return enabled && (update == Update::EveryFrame || m_pendingFrames > 0 || !m_framebuffer);
+	}
 
 	/**
 	 * @brief

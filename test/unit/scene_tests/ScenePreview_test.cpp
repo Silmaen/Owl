@@ -51,6 +51,10 @@ auto byName(const scene::Scene& iScene, const std::string& iName) -> scene::Enti
 	return {};
 }
 
+auto pivotX(const scene::Scene& iScene, const std::string& iName) -> float {
+	return byName(iScene, iName).getComponent<scene::component::Transform>().transform.translation().x();
+}
+
 auto cubePath() -> std::filesystem::path {
 	return test::getTestAssetsPath("render_tests") / "meshes" / "textured_cube.glb";
 }
@@ -189,4 +193,42 @@ TEST_F(ScenePreviewTest, ThePreviewFieldsOfAnImageRoundTripThroughYaml) {
 	EXPECT_EQ(loaded.previewSize, (math::vec2ui{96, 64}));
 	EXPECT_FLOAT_EQ(loaded.previewPitch, -0.7f);
 	EXPECT_FLOAT_EQ(loaded.previewYaw, 2.f);
+}
+
+TEST_F(ScenePreviewTest, ARemovedRigIsTakenBackWithoutSharingAPlace) {
+	ASSERT_TRUE(scene::renderPreview(*m_scene, settings("a")));
+	ASSERT_TRUE(scene::renderPreview(*m_scene, settings("b")));
+	ASSERT_TRUE(scene::renderPreview(*m_scene, settings("c")));
+	const float freed = pivotX(*m_scene, "Preview:a");
+	ASSERT_TRUE(scene::removePreview(*m_scene, "a"));
+	ASSERT_TRUE(scene::renderPreview(*m_scene, settings("d")));
+	EXPECT_FLOAT_EQ(pivotX(*m_scene, "Preview:d"), freed);
+	EXPECT_GT(std::abs(pivotX(*m_scene, "Preview:d") - pivotX(*m_scene, "Preview:b")), 100.f);
+	EXPECT_GT(std::abs(pivotX(*m_scene, "Preview:d") - pivotX(*m_scene, "Preview:c")), 100.f);
+	EXPECT_GT(std::abs(pivotX(*m_scene, "Preview:b") - pivotX(*m_scene, "Preview:c")), 100.f);
+}
+
+TEST_F(ScenePreviewTest, AStillPreviewAsksForAnImageOnlyWhenItTurns) {
+	auto first = settings("cube");
+	ASSERT_TRUE(scene::renderPreview(*m_scene, first));
+	auto camera = byName(*m_scene, "Preview:cube:camera");
+	auto& target = camera.getComponent<scene::component::RenderTarget>();
+	EXPECT_EQ(target.update, scene::component::RenderTarget::Update::OnRequest);
+	target.m_pendingFrames = 3;
+	ASSERT_TRUE(scene::renderPreview(*m_scene, first));
+	EXPECT_EQ(target.m_pendingFrames, 3u);
+	first.yaw = 1.5f;
+	ASSERT_TRUE(scene::renderPreview(*m_scene, first));
+	EXPECT_EQ(target.m_pendingFrames, uint32_t{scene::component::RenderTarget::s_requestFrames});
+}
+
+TEST_F(ScenePreviewTest, APrefabThatAnimatesItselfIsDrawnEachFrame) {
+	const auto prefab = test::getTestAssetsPath("scene_tests") / "previews" / "animated_prefab.owlprefab";
+	const scene::PreviewSettings animated{.source = prefab, .targetName = "anim", .size = {64, 32}};
+	ASSERT_TRUE(scene::renderPreview(*m_scene, animated));
+	EXPECT_EQ(byName(*m_scene, "Preview:anim:camera").getComponent<scene::component::RenderTarget>().update,
+			  scene::component::RenderTarget::Update::EveryFrame);
+	ASSERT_TRUE(scene::renderPreview(*m_scene, settings("cube")));
+	EXPECT_EQ(byName(*m_scene, "Preview:cube:camera").getComponent<scene::component::RenderTarget>().update,
+			  scene::component::RenderTarget::Update::OnRequest);
 }

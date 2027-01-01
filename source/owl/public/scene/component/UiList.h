@@ -40,6 +40,11 @@ struct OWL_API UiListRow {
 	/// Colour of the text and the detail of the row, the list's text colour when none.
 	// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
 	std::optional<math::vec4> color{};
+	/// Cell of the sheet grid of the list shown as the icon, 0 based, row-major from the top left.
+	uint32_t iconFrame{0};
+	/// Colour multiplied with the icon, white when none.
+	// NOLINTNEXTLINE(readability-redundant-member-init) designated initializers may omit it
+	std::optional<math::vec4> iconColor{};
 };
 
 /**
@@ -77,6 +82,10 @@ struct OWL_API UiList {
 	math::vec4 selectedColor{0.20f, 0.36f, 0.62f, 1.f};
 	/// Colour of the texts.
 	math::vec4 textColor{1.f, 1.f, 1.f, 1.f};
+	/// Columns of the sprite sheet grid the row icons are cut from (1: the whole texture).
+	uint32_t iconColumns = 1;
+	/// Rows of the sprite sheet grid the row icons are cut from (1: the whole texture).
+	uint32_t iconRows = 1;
 	/// Look of the box: rounded corners, gradient, border, shadow, nine-slice texture.
 	UiBox box;
 	/// Style of the HUD theme the widget follows.

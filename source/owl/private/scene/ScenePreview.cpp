@@ -107,14 +107,40 @@ auto sourceOf(Scene& iScene, const Entity& iPivot) -> std::string {
 	return {};
 }
 
-auto countRigs(Scene& iScene) -> size_t {
-	size_t count = 0;
+// Slot of the first rig no pivot uses: the rigs sit along X, slot `n` at `g_rigOrigin.x + n * g_rigSpacing`.
+auto freeRigSlot(Scene& iScene) -> int64_t {
+	std::vector<int64_t> used;
 	for (const auto view = iScene.view<component::Tag>(); const auto handle: view) {
 		const auto& tag = view.get<component::Tag>(handle).tag;
-		if (tag.starts_with("Preview:") && !tag.ends_with(":camera") && !tag.ends_with(":light"))
-			++count;
+		if (!tag.starts_with("Preview:") || tag.ends_with(":camera") || tag.ends_with(":light"))
+			continue;
+		const float x = Entity{handle, &iScene}.getComponent<component::Transform>().transform.translation().x();
+		used.push_back(std::llround((x - g_rigOrigin.x()) / g_rigSpacing));
 	}
-	return count;
+	int64_t slot = 0;
+	while (std::ranges::find(used, slot) != used.end()) ++slot;
+	return slot;
+}
+
+// Whether something under the model changes by itself each frame, so its image cannot stay still.
+template<typename Component>
+auto isAnimatedIn(Scene& iScene, const Entity& iRoot) -> bool {
+	for (const auto view = iScene.view<Component>(); const auto handle: view) {
+		if (iScene.isInSubtree(handle, static_cast<entt::entity>(iRoot)))
+			return true;
+	}
+	return false;
+}
+
+auto movesByItself(Scene& iScene, const Entity& iRoot) -> bool {
+	return isAnimatedIn<component::Animator>(iScene, iRoot) ||
+		   isAnimatedIn<component::AnimatedSpriteRenderer>(iScene, iRoot) ||
+		   isAnimatedIn<component::ParticleEmitter>(iScene, iRoot) ||
+		   isAnimatedIn<component::LuaScript>(iScene, iRoot) || isAnimatedIn<component::NativeScript>(iScene, iRoot) ||
+		   isAnimatedIn<component::Spin>(iScene, iRoot) || isAnimatedIn<component::Oscillator>(iScene, iRoot) ||
+		   isAnimatedIn<component::Orbit>(iScene, iRoot) || isAnimatedIn<component::Drift>(iScene, iRoot) ||
+		   isAnimatedIn<component::LightFlicker>(iScene, iRoot) ||
+		   isAnimatedIn<component::SequencePlayer>(iScene, iRoot) || isAnimatedIn<component::Trail>(iScene, iRoot);
 }
 
 // Put the untagged meshes of a model on the first mesh layer: the default layer of a 2D game draws no mesh.
@@ -168,7 +194,12 @@ auto renderPreview(Scene& ioScene, const PreviewSettings& iSettings) -> bool {
 		const bool same = camera && camera.getComponent<component::RenderTarget>().size == iSettings.size &&
 						  sourceOf(ioScene, pivot) == source;
 		if (same) {
-			pivot.getComponent<component::Transform>().transform.rotation() = {iSettings.pitch, iSettings.yaw, 0.f};
+			auto& rotation = pivot.getComponent<component::Transform>().transform.rotation();
+			const math::vec3 wanted{iSettings.pitch, iSettings.yaw, 0.f};
+			if (rotation != wanted) {
+				rotation = wanted;
+				camera.getComponent<component::RenderTarget>().requestUpdate();
+			}
 			return true;
 		}
 		destroyRig(ioScene, iSettings.targetName);
@@ -178,7 +209,7 @@ auto renderPreview(Scene& ioScene, const PreviewSettings& iSettings) -> bool {
 		OWL_CORE_WARN("ScenePreview: Mesh '{}' cannot be loaded.", source)
 		return false;
 	}
-	const math::vec3 origin{g_rigOrigin.x() + static_cast<float>(countRigs(ioScene)) * g_rigSpacing, g_rigOrigin.y(),
+	const math::vec3 origin{g_rigOrigin.x() + static_cast<float>(freeRigSlot(ioScene)) * g_rigSpacing, g_rigOrigin.y(),
 							g_rigOrigin.z()};
 	Entity model;
 	if (isPrefab(iSettings.source)) {
@@ -220,6 +251,9 @@ auto renderPreview(Scene& ioScene, const PreviewSettings& iSettings) -> bool {
 	auto& target = camera.addComponent<component::RenderTarget>();
 	target.targetName = iSettings.targetName;
 	target.size = iSettings.size;
+	// A still picture is drawn on request; a source moving by itself is drawn each frame.
+	target.update = movesByItself(ioScene, model) ? component::RenderTarget::Update::EveryFrame
+												  : component::RenderTarget::Update::OnRequest;
 	auto light = ioScene.createEntity(rigTag(iSettings.targetName) + ":light");
 	const math::vec3 toLight{radius * 2.f, radius * 2.f, distance};
 	light.getComponent<component::Transform>().transform.translation() = origin + toLight;

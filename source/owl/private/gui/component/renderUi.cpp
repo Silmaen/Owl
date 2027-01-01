@@ -806,6 +806,19 @@ void renderProps(UiTree& ioComponent) {
 			if (widgets::textureField("Icon", icon))
 				node.icon = icon ? icon->getSerializeString() : std::string{};
 			fieldTooltip("Icon drawn at the left of the row; the row has no icon when empty.");
+			auto iconFrame = static_cast<int>(node.iconFrame);
+			if (prop::DragInt("Icon Frame", &iconFrame, 1.f, 0, 255))
+				node.iconFrame = static_cast<uint32_t>(std::max(iconFrame, 0));
+			fieldTooltip("Cell of the icon in the sprite sheet grid of the list, row-major from the top left.");
+			bool ownIconColor = node.iconColor.has_value();
+			if (prop::Checkbox("Own Icon Color", &ownIconColor))
+				node.iconColor =
+						ownIconColor ? std::optional{math::vec4{1.f, 1.f, 1.f, 1.f}} : std::optional<math::vec4>{};
+			fieldTooltip("Colour multiplied with the icon of this row; white when none.");
+			if (node.iconColor) {
+				prop::ColorEdit4("Icon Color", colorData(*node.iconColor));
+				fieldTooltip("Colour multiplied with the icon of this row.");
+			}
 			bool ownColor = node.color.has_value();
 			if (prop::Checkbox("Own Color", &ownColor))
 				node.color = ownColor ? std::optional{math::vec4{1.f, 1.f, 1.f, 1.f}} : std::optional<math::vec4>{};
@@ -837,6 +850,14 @@ void renderProps(UiList& ioComponent) {
 	if (prop::DragInt("Item Count", &count, 1.0f, 0, 1000000))
 		ioComponent.setCount(static_cast<uint32_t>(std::max(count, 0)));
 	fieldTooltip("Number of rows of the model; a script sets it with ui.list_set_count.");
+	auto iconColumns = static_cast<int>(ioComponent.iconColumns);
+	if (prop::DragInt("Icon Columns", &iconColumns, 1.f, 1, 256))
+		ioComponent.iconColumns = static_cast<uint32_t>(std::max(iconColumns, 1));
+	fieldTooltip("Columns of the sprite sheet grid the row icons are cut from (1: the whole texture).");
+	auto iconRows = static_cast<int>(ioComponent.iconRows);
+	if (prop::DragInt("Icon Rows", &iconRows, 1.f, 1, 256))
+		ioComponent.iconRows = static_cast<uint32_t>(std::max(iconRows, 1));
+	fieldTooltip("Rows of the sprite sheet grid the row icons are cut from (1: the whole texture).");
 	prop::DragFloat("Row Height", &ioComponent.rowHeight, 0.5f, 1.0f, 500.0f);
 	prop::DragFloat("Row Spacing", &ioComponent.rowSpacing, 0.5f, 0.0f, 100.0f);
 	auto selected = static_cast<int>(ioComponent.selectedIndex);

@@ -9,16 +9,31 @@
 
 #include "scene/ui/HudPopup.h"
 
+#include "app/Application.h"
+#include "data/fonts/TextLayout.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <ranges>
+#include <string>
 #include <utility>
 #include <vector>
 
 namespace owl::scene::ui {
 
 namespace {
+
+// Width of a text at a font size: its layout in the default font, half an em per character without a font.
+auto measureText(const std::string& iText, const float iFontSize) -> float {
+	shared<data::fonts::Font> font;
+	if (app::Application::instanced())
+		font = app::Application::get().getFontLibrary().getDefaultFont();
+	if (!font)
+		return iFontSize * 0.5f * static_cast<float>(iText.size());
+	return measureTextLayout(*font, iText, data::fonts::TextLayout{.fontSize = iFontSize}).diagonal().x();
+}
 
 // Rows shown from the scroll position, at most `maxVisible` and no more than the rows left.
 auto visibleCount(const UiPopup& iPopup) -> int32_t {
@@ -53,6 +68,22 @@ auto placePopup(const math::vec2& iAnchorPosition, const math::vec2& iAnchorSize
 	const float y = !fitsBelow && fitsAbove ? above : below;
 	const float x = std::clamp(iAnchorPosition.x(), 0.f, std::max(0.f, iViewport.x() - iPopupSize.x()));
 	return {x, std::clamp(y, 0.f, std::max(0.f, iViewport.y() - iPopupSize.y()))};
+}
+
+auto popupTextLeft(const UiPopup& iPopup) -> float {
+	const bool withChecks =
+			std::ranges::any_of(iPopup.rows, [](const UiMenuRow& iRow) -> bool { return iRow.checked.has_value(); });
+	return popupRowPadding + (withChecks ? iPopup.rowHeight * 0.6f : 0.f);
+}
+
+auto fittedPopupWidth(const UiPopup& iPopup) -> float {
+	const float arrowRoom = measureText(">", iPopup.fontSize) + popupRowPadding;
+	float widest = 0.f;
+	for (size_t row = 0; row < iPopup.items.size(); ++row) {
+		const float arrow = hasSubmenu(iPopup, row) ? arrowRoom : 0.f;
+		widest = std::max(widest, measureText(iPopup.items[row], iPopup.fontSize) + arrow);
+	}
+	return popupTextLeft(iPopup) + widest + popupRowPadding;
 }
 
 auto isPopupRowEnabled(const UiPopup& iPopup, const size_t iRow) -> bool {
@@ -123,6 +154,7 @@ auto openSubmenu(UiPopup& ioRoot, const size_t iLevel, const size_t iRow, const 
 	const math::vec2 parentPosition = parent.position;
 	const math::vec2 parentSize = parent.size;
 	const float rowHeight = parent.rowHeight;
+	const float requestedWidth = parent.rows[iRow].width;
 	const auto slot = static_cast<float>(static_cast<int32_t>(iRow) - parent.scroll);
 	UiPopup child;
 	child.open = true;
@@ -140,11 +172,12 @@ auto openSubmenu(UiPopup& ioRoot, const size_t iLevel, const size_t iRow, const 
 	child.caller = parent.caller;
 	setPopupRows(child, *parent.rows[iRow].items);
 	const auto shown = static_cast<float>(std::min(static_cast<int32_t>(child.items.size()), child.maxVisible));
-	const float width = parentSize.x();
+	float width = requestedWidth > 0.f ? requestedWidth : std::max(parentSize.x(), fittedPopupWidth(child));
 	const float height = shown * rowHeight;
 	float x = parentPosition.x() + parentSize.x();
 	float y = parentPosition.y() + slot * rowHeight;
 	if (iViewport.x() > 0.f && iViewport.y() > 0.f) {
+		width = std::min(width, iViewport.x());
 		if (x + width > iViewport.x())
 			x = parentPosition.x() - width;
 		x = std::clamp(x, 0.f, std::max(0.f, iViewport.x() - width));

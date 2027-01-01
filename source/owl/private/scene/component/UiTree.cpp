@@ -83,6 +83,8 @@ void writeRow(const UiTree::Node& iNode, UiListRow& ioRow) {
 	ioRow.text = iNode.text;
 	ioRow.detail = iNode.detail;
 	ioRow.color = iNode.color;
+	ioRow.iconFrame = iNode.iconFrame;
+	ioRow.iconColor = iNode.iconColor;
 	ioRow.bound = true;
 	if (ioRow.iconReference != iNode.icon) {
 		ioRow.iconReference = iNode.icon;
@@ -136,6 +138,13 @@ void UiTree::serialize(const core::Serializer& iOut) const {
 			emitter << core::yaml::Key << "color" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
 					<< color.x() << color.y() << color.z() << color.w() << core::yaml::EndSeq;
 		}
+		if (node.iconFrame != 0)
+			emitter << core::yaml::Key << "iconFrame" << core::yaml::Value << node.iconFrame;
+		if (node.iconColor) {
+			const auto& color = *node.iconColor;
+			emitter << core::yaml::Key << "iconColor" << core::yaml::Value << core::yaml::Flow << core::yaml::BeginSeq
+					<< color.x() << color.y() << color.z() << color.w() << core::yaml::EndSeq;
+		}
 		emitter << core::yaml::EndMap;
 	}
 	emitter << core::yaml::EndSeq;
@@ -168,6 +177,9 @@ void UiTree::deserialize(const core::Serializer& iNode) {
 			readValue(item, "icon", entry.icon);
 			if (const auto color = item["color"]; color && color.isSequence())
 				entry.color = color.as<math::vec4>();
+			readValue(item, "iconFrame", entry.iconFrame);
+			if (const auto iconColor = item["iconColor"]; iconColor && iconColor.isSequence())
+				entry.iconColor = iconColor.as<math::vec4>();
 			nodes.push_back(std::move(entry));
 		}
 	}

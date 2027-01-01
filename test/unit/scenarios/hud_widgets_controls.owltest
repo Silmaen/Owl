@@ -2,7 +2,7 @@
 # by its fold button, a check box is ticked, the second radio of the mode is picked, a planet is picked in the drop-down
 # (third option), a tree row is selected, the arrow of a folded node is clicked, and in the part
 # menu a click on the disabled row does nothing, Follow is ticked with the menu left open, and Titan is chosen in the
-# submenu of Send to.
+# submenu of Send to; the menu is opened again and the longest row of Send to (wider than the menu) is chosen.
 scene: ../../../engine_demo/scenes/hud_widgets.owl
 steps:
   - frames: 5
@@ -41,3 +41,10 @@ steps:
   - input: {mouse_pos: [650, 906], frames: 2}
   - input: {mouse: Left, mouse_pos: [650, 906], frames: 2}
   - expect: {gamestate: part_action, equals: send_titan}
+  - input: {mouse_pos: [200, 936], frames: 2}
+  - input: {mouse: Left, mouse_pos: [200, 936], frames: 2}
+  - input: {mouse_pos: [450, 882], frames: 2}
+  - input: {mouse: Left, mouse_pos: [450, 882], frames: 2}
+  - input: {mouse_pos: [650, 930], frames: 2}
+  - input: {mouse: Left, mouse_pos: [650, 930], frames: 2}
+  - expect: {gamestate: part_action, equals: send_belt}

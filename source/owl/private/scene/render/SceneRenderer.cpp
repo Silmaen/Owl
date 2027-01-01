@@ -989,10 +989,22 @@ void SceneRenderer::renderTargets() {
 	auto* const previous = renderer::gpu::Framebuffer::getBound();
 	const math::mat4 mainInverseViewRotation = m_inverseViewRotation;
 	bool drawn = false;
+	// A requested image is not counted while textures, meshes or pipelines are still on their way.
+	const auto* const scheduler = std::as_const(m_scene).getTaskScheduler();
+	const bool loading = (scheduler != nullptr && scheduler->hasPendingTasks()) ||
+						 rendering().getDevice().getPendingPipelineCount() > 0;
 	for (const auto view = m_scene.m_registry.view<component::RenderTarget, component::Camera>();
 		 const auto handle: view) {
 		auto& target = view.get<component::RenderTarget>(handle);
 		if (!target.enabled || target.targetName.empty() || !view.get<component::Camera>(handle).enabled)
+			continue;
+		// A resized image is rebuilt now and redrawn, even when it is kept between requests.
+		if (target.m_framebuffer && target.m_framebuffer->getSpecification().size != target.size) {
+			target.m_framebuffer->resize(target.size);
+			target.requestUpdate();
+		}
+		// A kept image keeps its last picture until it is asked for again.
+		if (!target.needsUpdate())
 			continue;
 		if (!target.m_framebuffer) {
 			using Attachment = renderer::gpu::AttachmentSpecification;
@@ -1005,8 +1017,6 @@ void SceneRenderer::renderTargets() {
 					 .samples = 1,
 					 .swapChainTarget = false,
 					 .debugName = "render_target"});
-		} else if (target.m_framebuffer->getSpecification().size != target.size) {
-			target.m_framebuffer->resize(target.size);
 		}
 		auto& camera = view.get<component::Camera>(handle).camera;
 		camera.setViewportSize(target.size);
@@ -1035,6 +1045,8 @@ void SceneRenderer::renderTargets() {
 		m_drawingRenderTarget = false;
 		m_farView = false;
 		target.m_framebuffer->unbind();
+		if (target.update == component::RenderTarget::Update::OnRequest && target.m_pendingFrames > 0 && !loading)
+			--target.m_pendingFrames;
 		drawn = true;
 	}
 	m_inverseViewRotation = mainInverseViewRotation;

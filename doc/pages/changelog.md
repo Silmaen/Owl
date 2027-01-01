@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `RenderTarget` `update`: an image drawn on request only, then kept, edited in Owl Nest, with Lua `entity.refresh_render_target`; the mesh and prefab previews of `UiImage` use it, so a catalogue of still thumbnails costs nothing once drawn ([RenderTarget](scene.md)).
+- Menus as wide as their rows: a submenu of `ui.open_menu` and a menu without a `width` fit their longest text, and a row takes the `width` of its submenu ([Scripting](scripting.md)).
+- `UiList` and `UiTree` icons cut from a sprite sheet: a grid on the list (`iconColumns`, `iconRows`, Lua `ui.list_set_icon_grid`), a frame and a colour on each row or node, edited in Owl Nest ([UiTree](scene.md#uitree-component)).
 - `UiWindow` close and fold buttons take their own colours (`closeColor`, `closeHoverColor`, `foldColor`, `foldHoverColor`) and icon textures (`closeIcon`, `foldIcon`, `unfoldIcon`), with a cross, a minus and a plus by default ([UiWindow](scene.md#uiwindow)).
 - `Polyline` dashes: `dashLength` and `gapLength` draw the line dashed in its width unit, a closed line holding a whole number of dashes ([Polyline](scene.md#polyline-component)).
 - Planet maps baked on the workers into named runtime textures: `RendererPlanet::requestMap` and `isMapReady`, Lua `planetmap.request` and `planetmap.is_ready` ([Planets](renderer.md#renderer-planets)).
@@ -445,6 +448,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A mesh preview made after another was removed no longer lands on an existing one and shows in its picture.
 - Owl Nest: the wheel scrolls the HUD of a game played in the viewport, as in an exported game, and zooms the isometric view.
 - Lua `entity.get_field` / `set_field` read and write the fields held in double precision (`Spin` `angle` and `period`, `Planet` `radius`) without rounding them to a `float`, and give nil for the `Spin` of an entity without one ([Scripting](scripting.md)).
 - `physics.get_orbit_path` (`PhysicCommand::getOrbitPath`) gives the whole ellipse of an entity moved by its `Orbit` even beyond the reach of its parent, instead of the same point repeated ([Physics](physics.md)).

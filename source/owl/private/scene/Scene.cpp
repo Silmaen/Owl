@@ -520,6 +520,8 @@ void Scene::onStartRuntime() {
 	OWL_CORE_DEBUG("Scene: Runtime start, {} Lua scripts compiled and created in {:.1f} ms.", luaCount,
 				   ms(clk::now() - luaStart))
 	notifyModScripts("on_scene_load");
+	for (const auto view = m_registry.view<component::RenderTarget>(); const auto entity: view)
+		view.get<component::RenderTarget>(entity).requestUpdate();
 	startImagePreviews(*this);
 
 	// Reset animated sprites

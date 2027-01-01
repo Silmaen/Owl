@@ -441,3 +441,46 @@ TEST_F(HudDropdownTest, theArrowKeysOpenAndCloseASubmenu) {
 	tap(scn, input::key::Escape);
 	EXPECT_FALSE(popup.open);
 }
+
+TEST(HudPopup, submenuWidensToItsLongestRow) {
+	auto row = menuRow("Open");
+	row.items = mkShared<std::vector<scene::ui::UiMenuRow>>(
+			std::vector{menuRow("A row of a submenu whose text is much longer than the menu")});
+	auto root = makeMenu({row});
+	ASSERT_TRUE(scene::ui::openSubmenu(root, 0, 0, {800.f, 600.f}));
+	const auto& child = root.submenus[0];
+	EXPECT_GT(child.size.x(), root.size.x());
+	EXPECT_FLOAT_EQ(child.size.x(), scene::ui::fittedPopupWidth(child));
+}
+
+TEST(HudPopup, submenuHonoursTheWidthOfItsRow) {
+	auto row = menuRow("Open");
+	row.items = mkShared<std::vector<scene::ui::UiMenuRow>>(std::vector{menuRow("a")});
+	row.width = 300.f;
+	auto root = makeMenu({row});
+	ASSERT_TRUE(scene::ui::openSubmenu(root, 0, 0, {800.f, 600.f}));
+	EXPECT_FLOAT_EQ(root.submenus[0].size.x(), 300.f);
+}
+
+TEST(HudPopup, shortRowsKeepTheWidthOfTheParent) {
+	auto root = makeMenu({submenuRow("Open")});
+	ASSERT_TRUE(scene::ui::openSubmenu(root, 0, 0, {800.f, 600.f}));
+	EXPECT_FLOAT_EQ(root.submenus[0].size.x(), root.size.x());
+}
+
+TEST(HudPopup, submenuIsClampedToTheViewport) {
+	auto row = menuRow("Open");
+	row.items = mkShared<std::vector<scene::ui::UiMenuRow>>(std::vector{menuRow(std::string(200, 'w'))});
+	auto root = makeMenu({row});
+	ASSERT_TRUE(scene::ui::openSubmenu(root, 0, 0, {200.f, 600.f}));
+	EXPECT_FLOAT_EQ(root.submenus[0].size.x(), 200.f);
+	EXPECT_FLOAT_EQ(root.submenus[0].position.x(), 0.f);
+}
+
+TEST(HudPopup, checkedRowsReserveTheCheckSlot) {
+	auto plain = makeMenu({menuRow("Item")});
+	auto checked = makeMenu({menuRow("Item")});
+	checked.rows[0].checked = true;
+	EXPECT_FLOAT_EQ(scene::ui::popupTextLeft(plain), scene::ui::popupRowPadding);
+	EXPECT_FLOAT_EQ(scene::ui::popupTextLeft(checked), scene::ui::popupRowPadding + checked.rowHeight * 0.6f);
+}

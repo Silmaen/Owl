@@ -123,6 +123,33 @@ Entities:
         - {text: Vernier, depth: 2, expanded: true}
         - {text: Fuel tank, depth: 0, expanded: true, detail: "80 %", color: [0.6, 1, 0.6, 1]}
       onToggleCallback: on_part_toggled
+  - Entity: 4500000000000000087
+    Tag: {tag: Icons}
+    Transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    Visibility: {gameVisible: true}
+    Hierarchy: {parentId: 4500000000000000080}
+    UiRect:
+      anchorMin: [0, 0]
+      anchorMax: [0, 0]
+      pivot: [0, 0]
+      size: [240, 52]
+      sizeUnit: [Pixels, Pixels]
+      offset: [10, 316]
+      offsetUnit: [Pixels, Pixels]
+    UiList:
+      itemCount: 2
+      rowHeight: 20
+      rowSpacing: 2
+      selectedIndex: -1
+      iconColumns: 12
+      iconRows: 38
+    UiTree:
+      nodes:
+        - {text: Tower, depth: 0, expanded: true, icon: "gid:0a809e82310f61c8:textures/atlases/town_atlas.png", iconFrame: 148, iconColor: [1, 0.8, 0.3, 1]}
+        - {text: Depot, depth: 0, expanded: true, icon: "gid:0a809e82310f61c8:textures/atlases/town_atlas.png", iconFrame: 149, iconColor: [0.5, 0.9, 1, 1]}
   - Entity: 4500000000000000084
     Tag: {tag: Planet}
     Transform:

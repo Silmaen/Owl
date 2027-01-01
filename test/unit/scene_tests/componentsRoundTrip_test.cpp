@@ -288,7 +288,9 @@ TEST(ComponentRoundTrip, UiTreeNodeDetailIconAndColour) {
 							.expanded = true,
 							.detail = "12",
 							.icon = "icons/leaf.png",
-							.color = math::vec4{0.25f, 0.5f, 0.75f, 1.f}}};
+							.color = math::vec4{0.25f, 0.5f, 0.75f, 1.f},
+							.iconFrame = 2,
+							.iconColor = math::vec4{0.f, 1.f, 0.f, 0.5f}}};
 			},
 			[](const scene::Entity& iEnt) -> void {
 				const auto& c = iEnt.getComponent<scene::component::UiTree>();
@@ -301,6 +303,27 @@ TEST(ComponentRoundTrip, UiTreeNodeDetailIconAndColour) {
 				ASSERT_TRUE(c.nodes[1].color.has_value());
 				EXPECT_NEAR(c.nodes[1].color->y(), 0.5f, 0.001f);
 				EXPECT_NEAR(c.nodes[1].color->w(), 1.f, 0.001f);
+				EXPECT_EQ(c.nodes[0].iconFrame, 0u);
+				EXPECT_FALSE(c.nodes[0].iconColor.has_value());
+				EXPECT_EQ(c.nodes[1].iconFrame, 2u);
+				ASSERT_TRUE(c.nodes[1].iconColor.has_value());
+				EXPECT_NEAR(c.nodes[1].iconColor->y(), 1.f, 0.001f);
+				EXPECT_NEAR(c.nodes[1].iconColor->w(), 0.5f, 0.001f);
+			});
+}
+
+TEST(ComponentRoundTrip, UiListIconGrid) {
+	roundTrip(
+			"UiList",
+			[](scene::Entity& iEnt) -> void {
+				auto& c = iEnt.addComponent<scene::component::UiList>();
+				c.iconColumns = 4;
+				c.iconRows = 3;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				const auto& c = iEnt.getComponent<scene::component::UiList>();
+				EXPECT_EQ(c.iconColumns, 4u);
+				EXPECT_EQ(c.iconRows, 3u);
 			});
 }
 
@@ -1450,6 +1473,63 @@ TEST(RenderTarget, TheSceneDrawsEachEnabledTargetIntoItsImage) {
 	target.size = {64, 64};
 	sc->onRenderRuntime();
 	EXPECT_EQ(sc->getRenderTarget("minimap")->getSpecification().size, (math::vec2ui{64, 64}));
+	sc->onEndRuntime();
+	app::Application::invalidate();
+	app.reset();
+	core::Log::invalidate();
+}
+
+TEST(ComponentRoundTrip, RenderTargetUpdateOnRequest) {
+	roundTrip(
+			"RenderTargetUpdate",
+			[](scene::Entity& iEnt) -> void {
+				iEnt.addComponent<scene::component::RenderTarget>().update =
+						scene::component::RenderTarget::Update::OnRequest;
+			},
+			[](const scene::Entity& iEnt) -> void {
+				EXPECT_EQ(iEnt.getComponent<scene::component::RenderTarget>().update,
+						  scene::component::RenderTarget::Update::OnRequest);
+			});
+}
+
+TEST(ComponentRoundTrip, RenderTargetDefaultUpdateIsEveryFrame) {
+	roundTrip(
+			"RenderTargetDefaultUpdate",
+			[](scene::Entity& iEnt) -> void { iEnt.addComponent<scene::component::RenderTarget>(); },
+			[](const scene::Entity& iEnt) -> void {
+				EXPECT_EQ(iEnt.getComponent<scene::component::RenderTarget>().update,
+						  scene::component::RenderTarget::Update::EveryFrame);
+			});
+}
+
+TEST(RenderTarget, AStillImageIsDrawnOnlyWhileRequested) {
+	core::Log::init(core::Log::Level::Off);
+	auto app = makeApp("RenderTargetOnRequest");
+	const auto sc = mkShared<scene::Scene>();
+	auto main = sc->createEntity("Main");
+	main.addComponent<scene::component::Camera>().primary = true;
+	auto top = sc->createEntity("Top");
+	top.addComponent<scene::component::Camera>().primary = false;
+	auto& target = top.addComponent<scene::component::RenderTarget>();
+	target.size = {128, 64};
+	target.update = scene::component::RenderTarget::Update::OnRequest;
+	sc->onViewportResize({640, 360});
+	sc->onStartRuntime();
+	for (int frame = 0; frame < 12; ++frame) sc->onRenderRuntime();
+	EXPECT_EQ(target.m_pendingFrames, 0u);
+	EXPECT_FALSE(target.needsUpdate());
+	const auto image = sc->getRenderTarget("minimap");
+	ASSERT_NE(image, nullptr);
+	target.requestUpdate();
+	EXPECT_TRUE(target.needsUpdate());
+	sc->onRenderRuntime();
+	EXPECT_EQ(target.m_pendingFrames, scene::component::RenderTarget::s_requestFrames - 1u);
+	target.size = {64, 64};
+	sc->onRenderRuntime();
+	EXPECT_EQ(image->getSpecification().size, (math::vec2ui{64, 64}));
+	EXPECT_EQ(target.m_pendingFrames, scene::component::RenderTarget::s_requestFrames - 1u);
+	target.enabled = false;
+	EXPECT_FALSE(target.needsUpdate());
 	sc->onEndRuntime();
 	app::Application::invalidate();
 	app.reset();

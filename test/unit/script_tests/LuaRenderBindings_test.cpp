@@ -75,6 +75,17 @@ TEST_F(LuaRender, aRenderTargetIsIsolatedOnItsLayers) {
 	EXPECT_FALSE(m_entity.getComponent<scene::component::RenderTarget>().isIsolated());
 }
 
+TEST_F(LuaRender, aStillRenderTargetIsRefreshedOnRequest) {
+	auto& target = m_entity.getComponent<scene::component::RenderTarget>();
+	target.update = scene::component::RenderTarget::Update::OnRequest;
+	target.m_pendingFrames = 0;
+	const auto instance = run("a = entity.refresh_render_target(ent)\n"
+							  "b = entity.refresh_render_target(other)");
+	EXPECT_TRUE(instance->getPropertyBool("a").value_or(false));
+	EXPECT_FALSE(instance->getPropertyBool("b").value_or(true));
+	EXPECT_EQ(target.m_pendingFrames, uint32_t{scene::component::RenderTarget::s_requestFrames});
+}
+
 TEST_F(LuaRender, theCascadesOfALightTakeExplicitSplits) {
 	std::ignore = run("done = entity.set_light_cascade_splits(ent, {20, 200, 2000})");
 	EXPECT_EQ(m_entity.getComponent<scene::component::Light>().cascadeSplits,

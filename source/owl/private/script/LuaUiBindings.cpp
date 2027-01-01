@@ -678,6 +678,7 @@ auto readMenuRow(lua_State* iState, const int iIndex, const int iDepth) -> scene
 	lua_pop(iState, 1);
 	row.header = menuBool(iState, iIndex, "header", false);
 	row.keepOpen = menuBool(iState, iIndex, "keep_open", false);
+	row.width = menuOption(iState, iIndex, "width", 0.f);
 	lua_getfield(iState, iIndex, "items");
 	if (lua_istable(iState, -1) && iDepth < g_maxMenuDepth)
 		row.items = mkShared<std::vector<scene::ui::UiMenuRow>>(readMenuRows(iState, lua_gettop(iState), iDepth + 1));
@@ -715,7 +716,11 @@ auto luaUiOpenMenu(lua_State* iState) -> int {
 	popup.rowHeight = popup.fontSize * 1.7f;
 	popup.maxVisible = std::max(1, static_cast<int32_t>(menuOption(iState, 5, "max_visible", 8.f)));
 	const auto shown = std::min(static_cast<int32_t>(popup.items.size()), popup.maxVisible);
-	popup.size = {menuOption(iState, 5, "width", popup.fontSize * 14.f), static_cast<float>(shown) * popup.rowHeight};
+	const auto& viewport = activeScene->getViewportSize();
+	const auto requestedWidth = menuOption(iState, 5, "width", 0.f);
+	const float fittedWidth = std::max(popup.fontSize * 14.f, scene::ui::fittedPopupWidth(popup));
+	const float rootWidth = viewport.x() == 0 ? fittedWidth : std::min(fittedWidth, static_cast<float>(viewport.x()));
+	popup.size = {requestedWidth > 0.f ? requestedWidth : rootWidth, static_cast<float>(shown) * popup.rowHeight};
 	const scene::ui::UiPopup defaults;
 	popup.backgroundColor = menuColor(iState, 5, "background_color", defaults.backgroundColor);
 	popup.hoverColor = menuColor(iState, 5, "hover_color", defaults.hoverColor);
@@ -726,7 +731,6 @@ auto luaUiOpenMenu(lua_State* iState) -> int {
 	popup.borderColor = menuColor(iState, 5, "border_color", defaults.borderColor);
 	const math::vec2 point{static_cast<float>(luaL_checknumber(iState, 2)),
 						   static_cast<float>(luaL_checknumber(iState, 3))};
-	const auto& viewport = activeScene->getViewportSize();
 	popup.position =
 			viewport.x() == 0 || viewport.y() == 0
 					? point
@@ -850,6 +854,7 @@ auto luaUiListSetRow(lua_State* iState) -> int {
 	const std::string text = luaL_checkstring(iState, 3);
 	const std::string detail = luaL_optstring(iState, 4, "");
 	const std::string icon = luaL_optstring(iState, 5, "");
+	const auto frame = optInteger(iState, 6, 0);
 	const auto entity = findEntity(iState);
 	if (!entity || !entity->hasComponent<scene::component::UiList>())
 		return 0;
@@ -861,7 +866,23 @@ auto luaUiListSetRow(lua_State* iState) -> int {
 	row.text = text;
 	row.detail = detail;
 	scene::component::UiList::setIcon(row, icon, entity->getScene()->getRenderer());
+	row.iconFrame = static_cast<uint32_t>(std::max<int64_t>(frame, 0));
+	row.iconColor.reset();
+	if (lua_istable(iState, 7))
+		row.iconColor = readColorTable(iState, 7);
 	row.bound = true;
+	return 0;
+}
+
+auto luaUiListSetIconGrid(lua_State* iState) -> int {
+	const auto columns = checkInteger(iState, 2);
+	const auto rows = checkInteger(iState, 3);
+	const auto entity = findEntity(iState);
+	if (!entity || !entity->hasComponent<scene::component::UiList>())
+		return 0;
+	auto& list = entity->getComponent<scene::component::UiList>();
+	list.iconColumns = static_cast<uint32_t>(std::clamp<int64_t>(columns, 1, 256));
+	list.iconRows = static_cast<uint32_t>(std::clamp<int64_t>(rows, 1, 256));
 	return 0;
 }
 
@@ -1081,6 +1102,16 @@ void readNodeFields(lua_State* iState, const int iIndex, scene::component::UiTre
 	lua_getfield(iState, iIndex, "icon");
 	if (lua_isstring(iState, -1) != 0)
 		ioNode.icon = cellText(iState, -1);
+	lua_pop(iState, 1);
+	lua_getfield(iState, iIndex, "icon_frame");
+	if (lua_isnumber(iState, -1) != 0)
+		ioNode.iconFrame = static_cast<uint32_t>(std::max<int64_t>(checkInteger(iState, -1), 0));
+	lua_pop(iState, 1);
+	lua_getfield(iState, iIndex, "icon_color");
+	if (lua_istable(iState, -1))
+		ioNode.iconColor = readColorTable(iState, lua_gettop(iState));
+	else if (lua_isboolean(iState, -1) && lua_toboolean(iState, -1) == 0)
+		ioNode.iconColor.reset();
 	lua_pop(iState, 1);
 	lua_getfield(iState, iIndex, "color");
 	if (lua_istable(iState, -1))
@@ -1553,13 +1584,15 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		 .params = {entityId, {"options", Table}}},
 		{.table = "ui", .name = "open_menu", .function = guarded<luaUiOpenMenu>,
 		 .description = "Open a menu at a point of the viewport, in pixels from the top left. Its items are strings or "
-						"`{text = ..., id = ..., enabled = ..., checked = ..., header = ..., keep_open = ..., items = ...}` "
-						"tables; `items` is a submenu, nested up to 8 levels, and a `header` row is a title that is not "
-						"chosen. Choosing an enabled row closes the menu, unless `keep_open`, and calls the Lua function "
+						"`{text = ..., id = ..., enabled = ..., checked = ..., header = ..., keep_open = ..., width = ..., "
+						"items = ...}` tables; `items` is a submenu, nested up to 8 levels, as wide as `width` (pixels) "
+						"or, without it, as wide as its rows, and a `header` row is a title that is not chosen. "
+						"Choosing an enabled row closes the menu, unless `keep_open`, and calls the Lua function "
 						"named `callback`, which reads `_menu_index` (1 based), `_menu_text`, `_menu_id` (empty when none), "
 						"`_menu_path` (1 based rows from the root, like \"2.3\") and `_menu_checked`. A `checked` row "
 						"toggles when chosen. The menu stays inside the viewport; opening one replaces the open popup. "
-						"`options` may hold `width`, `font_size` (pixels), `max_visible` (rows shown before it scrolls) "
+						"`options` may hold `width` (pixels; without it the menu is as wide as its rows and at least 14 "
+						"font sizes), `font_size` (pixels), `max_visible` (rows shown before it scrolls) "
 						"and the colours `background_color`, `hover_color`, `text_color`, `disabled_color`, "
 						"`header_color`, `check_color`, `border_color` (`{r, g, b[, a]}`).",
 		 .params = {{"items", Table}, {"x", Number}, {"y", Number}, {"callback", String, true}, {"options", Table, true}},
@@ -1597,9 +1630,16 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "ui", .name = "list_get_count", .function = guarded<luaUiListGetCount>,
 		 .description = "Number of rows of a `UiList`.", .params = {entityId}, .returns = {{"count", Integer}}},
 		{.table = "ui", .name = "list_set_row", .function = guarded<luaUiListSetRow>,
-		 .description = "Fill a row of a `UiList` (1-based): its text, a right-aligned detail and an icon texture path. "
-						"Only the rows in view need it, from the list's `onBindCallback` (reads `_row_index`).",
-		 .params = {entityId, {"index", Integer}, {"text", String}, {"detail", String, true}, {"icon", String, true}}},
+		 .description = "Fill a row of a `UiList` (1-based): its text, a right-aligned detail, an icon texture path, the "
+						"frame of the icon in the sheet grid of the list (`icon_frame`, 0 based) and the colour that "
+						"multiplies the icon (`icon_color`, `{r, g, b[, a]}`, white when absent or `false`). Only the "
+						"rows in view need it, from the list's `onBindCallback` (reads `_row_index`).",
+		 .params = {entityId, {"index", Integer}, {"text", String}, {"detail", String, true}, {"icon", String, true},
+					{"icon_frame", Integer, true}, {"icon_color", Any, true}}},
+		{.table = "ui", .name = "list_set_icon_grid", .function = guarded<luaUiListSetIconGrid>,
+		 .description = "Set the sprite sheet grid the icons of a `UiList` are cut from: `columns` by `rows` cells, "
+						"numbered row-major from the top left (1 by 1 shows the whole texture).",
+		 .params = {entityId, {"columns", Integer}, {"rows", Integer}}},
 		{.table = "ui", .name = "list_invalidate", .function = guarded<luaUiListInvalidate>,
 		 .description = "Forget what the rows of a `UiList` show: the ones in view are bound again.",
 		 .params = {entityId}},
@@ -1641,15 +1681,17 @@ void appendUiBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Selected row of the data of a `UiTable`, 1-based (0 for none), whatever the sort.",
 		 .params = {entityId}, .returns = {{"row", Integer}}},
 		{.table = "ui", .name = "set_tree", .function = guarded<luaUiSetTree>,
-		 .description = "Replace the nodes of a `UiTree`: a list of `{text, depth, expanded, detail, icon, color}` in "
-						"display order (depth 0 for a root, expanded by default; `detail` is right aligned, `icon` a "
-						"texture path, `color` a colour `{r, g, b[, a]}` of the text). The selected node keeps its "
-						"number; `onToggleCallback` does not run.",
+		 .description = "Replace the nodes of a `UiTree`: a list of `{text, depth, expanded, detail, icon, icon_frame, "
+						"icon_color, color}` in display order (depth 0 for a root, expanded by default; `detail` is right "
+						"aligned, `icon` a texture path, `icon_frame` the cell of the icon in the grid of the list, "
+						"`icon_color` a colour `{r, g, b[, a]}` multiplying the icon, `color` a colour `{r, g, b[, a]}` of "
+						"the text). The selected node keeps its number; `onToggleCallback` does not run.",
 		 .params = {entityId, {"nodes", Table}}},
 		{.table = "ui", .name = "set_tree_node", .function = guarded<luaUiSetTreeNode>,
-		 .description = "Change the text, detail, icon or colour of one node of a `UiTree` (1-based): only the fields "
-						"of `{text, detail, icon, color}` the table holds change (`color = false` gives the colour of the "
-						"list back); a bad index does nothing.",
+		 .description = "Change the text, detail, icon, icon frame or colours of one node of a `UiTree` (1-based): only "
+						"the fields of `{text, detail, icon, icon_frame, icon_color, color}` the table holds change "
+						"(`color = false` gives the colour of the list back, `icon_color = false` the white icon); a bad "
+						"index does nothing.",
 		 .params = {entityId, {"node", Integer}, {"fields", Table}}},
 		{.table = "ui", .name = "set_tree_expanded", .function = guarded<luaUiTreeSetExpanded>,
 		 .description = "Fold or unfold a node of a `UiTree` (1-based); `onToggleCallback` does not run.",

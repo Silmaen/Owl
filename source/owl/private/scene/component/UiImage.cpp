@@ -64,10 +64,13 @@ void UiImage::deserialize(const core::Serializer& iNode) {
 		frame = iNode.getImpl()->node["frame"].as<uint32_t>();
 }
 
-auto UiImage::getFrameCoords() const -> std::array<math::vec2, 4> {
-	const uint32_t safeColumns = std::max(columns, 1u);
-	const uint32_t safeRows = std::max(rows, 1u);
-	const uint32_t shown = std::min(frame, safeColumns * safeRows - 1);
+auto UiImage::getFrameCoords() const -> std::array<math::vec2, 4> { return getGridFrameCoords(columns, rows, frame); }
+
+auto getGridFrameCoords(const uint32_t iColumns, const uint32_t iRows, const uint32_t iFrame)
+		-> std::array<math::vec2, 4> {
+	const uint32_t safeColumns = std::max(iColumns, 1u);
+	const uint32_t safeRows = std::max(iRows, 1u);
+	const uint32_t shown = std::min(iFrame, safeColumns * safeRows - 1);
 	const uint32_t column = shown % safeColumns;
 	const uint32_t row = shown / safeColumns;
 	const float uMin = static_cast<float>(column) / static_cast<float>(safeColumns);

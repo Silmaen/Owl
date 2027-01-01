@@ -814,14 +814,16 @@ camera keeps its last image.
 | Field            | Type       | Default        | Description                                       |
 |------------------|------------|----------------|---------------------------------------------------|
 | `enabled`        | `bool`     | `true`         | Off keeps the last image                          |
+| `update`         | `enum`     | `EveryFrame`   | Every frame, or `OnRequest` for a still picture   |
 | `targetName`     | `string`   | `minimap`      | Name the `UiImage` of the HUD refers to           |
 | `size`           | `vec2ui`   | `{256, 256}`   | Size of the image, in pixels                      |
 | `clearColor`     | `vec4`     | `{0, 0, 0, 1}` | Colour of the image where nothing is drawn        |
 | `hiddenLayers`   | `string[]` | `[]`           | Layers of the renderer stack the image leaves out |
 | `isolatedLayers` | `string[]` | `[]`           | Layers the image draws alone (isolated view)      |
 
-YAML key: `RenderTarget`. On an entity with a `Camera`: that camera draws the scene each frame into an off-screen
-image of `size` pixels instead of the screen, and a `UiImage` whose `renderTarget` is `targetName` shows it
+YAML key: `RenderTarget`. On an entity with a `Camera`: that camera draws the scene into an off-screen image of `size`
+pixels instead of the screen, each frame or, with `update: OnRequest`, only on request, and a `UiImage` whose
+`renderTarget` is `targetName` shows it
 ([HUD system > Minimap](design/hud-system.md#minimap)), the right way up on every backend (the top of the camera view at
 the top of the widget; the `hud_render_target` render test checks it on OpenGL and Vulkan). With a `FollowTarget` on
 the same entity it makes a minimap; a turned widget (`ui.set_rotation`) shows it at an angle.
@@ -833,6 +835,10 @@ its own layer of the stack, its entities tagged by a `RendererTag`), and the mai
 out, so they never show in the world. The post-processing of the image is the one of its `Camera`
 (`postProcess`, `toneMapping`), independent of the main camera. The inspector shows an **Isolate** switch per layer and
 Lua `entity.set_render_target_isolated(entity, layer, isolated)` sets one.
+
+An `OnRequest` image is a still picture: it is drawn for the next 8 frames after a request and then keeps its last image,
+so a thumbnail costs nothing between requests. A request comes from a resize of `size`, from the engine when a preview
+turns, or from Lua `entity.refresh_render_target(entity)`; a switched-off image (`enabled: false`) is never drawn.
 
 #### Decal {#decal}
 
@@ -1815,8 +1821,11 @@ height of the font (before format 3 it filled the ink height of the string, so o
 A `UiImage` that names a `previewSource` shows that mesh or prefab as a thumbnail (an item, a unit, a building). When the
 scene starts to play, the engine builds a small rig far from the world (a pivot turning the object, a camera framing it
 to fill the image, a light), whose camera carries a `RenderTarget` named `preview_<entity uuid>` that the image shows. The
-scene needs the renderer layer that draws meshes. `scene::renderPreview` does the same from C++ and `scene.render_preview`
-or `ui.set_image_preview` from Lua; calling them again with the same source only turns the object.
+scene needs the renderer layer that draws meshes. Its camera draws `OnRequest`: the picture is redrawn when the preview
+turns, and each frame only when the source moves by itself (a prefab with an `Animator`, an `AnimatedSpriteRenderer`,
+a `ParticleEmitter`, a script, a spin or a trail). The rigs sit side by side, each in the first free place.
+`scene::renderPreview` does the same from C++ and `scene.render_preview` or `ui.set_image_preview` from Lua; calling them
+again with the same source only turns the object.
 
 #### UiPanel
 
@@ -1881,7 +1890,8 @@ A box showing the selected option, or the placeholder, with a mark pointing down
 box opens its list under it, or above it when there is no room, with the selected option highlighted. Choosing a row
 selects it and runs the callback; choosing the selected row runs nothing. A click outside the list or `ui_cancel` closes
 it without a choice. The list is the popup shared with `ui.open_menu`
-([HUD system](design/hud-system.md#focus-navigation)). The selection is 0-based in the component and 1-based in Lua.
+([HUD system](design/hud-system.md#focus-navigation)), as wide as its rows or the width of its menu row (see
+[Scripting](scripting.md)). The selection is 0-based in the component and 1-based in Lua.
 Lua: `ui.get_dropdown_index(id)` and `ui.set_dropdown_index(id, index)` (1-based, 0 for none; the callback does not
 run), `ui.set_dropdown_options(id, options)` replaces the options and drops a selection past the end, and
 `ui.is_dropdown_open([id])` tells whether a list is open (that drop-down's, or any drop-down's without an id).
@@ -2047,32 +2057,36 @@ is laid out. Wheel, bars, `ui_scroll` and the focus scroll it, Lua `ui.scroll_ge
 
 A virtualised vertical list: a model of `itemCount` rows of which only those in view are drawn and bound, whatever the
 count. A script gives the count (`ui.list_set_count`) and fills the rows in view in `onBindCallback`
-(`ui.list_set_row(list, _row_index, text, detail, icon)`); a row not filled shows `Item N`. A click or `ui_up` /
+(`ui.list_set_row(list, _row_index, text, detail, icon, icon_frame, icon_color)`); a row not filled shows `Item N`. The
+icons are cut from the sprite sheet grid of the list, `iconColumns` by `iconRows` (1 by 1 for the whole texture): the
+frame of a row picks a cell (0-based, row-major from the top left) and its colour tints it. A click or `ui_up` /
 `ui_down` on the focused list selects a row and runs `onSelectCallback`. Rows and indices are 1-based in Lua, 0-based
 in the file.
 
-| Field               | Type     | Description                                                          |
-|---------------------|----------|----------------------------------------------------------------------|
-| `itemCount`         | `uint`   | Number of rows of the model                                          |
-| `rowHeight`         | `float`  | Height of a row, in reference pixels                                 |
-| `rowSpacing`        | `float`  | Space between two rows                                               |
-| `selectedIndex`     | `int`    | Selected row (-1 for none)                                           |
-| `scrollOffset`      | `float`  | Distance scrolled, in reference pixels                               |
-| `wheelStep`         | `float`  | Scroll distance of a wheel notch                                     |
-| `fontSize`          | `float`  | Font size of the row texts                                           |
-| `rowColor`          | `vec4`   | Colour of the rows                                                   |
-| `rowAltColor`       | `vec4`   | Colour of every other row                                            |
-| `hoverColor`        | `vec4`   | Colour of the row under the mouse                                    |
-| `selectedColor`     | `vec4`   | Colour of the selected row                                           |
-| `textColor`         | `vec4`   | Colour of the texts                                                  |
-| `showScrollBar`     | `bool`   | Draw the bar (it takes room) when the rows overflow                  |
-| `scrollBarWidth`    | `float`  | Thickness of the bar, in reference pixels                            |
-| `trackColor`        | `vec4`   | Colour of the bar track                                              |
-| `thumbColor`        | `vec4`   | Colour of the bar thumb                                              |
-| `onSelectCallback`  | `string` | Lua function called when the selection changes (`_selected_index`)   |
-| `onBindCallback`    | `string` | Lua function called once for a row in view not filled (`_row_index`) |
-| `reorderable`       | `bool`   | A row dragged onto another row of the list moves there               |
-| `onReorderCallback` | `string` | Lua function called after a row moved (`_from_index`, `_to_index`)   |
+| Field               | Type     | Description                                                                        |
+|---------------------|----------|------------------------------------------------------------------------------------|
+| `itemCount`         | `uint`   | Number of rows of the model                                                        |
+| `rowHeight`         | `float`  | Height of a row, in reference pixels                                               |
+| `rowSpacing`        | `float`  | Space between two rows                                                             |
+| `selectedIndex`     | `int`    | Selected row (-1 for none)                                                         |
+| `scrollOffset`      | `float`  | Distance scrolled, in reference pixels                                             |
+| `wheelStep`         | `float`  | Scroll distance of a wheel notch                                                   |
+| `fontSize`          | `float`  | Font size of the row texts                                                         |
+| `rowColor`          | `vec4`   | Colour of the rows                                                                 |
+| `rowAltColor`       | `vec4`   | Colour of every other row                                                          |
+| `hoverColor`        | `vec4`   | Colour of the row under the mouse                                                  |
+| `selectedColor`     | `vec4`   | Colour of the selected row                                                         |
+| `textColor`         | `vec4`   | Colour of the texts                                                                |
+| `iconColumns`       | `uint`   | Columns of the sprite sheet grid the row icons are cut from (1: the whole texture) |
+| `iconRows`          | `uint`   | Rows of the sprite sheet grid the row icons are cut from (1: the whole texture)    |
+| `showScrollBar`     | `bool`   | Draw the bar (it takes room) when the rows overflow                                |
+| `scrollBarWidth`    | `float`  | Thickness of the bar, in reference pixels                                          |
+| `trackColor`        | `vec4`   | Colour of the bar track                                                            |
+| `thumbColor`        | `vec4`   | Colour of the bar thumb                                                            |
+| `onSelectCallback`  | `string` | Lua function called when the selection changes (`_selected_index`)                 |
+| `onBindCallback`    | `string` | Lua function called once for a row in view not filled (`_row_index`)               |
+| `reorderable`       | `bool`   | A row dragged onto another row of the list moves there                             |
+| `onReorderCallback` | `string` | Lua function called after a row moved (`_from_index`, `_to_index`)                 |
 
 #### UiTable
 
@@ -2106,19 +2120,20 @@ it is unfolded, selects its first child; `ui_left` folds an unfolded node or, wh
 its parent ([HUD system](design/hud-system.md#focus-navigation)). A selection hidden by a fold moves to its nearest
 shown ancestor. Each row shows the text of its node, an optional right-aligned `detail`, an optional `icon` at its left
 and an optional `color` for its text (the list's text colour when none); `rebuild` writes them into the rows, so they
-follow their node through a fold. Lua: `ui.set_tree(id, nodes)` takes `{text, depth, expanded, detail, icon, color}`
+follow their node through a fold. The icon is a cell of the sprite sheet grid of the list (`iconFrame`, 0-based), tinted
+by `iconColor` (white when none). Lua: `ui.set_tree(id, nodes)` takes `{text, depth, expanded, detail, icon, icon_frame, icon_color, color}`
 tables (`color` is `{r, g, b[, a]}`) and keeps the selected node number (1-based index in the list given), or its
 closest shown ancestor when that node is folded away; `ui.set_tree_node(id, node, fields)` changes the `text`,
-`detail`, `icon` or `color` of one node and only them, and its row in place; `ui.set_tree_expanded`,
+`detail`, `icon`, `icon_frame`, `icon_color` or `color` of one node and only them, and its row in place; `ui.set_tree_expanded`,
 `ui.is_tree_expanded`, `ui.get_tree_selected` and `ui.set_tree_selected` (1-based, 0 for none) complete it. The
 callbacks do not run on a script change.
 
-| Field              | Type     | Description                                                                                             |
-|--------------------|----------|---------------------------------------------------------------------------------------------------------|
-| `nodes`            | `list`   | The nodes in display order, each `{text, depth, expanded, detail, icon, color}` (depth 0 for a root)    |
-| `indent`           | `float`  | Indentation of one level, in reference pixels                                                           |
-| `arrowColor`       | `vec4`   | Colour of the arrow of a node with children                                                             |
-| `onToggleCallback` | `string` | Lua function run when an arrow folds or unfolds a node (`_tree_entity`, `_tree_node`, `_tree_expanded`) |
+| Field              | Type     | Description                                                                                                                |
+|--------------------|----------|----------------------------------------------------------------------------------------------------------------------------|
+| `nodes`            | `list`   | The nodes in display order, each `{text, depth, expanded, detail, icon, iconFrame, iconColor, color}` (depth 0 for a root) |
+| `indent`           | `float`  | Indentation of one level, in reference pixels                                                                              |
+| `arrowColor`       | `vec4`   | Colour of the arrow of a node with children                                                                                |
+| `onToggleCallback` | `string` | Lua function run when an arrow folds or unfolds a node (`_tree_entity`, `_tree_node`, `_tree_expanded`)                    |
 
 #### UiDragDrop
 

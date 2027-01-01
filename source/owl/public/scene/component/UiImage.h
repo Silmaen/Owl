@@ -80,4 +80,15 @@ struct OWL_API UiImage {
 	void deserialize(const core::Serializer& iNode);
 };
 
+/**
+ * @brief
+ *  Texture coordinates of one cell of a sprite sheet grid.
+ * @param[in] iColumns Columns of the grid, 1 or more.
+ * @param[in] iRows Rows of the grid, 1 or more.
+ * @param[in] iFrame Cell shown, row-major from the top left; past the last cell, the last one.
+ * @return The four corners (bottom left, bottom right, top right, top left), as a `Quad2DData` takes them.
+ */
+[[nodiscard]] OWL_API auto getGridFrameCoords(uint32_t iColumns, uint32_t iRows, uint32_t iFrame)
+		-> std::array<math::vec2, 4>;
+
 }// namespace owl::scene::component

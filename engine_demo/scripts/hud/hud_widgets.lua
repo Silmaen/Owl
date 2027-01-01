@@ -13,7 +13,8 @@
 -- upwards and as a radial gauge.
 -- The Controls window, folded at start: UiCheckbox and its radio group, UiDropdown, UiTree on a UiList
 -- (onToggleCallback, ui.get_tree_selected; icon, detail and colour of a node), ui.open_menu with a title, a disabled
--- row, a check mark that keeps the menu open and a submenu.
+-- row, a check mark that keeps the menu open and a submenu wider than its menu; a second tree takes its icons from a
+-- sprite sheet (UiList iconColumns and iconRows, node iconFrame and iconColor).
 
 local leaving = false
 local followed = false
@@ -207,7 +208,8 @@ function on_part_toggled()
     gamestate.set("part_folded", _tree_expanded and 0 or 1)
 end
 
--- The button opens a menu on its right: the title and the disabled row cannot be chosen, Follow keeps it open.
+-- The button opens a menu on its right: the title and the disabled row cannot be chosen, Follow keeps it open. The
+-- submenu of Send to is wider than the menu: its longest row sets its width.
 function on_part_menu_open()
     local x, y, width = ui.get_rect(ui.find("PartMenu"))
     ui.open_menu({
@@ -218,6 +220,7 @@ function on_part_menu_open()
         {text = "Send to", items = {
             {text = "Mars", id = "send_mars"},
             {text = "Titan", id = "send_titan"},
+            {text = "Send to a station of the outer belt, by the longest route", id = "send_belt"},
         }},
         {text = "Delete", id = "delete"},
     }, x + width, y, "on_part_menu", {border_color = {0.4, 0.5, 0.7}, check_color = {0.5, 1, 0.5}})
