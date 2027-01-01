@@ -6,12 +6,10 @@
  * All modification must get authorization from the author.
  */
 
+#include "HudKit.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
-#include <input/ActionFrame.h>
-#include <input/ActionMap.h>
-#include <input/InputFrame.h>
 #include <input/KeyCodes.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
@@ -31,6 +29,7 @@
 #include <vector>
 
 using namespace owl;
+using namespace owl::test::hud;
 using scene::component::Canvas;
 using scene::component::UiCheckbox;
 using scene::component::UiDropdown;
@@ -119,12 +118,6 @@ protected:
 	void TearDown() override { core::Log::invalidate(); }
 };
 
-auto makeCanvas(scene::Scene& ioScene) -> scene::Entity {
-	auto canvas = ioScene.createEntity("Canvas");
-	canvas.addComponent<Canvas>().scaleMode = Canvas::ScaleMode::ConstantPixels;
-	return canvas;
-}
-
 // A drop-down of 120 by 24 pixels with three options, its top left corner at `iPosition` in the canvas.
 auto addDropdown(scene::Scene& ioScene, const scene::Entity& iParent, const math::vec2& iPosition) -> scene::Entity {
 	auto box = ioScene.createEntity("Drop");
@@ -152,26 +145,7 @@ auto addCheckbox(scene::Scene& ioScene, const scene::Entity& iParent, const math
 }
 
 // Mouse samples at the point: hovered, pressed, then released, so the middle one is a click there.
-void click(scene::Scene& ioScene, const math::vec2& iPoint) {
-	scene::UiInputSystem::update(&ioScene, g_viewport, iPoint, false);
-	scene::UiInputSystem::update(&ioScene, g_viewport, iPoint, true);
-	scene::UiInputSystem::update(&ioScene, g_viewport, iPoint, false);
-}
-
 // The actions of one frame in which a key just went down.
-auto keyFrame(const input::KeyCode iKey) -> input::ActionFrame {
-	input::InputFrame frame;
-	frame.current.setKey(iKey, true);
-	input::ActionFrame actions;
-	actions.update(input::ActionMap::getDefault(), frame);
-	return actions;
-}
-
-void tap(scene::Scene& ioScene, const input::KeyCode iKey) {
-	scene::UiInputSystem::navigate(ioScene, g_viewport, keyFrame(iKey));
-	scene::UiInputSystem::navigate(ioScene, g_viewport, input::ActionFrame{});
-}
-
 auto selectedOf(const scene::Entity& iDropdown) -> int32_t {
 	return iDropdown.getComponent<UiDropdown>().selectedIndex;
 }

@@ -6,7 +6,8 @@
  * All modification must get authorization from the author.
  */
 
-#include <core/Log.h>
+#include "FuzzHarness.h"
+
 #include <core/Timestep.h>
 #include <network/LoopbackTransport.h>
 #include <network/NetClient.h>
@@ -87,11 +88,7 @@ void fuzzClient(const std::vector<std::span<const uint8_t>>& iMessages, const Se
 }// namespace
 
 extern "C" auto LLVMFuzzerTestOneInput(const uint8_t* iData, const size_t iSize) -> int {
-	static const bool s_logReady = []() -> bool {
-		core::Log::init(core::Log::Level::Off);
-		return true;
-	}();
-	static_cast<void>(s_logReady);
+	owl::fuzz::silenceLogOnce();
 	const SessionConfig config{.gameId = "fuzz.game", .gameVersion = 1};
 	const auto messages = splitMessages(std::span{iData, iSize});
 	fuzzServer(messages, config);

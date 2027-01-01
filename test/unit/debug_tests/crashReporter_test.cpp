@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -15,17 +16,13 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <string>
+
+using owl::test::readText;
 
 using namespace owl::debug;
 
 namespace {
-
-[[maybe_unused]] auto readAll(const std::filesystem::path& iFile) -> std::string {
-	std::ifstream stream{iFile, std::ios::binary};
-	return {std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
-}
 
 auto freshFolder(const std::string& iName) -> std::filesystem::path {
 	const auto folder = std::filesystem::temp_directory_path() / "owl_crash_tests" / iName;
@@ -66,13 +63,13 @@ TEST_F(CrashReporterTest, ReportHoldsDetailsReasonStackAndLog) {
 	const auto folder = writeCrashReport("test reason");
 
 	ASSERT_FALSE(folder.empty());
-	const auto report = readAll(folder / "report.txt");
+	const auto report = readText(folder / "report.txt");
 	EXPECT_NE(report.find("application: Crash Test\n"), std::string::npos);
 	EXPECT_NE(report.find("gpu: line one line two\n"), std::string::npos);
 	EXPECT_NE(report.find("engine: "), std::string::npos);
 	EXPECT_NE(report.find("system: "), std::string::npos);
 	EXPECT_NE(report.find("reason: test reason\nstack:\n  #0 "), std::string::npos);
-	const auto copy = readAll(folder / "Owl.log");
+	const auto copy = readText(folder / "Owl.log");
 	EXPECT_NE(copy.find("first line of the log"), std::string::npos);
 	EXPECT_NE(copy.find("reason: test reason"), std::string::npos);
 	std::filesystem::remove(log);
@@ -162,7 +159,7 @@ TEST_F(CrashReporterTest, FatalSignalLeavesReport) {
 	ASSERT_EQ(reports.size(), 1u);
 	EXPECT_EQ(reports[0].application, "Doomed");
 	EXPECT_TRUE(reports[0].reason.starts_with("signal 11 (SIGSEGV)"));
-	EXPECT_NE(readAll(reports[0].folder / "report.txt").find("  #0 "), std::string::npos);
+	EXPECT_NE(readText(reports[0].folder / "report.txt").find("  #0 "), std::string::npos);
 }
 #endif
 

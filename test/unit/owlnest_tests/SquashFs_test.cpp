@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include "packaging/SquashFs.h"
@@ -17,20 +18,17 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
+
+using owl::test::readText;
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::nest::packaging;
 
 namespace {
-
-void writeFile(const std::filesystem::path& iFile, const std::string_view iContent) {
-	std::filesystem::create_directories(iFile.parent_path());
-	std::ofstream{iFile, std::ios::binary} << iContent;
-}
 
 #ifndef OWL_PLATFORM_WINDOWS
 // Whether a program is installed, as the shell sees it.
@@ -40,11 +38,6 @@ auto isInstalled(const std::string_view iProgram) -> bool {
 	return std::system(command.c_str()) == 0;
 }
 #endif
-
-auto readFile(const std::filesystem::path& iFile) -> std::string {
-	std::ifstream in(iFile, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
 
 // Incompressible bytes then a long run of zeros: stored and compressed blocks, a partial last block.
 auto makeBigContent() -> std::string {
@@ -64,15 +57,15 @@ protected:
 		m_root = std::filesystem::temp_directory_path() / "owl_squashfs";
 		std::filesystem::remove_all(m_root);
 		m_source = m_root / "src";
-		writeFile(m_source / "hello.txt", "hello");
-		writeFile(m_source / "empty.txt", "");
-		writeFile(m_source / "big.bin", makeBigContent());
-		writeFile(m_source / "bin" / "run.sh", "#!/bin/sh\necho run\n");
-		writeFile(m_source / "sub" / "deep" / "file.txt", "deep");
+		writeText(m_source / "hello.txt", "hello");
+		writeText(m_source / "empty.txt", "");
+		writeText(m_source / "big.bin", makeBigContent());
+		writeText(m_source / "bin" / "run.sh", "#!/bin/sh\necho run\n");
+		writeText(m_source / "sub" / "deep" / "file.txt", "deep");
 		std::filesystem::create_directories(m_source / "emptydir");
 		// Enough entries to span several directory headers and metadata blocks.
 		for (int i = 0; i < 300; ++i)
-			writeFile(m_source / "many" / std::format("file_{:03}.txt", i), std::to_string(i));
+			writeText(m_source / "many" / std::format("file_{:03}.txt", i), std::to_string(i));
 #ifndef OWL_PLATFORM_WINDOWS
 		// A Windows account may not make links: the folder of a Windows export holds copies, never links.
 		std::filesystem::create_symlink("hello.txt", m_source / "link");
@@ -105,16 +98,16 @@ TEST_F(SquashFsFixture, AFolderRoundTripsThroughAnImage) {
 	const auto out = m_root / "out";
 	std::string error;
 	ASSERT_TRUE(extractSquashFs(image, 0, out, error)) << error;
-	EXPECT_EQ(readFile(out / "hello.txt"), "hello");
-	EXPECT_EQ(readFile(out / "empty.txt"), "");
-	EXPECT_EQ(readFile(out / "big.bin"), makeBigContent());
-	EXPECT_EQ(readFile(out / "bin" / "run.sh"), "#!/bin/sh\necho run\n");
-	EXPECT_EQ(readFile(out / "sub" / "deep" / "file.txt"), "deep");
-	EXPECT_EQ(readFile(out / "AppRun"), "#!/bin/sh\necho app\n");
+	EXPECT_EQ(readText(out / "hello.txt"), "hello");
+	EXPECT_EQ(readText(out / "empty.txt"), "");
+	EXPECT_EQ(readText(out / "big.bin"), makeBigContent());
+	EXPECT_EQ(readText(out / "bin" / "run.sh"), "#!/bin/sh\necho run\n");
+	EXPECT_EQ(readText(out / "sub" / "deep" / "file.txt"), "deep");
+	EXPECT_EQ(readText(out / "AppRun"), "#!/bin/sh\necho app\n");
 	EXPECT_TRUE(std::filesystem::is_directory(out / "emptydir"));
 	EXPECT_TRUE(std::filesystem::is_empty(out / "emptydir"));
 	for (int i = 0; i < 300; ++i)
-		EXPECT_EQ(readFile(out / "many" / std::format("file_{:03}.txt", i)), std::to_string(i));
+		EXPECT_EQ(readText(out / "many" / std::format("file_{:03}.txt", i)), std::to_string(i));
 #ifndef OWL_PLATFORM_WINDOWS
 	EXPECT_TRUE(std::filesystem::is_symlink(out / "link"));
 	EXPECT_EQ(std::filesystem::read_symlink(out / "link"), std::filesystem::path{"hello.txt"});
@@ -131,14 +124,14 @@ TEST_F(SquashFsFixture, AFolderListingOver64KiBRoundTrips) {
 	// 2 000 names of 40 bytes: a listing of about 96 KiB, more than a basic directory inode describes.
 	const auto folder = m_source / "crowd";
 	for (int i = 0; i < 2000; ++i)
-		writeFile(folder / std::format("a_rather_long_file_name_for_entry_{:04}.txt", i), std::to_string(i));
+		writeText(folder / std::format("a_rather_long_file_name_for_entry_{:04}.txt", i), std::to_string(i));
 	const auto image = m_root / "crowd.squashfs";
 	ASSERT_TRUE(writeImage(image));
 	const auto out = m_root / "out";
 	std::string error;
 	ASSERT_TRUE(extractSquashFs(image, 0, out, error)) << error;
-	EXPECT_EQ(readFile(out / "crowd" / "a_rather_long_file_name_for_entry_0000.txt"), "0");
-	EXPECT_EQ(readFile(out / "crowd" / "a_rather_long_file_name_for_entry_1999.txt"), "1999");
+	EXPECT_EQ(readText(out / "crowd" / "a_rather_long_file_name_for_entry_0000.txt"), "0");
+	EXPECT_EQ(readText(out / "crowd" / "a_rather_long_file_name_for_entry_1999.txt"), "1999");
 }
 
 TEST_F(SquashFsFixture, TheImageFollowsWhatTheStreamAlreadyHolds) {
@@ -148,7 +141,7 @@ TEST_F(SquashFsFixture, TheImageFollowsWhatTheStreamAlreadyHolds) {
 	const auto out = m_root / "out";
 	std::string error;
 	ASSERT_TRUE(extractSquashFs(image, prefix.size(), out, error)) << error;
-	EXPECT_EQ(readFile(out / "hello.txt"), "hello");
+	EXPECT_EQ(readText(out / "hello.txt"), "hello");
 	EXPECT_FALSE(extractSquashFs(image, 0, m_root / "wrong", error));
 	EXPECT_FALSE(error.empty());
 }
@@ -158,12 +151,12 @@ TEST_F(SquashFsFixture, TheImageIsReproducibleAndNamedByItsContent) {
 	const auto second = m_root / "b.squashfs";
 	ASSERT_TRUE(writeImage(first));
 	ASSERT_TRUE(writeImage(second));
-	EXPECT_EQ(readFile(first), readFile(second));
+	EXPECT_EQ(readText(first), readText(second));
 	std::string error;
 	const auto id = getSquashFsId(first, 0, error);
 	EXPECT_FALSE(id.empty()) << error;
 	EXPECT_EQ(id, getSquashFsId(second, 0, error));
-	writeFile(m_source / "hello.txt", "hellp");
+	writeText(m_source / "hello.txt", "hellp");
 	const auto changed = m_root / "c.squashfs";
 	ASSERT_TRUE(writeImage(changed));
 	EXPECT_NE(id, getSquashFsId(changed, 0, error));
@@ -172,9 +165,9 @@ TEST_F(SquashFsFixture, TheImageIsReproducibleAndNamedByItsContent) {
 TEST_F(SquashFsFixture, ACorruptedImageIsRefused) {
 	const auto image = m_root / "bad.squashfs";
 	ASSERT_TRUE(writeImage(image));
-	auto content = readFile(image);
+	auto content = readText(image);
 	content[0] = 'X';
-	writeFile(image, content);
+	writeText(image, content);
 	std::string error;
 	EXPECT_FALSE(extractSquashFs(image, 0, m_root / "out", error));
 	EXPECT_FALSE(error.empty());
@@ -192,11 +185,11 @@ TEST_F(SquashFsFixture, SevenZipReadsTheImage) {
 	const auto command =
 			std::format("7z x -y -o'{}' '{}' > '{}' 2>&1", out.string(), image.string(), (m_root / "7z.log").string());
 	// NOLINTNEXTLINE(bugprone-command-processor) The test checks the image against 7-Zip.
-	ASSERT_EQ(std::system(command.c_str()), 0) << readFile(m_root / "7z.log");
-	EXPECT_EQ(readFile(out / "hello.txt"), "hello");
-	EXPECT_EQ(readFile(out / "big.bin"), makeBigContent());
-	EXPECT_EQ(readFile(out / "many" / "file_299.txt"), "299");
-	EXPECT_EQ(readFile(out / "AppRun"), "#!/bin/sh\necho app\n");
+	ASSERT_EQ(std::system(command.c_str()), 0) << readText(m_root / "7z.log");
+	EXPECT_EQ(readText(out / "hello.txt"), "hello");
+	EXPECT_EQ(readText(out / "big.bin"), makeBigContent());
+	EXPECT_EQ(readText(out / "many" / "file_299.txt"), "299");
+	EXPECT_EQ(readText(out / "AppRun"), "#!/bin/sh\necho app\n");
 }
 #endif
 
@@ -234,16 +227,16 @@ TEST_F(SquashFsFixture, ALinkLeavingTheDestinationIsRefused) {
 TEST_F(SquashFsFixture, ATruncatedOrAlteredImageFailsCleanly) {
 	const auto image = m_root / "game.squashfs";
 	ASSERT_TRUE(writeImage(image));
-	const auto content = readFile(image);
+	const auto content = readText(image);
 	const auto broken = m_root / "broken.squashfs";
 	std::string error;
-	writeFile(broken, content.substr(0, content.size() / 2));
+	writeText(broken, content.substr(0, content.size() / 2));
 	EXPECT_FALSE(extractSquashFs(broken, 0, m_root / "half", error));
 	// Every altered byte of the tables either extracts or fails with a reason, under the destination only.
 	for (size_t at = 96; at < content.size(); at += content.size() / 23 + 1) {
 		auto altered = content;
 		altered[at] = static_cast<char>(~altered[at]);
-		writeFile(broken, altered);
+		writeText(broken, altered);
 		error.clear();
 		const auto destination = m_root / "altered" / "out";
 		if (!extractSquashFs(broken, 0, destination, error)) {

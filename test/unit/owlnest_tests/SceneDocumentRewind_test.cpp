@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include "document/SceneDocument.h"
@@ -44,18 +45,7 @@ protected:
 	void SetUp() override {
 		NestTest::SetUp();
 		const auto demo = owl::test::getRootPath() / "engine_demo";
-		mp_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														   .frameLogFrequency = 0,
-														   .name = "rewindTest",
-														   .assetsPattern = "",
-														   .icon = "",
-														   .width = 0,
-														   .height = 0,
-														   .argCount = 0,
-														   .renderer = renderer::gpu::RenderAPI::Type::Null,
-														   .hasGui = false,
-														   .useDebugging = false,
-														   .isDummy = true});
+		mp_app = owl::test::makeDummyApp("rewindTest");
 		mp_app->addAssetDirectory({.title = "demo", .assetsPath = demo}, true);
 		auto& context = mp_app->getEngineContext();
 		context.getSettings().loadDefaults(demo / "game_settings.yml");

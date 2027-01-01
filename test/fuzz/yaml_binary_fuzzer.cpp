@@ -6,7 +6,8 @@
  * All modification must get authorization from the author.
  */
 
-#include <core/Log.h>
+#include "FuzzHarness.h"
+
 #include <core/YamlNode.h>
 
 #include <cstddef>
@@ -18,11 +19,7 @@
 extern "C" auto LLVMFuzzerTestOneInput(const uint8_t* iData, size_t iSize) -> int;
 
 extern "C" auto LLVMFuzzerTestOneInput(const uint8_t* iData, const size_t iSize) -> int {
-	static const bool s_logReady = []() -> bool {
-		owl::core::Log::init(owl::core::Log::Level::Off);
-		return true;
-	}();
-	static_cast<void>(s_logReady);
+	owl::fuzz::silenceLogOnce();
 	std::string bytes{owl::core::g_BinaryYamlMagic};
 	bytes.append(reinterpret_cast<const char*>(iData), iSize);
 	// A binary document of a pack is untrusted: any bytes are either read or refused with a YamlError.

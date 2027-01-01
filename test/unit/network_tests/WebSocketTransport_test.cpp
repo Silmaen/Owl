@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "SessionRoundTrip.h"
 #include "testHelper.h"
 
 #include <network/NetClient.h>
@@ -14,7 +15,6 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
-#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -42,42 +42,14 @@ TEST(WebSocketTransport, SessionOverLocalWebSocket) {
 	auto clientTransport = makeWebSocket();
 	if (!serverTransport || !clientTransport)
 		GTEST_SKIP() << "WebSocket server not built in";
-	const SessionConfig config{.gameId = "websocket.test",
-							   .gameVersion = 1,
-							   .maxClients = 4,
-							   .handshakeTimeout = 5.f,
-							   .reconnectGrace = 5.f,
-							   .reconnectInterval = 1.f};
+	const auto config = owl::test::roundTripConfig("websocket.test");
 	NetServer server{std::move(serverTransport), config};
 	ASSERT_TRUE(server.start(0));
 	ASSERT_NE(server.getPort(), 0);
 	NetClient client{std::move(clientTransport), config};
 	ASSERT_TRUE(client.connect("127.0.0.1", server.getPort()));
 
-	core::Timestep timestep;
-	bool serverGotMessage = false;
-	bool clientGotMessage = false;
-	const std::array<uint8_t, 3> ping{1, 2, 3};
-	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
-	while (std::chrono::steady_clock::now() < deadline && !(serverGotMessage && clientGotMessage)) {
-		timestep.update();
-		client.onUpdate(timestep);
-		for (const auto& event: client.getEvents()) {
-			if (event.kind == ClientEvent::Kind::Joined) {
-				EXPECT_TRUE(client.send(0, Delivery::Reliable, ping));
-			}
-			if (event.kind == ClientEvent::Kind::Message)
-				clientGotMessage = event.payload == std::vector<uint8_t>{4};
-		}
-		server.onUpdate(timestep);
-		for (const auto& event: server.getEvents()) {
-			if (event.kind != ServerEvent::Kind::Message)
-				continue;
-			serverGotMessage = event.payload == std::vector<uint8_t>{1, 2, 3};
-			EXPECT_TRUE(server.send(event.client, 1, Delivery::Reliable, std::array<uint8_t, 1>{4}));
-		}
-		std::this_thread::sleep_for(std::chrono::milliseconds{1});
-	}
+	const auto [serverGotMessage, clientGotMessage] = owl::test::runRoundTrip(server, client);
 	EXPECT_TRUE(serverGotMessage);
 	EXPECT_TRUE(clientGotMessage);
 	ASSERT_TRUE(client.getClientId());

@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include "mcp/McpHeadless.h"
@@ -30,18 +31,7 @@ class McpHeadlessTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		m_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														  .frameLogFrequency = 0,
-														  .name = "mcpHeadlessTest",
-														  .assetsPattern = "",
-														  .icon = "",
-														  .width = 0,
-														  .height = 0,
-														  .argCount = 0,
-														  .renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .useDebugging = false,
-														  .isDummy = true});
+		m_app = owl::test::makeDummyApp("mcpHeadlessTest");
 		std::filesystem::remove_all(m_project);
 		std::filesystem::create_directories(m_project / "scenes");
 		const scene::SceneSerializer serializer{mkShared<scene::Scene>()};

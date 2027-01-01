@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -31,18 +32,7 @@ TEST(FontCoverage, nonExistentFontFile) {
 
 TEST(FontCoverage, glyphBoxNewline) {
 	core::Log::init(core::Log::Level::Off);
-	auto app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														 .frameLogFrequency = 0,
-														 .name = "fontTest",
-														 .assetsPattern = "",
-														 .icon = "",
-														 .width = 0,
-														 .height = 0,
-														 .argCount = 0,
-														 .renderer = renderer::gpu::RenderAPI::Type::Null,
-														 .hasGui = false,
-														 .useDebugging = false,
-														 .isDummy = true});
+	auto app = owl::test::makeDummyApp("fontTest");
 	auto& fontLibrary = app->getFontLibrary();
 	const auto myFont = fontLibrary.getDefaultFont();
 	ASSERT_NE(myFont, nullptr);
@@ -61,18 +51,7 @@ TEST(FontCoverage, glyphBoxNewline) {
 
 TEST(FontCoverage, glyphBoxTab) {
 	core::Log::init(core::Log::Level::Off);
-	auto app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														 .frameLogFrequency = 0,
-														 .name = "fontTest",
-														 .assetsPattern = "",
-														 .icon = "",
-														 .width = 0,
-														 .height = 0,
-														 .argCount = 0,
-														 .renderer = renderer::gpu::RenderAPI::Type::Null,
-														 .hasGui = false,
-														 .useDebugging = false,
-														 .isDummy = true});
+	auto app = owl::test::makeDummyApp("fontTest");
 	auto& fontLibrary = app->getFontLibrary();
 	const auto myFont = fontLibrary.getDefaultFont();
 	ASSERT_NE(myFont, nullptr);
@@ -93,18 +72,7 @@ TEST(FontCoverage, glyphBoxTab) {
 
 TEST(FontCoverage, glyphBoxStandardChars) {
 	core::Log::init(core::Log::Level::Off);
-	auto app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														 .frameLogFrequency = 0,
-														 .name = "fontTest",
-														 .assetsPattern = "",
-														 .icon = "",
-														 .width = 0,
-														 .height = 0,
-														 .argCount = 0,
-														 .renderer = renderer::gpu::RenderAPI::Type::Null,
-														 .hasGui = false,
-														 .useDebugging = false,
-														 .isDummy = true});
+	auto app = owl::test::makeDummyApp("fontTest");
 	auto& fontLibrary = app->getFontLibrary();
 	const auto myFont = fontLibrary.getDefaultFont();
 	ASSERT_NE(myFont, nullptr);
@@ -123,18 +91,7 @@ TEST(FontCoverage, glyphBoxStandardChars) {
 
 TEST(FontCoverage, getAdvanceMultipleChars) {
 	core::Log::init(core::Log::Level::Off);
-	auto app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														 .frameLogFrequency = 0,
-														 .name = "fontTest",
-														 .assetsPattern = "",
-														 .icon = "",
-														 .width = 0,
-														 .height = 0,
-														 .argCount = 0,
-														 .renderer = renderer::gpu::RenderAPI::Type::Null,
-														 .hasGui = false,
-														 .useDebugging = false,
-														 .isDummy = true});
+	auto app = owl::test::makeDummyApp("fontTest");
 	auto& fontLibrary = app->getFontLibrary();
 	const auto myFont = fontLibrary.getDefaultFont();
 	ASSERT_NE(myFont, nullptr);

@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <core/YamlEmitter.h>
@@ -16,20 +17,15 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <string>
 #include <vector>
+
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::data::assets::pack;
 
 namespace {
-
-void writeFile(const std::filesystem::path& iPath, const std::string& iContent) {
-	std::filesystem::create_directories(iPath.parent_path());
-	std::ofstream out(iPath, std::ios::binary);
-	out << iContent;
-}
 
 auto makeReport() -> ExportReport {
 	ExportReport report;
@@ -73,12 +69,12 @@ TEST(ExportReport, ClassifyExportFile) {
 TEST(ExportReport, MeasureExportSizes) {
 	const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
 	const auto dir = std::filesystem::temp_directory_path() / std::format("owl_export_report_{}", stamp);
-	writeFile(dir / "Game.owlpack", "PACK!");
-	writeFile(dir / "mods" / "a.owlmod", "MOD");
-	writeFile(dir / "Game", "EXE");
-	writeFile(dir / "libx.so", "LIB");
-	writeFile(dir / "runner.yml", "RunnerConfig: {}\n");
-	writeFile(dir / "data" / "Game", "NOT-THE-EXE");
+	writeText(dir / "Game.owlpack", "PACK!");
+	writeText(dir / "mods" / "a.owlmod", "MOD");
+	writeText(dir / "Game", "EXE");
+	writeText(dir / "libx.so", "LIB");
+	writeText(dir / "runner.yml", "RunnerConfig: {}\n");
+	writeText(dir / "data" / "Game", "NOT-THE-EXE");
 	const auto sizes = measureExportSizes(dir, dir / "Game");
 	EXPECT_EQ(sizes.pack, 8u);
 	EXPECT_EQ(sizes.runner, 3u);

@@ -6,6 +6,8 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
+#include "HudKit.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -28,6 +30,7 @@
 #include <string>
 
 using namespace owl;
+using namespace owl::test::hud;
 using scene::component::Canvas;
 using scene::component::UiRect;
 
@@ -38,14 +41,6 @@ protected:
 	void SetUp() override { core::Log::init(core::Log::Level::Off); }
 	void TearDown() override { core::Log::invalidate(); }
 };
-
-auto makeCanvas(scene::Scene& ioScene, const Canvas::ScaleMode iMode, const int32_t iSortOrder = 0) -> scene::Entity {
-	auto canvas = ioScene.createEntity("Canvas");
-	auto& component = canvas.addComponent<Canvas>();
-	component.scaleMode = iMode;
-	component.sortOrder = iSortOrder;
-	return canvas;
-}
 
 auto makeWidget(scene::Scene& ioScene, const scene::Entity& iParent, const UiRect::Anchor iAnchor,
 				const math::vec2& iPivot, const math::vec2& iSize, const math::vec2& iOffset) -> scene::Entity {
@@ -183,18 +178,7 @@ class HudPassTest : public testing::Test {
 protected:
 	static void SetUpTestSuite() {
 		core::Log::init(core::Log::Level::Off);
-		s_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														  .frameLogFrequency = 0,
-														  .name = "hudPass",
-														  .assetsPattern = "",
-														  .icon = "",
-														  .width = 0,
-														  .height = 0,
-														  .argCount = 0,
-														  .renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .useDebugging = false,
-														  .isDummy = true});
+		s_app = test::makeDummyApp("hudPass");
 	}
 
 	static void TearDownTestSuite() {

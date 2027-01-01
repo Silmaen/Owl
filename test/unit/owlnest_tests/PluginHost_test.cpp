@@ -7,6 +7,7 @@
  */
 
 #include "session/PluginHost.h"
+#include "DummyApp.h"
 #include "UndoManager.h"
 #include "commands/CommandJournal.h"
 #include "commands/CommandRegistry.h"
@@ -109,10 +110,7 @@ class PluginHostTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		m_app = mkShared<app::Application>(app::AppParams{.name = "plugin host",
-														  .renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .isDummy = true});
+		m_app = owl::test::makeDummyApp("plugin host");
 		m_root = std::filesystem::temp_directory_path() / "owl_plugin_host";
 		std::filesystem::remove_all(m_root);
 		std::filesystem::create_directories(m_root);

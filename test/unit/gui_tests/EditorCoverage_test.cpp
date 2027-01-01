@@ -12,27 +12,21 @@
 // with no widget fails it, naming the field, until a widget is added (or, for a field that has no business in an
 // inspector, it is listed below with the reason).
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <regex>
 #include <set>
-#include <sstream>
 #include <string>
 #include <vector>
 
-namespace {
+using owl::test::readText;
 
-auto readFile(const std::filesystem::path& iPath) -> std::string {
-	const std::ifstream file{iPath, std::ios::binary};
-	std::ostringstream text;
-	text << file.rdbuf();
-	return text.str();
-}
+namespace {
 
 auto sourceRoot() -> std::filesystem::path { return owl::test::getRootPath() / "source" / "owl"; }
 
@@ -144,7 +138,7 @@ TEST(EditorCoverage, EveryAuthoredFieldOfAComponentHasAWidgetInItsInspector) {
 	std::string render;
 	for (const auto& entry: std::filesystem::directory_iterator{sourceRoot() / "private" / "gui" / "component"})
 		if (entry.path().extension() == ".cpp")
-			render += readFile(entry.path());
+			render += readText(entry.path());
 	ASSERT_FALSE(render.empty());
 	std::vector<std::string> missing;
 	size_t checked = 0;
@@ -152,7 +146,7 @@ TEST(EditorCoverage, EveryAuthoredFieldOfAComponentHasAWidgetInItsInspector) {
 		const auto name = entry.path().stem().string();
 		if (name == "components" || name == "ID" || name == "Tag" || name == "Hierarchy")
 			continue;
-		const auto header = readFile(entry.path());
+		const auto header = readText(entry.path());
 		const auto fields = fieldsOf(header, name);
 		const auto drawn = fieldsDrawn(render, name);
 		if (g_noInspector.contains(name))
@@ -173,7 +167,7 @@ TEST(EditorCoverage, EveryAuthoredFieldOfAComponentHasAWidgetInItsInspector) {
 
 TEST(EditorCoverage, EveryKeyARenderLayerReadsHasAFieldInTheSceneSettingsOverrides) {
 	const auto settings =
-			readFile(owl::test::getRootPath() / "source" / "owlnest" / "sources" / "panel" / "SceneSettings.cpp");
+			readText(owl::test::getRootPath() / "source" / "owlnest" / "sources" / "panel" / "SceneSettings.cpp");
 	ASSERT_FALSE(settings.empty());
 	std::vector<std::string> missing;
 	size_t checked = 0;
@@ -181,7 +175,7 @@ TEST(EditorCoverage, EveryKeyARenderLayerReadsHasAFieldInTheSceneSettingsOverrid
 		const auto file = entry.path().filename().string();
 		if (!file.starts_with("Renderer") || !file.ends_with("Layer.cpp"))
 			continue;
-		const auto code = readFile(entry.path());
+		const auto code = readText(entry.path());
 		const auto start = code.find("::applyConfig(");
 		if (start == std::string::npos)
 			continue;

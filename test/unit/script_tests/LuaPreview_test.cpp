@@ -6,12 +6,11 @@
  * All modification must get authorization from the author.
  */
 
+#include "HeadlessApp.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
-#include <core/Log.h>
-#include <renderer/gpu/RenderAPI.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/ScenePreview.h>
@@ -28,31 +27,17 @@ using namespace owl;
 
 namespace {
 
-class LuaPreviewTest : public testing::Test {
+class LuaPreviewTest : public HeadlessAppTest {
 protected:
 	void SetUp() override {
-		core::Log::init(core::Log::Level::Off);
-		mp_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														   .frameLogFrequency = 0,
-														   .name = "LuaPreview",
-														   .assetsPattern = "",
-														   .icon = "",
-														   .width = 0,
-														   .height = 0,
-														   .argCount = 0,
-														   .renderer = renderer::gpu::RenderAPI::Type::Null,
-														   .hasGui = false,
-														   .useDebugging = false,
-														   .isDummy = true});
+		HeadlessAppTest::SetUp();
 		m_scene = mkShared<scene::Scene>();
 		m_scene->setEngineContext(&app::Application::get().getEngineContext());
 	}
 
 	void TearDown() override {
 		m_scene.reset();
-		app::Application::invalidate();
-		mp_app.reset();
-		core::Log::invalidate();
+		HeadlessAppTest::TearDown();
 	}
 
 	void run(const std::string& iSource) const {
@@ -68,7 +53,6 @@ protected:
 		return value && std::get<bool>(*value);
 	}
 
-	shared<app::Application> mp_app;
 	shared<scene::Scene> m_scene;
 };
 

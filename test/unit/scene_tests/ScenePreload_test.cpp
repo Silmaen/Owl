@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -56,18 +57,7 @@ protected:
 		planet.heightResolution = 64;
 		planet.seed = 7;
 		ASSERT_TRUE(SceneSerializer(level).serialize(m_dir / "scenes" / "next.owl"));
-		mp_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														   .frameLogFrequency = 0,
-														   .name = "scenePreload",
-														   .assetsPattern = "",
-														   .icon = "",
-														   .width = 0,
-														   .height = 0,
-														   .argCount = 0,
-														   .renderer = renderer::gpu::RenderAPI::Type::Null,
-														   .hasGui = false,
-														   .useDebugging = false,
-														   .isDummy = true});
+		mp_app = test::makeDummyApp("scenePreload");
 		mp_app->addAssetDirectory({.title = "levels", .assetsPath = m_dir});
 	}
 

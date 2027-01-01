@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <renderer/Renderer.h>
@@ -52,19 +53,7 @@ TEST(SceneComponent, name) {
 
 TEST(SceneComponent, TextSerializeDeserializeRoundTrip) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	auto app = owl::mkShared<owl::app::Application>(
-			owl::app::AppParams{.args = nullptr,
-								.frameLogFrequency = 0,
-								.name = "textRoundTrip",
-								.assetsPattern = "",
-								.icon = "",
-								.width = 0,
-								.height = 0,
-								.argCount = 0,
-								.renderer = owl::renderer::gpu::RenderAPI::Type::Null,
-								.hasGui = false,
-								.useDebugging = false,
-								.isDummy = true});
+	auto app = owl::test::makeDummyApp("textRoundTrip");
 	const auto sc = owl::mkShared<owl::scene::Scene>();
 	auto ent = sc->createEntityWithUUID(100, "TextEntity");
 	auto& text = ent.addOrReplaceComponent<owl::scene::component::Text>();
@@ -102,19 +91,7 @@ TEST(SceneComponent, TextSerializeDeserializeRoundTrip) {
 
 TEST(SceneComponent, TextSerializeWithFont) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	auto app = owl::mkShared<owl::app::Application>(
-			owl::app::AppParams{.args = nullptr,
-								.frameLogFrequency = 0,
-								.name = "fontTextTest",
-								.assetsPattern = "",
-								.icon = "",
-								.width = 0,
-								.height = 0,
-								.argCount = 0,
-								.renderer = owl::renderer::gpu::RenderAPI::Type::Null,
-								.hasGui = false,
-								.useDebugging = false,
-								.isDummy = true});
+	auto app = owl::test::makeDummyApp("fontTextTest");
 
 	auto& fontLibrary = app->getFontLibrary();
 	const auto defaultFont = fontLibrary.getDefaultFont();
@@ -154,19 +131,7 @@ TEST(SceneComponent, TextSerializeWithFont) {
 
 TEST(SceneComponent, TextEmptyString) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	auto app = owl::mkShared<owl::app::Application>(
-			owl::app::AppParams{.args = nullptr,
-								.frameLogFrequency = 0,
-								.name = "textEmpty",
-								.assetsPattern = "",
-								.icon = "",
-								.width = 0,
-								.height = 0,
-								.argCount = 0,
-								.renderer = owl::renderer::gpu::RenderAPI::Type::Null,
-								.hasGui = false,
-								.useDebugging = false,
-								.isDummy = true});
+	auto app = owl::test::makeDummyApp("textEmpty");
 	const auto sc = owl::mkShared<owl::scene::Scene>();
 	auto ent = sc->createEntityWithUUID(102, "EmptyTextEntity");
 	auto& text = ent.addOrReplaceComponent<owl::scene::component::Text>();
@@ -199,19 +164,7 @@ TEST(SceneComponent, TextEmptyString) {
 
 namespace {
 auto makeAppForAnimRoundTrip(const char* iName) -> owl::shared<owl::app::Application> {
-	return owl::mkShared<owl::app::Application>(
-			owl::app::AppParams{.args = nullptr,
-								.frameLogFrequency = 0,
-								.name = iName,
-								.assetsPattern = "",
-								.icon = "",
-								.width = 0,
-								.height = 0,
-								.argCount = 0,
-								.renderer = owl::renderer::gpu::RenderAPI::Type::Null,
-								.hasGui = false,
-								.useDebugging = false,
-								.isDummy = true});
+	return owl::test::makeDummyApp(iName);
 }
 }// namespace
 

@@ -6,6 +6,8 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -16,22 +18,17 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
 
+using owl::test::writeText;
+
 using namespace owl;
 using namespace owl::data::assets::pack;
 
 namespace {
-
-void writeText(const std::filesystem::path& iFile, const std::string& iText) {
-	std::filesystem::create_directories(iFile.parent_path());
-	std::ofstream file(iFile, std::ios::binary);
-	file << iText;
-}
 
 auto idsOf(const ModManager& iManager) -> std::vector<std::string> {
 	std::vector<std::string> ids;
@@ -155,10 +152,7 @@ TEST_F(ModManagerFixture, unreadableChoicesAreIgnored) {
 }
 
 TEST_F(ModManagerFixture, applicationMountsTheChoices) {
-	const auto app = mkShared<app::Application>(app::AppParams{.renderer = renderer::gpu::RenderAPI::Type::Null,
-															   .hasGui = false,
-															   .useDebugging = false,
-															   .isDummy = true});
+	const auto app = owl::test::makeDummyApp("");
 	EXPECT_EQ(app->applyMods(), 0u);
 	app->getModManager().configure(m_dir / "mods", m_dir / "user" / "mods.yml");
 	ASSERT_TRUE(app->getModManager().setEnabled("beta", false));

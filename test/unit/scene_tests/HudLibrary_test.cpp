@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <app/EngineContext.h>
@@ -23,11 +24,11 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
+
+using owl::test::readText;
 
 using namespace owl;
 using scene::DocumentKind;
@@ -72,16 +73,11 @@ protected:
 	std::filesystem::path m_dir;
 };
 
-auto slurp(const std::string& iPath) -> std::string {
-	const std::ifstream in(iPath, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in.rdbuf()), std::istreambuf_iterator<char>()};
-}
-
 }// namespace
 
 TEST_F(HudLibraryTest, hudFileHasItsOwnRootKeyAndFormat) {
 	const auto path = writeHud();
-	const auto text = slurp(path);
+	const auto text = readText(path);
 	EXPECT_TRUE(text.contains("Hud: untitled"));
 	EXPECT_FALSE(text.contains("Scene:"));
 	EXPECT_TRUE(text.contains(std::string{core::g_FormatVersionKey}));
@@ -121,7 +117,7 @@ TEST_F(HudLibraryTest, aSceneIsNotAHudAndAHudIsNotAScene) {
 
 TEST_F(HudLibraryTest, aNewerHudFormatIsRefused) {
 	const auto path = writeHud();
-	auto text = slurp(path);
+	auto text = readText(path);
 	const auto key = std::string{core::g_FormatVersionKey} + ": 1";
 	const auto at = text.find(key);
 	ASSERT_NE(at, std::string::npos);

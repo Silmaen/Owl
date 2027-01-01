@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include "GamePackager.h"
@@ -16,12 +17,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+using owl::test::readBytes;
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::nest;
@@ -39,16 +41,6 @@ auto u32(const std::vector<uint8_t>& iData, const size_t iOffset) -> uint32_t {
 
 auto contains(const std::vector<uint8_t>& iData, const std::string_view iText) -> bool {
 	return std::ranges::search(iData, iText).begin() != iData.end();
-}
-
-auto readFile(const std::filesystem::path& iFile) -> std::vector<uint8_t> {
-	std::ifstream in(iFile, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
-void writeFile(const std::filesystem::path& iFile, const std::string_view iContent) {
-	std::filesystem::create_directories(iFile.parent_path());
-	std::ofstream{iFile, std::ios::binary} << iContent;
 }
 
 // Central directory entries of a zip: name and local header offset.
@@ -84,12 +76,12 @@ protected:
 	void SetUp() override {
 		m_root = std::filesystem::temp_directory_path() / "owl_android_apk";
 		std::filesystem::remove_all(m_root);
-		writeFile(m_root / "game" / "Test.owlpack", "PACK");
-		writeFile(m_root / "game" / "runner.yml", "Runner: {}");
-		writeFile(m_root / "game" / "export_report.yml", "Report: {}");
-		writeFile(m_root / "runner" / "lib" / "arm64-v8a" / "libOwlGameRunner.so", "RUNNER");
-		writeFile(m_root / "runner" / "lib" / "arm64-v8a" / "libc++_shared.so", "LIBCXX");
-		writeFile(m_root / "icon.png", "\x89PNG fake");
+		writeText(m_root / "game" / "Test.owlpack", "PACK");
+		writeText(m_root / "game" / "runner.yml", "Runner: {}");
+		writeText(m_root / "game" / "export_report.yml", "Report: {}");
+		writeText(m_root / "runner" / "lib" / "arm64-v8a" / "libOwlGameRunner.so", "RUNNER");
+		writeText(m_root / "runner" / "lib" / "arm64-v8a" / "libc++_shared.so", "LIBCXX");
+		writeText(m_root / "icon.png", "\x89PNG fake");
 	}
 
 	void TearDown() override { std::filesystem::remove_all(m_root); }
@@ -148,7 +140,7 @@ TEST_F(AndroidApkFixture, TheApkHoldsTheRunnerTheGameAndASignature) {
 	EXPECT_FALSE(key->getCertificate().empty());
 	const auto apk = m_root / "Test.apk";
 	ASSERT_TRUE(writeApk(m_root / "game", m_root / "runner", m_root / "icon.png", makeManifest(), *key, apk));
-	const auto content = readFile(apk);
+	const auto content = readBytes(apk);
 	ASSERT_GT(content.size(), 22u);
 	EXPECT_EQ(u32(content, content.size() - 22), 0x06054b50u);
 

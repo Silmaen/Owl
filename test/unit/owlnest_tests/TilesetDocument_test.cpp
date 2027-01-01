@@ -10,6 +10,7 @@
  */
 
 #include "document/TilesetDocument.h"
+#include "DummyApp.h"
 
 #include <core/Log.h>
 #include <renderer/TextureDecoder.h>
@@ -31,18 +32,7 @@ class TilesetDocumentTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		m_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														  .frameLogFrequency = 0,
-														  .name = "tilesetDocumentTest",
-														  .assetsPattern = "",
-														  .icon = "",
-														  .width = 0,
-														  .height = 0,
-														  .argCount = 0,
-														  .renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .useDebugging = false,
-														  .isDummy = true});
+		m_app = owl::test::makeDummyApp("tilesetDocumentTest");
 		m_root = std::filesystem::temp_directory_path() / "owl_tileset_document_test";
 		std::filesystem::remove_all(m_root);
 		std::filesystem::create_directories(m_root / "images");

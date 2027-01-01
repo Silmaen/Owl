@@ -8,6 +8,8 @@
 
 // Slang and SPIRV-Cross come with the render module.
 #if OWL_WITH_RENDER
+#include "DummyApp.h"
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -23,25 +25,14 @@
 #include <utility>
 #include <vector>
 
+using owl::test::writeText;
+
 using namespace owl;
 using owl::renderer::gpu::ShaderType;
 
 namespace {
 
-auto makeDummyApp(const char* iName) -> shared<app::Application> {
-	return mkShared<app::Application>(app::AppParams{.args = nullptr,
-													 .frameLogFrequency = 0,
-													 .name = iName,
-													 .assetsPattern = "",
-													 .icon = "",
-													 .width = 0,
-													 .height = 0,
-													 .argCount = 0,
-													 .renderer = renderer::gpu::RenderAPI::Type::Null,
-													 .hasGui = false,
-													 .useDebugging = false,
-													 .isDummy = true});
-}
+auto makeDummyApp(const char* iName) -> shared<app::Application> { return owl::test::makeDummyApp(iName); }
 
 /// Smallest module `checkSpirv` accepts: header, `OpMemoryModel`, a fragment `OpEntryPoint`, `iExtra` capabilities,
 /// and an `OpFunctionEnd` standing for the function.
@@ -57,10 +48,6 @@ const std::string g_computeSource = "[shader(\"compute\")]\n[numthreads(1, 1, 1)
 									"void computeMain(uint3 iId: SV_DispatchThreadID) {}\n";
 
 /// Write raw bytes to a file.
-void writeBytes(const std::filesystem::path& iFile, const std::string& iBytes) {
-	std::ofstream out(iFile, std::ios::binary | std::ios::trunc);
-	out.write(iBytes.data(), static_cast<std::streamsize>(iBytes.size()));
-}
 
 /**
  * @brief
@@ -322,7 +309,7 @@ TEST(ShaderFileUtils, CorruptCachedSpirvIsRecompiled) {
 	core::Log::init(core::Log::Level::Off);
 	auto app = makeDummyApp("shaderCorruptCache");
 	expectRecompiledAfter([](const std::filesystem::path& iFile, const std::string&) -> void {
-		writeBytes(iFile, std::string(64, '\x5a'));
+		writeText(iFile, std::string(64, '\x5a'));
 	});
 	app::Application::invalidate();
 	app.reset();
@@ -394,7 +381,7 @@ TEST(ShaderFileUtils, CorruptPrecompiledSpirvIsRecompiled) {
 	const auto file = root / renderer::utils::getPrecompiledShaderPath("owl_empty", "owl_test_recover_pre", "vulkan",
 																	   ShaderType::Compute);
 	std::filesystem::create_directories(file.parent_path());
-	writeBytes(file, std::string(10, '\x01'));
+	writeText(file, std::string(10, '\x01'));
 	renderer::utils::writeShaderHash(file, key);
 	const auto loaded =
 			renderer::utils::loadOrCompileSpirv(g_computeSource, "owl_empty", "owl_test_recover_pre",

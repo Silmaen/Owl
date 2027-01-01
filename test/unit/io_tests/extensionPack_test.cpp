@@ -6,6 +6,8 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -24,12 +26,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
+
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::data::assets::pack;
@@ -54,12 +57,6 @@ auto idsOf(const ExtensionResolution& iResolution, const std::vector<ExtensionMa
 	std::vector<std::string> ids;
 	for (const size_t index: iResolution.order) ids.push_back(iManifests[index].id);
 	return ids;
-}
-
-void writeText(const std::filesystem::path& iFile, const std::string& iText) {
-	std::filesystem::create_directories(iFile.parent_path());
-	std::ofstream file(iFile, std::ios::binary);
-	file << iText;
 }
 
 auto textOf(const std::optional<std::vector<uint8_t>>& iBytes) -> std::string {
@@ -365,10 +362,7 @@ class ExtensionAssetSource : public testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		m_app = mkShared<app::Application>(app::AppParams{.renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .useDebugging = false,
-														  .isDummy = true});
+		m_app = owl::test::makeDummyApp("");
 		m_dir = std::filesystem::temp_directory_path() / "owl_extension_asset_source_test";
 		std::filesystem::remove_all(m_dir);
 		writeText(m_dir / "mod" / "extension.yml", "OwlExtension:\n  id: mod\n");

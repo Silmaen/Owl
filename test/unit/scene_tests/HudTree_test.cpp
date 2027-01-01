@@ -6,17 +6,14 @@
  * All modification must get authorization from the author.
  */
 
+#include "HudKit.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
-#include <input/ActionFrame.h>
-#include <input/ActionMap.h>
-#include <input/InputFrame.h>
 #include <input/KeyCodes.h>
 #include <math/vectors.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
-#include <scene/UiInputSystem.h>
 #include <scene/component/components.h>
 
 #include <cstddef>
@@ -26,14 +23,13 @@
 #include <vector>
 
 using namespace owl;
+using namespace owl::test::hud;
 using scene::component::Canvas;
 using scene::component::UiList;
 using scene::component::UiRect;
 using scene::component::UiTree;
 
 namespace {
-
-constexpr math::vec2ui g_viewport{800u, 600u};
 
 class HudTreeTest : public ::testing::Test {
 protected:
@@ -43,12 +39,6 @@ protected:
 
 auto node(const std::string& iText, const int32_t iDepth, const bool iExpanded) -> UiTree::Node {
 	return UiTree::Node{.text = iText, .depth = iDepth, .expanded = iExpanded};
-}
-
-auto makeCanvas(scene::Scene& ioScene) -> scene::Entity {
-	auto canvas = ioScene.createEntity("Canvas");
-	canvas.addComponent<Canvas>().scaleMode = Canvas::ScaleMode::ConstantPixels;
-	return canvas;
 }
 
 // A tree of 200 by 300 pixels at (100, 100): row N starts at y = 100 + 30 N, a level indents by 16 pixels.
@@ -68,26 +58,7 @@ auto addTree(scene::Scene& ioScene, const scene::Entity& iParent, const std::vec
 }
 
 // Mouse samples at the point: hovered, pressed, then released, so the middle one is a click there.
-void click(scene::Scene& ioScene, const math::vec2& iPoint) {
-	scene::UiInputSystem::update(&ioScene, g_viewport, iPoint, false);
-	scene::UiInputSystem::update(&ioScene, g_viewport, iPoint, true);
-	scene::UiInputSystem::update(&ioScene, g_viewport, iPoint, false);
-}
-
 // The actions of one frame in which a key just went down.
-auto keyFrame(const input::KeyCode iKey) -> input::ActionFrame {
-	input::InputFrame frame;
-	frame.current.setKey(iKey, true);
-	input::ActionFrame actions;
-	actions.update(input::ActionMap::getDefault(), frame);
-	return actions;
-}
-
-void tap(scene::Scene& ioScene, const input::KeyCode iKey) {
-	scene::UiInputSystem::navigate(ioScene, g_viewport, keyFrame(iKey));
-	scene::UiInputSystem::navigate(ioScene, g_viewport, input::ActionFrame{});
-}
-
 }// namespace
 
 TEST(HudTree, rowsSkipTheDescendantsOfFoldedNodes) {

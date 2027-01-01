@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include "GamePackager.h"
@@ -21,11 +22,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
+
+using owl::test::readBytes;
+using owl::test::writeBytes;
 
 using namespace owl;
 using namespace owl::nest;
@@ -72,17 +74,6 @@ auto makePe() -> std::vector<uint8_t> {
 	return pe;
 }
 
-auto readFile(const std::filesystem::path& iFile) -> std::vector<uint8_t> {
-	std::ifstream in(iFile, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
-void writeFile(const std::filesystem::path& iFile, const std::vector<uint8_t>& iContent) {
-	std::filesystem::create_directories(iFile.parent_path());
-	std::ofstream out(iFile, std::ios::binary);
-	out.write(reinterpret_cast<const char*>(iContent.data()), static_cast<std::streamsize>(iContent.size()));
-}
-
 // Body of the first DER element at `iPosition`: where it starts and its length.
 auto derBody(const std::vector<uint8_t>& iData, const size_t iPosition) -> std::pair<size_t, size_t> {
 	size_t cursor = iPosition + 1;
@@ -112,7 +103,7 @@ protected:
 	void SetUp() override {
 		m_root = std::filesystem::temp_directory_path() / "owl_authenticode";
 		std::filesystem::remove_all(m_root);
-		writeFile(m_root / "game.exe", makePe());
+		writeBytes(m_root / "game.exe", makePe());
 	}
 
 	void TearDown() override { std::filesystem::remove_all(m_root); }
@@ -142,7 +133,7 @@ TEST_F(AuthenticodeFixture, TheSignatureIsAppendedAndVerifies) {
 	ASSERT_TRUE(key.has_value());
 	ASSERT_TRUE(signExecutable(m_root / "game.exe", *key).has_value());
 
-	const auto signedPe = readFile(m_root / "game.exe");
+	const auto signedPe = readBytes(m_root / "game.exe");
 	const auto offset = get32(signedPe, g_optional + 112 + 4 * 8);
 	const auto size = get32(signedPe, g_optional + 112 + 4 * 8 + 4);
 	ASSERT_GT(size, 0u);
@@ -185,7 +176,7 @@ TEST_F(AuthenticodeFixture, TheChecksumIsTheOneOfTheWholeFile) {
 	const auto key = android::SigningKey::loadOrCreateDebug(m_root / "key.p12");
 	ASSERT_TRUE(key.has_value());
 	ASSERT_TRUE(signExecutable(m_root / "game.exe", *key).has_value());
-	auto signedPe = readFile(m_root / "game.exe");
+	auto signedPe = readBytes(m_root / "game.exe");
 	const auto stored = get32(signedPe, g_optional + 64);
 	put32(signedPe, g_optional + 64, 0);
 	uint64_t sum = 0;
@@ -202,9 +193,9 @@ TEST_F(AuthenticodeFixture, SigningAgainReplacesTheSignature) {
 	const auto key = android::SigningKey::loadOrCreateDebug(m_root / "key.p12");
 	ASSERT_TRUE(key.has_value());
 	ASSERT_TRUE(signExecutable(m_root / "game.exe", *key).has_value());
-	const auto first = readFile(m_root / "game.exe");
+	const auto first = readBytes(m_root / "game.exe");
 	ASSERT_TRUE(signExecutable(m_root / "game.exe", *key).has_value());
-	const auto second = readFile(m_root / "game.exe");
+	const auto second = readBytes(m_root / "game.exe");
 	EXPECT_EQ(first.size(), second.size());
 	EXPECT_EQ(getAuthenticodeDigest(first), getAuthenticodeDigest(second));
 }
@@ -212,7 +203,7 @@ TEST_F(AuthenticodeFixture, SigningAgainReplacesTheSignature) {
 TEST_F(AuthenticodeFixture, ANonExecutableIsRefused) {
 	const auto key = android::SigningKey::loadOrCreateDebug(m_root / "key.p12");
 	ASSERT_TRUE(key.has_value());
-	writeFile(m_root / "text.exe", std::vector<uint8_t>(300, 'a'));
+	writeBytes(m_root / "text.exe", std::vector<uint8_t>(300, 'a'));
 	const auto result = signExecutable(m_root / "text.exe", *key);
 	ASSERT_FALSE(result.has_value());
 	EXPECT_EQ(result.error(), AuthenticodeError::NotExecutable);
@@ -228,11 +219,11 @@ TEST_F(AuthenticodeFixture, ACustomCommandSucceedsOrFails) {
 
 TEST_F(AuthenticodeFixture, TheWindowsExportIsSignedByTheCertificateTheCommandOrNot) {
 	const auto exe = m_root / "game.exe";
-	const auto before = readFile(exe);
+	const auto before = readBytes(exe);
 	const auto none = GamePackager::signWindowsGame({}, exe);
 	ASSERT_TRUE(none.has_value());
 	EXPECT_TRUE(none->empty());
-	EXPECT_EQ(readFile(exe), before);
+	EXPECT_EQ(readBytes(exe), before);
 
 	ExportSigning signing;
 	signing.windowsCommand = "exit 0";
@@ -247,8 +238,8 @@ TEST_F(AuthenticodeFixture, TheWindowsExportIsSignedByTheCertificateTheCommandOr
 	signing.windowsPfx = (m_root / "studio.pfx").string();
 	signing.windowsPassword = "nope";
 	ASSERT_FALSE(GamePackager::signWindowsGame(signing, exe).has_value());
-	EXPECT_EQ(readFile(exe), before);
+	EXPECT_EQ(readBytes(exe), before);
 	signing.windowsPassword = "android";
 	ASSERT_TRUE(GamePackager::signWindowsGame(signing, exe).has_value());
-	EXPECT_NE(readFile(exe), before);
+	EXPECT_NE(readBytes(exe), before);
 }

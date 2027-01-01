@@ -6,6 +6,8 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include "mcp/McpHttpServer.h"
@@ -25,16 +27,16 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <functional>
 #include <future>
 #include <optional>
 #include <set>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <utility>
+
+using owl::test::readText;
 
 using namespace owl;
 using namespace owl::nest;
@@ -62,13 +64,6 @@ struct HttpReply {
 };
 
 using Request = std::function<httplib::Result(httplib::Client& ioClient)>;
-
-auto readFile(const std::filesystem::path& iFile) -> std::string {
-	const std::ifstream stream(iFile, std::ios::binary);
-	std::stringstream buffer;
-	buffer << stream.rdbuf();
-	return buffer.str();
-}
 
 auto rpc(const std::string_view iMethod, const json& iParams = nullptr, const int iId = 1) -> std::string {
 	json message{{"jsonrpc", "2.0"}, {"id", iId}, {"method", iMethod}};
@@ -98,18 +93,7 @@ class McpHttpTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		m_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														  .frameLogFrequency = 0,
-														  .name = "mcpHttpTest",
-														  .assetsPattern = "",
-														  .icon = "",
-														  .width = 0,
-														  .height = 0,
-														  .argCount = 0,
-														  .renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .useDebugging = false,
-														  .isDummy = true});
+		m_app = owl::test::makeDummyApp("mcpHttpTest");
 		m_dir = std::filesystem::temp_directory_path() /
 				std::format("owl_mcp_http_{}", generateRandomHex(4).value_or("x"));
 		std::filesystem::remove_all(m_dir);
@@ -181,7 +165,7 @@ TEST(McpToken, WritesAFileOnlyItsOwnerReads) {
 	std::filesystem::remove_all(dir);
 	const auto file = dir / "sub" / "mcp_token";
 	ASSERT_TRUE(writeTokenFile(file, "abc"));
-	EXPECT_EQ(readFile(file), "abc");
+	EXPECT_EQ(readText(file), "abc");
 #ifndef OWL_PLATFORM_WINDOWS
 	using std::filesystem::perms;
 	EXPECT_EQ(status(file).permissions() & perms::all, perms::owner_read | perms::owner_write);
@@ -193,7 +177,7 @@ TEST(McpToken, WritesAFileOnlyItsOwnerReads) {
 #ifndef OWL_PLATFORM_WINDOWS
 	EXPECT_EQ(status(file).permissions() & perms::all, perms::owner_read | perms::owner_write);
 #endif
-	EXPECT_EQ(readFile(file), "defg");
+	EXPECT_EQ(readText(file), "defg");
 	removeTokenFile(file);
 	EXPECT_FALSE(exists(file));
 	std::filesystem::remove_all(dir);
@@ -268,7 +252,7 @@ TEST_F(McpHttpTest, ServesARoundTripOnLoopback) {
 	EXPECT_EQ(server.getEndpoint(), std::format("http://127.0.0.1:{}/mcp", server.getPort()));
 	EXPECT_EQ(server.getStatus(), HttpStatus::Listening);
 	ASSERT_TRUE(exists(server.getTokenFile()));
-	EXPECT_EQ(readFile(server.getTokenFile()), server.getToken());
+	EXPECT_EQ(readText(server.getTokenFile()), server.getToken());
 	EXPECT_EQ(server.getToken().size(), 64u);
 
 	auto reply = post(server, rpc("initialize", {{"protocolVersion", "2025-11-25"},
@@ -497,7 +481,7 @@ TEST_F(McpHttpTest, StopsAndRestartsCleanly) {
 	ASSERT_TRUE(server.start());
 	EXPECT_EQ(server.getToken(), token);
 	EXPECT_NE(server.getHttp().getSessionId(), firstSession);
-	EXPECT_EQ(readFile(server.getTokenFile()), token);
+	EXPECT_EQ(readText(server.getTokenFile()), token);
 	EXPECT_EQ(post(server, rpc("ping")).status, 200);
 	server.stop();
 	server.stop();
@@ -512,7 +496,7 @@ TEST_F(McpHttpTest, RegeneratesTheToken) {
 	const auto oldToken = server.getToken();
 	ASSERT_TRUE(server.regenerateToken());
 	EXPECT_NE(server.getToken(), oldToken);
-	EXPECT_EQ(readFile(server.getTokenFile()), server.getToken());
+	EXPECT_EQ(readText(server.getTokenFile()), server.getToken());
 	EXPECT_EQ(post(server, rpc("ping"), oldHeaders).status, 401);
 	EXPECT_EQ(post(server, rpc("ping")).status, 200);
 }

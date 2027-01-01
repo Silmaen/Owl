@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include "document/SceneDocument.h"
@@ -29,18 +30,7 @@ protected:
 	void SetUp() override {
 		NestTest::SetUp();
 		const auto demo = owl::test::getRootPath() / "engine_demo";
-		mp_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														   .frameLogFrequency = 0,
-														   .name = "stopTest",
-														   .assetsPattern = "",
-														   .icon = "",
-														   .width = 0,
-														   .height = 0,
-														   .argCount = 0,
-														   .renderer = renderer::gpu::RenderAPI::Type::Null,
-														   .hasGui = false,
-														   .useDebugging = false,
-														   .isDummy = true});
+		mp_app = owl::test::makeDummyApp("stopTest");
 		mp_app->addAssetDirectory({.title = "demo", .assetsPath = demo}, true);
 		const auto scenePath = demo / "scenes" / "far_orbit.owl";
 		const auto loaded = mkShared<scene::Scene>();

@@ -7,6 +7,7 @@
  */
 
 #include "commands/ExtensionCommands.h"
+#include "DummyApp.h"
 #include "Project.h"
 #include "UndoManager.h"
 #include "commands/CommandRegistry.h"
@@ -51,10 +52,7 @@ class ExtensionCommandsTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		m_app = mkShared<app::Application>(app::AppParams{.name = "extension commands",
-														  .renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .isDummy = true});
+		m_app = owl::test::makeDummyApp("extension commands");
 		m_root = std::filesystem::temp_directory_path() / "owl_extension_commands";
 		std::filesystem::remove_all(m_root);
 		std::filesystem::create_directories(m_root);

@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include "SampleCatalog.h"
@@ -19,9 +20,10 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <sstream>
 #include <string>
 #include <thread>
+
+using owl::test::readText;
 
 using namespace owl;
 using namespace owl::nest;
@@ -35,13 +37,6 @@ auto makeSample(const std::string& iId) -> SampleEntry {
 }
 
 auto fileUrl(const std::filesystem::path& iFile) -> std::string { return "file://" + iFile.generic_string(); }
-
-auto readAll(const std::filesystem::path& iFile) -> std::string {
-	const std::ifstream in(iFile, std::ios::binary);
-	std::stringstream content;
-	content << in.rdbuf();
-	return content.str();
-}
 
 constexpr auto g_catalog = R"({
   "schema": 1,
@@ -202,7 +197,7 @@ TEST_F(SampleFileFixture, ADownloadedFileIsChecked) {
 				return true;
 			});
 	ASSERT_TRUE(downloaded.has_value());
-	EXPECT_EQ(readAll(destination), "THE GAME");
+	EXPECT_EQ(readText(destination), "THE GAME");
 	EXPECT_EQ(received, file.size);
 }
 
@@ -258,7 +253,7 @@ TEST_F(SampleFileFixture, TheSourcesNeverOverwriteAProject) {
 	const auto installed = installSampleSource(sample, project, {});
 	ASSERT_FALSE(installed.has_value());
 	EXPECT_EQ(installed.error(), SampleCatalogError::Destination);
-	EXPECT_EQ(readAll(project / "mine.txt"), "keep");
+	EXPECT_EQ(readText(project / "mine.txt"), "keep");
 }
 
 TEST_F(SampleFileFixture, AnArchiveWithoutAProjectIsRefused) {

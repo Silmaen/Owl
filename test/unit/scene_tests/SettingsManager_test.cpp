@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -221,18 +222,7 @@ TEST(SettingsManager, EmptyGameNameFallback) {
 namespace {
 auto makeWindowApp() -> shared<app::Application> {
 	core::Log::init(core::Log::Level::Off);
-	return mkShared<app::Application>(app::AppParams{.args = nullptr,
-													 .frameLogFrequency = 0,
-													 .name = "settingsWindow",
-													 .assetsPattern = "",
-													 .icon = "",
-													 .width = 0,
-													 .height = 0,
-													 .argCount = 0,
-													 .renderer = renderer::gpu::RenderAPI::Type::Null,
-													 .hasGui = false,
-													 .useDebugging = false,
-													 .isDummy = true});
+	return test::makeDummyApp("settingsWindow");
 }
 
 void releaseWindowApp(shared<app::Application>& ioApp) {

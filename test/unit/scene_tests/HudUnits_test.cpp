@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "HudKit.h"
 #include "testHelper.h"
 
 #include <app/EngineContext.h>
@@ -22,6 +23,7 @@
 #include <vector>
 
 using namespace owl;
+using namespace owl::test::hud;
 using scene::component::Canvas;
 using scene::component::UiRect;
 using Unit = UiRect::Unit;
@@ -34,12 +36,6 @@ protected:
 	void SetUp() override { core::Log::init(core::Log::Level::Off); }
 	void TearDown() override { core::Log::invalidate(); }
 };
-
-auto makeCanvas(scene::Scene& ioScene, const Canvas::ScaleMode iMode) -> scene::Entity {
-	auto canvas = ioScene.createEntity("Canvas");
-	canvas.addComponent<Canvas>().scaleMode = iMode;
-	return canvas;
-}
 
 // A top-left anchored, top-left pivoted widget, so its bounds read directly.
 auto makeWidget(scene::Scene& ioScene, const scene::Entity& iParent, const math::vec2& iSize, const Unit iSizeUnitX,

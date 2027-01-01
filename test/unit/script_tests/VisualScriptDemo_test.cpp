@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <script/ScriptEngine.h>
@@ -16,22 +17,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <ios>
 #include <iterator>
 #include <string>
 #include <vector>
+
+using owl::test::readText;
 
 using namespace owl;
 using namespace owl::script;
 using namespace owl::script::visual;
 
 namespace {
-
-auto readText(const std::filesystem::path& iPath) -> std::string {
-	std::ifstream file(iPath, std::ios::binary);
-	return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
 
 auto findDemoGraphs() -> std::vector<std::filesystem::path> {
 	std::vector<std::filesystem::path> graphs;

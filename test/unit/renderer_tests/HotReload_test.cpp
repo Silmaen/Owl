@@ -6,6 +6,8 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -19,9 +21,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <vector>
+
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::renderer;
@@ -53,11 +56,6 @@ auto shaderSource(const std::string& iRed) -> std::string {
 	return source;
 }
 
-void writeText(const std::filesystem::path& iPath, const std::string& iContent) {
-	std::ofstream file(iPath, std::ios::binary | std::ios::trunc);
-	file << iContent;
-}
-
 void writeImage(const std::filesystem::path& iPath, const uint32_t iSide) {
 	const std::vector<uint8_t> pixels(static_cast<size_t>(iSide) * iSide * 4, 0x80);
 	ASSERT_TRUE(writeImagePng(iPath, {iSide, iSide}, pixels));
@@ -67,18 +65,7 @@ class HotReloadTest : public testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		m_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														  .frameLogFrequency = 0,
-														  .name = "hotReloadTest",
-														  .assetsPattern = "",
-														  .icon = "",
-														  .width = 0,
-														  .height = 0,
-														  .argCount = 0,
-														  .renderer = gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .useDebugging = false,
-														  .isDummy = true});
+		m_app = owl::test::makeDummyApp("hotReloadTest");
 		m_dir = std::filesystem::temp_directory_path() / "owl_hotreload_test";
 		std::filesystem::remove_all(m_dir);
 		std::filesystem::create_directories(m_dir / "shaders" / "hot");

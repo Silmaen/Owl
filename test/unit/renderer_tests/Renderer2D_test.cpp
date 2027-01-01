@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -253,8 +254,7 @@ TEST(Renderer2D, instancedLineBatch) {
 
 TEST(Renderer2D, fakeTextScene) {
 	Log::init(owl::core::Log::Level::Off);
-	auto app = owl::mkShared<Application>(
-			AppParams{.renderer = RenderAPI::Type::Null, .hasGui = false, .useDebugging = false, .isDummy = true});
+	auto app = owl::test::makeDummyApp("");
 	const auto font = app->getFontLibrary().getDefaultFont();
 
 	owl::renderer::Renderer renderer{RenderAPI::Type::Null};
@@ -281,8 +281,7 @@ TEST(Renderer2D, fakeTextScene) {
 
 TEST(Renderer2D, utf8TextBeyondLatin1StaysOneDrawCall) {
 	Log::init(owl::core::Log::Level::Off);
-	auto app = owl::mkShared<Application>(
-			AppParams{.renderer = RenderAPI::Type::Null, .hasGui = false, .useDebugging = false, .isDummy = true});
+	auto app = owl::test::makeDummyApp("");
 	const auto font = app->getFontLibrary().getDefaultFont();
 	ASSERT_NE(font, nullptr);
 
@@ -309,8 +308,7 @@ TEST(Renderer2D, utf8TextBeyondLatin1StaysOneDrawCall) {
 
 TEST(Renderer2D, laidOutTextStaysOneDrawCall) {
 	Log::init(owl::core::Log::Level::Off);
-	auto app = owl::mkShared<Application>(
-			AppParams{.renderer = RenderAPI::Type::Null, .hasGui = false, .useDebugging = false, .isDummy = true});
+	auto app = owl::test::makeDummyApp("");
 	const auto font = app->getFontLibrary().getDefaultFont();
 	ASSERT_NE(font, nullptr);
 
@@ -342,8 +340,7 @@ TEST(Renderer2D, laidOutTextStaysOneDrawCall) {
 
 TEST(Renderer2D, cachedTextFollowsItsTextAndLayout) {
 	Log::init(owl::core::Log::Level::Off);
-	auto app = owl::mkShared<Application>(
-			AppParams{.renderer = RenderAPI::Type::Null, .hasGui = false, .useDebugging = false, .isDummy = true});
+	auto app = owl::test::makeDummyApp("");
 	const auto font = app->getFontLibrary().getDefaultFont();
 	ASSERT_NE(font, nullptr);
 

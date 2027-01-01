@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include "core/YamlEmitter.h"
@@ -35,19 +36,7 @@ TEST(RendererTagComponent, addAndAccess) {
 
 TEST(RendererTagComponent, serializeRoundTrip) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	auto app = owl::mkShared<owl::app::Application>(
-			owl::app::AppParams{.args = nullptr,
-								.frameLogFrequency = 0,
-								.name = "rendererTagRoundTrip",
-								.assetsPattern = "",
-								.icon = "",
-								.width = 0,
-								.height = 0,
-								.argCount = 0,
-								.renderer = owl::renderer::gpu::RenderAPI::Type::Null,
-								.hasGui = false,
-								.useDebugging = false,
-								.isDummy = true});
+	auto app = owl::test::makeDummyApp("rendererTagRoundTrip");
 
 	const auto sc = owl::mkShared<owl::scene::Scene>();
 	auto entity = sc->createEntityWithUUID(101, "TaggedEntity");
@@ -76,19 +65,7 @@ TEST(RendererTagComponent, serializeRoundTrip) {
 
 TEST(RendererTagComponent, sceneEnabledRenderersRoundTrip) {
 	owl::core::Log::init(owl::core::Log::Level::Off);
-	auto app = owl::mkShared<owl::app::Application>(
-			owl::app::AppParams{.args = nullptr,
-								.frameLogFrequency = 0,
-								.name = "enabledRenderersRoundTrip",
-								.assetsPattern = "",
-								.icon = "",
-								.width = 0,
-								.height = 0,
-								.argCount = 0,
-								.renderer = owl::renderer::gpu::RenderAPI::Type::Null,
-								.hasGui = false,
-								.useDebugging = false,
-								.isDummy = true});
+	auto app = owl::test::makeDummyApp("enabledRenderersRoundTrip");
 
 	const auto sc = owl::mkShared<owl::scene::Scene>();
 	auto& enabled = sc->getEnabledRenderers();

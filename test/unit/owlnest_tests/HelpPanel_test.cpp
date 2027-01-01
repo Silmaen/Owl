@@ -7,6 +7,7 @@
  */
 
 #include "panel/HelpPanel.h"
+#include "TextFiles.h"
 #include "document/codeEditor/MarkdownDocument.h"
 #include "nestTestHelper.h"
 #include "testHelper.h"
@@ -18,11 +19,12 @@
 #include <fstream>
 #include <map>
 #include <set>
-#include <sstream>
 #include <string>
 #include <type_traits>
 #include <variant>
 #include <vector>
+
+using owl::test::readText;
 
 using namespace owl;
 using namespace owl::nest::test;
@@ -30,13 +32,6 @@ using namespace owl::nest::test;
 using HelpPanelTest = NestTest;
 
 namespace {
-
-auto readText(const std::filesystem::path& iPath) -> std::string {
-	const std::ifstream stream(iPath, std::ios::binary);
-	std::stringstream buffer;
-	buffer << stream.rdbuf();
-	return buffer.str();
-}
 
 void writeIndex(const std::filesystem::path& iHelpDir) {
 	std::filesystem::create_directories(iHelpDir);

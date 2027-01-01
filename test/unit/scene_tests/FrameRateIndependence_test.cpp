@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "LuaSceneKit.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -17,7 +18,6 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 using namespace owl;
@@ -42,10 +42,7 @@ protected:
 	}
 
 	[[nodiscard]] auto writeScript(const std::string& iName, const std::string& iCode) const -> std::string {
-		const auto path = m_dir / iName;
-		std::ofstream file(path);
-		file << iCode;
-		return path.string();
+		return owl::test::lua::writeScript(m_dir, iName, iCode);
 	}
 
 	std::filesystem::path m_dir;

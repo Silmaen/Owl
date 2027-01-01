@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include "packaging/GameArchive.h"
@@ -21,25 +22,16 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <string_view>
+
+using owl::test::readText;
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::nest;
 
 namespace {
-
-void writeFile(const std::filesystem::path& iFile, const std::string_view iContent) {
-	std::filesystem::create_directories(iFile.parent_path());
-	std::ofstream{iFile, std::ios::binary} << iContent;
-}
-
-auto readFile(const std::filesystem::path& iFile) -> std::string {
-	std::ifstream in(iFile, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
 
 // A tar header block of a raw entry: the reader sees exactly the fields a hostile archive sets.
 auto rawHeader(const std::string_view iName, const char iType, const uint64_t iSize, const std::string_view iLink = {})
@@ -79,10 +71,10 @@ protected:
 		m_root = std::filesystem::temp_directory_path() / "owl_targz";
 		std::filesystem::remove_all(m_root);
 		m_game = m_root / "My Game";
-		writeFile(m_game / "My Game.owlpack", "PACKDATA");
-		writeFile(m_game / "runner.yml", "Runner: {}");
-		writeFile(m_game / "mods" / "demo.owlmod", "MODDATA");
-		writeFile(m_game / "launch.sh", "#!/bin/sh\n");
+		writeText(m_game / "My Game.owlpack", "PACKDATA");
+		writeText(m_game / "runner.yml", "Runner: {}");
+		writeText(m_game / "mods" / "demo.owlmod", "MODDATA");
+		writeText(m_game / "launch.sh", "#!/bin/sh\n");
 		std::filesystem::permissions(m_game / "launch.sh", std::filesystem::perms::owner_exec,
 									 std::filesystem::perm_options::add);
 	}
@@ -106,10 +98,10 @@ TEST_F(TarGzFixture, AFolderRoundTripsThroughTarGz) {
 	// The archive holds a single top-level directory named after the folder.
 	const auto top = out / "My Game";
 	EXPECT_TRUE(std::filesystem::is_directory(top));
-	EXPECT_EQ(readFile(top / "My Game.owlpack"), "PACKDATA");
-	EXPECT_EQ(readFile(top / "runner.yml"), "Runner: {}");
-	EXPECT_EQ(readFile(top / "mods" / "demo.owlmod"), "MODDATA");
-	EXPECT_EQ(readFile(top / "launch.sh"), "#!/bin/sh\n");
+	EXPECT_EQ(readText(top / "My Game.owlpack"), "PACKDATA");
+	EXPECT_EQ(readText(top / "runner.yml"), "Runner: {}");
+	EXPECT_EQ(readText(top / "mods" / "demo.owlmod"), "MODDATA");
+	EXPECT_EQ(readText(top / "launch.sh"), "#!/bin/sh\n");
 #ifndef OWL_PLATFORM_WINDOWS
 	const auto perms = std::filesystem::status(top / "launch.sh").permissions();
 	EXPECT_NE(perms & std::filesystem::perms::owner_exec, std::filesystem::perms::none);
@@ -120,7 +112,7 @@ TEST_F(TarGzFixture, AFolderRoundTripsThroughTarGz) {
 	const auto command = std::format("tar tzf '{}' > '{}'", archive.string(), listing.string());
 	// NOLINTNEXTLINE(bugprone-command-processor) The test checks the archive against GNU tar.
 	ASSERT_EQ(std::system(command.c_str()), 0);
-	EXPECT_NE(readFile(listing).find("My Game/launch.sh"), std::string::npos);
+	EXPECT_NE(readText(listing).find("My Game/launch.sh"), std::string::npos);
 #endif
 }
 
@@ -176,10 +168,10 @@ TEST_F(TarGzFixture, MalformedPaxRecordsAreIgnored) {
 		writeGz(archive, rawEntry("pax", 'x', records) + rawEntry("plain.txt", '0', "plain") + g_trailer);
 		std::filesystem::remove_all(m_root / "out");
 		ASSERT_TRUE(packaging::extractTarGz(archive, m_root / "out")) << records;
-		EXPECT_EQ(readFile(m_root / "out" / "plain.txt"), "plain") << records;
+		EXPECT_EQ(readText(m_root / "out" / "plain.txt"), "plain") << records;
 	}
 	writeGz(archive, rawEntry("pax", 'x', "19 path=long/n.txt\n") + rawEntry("short", '0', "named") + g_trailer);
 	std::filesystem::remove_all(m_root / "out");
 	ASSERT_TRUE(packaging::extractTarGz(archive, m_root / "out"));
-	EXPECT_EQ(readFile(m_root / "out" / "long" / "n.txt"), "named");
+	EXPECT_EQ(readText(m_root / "out" / "long" / "n.txt"), "named");
 }

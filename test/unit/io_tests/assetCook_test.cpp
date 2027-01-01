@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <core/YamlNode.h>
@@ -21,6 +22,8 @@
 #include <iterator>
 #include <string>
 #include <vector>
+
+using owl::test::writeBytes;
 
 using namespace owl;
 using namespace owl::data::assets;
@@ -48,12 +51,6 @@ auto textureMeta(const TextureCompression iCompression) -> AssetMeta {
 					 .importer = Importer::Texture,
 					 .texture = {.nearest = false, .compression = iCompression, .mips = true},
 					 .mesh = {}};
-}
-
-void writeBytes(const std::filesystem::path& iFile, const std::vector<uint8_t>& iBytes) {
-	std::filesystem::create_directories(iFile.parent_path());
-	std::ofstream file(iFile, std::ios::binary);
-	file.write(reinterpret_cast<const char*>(iBytes.data()), static_cast<std::streamsize>(iBytes.size()));
 }
 
 }// namespace

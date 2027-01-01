@@ -7,6 +7,7 @@
  */
 
 #include "NullRenderer.h"
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -28,13 +29,14 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <regex>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
+
+using owl::test::readText;
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::scene;
@@ -49,23 +51,11 @@ auto withoutVersion(const std::string& iYaml) -> std::string {
 	return std::regex_replace(iYaml, std::regex{"(^|\n)[ \t]*FormatVersion: [0-9]+\n"}, "$1");
 }
 
-auto readText(const std::filesystem::path& iPath) -> std::string {
-	const std::ifstream in(iPath, std::ios::binary);
-	std::stringstream buffer;
-	buffer << in.rdbuf();
-	return buffer.str();
-}
-
 auto findByName(const Scene& iScene, const std::string& iName) -> Entity {
 	for (const auto& entity: iScene.getAllEntities())
 		if (entity.getName() == iName)
 			return entity;
 	return {};
-}
-
-void writeText(const std::filesystem::path& iPath, const std::string& iText) {
-	std::ofstream out(iPath, std::ios::binary);
-	out << iText;
 }
 
 /// Redirects the user directory (saves, settings) into the test's temporary folder.

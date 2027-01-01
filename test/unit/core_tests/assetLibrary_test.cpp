@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -43,11 +44,7 @@ void writeImage(const std::filesystem::path& iPath, const uint32_t iSide) {
 
 TEST(AssetLibrary, DummyTexture) {
 	Log::init(Log::Level::Off);
-	const AppParams params{.name = "super boby",
-						   .renderer = gpu::RenderAPI::Type::Null,
-						   .hasGui = false,
-						   .isDummy = true};
-	auto app = owl::mkShared<Application>(params);
+	auto app = owl::test::makeDummyApp("super boby");
 	{
 		const auto lists = app->getRenderer().getTextureLibrary().list();
 		EXPECT_GT(lists.size(), 0);
@@ -103,11 +100,7 @@ TEST(AssetLibrary, IsInDirectory) {
 
 TEST(AssetLibrary, ProjectSwitchReadsTheNewTextureOfTheSameName) {
 	Log::init(Log::Level::Off);
-	const AppParams params{.name = "project switch",
-						   .renderer = gpu::RenderAPI::Type::Null,
-						   .hasGui = false,
-						   .isDummy = true};
-	auto app = owl::mkShared<Application>(params);
+	auto app = owl::test::makeDummyApp("project switch");
 	const auto root = std::filesystem::temp_directory_path() / "owl_project_switch_test";
 	std::filesystem::remove_all(root);
 	const auto first = root / "first";
@@ -148,11 +141,7 @@ TEST(AssetLibrary, ProjectSwitchReadsTheNewTextureOfTheSameName) {
 
 TEST(AssetLibrary, GuidReferenceFollowsARenameAndAppliesImportSettings) {
 	Log::init(Log::Level::Off);
-	const AppParams params{.name = "guid reference",
-						   .renderer = gpu::RenderAPI::Type::Null,
-						   .hasGui = false,
-						   .isDummy = true};
-	auto app = owl::mkShared<Application>(params);
+	auto app = owl::test::makeDummyApp("guid reference");
 	const auto root = std::filesystem::temp_directory_path() / "owl_guid_reference_test";
 	std::filesystem::remove_all(root);
 	writeImage(root / "textures" / "hero.png", 2);

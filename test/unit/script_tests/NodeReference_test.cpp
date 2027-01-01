@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <scene/ai/BehaviourTree.h>
@@ -24,10 +25,11 @@
 #include <functional>
 #include <ios>
 #include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
+
+using owl::test::readText;
 
 namespace {
 
@@ -39,13 +41,6 @@ struct ReferenceFile {
 };
 
 using Row = std::array<std::string, 4>;
-
-auto readText(const std::filesystem::path& iPath) -> std::string {
-	const std::ifstream file(iPath, std::ios::binary);
-	std::ostringstream text;
-	text << file.rdbuf();
-	return text.str();
-}
 
 // Width of a cell as shown: one column per code point.
 auto widthOf(const std::string_view iText) -> size_t {

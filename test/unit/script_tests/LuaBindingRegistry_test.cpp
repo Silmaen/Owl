@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -21,22 +22,17 @@
 #include <ios>
 #include <regex>
 #include <set>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+using owl::test::readText;
+
 using namespace owl;
 using namespace owl::script;
 
 namespace {
-auto readText(const std::filesystem::path& iPath) -> std::string {
-	const std::ifstream file(iPath, std::ios::binary);
-	std::ostringstream text;
-	text << file.rdbuf();
-	return text.str();
-}
 
 auto isBound(const std::string& iTable, const std::string& iName) -> bool {
 	return std::ranges::any_of(getLuaBindings(), [&](const LuaBinding& iBinding) -> bool {

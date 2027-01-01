@@ -6,6 +6,8 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <renderer/Renderer.h>
@@ -37,7 +39,6 @@
 #include <fstream>
 #include <regex>
 #include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -47,6 +48,9 @@
 
 #ifdef OWL_PLATFORM_LINUX
 #include <sys/wait.h>
+
+using owl::test::readText;
+using owl::test::writeText;
 #endif
 
 using namespace owl;
@@ -60,19 +64,6 @@ constexpr auto g_runnerFile = "OwlGameRunner.exe";
 #else
 constexpr auto g_runnerFile = "OwlGameRunner";
 #endif
-
-void writeFile(const std::filesystem::path& iPath, const std::string& iContent) {
-	std::filesystem::create_directories(iPath.parent_path());
-	std::ofstream out(iPath, std::ios::binary);
-	out << iContent;
-}
-
-auto readFile(const std::filesystem::path& iPath) -> std::string {
-	const std::ifstream in(iPath, std::ios::binary);
-	std::stringstream buffer;
-	buffer << in.rdbuf();
-	return buffer.str();
-}
 
 auto makeTempDir(const std::string& iName) -> std::filesystem::path {
 	const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -129,18 +120,7 @@ class GameExporterFixture : public testing::Test {
 protected:
 	static void SetUpTestSuite() {
 		core::Log::init(core::Log::Level::Off);
-		s_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														  .frameLogFrequency = 0,
-														  .name = "gameExporter",
-														  .assetsPattern = "",
-														  .icon = "",
-														  .width = 0,
-														  .height = 0,
-														  .argCount = 0,
-														  .renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .useDebugging = false,
-														  .isDummy = true});
+		s_app = owl::test::makeDummyApp("gameExporter");
 	}
 
 	static void TearDownTestSuite() {
@@ -153,14 +133,14 @@ protected:
 		m_root = makeTempDir(testing::UnitTest::GetInstance()->current_test_info()->name());
 		m_project = m_root / "project";
 		m_runner = m_root / "runner";
-		writeFile(m_project / "textures" / "a.png", "PNG-A");
-		writeFile(m_project / "textures" / "b.png", "PNG-B");
-		writeFile(m_project / "logo" / "icon.png", "ICON");
-		writeFile(m_project / "game_settings.yml", "GameSettings: []\n");
-		writeFile(m_project / "input_actions.yml", "actions:\n  - {name: fire, bindings: [{key: F}]}\n");
-		writeFile(m_project / "input" / "gamecontrollerdb.txt", "# mappings\n");
-		writeFile(m_project / "tilesets" / "blocks.owltileset", "Tileset: blocks\ntexture: nam:textures/b.png\n");
-		writeFile(m_project / "scenes" / "level.owl", std::format("Scene: level\nEntities:\n"
+		writeText(m_project / "textures" / "a.png", "PNG-A");
+		writeText(m_project / "textures" / "b.png", "PNG-B");
+		writeText(m_project / "logo" / "icon.png", "ICON");
+		writeText(m_project / "game_settings.yml", "GameSettings: []\n");
+		writeText(m_project / "input_actions.yml", "actions:\n  - {name: fire, bindings: [{key: F}]}\n");
+		writeText(m_project / "input" / "gamecontrollerdb.txt", "# mappings\n");
+		writeText(m_project / "tilesets" / "blocks.owltileset", "Tileset: blocks\ntexture: nam:textures/b.png\n");
+		writeText(m_project / "scenes" / "level.owl", std::format("Scene: level\nEntities:\n"
 																  "  - Entity: 1\n"
 																  "    SpriteRenderer:\n"
 																  "      texture: pat:{}\n"
@@ -168,11 +148,11 @@ protected:
 																  "    VoxelWorld:\n"
 																  "      Tileset: tilesets/blocks.owltileset\n",
 																  (m_project / "textures" / "a.png").string()));
-		writeFile(m_runner / g_runnerFile, "RUNNER");
-		writeFile(m_runner / "libfake.so", "NEW-LIB");
+		writeText(m_runner / g_runnerFile, "RUNNER");
+		writeText(m_runner / "libfake.so", "NEW-LIB");
 		// The shader compiler of Owl Nest, next to the runner in its folder.
-		writeFile(m_runner / "libslang-compiler.so.0.2026.22", "SLANG");
-		writeFile(m_runner / "slang.dll", "SLANG");
+		writeText(m_runner / "libslang-compiler.so.0.2026.22", "SLANG");
+		writeText(m_runner / "slang.dll", "SLANG");
 		app::Application::get().addAssetDirectory({"Project: test", m_project});
 		// The engine shaders baked by the build, as Owl Nest finds them in its working directory.
 #ifdef OWL_BAKED_ASSETS_DIR
@@ -254,7 +234,7 @@ TEST_F(GameExporterFixture, TextureInsideAssetDirectorySerializesByName) {
 	ASSERT_NE(texture, nullptr);
 	EXPECT_EQ(texture->getSerializeString(), "nam:textures/a.png");
 	const auto outside = m_root / "outside.png";
-	writeFile(outside, "PNG");
+	writeText(outside, "PNG");
 	const auto other = renderer::gpu::Texture2D::create(s_app->getRenderer().getDevice(), outside);
 	ASSERT_NE(other, nullptr);
 	EXPECT_EQ(other->getSerializeString(), "pat:" + outside.string());
@@ -287,8 +267,8 @@ TEST(AssetScanner, GlobsMatchWithinAndAcrossFolders) {
 }
 
 TEST_F(GameExporterFixture, ExtraAssetsPackTheFilesTheyMatchWithTheirReferences) {
-	writeFile(m_project / "textures" / "c.png", "PNG-C");
-	writeFile(m_project / "levels" / "built_1.owl",
+	writeText(m_project / "textures" / "c.png", "PNG-C");
+	writeText(m_project / "levels" / "built_1.owl",
 			  "Scene: built\nEntities:\n  - Entity: 3\n    SpriteRenderer:\n      texture: nam:textures/c.png\n");
 	auto settings = makeSettings();
 	std::vector<AssetReference> plain;
@@ -346,8 +326,8 @@ TEST_F(GameExporterFixture, ExportBakesTheHeightMapsOfThePlanets) {
 							  "    - {id: 1, type: source.gradient, position: [0, 0], values: {direction: radial}}\n"
 							  "    - {id: 2, type: output.height, position: [200, 0]}\n"
 							  "  links:\n    - {from: 1, fromPin: Field, to: 2, toPin: Height}\n";
-	writeFile(m_project / "pcg" / "heights.owlpcg", graph);
-	writeFile(m_project / "scenes" / "level.owl",
+	writeText(m_project / "pcg" / "heights.owlpcg", graph);
+	writeText(m_project / "scenes" / "level.owl",
 			  "Scene: level\nEntities:\n"
 			  "  - Entity: 1\n"
 			  "    Planet: {graph: pcg/heights.owlpcg, seed: 4, heightResolution: 32}\n"
@@ -369,7 +349,7 @@ TEST_F(GameExporterFixture, ExportBakesTheHeightMapsOfThePlanets) {
 
 	// An edited graph bakes its own map; the map of the old graph leaves the pack.
 	const std::string edited = graph + "# edited\n";
-	writeFile(m_project / "pcg" / "heights.owlpcg", edited);
+	writeText(m_project / "pcg" / "heights.owlpcg", edited);
 	const auto second = GameExporter::exportGame(settings, {});
 	ASSERT_TRUE(second.has_value());
 	EXPECT_TRUE(readPackEntry(second->packFile, entry).empty());
@@ -382,13 +362,13 @@ TEST_F(GameExporterFixture, ExportShipsTheGameExecutableInPlaceOfTheRunner) {
 	auto settings = makeSettings();
 	settings.target = getHostExportTarget();
 	settings.gameExecutable = m_root / "game" / "my_game";
-	writeFile(settings.gameExecutable, "OWN-GAME");
-	writeFile(m_root / "game" / "libgame.so", "GAME-LIB");
-	writeFile(m_root / "game" / "libgame.dll", "GAME-DLL");
+	writeText(settings.gameExecutable, "OWN-GAME");
+	writeText(m_root / "game" / "libgame.so", "GAME-LIB");
+	writeText(m_root / "game" / "libgame.dll", "GAME-DLL");
 	const auto result = GameExporter::exportGame(settings, {});
 	ASSERT_TRUE(result.has_value());
-	EXPECT_EQ(readFile(result->executable), "OWN-GAME");
-	EXPECT_EQ(readFile(result->gameDirectory /
+	EXPECT_EQ(readText(result->executable), "OWN-GAME");
+	EXPECT_EQ(readText(result->gameDirectory /
 					   (settings.target == ExportTarget::WindowsX64 ? "libgame.dll" : "libgame.so")),
 			  settings.target == ExportTarget::WindowsX64 ? "GAME-DLL" : "GAME-LIB");
 	EXPECT_FALSE(exists(result->gameDirectory / "libfake.so"));
@@ -411,18 +391,18 @@ TEST_F(GameExporterFixture, ExportWithoutTheGameExecutableFailsAndWarns) {
 TEST_F(GameExporterFixture, ExportWritesAPlayableFolder) {
 	const auto settings = makeSettings();
 	const auto gameDir = settings.outputDirectory / "My_Game__Deluxe";
-	writeFile(gameDir / "libfake.so", "STALE-LIB");
+	writeText(gameDir / "libfake.so", "STALE-LIB");
 	const auto result = GameExporter::exportGame(settings, {});
 	ASSERT_TRUE(result.has_value());
 	EXPECT_EQ(result->gameDirectory, gameDir);
 	EXPECT_EQ(result->packFile, gameDir / "My_Game__Deluxe.owlpack");
 	EXPECT_GT(result->packBytes, 0u);
-	EXPECT_EQ(readFile(gameDir / "libfake.so"), "NEW-LIB");
+	EXPECT_EQ(readText(gameDir / "libfake.so"), "NEW-LIB");
 	// The game reads baked shaders only: Slang stays with Owl Nest.
 	EXPECT_FALSE(exists(gameDir / "libslang-compiler.so.0.2026.22"));
 	EXPECT_FALSE(exists(gameDir / "slang.dll"));
-	EXPECT_EQ(readFile(gameDir / "logo" / "icon.png"), "ICON");
-	EXPECT_EQ(readFile(result->executable), "RUNNER");
+	EXPECT_EQ(readText(gameDir / "logo" / "icon.png"), "ICON");
+	EXPECT_EQ(readText(result->executable), "RUNNER");
 #ifdef OWL_PLATFORM_LINUX
 	EXPECT_TRUE(exists(gameDir / "launch.sh"));
 	EXPECT_NE(std::filesystem::status(result->executable).permissions() & std::filesystem::perms::owner_exec,
@@ -459,18 +439,18 @@ TEST_F(GameExporterFixture, ExportWritesAPlayableFolder) {
 TEST_F(GameExporterFixture, ExportEmbedsTheExtensionPacksAsMods) {
 	auto settings = makeSettings();
 	const auto gameDir = settings.outputDirectory / "My_Game__Deluxe";
-	writeFile(m_project / "extensions" / "recolour" / "extension.yml", "OwlExtension:\n  id: recolour\n");
-	writeFile(m_project / "extensions" / "recolour" / "textures" / "a.png", "PNG-MOD");
-	writeFile(m_project / "extensions" / "recolour" / "extension.yml",
+	writeText(m_project / "extensions" / "recolour" / "extension.yml", "OwlExtension:\n  id: recolour\n");
+	writeText(m_project / "extensions" / "recolour" / "textures" / "a.png", "PNG-MOD");
+	writeText(m_project / "extensions" / "recolour" / "extension.yml",
 			  "OwlExtension:\n  id: recolour\n  kind: Script\n  editorScript: editor/recolour/main.lua\n");
-	writeFile(m_project / "extensions" / "recolour" / "editor" / "recolour" / "main.lua", "-- editor only");
-	writeFile(m_project / "extensions" / "recolour" / "scripts" / "rule.lua", "-- game rule");
-	writeFile(m_root / "extra" / "extension.yml",
+	writeText(m_project / "extensions" / "recolour" / "editor" / "recolour" / "main.lua", "-- editor only");
+	writeText(m_project / "extensions" / "recolour" / "scripts" / "rule.lua", "-- game rule");
+	writeText(m_root / "extra" / "extension.yml",
 			  "OwlExtension:\n  id: extra\n  kind: Script\n  editorScript: tools/panel.lua\n");
-	writeFile(m_root / "extra" / "tools" / "panel.lua", "-- editor only");
-	writeFile(m_root / "extra" / "scripts" / "extra.lua", "-- game rule");
+	writeText(m_root / "extra" / "tools" / "panel.lua", "-- editor only");
+	writeText(m_root / "extra" / "scripts" / "extra.lua", "-- game rule");
 	ASSERT_TRUE(writeExtensionPack(m_root / "extra", m_root / "extra.owlmod").has_value());
-	writeFile(gameDir / "mods" / "stale.owlmod", "STALE");
+	writeText(gameDir / "mods" / "stale.owlmod", "STALE");
 	settings.extensionSources = {m_project / "extensions" / "recolour", m_root / "extra.owlmod"};
 	const auto result = GameExporter::exportGame(settings, {});
 	ASSERT_TRUE(result.has_value());
@@ -560,7 +540,7 @@ TEST_F(GameExporterFixture, ExportBakesTheShadersOfTheProject) {
 	const auto engineQuad = data::assets::readAssetText("shaders/renderer2D/quad.slang");
 	if (!engineQuad || m_bakedAssets.empty())
 		GTEST_SKIP() << "No engine shaders baked by the build in the asset directories of the test.";
-	writeFile(m_project / "shaders" / "renderer2D" / "quad.slang", *engineQuad + "\n// Project variant.\n");
+	writeText(m_project / "shaders" / "renderer2D" / "quad.slang", *engineQuad + "\n// Project variant.\n");
 	auto settings = makeSettings();
 	settings.cookCacheDirectory = m_root / "cook";
 	const auto exported = GameExporter::exportGame(settings, {});
@@ -609,7 +589,7 @@ TEST_F(GameExporterFixture, ExportForAndroidBakesSpirv13) {
 	const auto engineQuad = data::assets::readAssetText("shaders/renderer2D/quad.slang");
 	if (!engineQuad || m_bakedAssets.empty())
 		GTEST_SKIP() << "No engine shaders baked by the build in the asset directories of the test.";
-	writeFile(m_project / "shaders" / "renderer2D" / "quad.slang", *engineQuad + "\n// Project variant.\n");
+	writeText(m_project / "shaders" / "renderer2D" / "quad.slang", *engineQuad + "\n// Project variant.\n");
 	auto settings = makeSettings();
 	settings.target = ExportTarget::Android;
 	settings.cookCacheDirectory = m_root / "cook";
@@ -633,15 +613,15 @@ TEST_F(GameExporterFixture, ExportForAnotherDesktopTakesItsRunner) {
 	const auto other = host == ExportTarget::WindowsX64 ? ExportTarget::LinuxX64 : ExportTarget::WindowsX64;
 	const auto otherRunner = m_root / "other_runner";
 	const bool windows = other == ExportTarget::WindowsX64;
-	writeFile(otherRunner / (windows ? "OwlGameRunner.exe" : "OwlGameRunner"), "OTHER-RUNNER");
-	writeFile(otherRunner / (windows ? "OwlEngine.dll" : "libOwlEngine.so"), "OTHER-LIB");
+	writeText(otherRunner / (windows ? "OwlGameRunner.exe" : "OwlGameRunner"), "OTHER-RUNNER");
+	writeText(otherRunner / (windows ? "OwlEngine.dll" : "libOwlEngine.so"), "OTHER-LIB");
 	auto settings = makeSettings();
 	settings.target = other;
 	settings.runnerDirectory = otherRunner;
 	const auto result = GameExporter::exportGame(settings, {});
 	ASSERT_TRUE(result.has_value());
 	EXPECT_EQ(result->executable.extension() == ".exe", windows);
-	EXPECT_EQ(readFile(result->executable), "OTHER-RUNNER");
+	EXPECT_EQ(readText(result->executable), "OTHER-RUNNER");
 	EXPECT_TRUE(exists(result->gameDirectory / (windows ? "OwlEngine.dll" : "libOwlEngine.so")));
 	EXPECT_EQ(exists(result->gameDirectory / "launch.sh"), !windows);
 	const auto infoDocument = core::YamlDocument::fromFile(result->gameDirectory / "game_info.yml");
@@ -660,9 +640,9 @@ TEST(GameExporter, HostIsTheDesktopTargetOfThisPlatform) {
 
 TEST_F(GameExporterFixture, ExportForWebWritesThePage) {
 	const auto web = m_root / "web";
-	writeFile(web / "OwlGameRunner.html", "PAGE");
-	writeFile(web / "OwlGameRunner.js", "SCRIPT");
-	writeFile(web / "OwlGameRunner.wasm", "MODULE");
+	writeText(web / "OwlGameRunner.html", "PAGE");
+	writeText(web / "OwlGameRunner.js", "SCRIPT");
+	writeText(web / "OwlGameRunner.wasm", "MODULE");
 	auto settings = makeSettings();
 	settings.target = ExportTarget::Web;
 	settings.runnerDirectory = web;
@@ -673,9 +653,9 @@ TEST_F(GameExporterFixture, ExportForWebWritesThePage) {
 	ASSERT_TRUE(result.has_value());
 	const auto& gameDir = result->gameDirectory;
 	EXPECT_EQ(result->executable, gameDir / "index.html");
-	EXPECT_EQ(readFile(gameDir / "index.html"), "PAGE");
-	EXPECT_EQ(readFile(gameDir / "OwlGameRunner.js"), "SCRIPT");
-	EXPECT_EQ(readFile(gameDir / "OwlGameRunner.wasm"), "MODULE");
+	EXPECT_EQ(readText(gameDir / "index.html"), "PAGE");
+	EXPECT_EQ(readText(gameDir / "OwlGameRunner.js"), "SCRIPT");
+	EXPECT_EQ(readText(gameDir / "OwlGameRunner.wasm"), "MODULE");
 	EXPECT_FALSE(exists(gameDir / "OwlGameRunner.html"));
 	EXPECT_FALSE(exists(gameDir / "libfake.so"));
 	EXPECT_FALSE(exists(gameDir / "launch.sh"));
@@ -713,7 +693,7 @@ TEST_F(GameExporterFixture, ExportForWebBakesWgsl) {
 	if (!engineQuad || m_bakedAssets.empty())
 		GTEST_SKIP() << "No engine shaders baked by the build in the asset directories of the test.";
 	const auto web = m_root / "web";
-	for (const auto* name: {"OwlGameRunner.html", "OwlGameRunner.js", "OwlGameRunner.wasm"}) writeFile(web / name, "");
+	for (const auto* name: {"OwlGameRunner.html", "OwlGameRunner.js", "OwlGameRunner.wasm"}) writeText(web / name, "");
 	auto settings = makeSettings();
 	settings.target = ExportTarget::Web;
 	settings.runnerDirectory = web;
@@ -749,7 +729,7 @@ TEST_F(GameExporterFixture, ExportBakesTheShadersOfTheMaterialGraphs) {
 	child.overrides = 0;
 	child.graphValues = {{"mask", "nam:textures/a.png"}};
 	ASSERT_TRUE(child.save(m_project / "materials" / "glow_red.owlmat"));
-	writeFile(m_project / "scenes" / "level.owl", "Scene: level\nEntities:\n"
+	writeText(m_project / "scenes" / "level.owl", "Scene: level\nEntities:\n"
 												  "  - Entity: 1\n"
 												  "    MeshRenderer:\n"
 												  "      materials:\n"
@@ -790,7 +770,7 @@ TEST_F(GameExporterFixture, ExportBakesTheShadersOfTheMaterialGraphs) {
 #endif
 
 TEST_F(GameExporterFixture, AnEnvironmentBringsRenderer3D) {
-	writeFile(m_project / "scenes" / "level.owl",
+	writeText(m_project / "scenes" / "level.owl",
 			  "Scene: level\nEntities:\n  - Entity: 1\n    Environment:\n      showSky: true\n");
 	const auto result = GameExporter::exportGame(makeSettings(), {});
 	ASSERT_TRUE(result.has_value());
@@ -798,11 +778,11 @@ TEST_F(GameExporterFixture, AnEnvironmentBringsRenderer3D) {
 }
 
 TEST_F(GameExporterFixture, ExportPacksTheHudsAndTheirAssets) {
-	writeFile(m_project / "huds" / "own.owlhud",
+	writeText(m_project / "huds" / "own.owlhud",
 			  "Hud: own\nEntities:\n  - Entity: 1\n    UiImage:\n      texture: nam:textures/a.png\n");
-	writeFile(m_project / "huds" / "default.owlhud",
+	writeText(m_project / "huds" / "default.owlhud",
 			  "Hud: default\nEntities:\n  - Entity: 1\n    UiImage:\n      texture: nam:textures/b.png\n");
-	writeFile(m_project / "scenes" / "level.owl", "Scene: level\nHud: huds/own.owlhud\nEntities: []\n");
+	writeText(m_project / "scenes" / "level.owl", "Scene: level\nHud: huds/own.owlhud\nEntities: []\n");
 	auto settings = makeSettings();
 	settings.defaultHud = "huds/default.owlhud";
 	std::vector<AssetReference> assets;
@@ -829,7 +809,7 @@ TEST_F(GameExporterFixture, ExportFailures) {
 	settings.firstScene = "scenes/missing";
 	EXPECT_EQ(GameExporter::exportGame(settings, {}).error(), ExportError::NoAssets);
 	settings = makeSettings();
-	writeFile(m_root / "blocker", "file");
+	writeText(m_root / "blocker", "file");
 	settings.outputDirectory = m_root / "blocker";
 	EXPECT_EQ(GameExporter::exportGame(settings, {}).error(), ExportError::OutputDirectory);
 	settings = makeSettings();
@@ -838,9 +818,9 @@ TEST_F(GameExporterFixture, ExportFailures) {
 }
 
 TEST_F(GameExporterFixture, ExportWritesItsReport) {
-	writeFile(m_project / "textures" / "unused.png", "PNG-UNUSED");
-	writeFile(m_project / "notes.txt", "not an asset");
-	writeFile(m_project / ".hidden" / "skipped.png", "PNG");
+	writeText(m_project / "textures" / "unused.png", "PNG-UNUSED");
+	writeText(m_project / "notes.txt", "not an asset");
+	writeText(m_project / ".hidden" / "skipped.png", "PNG");
 	auto settings = makeSettings();
 	settings.gamepadMappings = "input/missing.txt";
 	const auto result = GameExporter::exportGame(settings, {});
@@ -874,9 +854,9 @@ TEST_F(GameExporterFixture, ExportWritesItsReport) {
 }
 
 TEST_F(GameExporterFixture, UnusedAssetsSkipTheExcludedPaths) {
-	writeFile(m_project / "textures" / "unused.png", "PNG");
-	writeFile(m_project / "out" / "game" / "copy.png", "PNG");
-	writeFile(m_project / "unused.png.owlmeta", "Guid: x\n");
+	writeText(m_project / "textures" / "unused.png", "PNG");
+	writeText(m_project / "out" / "game" / "copy.png", "PNG");
+	writeText(m_project / "unused.png.owlmeta", "Guid: x\n");
 	const std::vector<AssetReference> used{{.packPath = "textures/a.png",
 											.diskPath = m_project / "textures" / "a.png",
 											.assetType = AssetType::Texture},
@@ -966,9 +946,9 @@ void checkProjectPlaysFromItsExportFolder(const std::filesystem::path& iBinDir, 
 									 (root / "out").string(), OWL_TEST_COOK_CACHE,
 									 distributables ? "" : " --no-archives")),
 			  0)
-			<< readFile(workDir / "export.txt");
+			<< readText(workDir / "export.txt");
 	const auto exported = exportedGameFolder(root / "out");
-	ASSERT_FALSE(exported.empty()) << readFile(workDir / "export.txt");
+	ASSERT_FALSE(exported.empty()) << readText(workDir / "export.txt");
 	const auto pack = exported / (exported.filename().string() + ".owlpack");
 	ASSERT_TRUE(exists(pack));
 
@@ -1019,8 +999,8 @@ void checkProjectPlaysFromItsExportFolder(const std::filesystem::path& iBinDir, 
 		EXPECT_TRUE(images.empty());
 		EXPECT_EQ(archiveCount, 0u);
 	} else if (exists(iBinDir / "OwlAppImageRuntime")) {
-		EXPECT_EQ(archiveCount, 1u) << readFile(workDir / "export.txt");
-		ASSERT_EQ(images.size(), 1u) << readFile(workDir / "export.txt");
+		EXPECT_EQ(archiveCount, 1u) << readText(workDir / "export.txt");
+		ASSERT_EQ(images.size(), 1u) << readText(workDir / "export.txt");
 		if (const auto image = launchableAppImage(images.front(), root); !image.empty()) {
 			const auto imageUser = root / "appimage_user";
 			const int imageExit = runCommand(std::format(
@@ -1028,11 +1008,11 @@ void checkProjectPlaysFromItsExportFolder(const std::filesystem::path& iBinDir, 
 					"> appimage.txt 2>&1",
 					workDir.string(), (root / "home").string(), (root / "cache").string(), imageUser.string(),
 					image.string()));
-			EXPECT_EQ(imageExit, 0) << readFile(workDir / "appimage.txt");
-			EXPECT_NE(readFile(imageUser / "logs" / "Owl.log")
+			EXPECT_EQ(imageExit, 0) << readText(workDir / "appimage.txt");
+			EXPECT_NE(readText(imageUser / "logs" / "Owl.log")
 							  .find(std::format("Smoke test passed on {} scene(s)", sceneCount)),
 					  std::string::npos)
-					<< readFile(workDir / "appimage.txt");
+					<< readText(workDir / "appimage.txt");
 		}
 	}
 
@@ -1049,9 +1029,9 @@ void checkProjectPlaysFromItsExportFolder(const std::filesystem::path& iBinDir, 
 	const int exitCode = runCommand(std::format(
 			"cd '{}' && env -u OWL_USER_DIR '{}' --headless --smoke-test 60 --timestep-ms 20 > runner.txt 2>&1",
 			workDir.string(), (moved / "launch.sh").string()));
-	const auto log = readFile(gameLog);
-	EXPECT_EQ(exitCode, 0) << readFile(workDir / "runner.txt");
-	EXPECT_EQ(logProblems(log), "") << readFile(workDir / "export.txt");
+	const auto log = readText(gameLog);
+	EXPECT_EQ(exitCode, 0) << readText(workDir / "runner.txt");
+	EXPECT_EQ(logProblems(log), "") << readText(workDir / "export.txt");
 	EXPECT_NE(log.find("60 frame(s) each, fixed step of 20 ms"), std::string::npos) << log;
 	EXPECT_NE(log.find(std::format("Smoke test passed on {} scene(s)", sceneCount)), std::string::npos) << log;
 
@@ -1060,8 +1040,8 @@ void checkProjectPlaysFromItsExportFolder(const std::filesystem::path& iBinDir, 
 		const int gpuExitCode =
 				runCommand(std::format("cd '{}' && env -u OWL_USER_DIR {} '{}' --smoke-test 5 > runner_gpu.txt 2>&1",
 									   workDir.string(), g_lavapipeEnvironment, (moved / "launch.sh").string()));
-		const auto gpuLog = readFile(gameLog);
-		EXPECT_EQ(gpuExitCode, 0) << readFile(workDir / "runner_gpu.txt");
+		const auto gpuLog = readText(gameLog);
+		EXPECT_EQ(gpuExitCode, 0) << readText(workDir / "runner_gpu.txt");
 		EXPECT_EQ(logProblems(gpuLog), "");
 		EXPECT_EQ(gpuLog.find("Compiling Slang shader"), std::string::npos) << "a shader was compiled at start";
 		EXPECT_NE(gpuLog.find(std::format("Smoke test passed on {} scene(s)", sceneCount)), std::string::npos)
@@ -1101,7 +1081,7 @@ TEST(GameExportCoverage, EveryDemoSceneHasAScenario) {
 	std::string scenarios;
 	for (const auto& entry: std::filesystem::directory_iterator(root / "test" / "unit" / "scenarios")) {
 		if (entry.path().extension() == ".owltest")
-			scenarios += readFile(entry.path());
+			scenarios += readText(entry.path());
 	}
 	for (const auto& entry: std::filesystem::directory_iterator(root / "engine_demo" / "scenes")) {
 		if (entry.path().extension() != ".owl")
@@ -1120,7 +1100,7 @@ TEST(GameExportCoverage, EverySampleGameHasAScenario) {
 		const auto scenes = std::format("samples/{}/scenes/", project.filename().string());
 		bool found = false;
 		for (const auto& entry: std::filesystem::directory_iterator(root / "test" / "unit" / "scenarios")) {
-			if (entry.path().extension() == ".owltest" && readFile(entry.path()).find(scenes) != std::string::npos)
+			if (entry.path().extension() == ".owltest" && readText(entry.path()).find(scenes) != std::string::npos)
 				found = true;
 		}
 		EXPECT_TRUE(found) << "no test/unit/scenarios/*.owltest plays a scene of " << project;

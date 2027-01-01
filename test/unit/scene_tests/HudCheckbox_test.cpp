@@ -6,12 +6,10 @@
  * All modification must get authorization from the author.
  */
 
+#include "HudKit.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
-#include <input/ActionFrame.h>
-#include <input/ActionMap.h>
-#include <input/InputFrame.h>
 #include <input/KeyCodes.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
@@ -21,25 +19,18 @@
 #include <string>
 
 using namespace owl;
+using namespace owl::test::hud;
 using scene::component::Canvas;
 using scene::component::UiCheckbox;
 using scene::component::UiRect;
 
 namespace {
 
-constexpr math::vec2ui g_viewport{800u, 600u};
-
 class HudCheckboxTest : public ::testing::Test {
 protected:
 	void SetUp() override { core::Log::init(core::Log::Level::Off); }
 	void TearDown() override { core::Log::invalidate(); }
 };
-
-auto makeCanvas(scene::Scene& ioScene) -> scene::Entity {
-	auto canvas = ioScene.createEntity("Canvas");
-	canvas.addComponent<Canvas>().scaleMode = Canvas::ScaleMode::ConstantPixels;
-	return canvas;
-}
 
 // A check box of 120 by 24 pixels, its top left corner at `iPosition` in the canvas.
 auto addCheckbox(scene::Scene& ioScene, const scene::Entity& iParent, const std::string& iName,
@@ -56,26 +47,7 @@ auto addCheckbox(scene::Scene& ioScene, const scene::Entity& iParent, const std:
 }
 
 // Mouse samples at the point: hovered, pressed, then released, so the middle one is a click there.
-void click(scene::Scene& ioScene, const math::vec2& iPoint) {
-	scene::UiInputSystem::update(&ioScene, g_viewport, iPoint, false);
-	scene::UiInputSystem::update(&ioScene, g_viewport, iPoint, true);
-	scene::UiInputSystem::update(&ioScene, g_viewport, iPoint, false);
-}
-
 // The actions of one frame in which a key just went down.
-auto keyFrame(const input::KeyCode iKey) -> input::ActionFrame {
-	input::InputFrame frame;
-	frame.current.setKey(iKey, true);
-	input::ActionFrame actions;
-	actions.update(input::ActionMap::getDefault(), frame);
-	return actions;
-}
-
-void tap(scene::Scene& ioScene, const input::KeyCode iKey) {
-	scene::UiInputSystem::navigate(ioScene, g_viewport, keyFrame(iKey));
-	scene::UiInputSystem::navigate(ioScene, g_viewport, input::ActionFrame{});
-}
-
 auto focusName(scene::Scene& ioScene) -> std::string {
 	const auto focus = scene::UiInputSystem::getFocus(ioScene);
 	return focus ? focus.getName() : std::string{};

@@ -7,6 +7,7 @@
  */
 
 #include "SettingsImport.h"
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -14,25 +15,15 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
+
+using owl::test::readText;
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::nest::settings_import;
 
 namespace {
-
-void writeText(const std::filesystem::path& iPath, const std::string& iText) {
-	std::filesystem::create_directories(iPath.parent_path());
-	std::ofstream out(iPath, std::ios::binary);
-	out << iText;
-}
-
-auto readText(const std::filesystem::path& iPath) -> std::string {
-	std::ifstream in(iPath, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
 
 class SettingsImportTest : public ::testing::Test {
 protected:

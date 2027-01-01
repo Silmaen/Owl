@@ -6,6 +6,8 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
+#include "HudKit.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -23,6 +25,7 @@
 #include <cstdint>
 
 using namespace owl;
+using namespace owl::test::hud;
 using scene::component::Canvas;
 using scene::component::UiLayout;
 using scene::component::UiRect;
@@ -37,12 +40,6 @@ protected:
 	void SetUp() override { core::Log::init(core::Log::Level::Off); }
 	void TearDown() override { core::Log::invalidate(); }
 };
-
-auto makeCanvas(scene::Scene& ioScene) -> scene::Entity {
-	auto canvas = ioScene.createEntity("Canvas");
-	canvas.addComponent<Canvas>().scaleMode = Canvas::ScaleMode::ConstantPixels;
-	return canvas;
-}
 
 // A widget pinned to the top-left of its parent: `iPosition` is its corner.
 auto makeWidget(scene::Scene& ioScene, const scene::Entity& iParent, const math::vec2& iPosition,
@@ -564,18 +561,7 @@ class HudWindowsPassTest : public testing::Test {
 protected:
 	static void SetUpTestSuite() {
 		core::Log::init(core::Log::Level::Off);
-		s_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														  .frameLogFrequency = 0,
-														  .name = "hudWindowsPass",
-														  .assetsPattern = "",
-														  .icon = "",
-														  .width = 0,
-														  .height = 0,
-														  .argCount = 0,
-														  .renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .useDebugging = false,
-														  .isDummy = true});
+		s_app = test::makeDummyApp("hudWindowsPass");
 	}
 
 	static void TearDownTestSuite() {

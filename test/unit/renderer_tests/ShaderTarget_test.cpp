@@ -8,6 +8,7 @@
 
 // The shader targets and the compiler hook come with the render module.
 #if OWL_WITH_RENDER
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -144,18 +145,7 @@ TEST(ShaderTarget, WithoutCompilerNothingCompiles) {
 TEST(ShaderTarget, WithoutCompilerBakedStagesStillLoad) {
 	OWL_REQUIRE_SHADER_COMPILER;
 	core::Log::init(core::Log::Level::Off);
-	auto app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														 .frameLogFrequency = 0,
-														 .name = "shaderNoCompiler",
-														 .assetsPattern = "",
-														 .icon = "",
-														 .width = 0,
-														 .height = 0,
-														 .argCount = 0,
-														 .renderer = renderer::gpu::RenderAPI::Type::Null,
-														 .hasGui = false,
-														 .useDebugging = false,
-														 .isDummy = true});
+	auto app = owl::test::makeDummyApp("shaderNoCompiler");
 	std::filesystem::remove_all(renderer::utils::getCacheDirectory("owl_test_baked", ""));
 	// Compiled once with the compiler (into the cache), then read back without it.
 	ASSERT_TRUE(renderer::utils::loadOrCompileSpirv(g_computeSource, "owl_empty", "owl_test_baked",

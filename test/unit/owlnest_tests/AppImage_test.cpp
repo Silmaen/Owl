@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include "packaging/AppImage.h"
@@ -19,22 +20,15 @@
 #include <string>
 #include <string_view>
 
+using owl::test::readText;
+using owl::test::writeText;
+
 #if defined(OWL_APPIMAGE_RUNTIME) && !defined(OWL_PLATFORM_WINDOWS)
 
 using namespace owl;
 using namespace owl::nest::packaging;
 
 namespace {
-
-void writeFile(const std::filesystem::path& iFile, const std::string_view iContent) {
-	std::filesystem::create_directories(iFile.parent_path());
-	std::ofstream{iFile, std::ios::binary} << iContent;
-}
-
-auto readFile(const std::filesystem::path& iFile) -> std::string {
-	std::ifstream in(iFile, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
 
 auto run(const std::string& iCommand) -> int {
 	// NOLINTNEXTLINE(bugprone-command-processor) The test runs the AppImage it wrote.
@@ -68,14 +62,14 @@ protected:
 		if (!std::filesystem::is_regular_file(OWL_APPIMAGE_RUNTIME))
 			GTEST_SKIP() << "The AppImage runtime is not built.";
 		m_game = m_root / "My Game";
-		writeFile(m_game / "launch.sh",
+		writeText(m_game / "launch.sh",
 				  "#!/bin/sh\n"
 				  "HERE=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\n"
 				  "{ echo \"args: $*\"; echo \"here: $HERE\"; cat \"$HERE/data.txt\"; } > \"$OWL_TEST_OUT\"\n");
-		writeFile(m_game / "data.txt", "payload\n");
-		writeFile(m_game / "gfx" / "icon.png", "\x89PNG fake icon");
-		writeFile(m_game / "runner.yml", "RunnerConfig:\n  GameName: My Game\n  Icon: gfx/icon.png\n");
-		writeFile(m_game / "game_info.yml", "GameInfo:\n  Name: My Game\n  Description: A test game\n");
+		writeText(m_game / "data.txt", "payload\n");
+		writeText(m_game / "gfx" / "icon.png", "\x89PNG fake icon");
+		writeText(m_game / "runner.yml", "RunnerConfig:\n  GameName: My Game\n  Icon: gfx/icon.png\n");
+		writeText(m_game / "game_info.yml", "GameInfo:\n  Name: My Game\n  Description: A test game\n");
 		m_runner = m_root / "runner";
 		std::filesystem::create_directories(m_runner);
 		std::filesystem::copy_file(OWL_APPIMAGE_RUNTIME, m_runner / g_appImageRuntimeName);
@@ -112,7 +106,7 @@ protected:
 
 TEST_F(AppImageFixture, TheImageIsAType2AppImageOnTheRuntime) {
 	const auto image = makeImage();
-	const auto content = readFile(image);
+	const auto content = readText(image);
 	const auto runtimeSize = std::filesystem::file_size(OWL_APPIMAGE_RUNTIME);
 	ASSERT_GT(content.size(), runtimeSize);
 	EXPECT_EQ(content.substr(0, 4), "\x7f"
@@ -125,19 +119,19 @@ TEST_F(AppImageFixture, TheImageIsAType2AppImageOnTheRuntime) {
 	ASSERT_EQ(run(std::format("'{}' --appimage-offset > '{}'", launchable(image).string(),
 							  (m_root / "offset.txt").string())),
 			  0);
-	EXPECT_EQ(std::stoull(readFile(m_root / "offset.txt")), runtimeSize);
+	EXPECT_EQ(std::stoull(readText(m_root / "offset.txt")), runtimeSize);
 }
 
 TEST_F(AppImageFixture, TheGameStartsFromTheImageWithItsArguments) {
 	const auto image = makeImage();
 	ASSERT_EQ(start(image, "one two"), 0);
-	const auto out = readFile(m_root / "out.txt");
+	const auto out = readText(m_root / "out.txt");
 	EXPECT_NE(out.find("args: one two"), std::string::npos) << out;
 	EXPECT_NE(out.find("payload"), std::string::npos) << out;
 	EXPECT_NE(out.find((m_root / "cache" / "owl-appimage").string()), std::string::npos) << out;
 	// A second start finds the game already unpacked.
 	ASSERT_EQ(start(image, "three"), 0);
-	EXPECT_NE(readFile(m_root / "out.txt").find("args: three"), std::string::npos);
+	EXPECT_NE(readText(m_root / "out.txt").find("args: three"), std::string::npos);
 	size_t unpacked = 0;
 	for (const auto& entry: std::filesystem::directory_iterator(m_root / "cache" / "owl-appimage")) {
 		EXPECT_TRUE(std::filesystem::exists(entry.path() / ".owl-unpacked"));
@@ -154,8 +148,8 @@ TEST_F(AppImageFixture, ExtractUnpacksTheGameNextToTheCaller) {
 			  0);
 	const auto root = m_root / "work" / "squashfs-root";
 	EXPECT_TRUE(std::filesystem::is_regular_file(root / "AppRun"));
-	EXPECT_EQ(readFile(root / "game" / "data.txt"), "payload\n");
-	const auto desktop = readFile(root / "My_Game.desktop");
+	EXPECT_EQ(readText(root / "game" / "data.txt"), "payload\n");
+	const auto desktop = readText(root / "My_Game.desktop");
 	EXPECT_NE(desktop.find("Name=My Game"), std::string::npos);
 	EXPECT_NE(desktop.find("Comment=A test game"), std::string::npos);
 	EXPECT_NE(desktop.find("Icon=My_Game"), std::string::npos);
@@ -181,7 +175,7 @@ TEST_F(AppImageFixture, ARunnerWithoutRuntimeIsRefused) {
 									.icon = {},
 									.runtime = m_runner / "nothing"};
 	EXPECT_FALSE(writeAppImage(m_game, settings, m_root / "x.AppImage"));
-	writeFile(m_runner / "notelf", "just text");
+	writeText(m_runner / "notelf", "just text");
 	const AppImageSettings notElf{.name = "My Game",
 								  .description = {},
 								  .architecture = "x86_64",

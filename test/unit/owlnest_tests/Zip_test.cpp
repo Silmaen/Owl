@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include "packaging/GameArchive.h"
@@ -20,26 +21,18 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <iterator>
 #include <map>
 #include <string>
 #include <string_view>
 
+using owl::test::readBytes;
+using owl::test::writeText;
+
 using namespace owl;
 using namespace owl::nest;
 
 namespace {
-
-void writeFile(const std::filesystem::path& iFile, const std::string_view iContent) {
-	std::filesystem::create_directories(iFile.parent_path());
-	std::ofstream{iFile, std::ios::binary} << iContent;
-}
-
-auto readBytes(const std::filesystem::path& iFile) -> packaging::Bytes {
-	std::ifstream in(iFile, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
 
 auto u16(const packaging::Bytes& iData, const size_t iAt) -> uint32_t {
 	return static_cast<uint32_t>(iData[iAt]) | (static_cast<uint32_t>(iData[iAt + 1]) << 8U);
@@ -90,9 +83,9 @@ protected:
 		m_root = std::filesystem::temp_directory_path() / "owl_zip";
 		std::filesystem::remove_all(m_root);
 		m_game = m_root / "My Game";
-		writeFile(m_game / "My Game.owlpack", "PACKDATA");
-		writeFile(m_game / "runner.yml", "Runner: {}");
-		writeFile(m_game / "mods" / "demo.owlmod", std::string(4096, 'm'));
+		writeText(m_game / "My Game.owlpack", "PACKDATA");
+		writeText(m_game / "runner.yml", "Runner: {}");
+		writeText(m_game / "mods" / "demo.owlmod", std::string(4096, 'm'));
 	}
 
 	void TearDown() override { std::filesystem::remove_all(m_root); }
@@ -155,7 +148,7 @@ TEST_F(ZipFixture, ALargeFileIsStreamedInChunks) {
 		state = state * 1664525U + 1013904223U;
 		content.push_back(static_cast<char>('a' + (state >> 28U)));
 	}
-	writeFile(m_game / "big.txt", content);
+	writeText(m_game / "big.txt", content);
 	const auto archive = m_root / "game.zip";
 	ASSERT_TRUE(packaging::writeZip(m_game, archive));
 	EXPECT_EQ(readZip(readBytes(archive)).at("My Game/big.txt"), content);

@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -19,18 +20,14 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <string>
+
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::scene;
 
 namespace {
-
-void writeText(const std::filesystem::path& iPath, const std::string& iContent) {
-	std::ofstream file(iPath, std::ios::binary | std::ios::trunc);
-	file << iContent;
-}
 
 auto makeDir(const std::string& iName) -> std::filesystem::path {
 	const auto dir = std::filesystem::temp_directory_path() / iName;

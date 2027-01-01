@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "LuaSceneKit.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -14,32 +15,17 @@
 #include <scene/Scene.h>
 #include <scene/component/components.h>
 
-#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <variant>
 
 using namespace owl;
+using owl::test::lua::getInt;
+using owl::test::lua::makeStep;
 using namespace owl::scene;
 
 namespace {
-
-auto makeStep() -> core::Timestep {
-	core::Timestep ts;
-	ts.forceUpdate(std::chrono::milliseconds(16));
-	return ts;
-}
-
-auto count(const Scene& iScene, const std::string& iKey) -> int64_t {
-	const auto value = iScene.getGameState().get(iKey, int64_t{0});
-	if (const auto* asInt = std::get_if<int64_t>(&value); asInt != nullptr)
-		return *asInt;
-	if (const auto* asFloat = std::get_if<float>(&value); asFloat != nullptr)
-		return static_cast<int64_t>(*asFloat);
-	return -1;
-}
 
 constexpr auto g_Counter = R"(
 function on_trigger_enter(other_id)
@@ -73,14 +59,14 @@ TEST(TriggerSensor, AFallingBodyEntersAndLeavesTheSensorOnce) {
 	EXPECT_FALSE(physics::PhysicCommand::hasTriggerSensor(scn, player));
 	bool touched = false;
 	for (int frame = 0; frame < 180; ++frame) {
-		scn.onUpdateRuntime(makeStep(), false);
+		scn.onUpdateRuntime(makeStep(16), false);
 		touched = touched || physics::PhysicCommand::isTouching(scn, zone, player);
 	}
 	EXPECT_TRUE(touched);
 	EXPECT_FALSE(physics::PhysicCommand::isTouching(scn, zone, player));
 	// The trigger reports the pair once each way; the sensor's own contact adds no event.
-	EXPECT_EQ(count(scn, "enter"), 1);
-	EXPECT_EQ(count(scn, "exit"), 1);
+	EXPECT_EQ(getInt(scn, "enter"), 1);
+	EXPECT_EQ(getInt(scn, "exit"), 1);
 	scn.onEndRuntime();
 	std::filesystem::remove(script);
 	core::Log::invalidate();
@@ -98,7 +84,7 @@ TEST(TriggerSensor, APlayerWithoutBodyKeepsTheBoxTest) {
 	zone.addComponent<component::Trigger>().trigger.type = SceneTrigger::TriggerType::LuaCallback;
 	scn.onStartRuntime();
 	EXPECT_FALSE(physics::PhysicCommand::hasTriggerSensor(scn, zone));
-	scn.onUpdateRuntime(makeStep(), false);
+	scn.onUpdateRuntime(makeStep(16), false);
 	EXPECT_TRUE(zone.getComponent<component::Trigger>().trigger.wasOverlapping());
 	scn.onEndRuntime();
 	core::Log::invalidate();

@@ -8,6 +8,7 @@
 
 #include "ProjectUpgrade.h"
 #include "Project.h"
+#include "TextFiles.h"
 #include "commands/CommandRegistry.h"
 #include "testHelper.h"
 
@@ -21,32 +22,20 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <iterator>
 #include <regex>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <tuple>
 #include <vector>
 
+using owl::test::readText;
+using owl::test::writeText;
+
 using namespace owl;
 using namespace owl::nest;
 
 namespace {
-
-auto readText(const std::filesystem::path& iPath) -> std::string {
-	const std::ifstream in(iPath, std::ios::binary);
-	std::stringstream buffer;
-	buffer << in.rdbuf();
-	return buffer.str();
-}
-
-void writeText(const std::filesystem::path& iPath, const std::string& iText) {
-	std::filesystem::create_directories(iPath.parent_path());
-	std::ofstream out(iPath, std::ios::binary);
-	out << iText;
-}
 
 auto withVersion(const std::string& iYaml, const std::string& iVersion) -> std::string {
 	return std::regex_replace(iYaml, std::regex{"FormatVersion: [0-9]+"}, "FormatVersion: " + iVersion);

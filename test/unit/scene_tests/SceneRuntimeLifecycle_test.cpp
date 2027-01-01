@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "LuaSceneKit.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -16,14 +17,14 @@
 #include <scene/SceneBody.h>
 #include <scene/component/components.h>
 
-#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <variant>
 
 using namespace owl;
+using owl::test::lua::getInt;
+using owl::test::lua::makeStep;
 using namespace owl::scene;
 
 namespace {
@@ -58,23 +59,8 @@ end
 	std::filesystem::path m_dir;
 };
 
-auto makeStep(const int iMs) -> core::Timestep {
-	core::Timestep ts;
-	ts.forceUpdate(std::chrono::milliseconds(iMs));
-	return ts;
-}
-
 void run(Scene& ioScene, const int iFrames) {
 	for (int i = 0; i < iFrames; ++i) ioScene.onUpdateRuntime(makeStep(16), false);
-}
-
-auto getInt(const Scene& iScene, const std::string& iKey) -> int64_t {
-	const auto value = iScene.getGameState().get(iKey, int64_t{0});
-	if (const auto* asInt = std::get_if<int64_t>(&value); asInt != nullptr)
-		return *asInt;
-	if (const auto* asFloat = std::get_if<float>(&value); asFloat != nullptr)
-		return static_cast<int64_t>(*asFloat);
-	return -1;
 }
 
 auto addBody(Scene& ioScene, const std::string& iName, const SceneBody::BodyType iType, const float iY) -> Entity {

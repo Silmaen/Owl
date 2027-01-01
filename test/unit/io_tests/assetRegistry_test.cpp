@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -18,30 +19,25 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <string>
 #include <tuple>
 #include <vector>
 
+using owl::test::writeText;
+
 using namespace owl::data::assets;
 
 namespace {
-
-void writeFile(const std::filesystem::path& iPath, const std::string& iContent) {
-	std::filesystem::create_directories(iPath.parent_path());
-	std::ofstream file(iPath, std::ios::binary);
-	file << iContent;
-}
 
 class AssetRegistryTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		m_root = std::filesystem::temp_directory_path() / "owl_asset_registry";
 		std::filesystem::remove_all(m_root);
-		writeFile(m_root / "textures" / "hero.png", "png");
-		writeFile(m_root / "scripts" / "hero.lua", "-- lua");
-		writeFile(m_root / "notes.txt", "not an asset");
-		writeFile(m_root / ".owl" / "cache" / "hidden.png", "hidden");
+		writeText(m_root / "textures" / "hero.png", "png");
+		writeText(m_root / "scripts" / "hero.lua", "-- lua");
+		writeText(m_root / "notes.txt", "not an asset");
+		writeText(m_root / ".owl" / "cache" / "hidden.png", "hidden");
 	}
 
 	void TearDown() override { std::filesystem::remove_all(m_root); }
@@ -234,7 +230,7 @@ TEST_F(AssetRegistryTest, PackIndexRoundTrip) {
 TEST_F(AssetRegistryTest, NewFileIsRegistered) {
 	AssetRegistry registry;
 	std::ignore = registry.addDirectory(m_root, true);
-	writeFile(m_root / "sounds" / "jump.wav", "wav");
+	writeText(m_root / "sounds" / "jump.wav", "wav");
 	const auto guid = registry.registerFile(m_root / "sounds" / "jump.wav");
 	ASSERT_TRUE(guid);
 	EXPECT_EQ(registry.registerFile(m_root / "sounds" / "jump.wav"), guid);
@@ -290,8 +286,8 @@ TEST_F(AssetRegistryTest, RewriteReferencesRepairsTheGuidOfACopiedFile) {
 }
 
 TEST_F(AssetRegistryTest, RewriteReferencesFollowsAdaptiveMusicLayersAndStingers) {
-	writeFile(m_root / "sounds" / "pads.wav", "wav");
-	writeFile(m_root / "sounds" / "danger.wav", "wav");
+	writeText(m_root / "sounds" / "pads.wav", "wav");
+	writeText(m_root / "sounds" / "danger.wav", "wav");
 	AssetRegistry registry;
 	std::ignore = registry.addDirectory(m_root, true);
 	const auto pads = formatReference(*registry.findGuid("sounds/pads.wav"), "sounds/pads.wav");

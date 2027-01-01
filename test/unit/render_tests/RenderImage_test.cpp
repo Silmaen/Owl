@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include "ImageCompare.h"
@@ -22,11 +23,12 @@
 #include <format>
 #include <fstream>
 #include <ostream>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+using owl::test::readText;
 
 using namespace owl;
 using test::render::compareImages;
@@ -93,13 +95,6 @@ auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
 	return std::ranges::contains(g_refinedScenes, iScene) ? 30 : g_warmupFrames;
 }
 
-auto readFile(const std::filesystem::path& iPath) -> std::string {
-	const std::ifstream in(iPath, std::ios::binary);
-	std::stringstream ss;
-	ss << in.rdbuf();
-	return ss.str();
-}
-
 /// The end of a runner log, where a sanitizer report or a fatal error lands: the CI keeps no log file.
 auto getLogTail(const std::string& iLog) -> std::string_view {
 	constexpr size_t maxTail = 12000;
@@ -161,7 +156,7 @@ auto captureScene(const std::filesystem::path& iSceneFile, const std::string& iE
 						iSize.y(), iCapture.string(), logFile.string());
 	// NOLINTNEXTLINE(bugprone-command-processor) The runner must run in its own process (one GPU context).
 	const int status = std::system(command.c_str());
-	const auto log = readFile(logFile);
+	const auto log = readText(logFile);
 	EXPECT_EQ(status, 0) << "OwlRunner failed, log: " << logFile << "\n" << getLogTail(log);
 	if (status != 0)
 		return {};
@@ -281,7 +276,7 @@ TEST_P(FollowedCraft, convergesLikeAStillOne) {
 		GTEST_SKIP() << "lavapipe not found (" << getVulkanIcd() << "); set OWL_RENDER_TESTS_VK_ICD.";
 	if (getEnv("DISPLAY").empty() && getEnv("WAYLAND_DISPLAY").empty())
 		GTEST_SKIP() << "No display: run the render tests under xvfb-run (ctest does it when xvfb-run exists).";
-	const auto text = readFile(test::getTestAssetsPath("render_tests") / "scenes" / "temporal_follow.owl");
+	const auto text = readText(test::getTestAssetsPath("render_tests") / "scenes" / "temporal_follow.owl");
 	const auto folder = getOutputDir();
 	std::filesystem::create_directories(folder);
 	// The still craft waits where the moving one is captured, after 34 ticks of 33.33 m.
@@ -717,7 +712,7 @@ TEST_P(RenderPick, entityUnderEachPixel) {
 			g_captureSize.x(), g_captureSize.y(), captureFile.string(), pickArgs, logFile.string());
 	// NOLINTNEXTLINE(bugprone-command-processor) The runner must run in its own process (one GPU context).
 	const int status = std::system(command.c_str());
-	const auto log = readFile(logFile);
+	const auto log = readText(logFile);
 	ASSERT_EQ(status, 0) << "OwlRunner failed, log: " << logFile << "\n" << getLogTail(log);
 	EXPECT_EQ(log.find("VUID-"), std::string::npos) << "Vulkan validation messages, log: " << logFile;
 	EXPECT_EQ(log.find("SYNC-HAZARD"), std::string::npos) << "Vulkan synchronization hazards, log: " << logFile;
@@ -927,7 +922,7 @@ TEST(RenderFallback, vulkanWithoutDeviceRendersWithOpenGl) {
 							g_captureSize.x(), g_captureSize.y(), actualFile.string(), logFile.string());
 		// NOLINTNEXTLINE(bugprone-command-processor) The runner must run in its own process (one GPU context).
 		const int status = std::system(command.c_str());
-		const auto log = readFile(logFile);
+		const auto log = readText(logFile);
 		ASSERT_EQ(status, 0) << "OwlRunner failed, log: " << logFile << "\n" << getLogTail(log);
 		EXPECT_NE(log.find("The Vulkan renderer could not start, falling back to OpenGL"), std::string::npos)
 				<< "No fallback logged, log: " << logFile;

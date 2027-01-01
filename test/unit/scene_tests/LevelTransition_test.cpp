@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -23,13 +24,14 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <numbers>
 #include <string>
 #include <system_error>
 #include <tuple>
 #include <variant>
 #include <vector>
+
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::scene;
@@ -60,10 +62,6 @@ auto sceneText() -> std::string {
 	return serializer.serializeToString();
 }
 
-void writeText(const std::filesystem::path& iPath, const std::string& iText) {
-	std::ofstream out(iPath, std::ios::binary);
-	out << iText;
-}
 }// namespace
 
 TEST(LevelTransition, ResolveLevelNameAddsTheExtensionOnce) {

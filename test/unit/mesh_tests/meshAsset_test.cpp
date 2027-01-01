@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <data/assets/AssetMeta.h>
@@ -22,11 +23,12 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+using owl::test::readBytes;
 
 using namespace owl;
 using namespace owl::data::geometry;
@@ -35,11 +37,6 @@ namespace {
 
 auto cubePath() -> std::filesystem::path {
 	return test::getTestAssetsPath("render_tests") / "meshes" / "textured_cube.glb";
-}
-
-auto readBytes(const std::filesystem::path& iPath) -> std::vector<uint8_t> {
-	std::ifstream file(iPath, std::ios::binary);
-	return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 }
 
 class MeshAssetTest : public testing::Test {

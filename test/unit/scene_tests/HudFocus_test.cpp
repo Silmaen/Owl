@@ -6,12 +6,11 @@
  * All modification must get authorization from the author.
  */
 
+#include "HudKit.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
 #include <input/ActionFrame.h>
-#include <input/ActionMap.h>
-#include <input/InputFrame.h>
 #include <input/KeyCodes.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
@@ -23,6 +22,7 @@
 #include <unordered_map>
 
 using namespace owl;
+using namespace owl::test::hud;
 using scene::component::Canvas;
 using scene::component::UiButton;
 using scene::component::UiFocus;
@@ -39,12 +39,6 @@ protected:
 	void SetUp() override { core::Log::init(core::Log::Level::Off); }
 	void TearDown() override { core::Log::invalidate(); }
 };
-
-auto makeCanvas(scene::Scene& ioScene) -> scene::Entity {
-	auto canvas = ioScene.createEntity("Canvas");
-	canvas.addComponent<Canvas>().scaleMode = Canvas::ScaleMode::ConstantPixels;
-	return canvas;
-}
 
 auto makeWidget(scene::Scene& ioScene, const scene::Entity& iParent, const std::string& iName,
 				const math::vec2& iPosition, const math::vec2& iSize) -> scene::Entity {
@@ -73,21 +67,6 @@ auto addSlider(scene::Scene& ioScene, const scene::Entity& iParent, const std::s
 }
 
 // The actions of one frame in which a key just went down (or stays down for the repeat).
-auto keyFrame(const input::KeyCode iKey, const bool iHeldBefore = false) -> input::ActionFrame {
-	input::InputFrame frame;
-	frame.current.setKey(iKey, true);
-	frame.previous.setKey(iKey, iHeldBefore);
-	input::ActionFrame actions;
-	actions.update(input::ActionMap::getDefault(), frame);
-	return actions;
-}
-
-void tap(scene::Scene& ioScene, const input::KeyCode iKey) {
-	scene::UiInputSystem::navigate(ioScene, g_viewport, keyFrame(iKey));
-	// The next frame: released.
-	scene::UiInputSystem::navigate(ioScene, g_viewport, input::ActionFrame{});
-}
-
 auto focusName(scene::Scene& ioScene) -> std::string {
 	const auto focus = scene::UiInputSystem::getFocus(ioScene);
 	return focus ? focus.getName() : std::string{};

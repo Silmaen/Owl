@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "LuaSceneKit.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -17,7 +18,6 @@
 #include <scene/SceneSerializer.h>
 #include <scene/component/components.h>
 
-#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -26,6 +26,7 @@
 #include <vector>
 
 using namespace owl;
+using owl::test::lua::makeStep;
 using namespace owl::scene;
 
 namespace {
@@ -53,12 +54,6 @@ protected:
 
 	std::filesystem::path m_dir;
 };
-
-auto makeStep(const int iMs) -> core::Timestep {
-	core::Timestep ts;
-	ts.forceUpdate(std::chrono::milliseconds(iMs));
-	return ts;
-}
 
 auto load(const shared<Scene>& ioScene, const std::string& iYaml) -> SceneLoadResult {
 	const SceneSerializer serializer(ioScene);

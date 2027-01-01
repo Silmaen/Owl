@@ -6,13 +6,13 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
+#include "HudKit.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
 #include <core/Log.h>
 #include <input/ActionFrame.h>
-#include <input/ActionMap.h>
-#include <input/InputFrame.h>
 #include <input/KeyCodes.h>
 #include <renderer/Renderer.h>
 #include <renderer/Renderer2D.h>
@@ -30,6 +30,7 @@
 #include <vector>
 
 using namespace owl;
+using namespace owl::test::hud;
 using scene::component::Canvas;
 using scene::component::UiButton;
 using scene::component::UiLayout;
@@ -46,12 +47,6 @@ protected:
 	void SetUp() override { core::Log::init(core::Log::Level::Off); }
 	void TearDown() override { core::Log::invalidate(); }
 };
-
-auto makeCanvas(scene::Scene& ioScene) -> scene::Entity {
-	auto canvas = ioScene.createEntity("Canvas");
-	canvas.addComponent<Canvas>().scaleMode = Canvas::ScaleMode::ConstantPixels;
-	return canvas;
-}
 
 auto makeWidget(scene::Scene& ioScene, const scene::Entity& iParent, const std::string& iName,
 				const math::vec2& iPosition, const math::vec2& iSize) -> scene::Entity {
@@ -102,20 +97,6 @@ auto scrollOf(scene::Scene& ioScene, const scene::Entity& iEntity) -> const scen
 void play(scene::Scene& ioScene, const math::vec2& iPoint, const bool iPressed = false,
 		  const math::vec2& iWheel = {0.f, 0.f}) {
 	scene::UiInputSystem::update(&ioScene, g_viewport, iPoint, iPressed, 0.f, iWheel);
-}
-
-auto keyFrame(const input::KeyCode iKey) -> input::ActionFrame {
-	input::InputFrame frame;
-	frame.current.setKey(iKey, true);
-	frame.previous.setKey(iKey, false);
-	input::ActionFrame actions;
-	actions.update(input::ActionMap::getDefault(), frame);
-	return actions;
-}
-
-void tap(scene::Scene& ioScene, const input::KeyCode iKey) {
-	scene::UiInputSystem::navigate(ioScene, g_viewport, keyFrame(iKey));
-	scene::UiInputSystem::navigate(ioScene, g_viewport, input::ActionFrame{});
 }
 
 }// namespace
@@ -584,18 +565,7 @@ class HudScrollPassTest : public testing::Test {
 protected:
 	static void SetUpTestSuite() {
 		core::Log::init(core::Log::Level::Off);
-		s_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														  .frameLogFrequency = 0,
-														  .name = "hudScrollPass",
-														  .assetsPattern = "",
-														  .icon = "",
-														  .width = 0,
-														  .height = 0,
-														  .argCount = 0,
-														  .renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .useDebugging = false,
-														  .isDummy = true});
+		s_app = test::makeDummyApp("hudScrollPass");
 	}
 
 	static void TearDownTestSuite() {

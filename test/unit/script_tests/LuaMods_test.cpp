@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -25,12 +26,13 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
+
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::scene;
@@ -68,12 +70,6 @@ function on_entity_destroy(id)
 	destroyed = destroyed + 1
 end
 )";
-
-void writeText(const std::filesystem::path& iFile, const std::string& iText) {
-	std::filesystem::create_directories(iFile.parent_path());
-	std::ofstream file(iFile, std::ios::binary);
-	file << iText;
-}
 
 class LuaMods : public testing::Test {
 protected:

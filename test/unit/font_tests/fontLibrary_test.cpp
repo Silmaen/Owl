@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -32,18 +33,7 @@ TEST(FontLibrary, basic) {
 
 TEST(FontLibrary, basic_with_app) {
 	Log::init(Log::Level::Off);
-	auto app = owl::mkShared<Application>(AppParams{.args = nullptr,
-													.frameLogFrequency = 0,
-													.name = "test",
-													.assetsPattern = "",
-													.icon = "",
-													.width = 0,
-													.height = 0,
-													.argCount = 0,
-													.renderer = renderer::gpu::RenderAPI::Type::Null,
-													.hasGui = false,
-													.useDebugging = false,
-													.isDummy = true});
+	auto app = owl::test::makeDummyApp("test");
 	auto& fontLibrary = app->getFontLibrary();
 	EXPECT_EQ(fontLibrary.getLoadedFontNames().size(), 2);
 	EXPECT_EQ(fontLibrary.getFoundFontNames().size(), 17);// Inter, JetBrains Mono, Lucide, Open Sans, Roboto
@@ -74,10 +64,7 @@ TEST(FontLibrary, basic_with_app) {
 
 TEST(FontLibrary, UnloadFontsFromAProjectDirectory) {
 	Log::init(Log::Level::Off);
-	auto app = owl::mkShared<Application>(AppParams{.name = "fontUnload",
-													.renderer = renderer::gpu::RenderAPI::Type::Null,
-													.hasGui = false,
-													.isDummy = true});
+	auto app = owl::test::makeDummyApp("fontUnload");
 	const auto project = std::filesystem::temp_directory_path() / "owl_font_unload_test";
 	std::filesystem::remove_all(project);
 	std::filesystem::create_directories(project / "fonts");

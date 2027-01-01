@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -25,6 +26,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+using owl::test::readText;
 
 using namespace owl;
 using namespace owl::script;
@@ -60,11 +63,6 @@ protected:
 
 	inline static uniq<ScriptTypeChecker> s_checker;
 };
-
-auto readText(const std::filesystem::path& iPath) -> std::string {
-	std::ifstream file{iPath, std::ios::binary};
-	return {std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
-}
 
 }// namespace
 

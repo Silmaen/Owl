@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include "GamePackager.h"
@@ -21,13 +22,14 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <map>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+using owl::test::readText;
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::nest;
@@ -112,16 +114,6 @@ auto sha256Base64(const std::string_view iData) -> std::string {
 }
 #endif
 
-auto readFile(const std::filesystem::path& iFile) -> std::string {
-	std::ifstream in(iFile, std::ios::binary);
-	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
-void writeFile(const std::filesystem::path& iFile, const std::string_view iContent) {
-	std::filesystem::create_directories(iFile.parent_path());
-	std::ofstream{iFile, std::ios::binary} << iContent;
-}
-
 auto u16(const std::string& iData, const size_t iOffset) -> uint32_t {
 	return static_cast<uint8_t>(iData[iOffset]) | static_cast<uint32_t>(static_cast<uint8_t>(iData[iOffset + 1])) << 8U;
 }
@@ -162,16 +154,16 @@ protected:
 	void SetUp() override {
 		m_root = std::filesystem::temp_directory_path() / "owl_android_bundle";
 		std::filesystem::remove_all(m_root);
-		writeFile(m_root / "game" / "Test.owlpack", "PACK");
-		writeFile(m_root / "game" / "runner.yml", "Runner: {}");
-		writeFile(m_root / "game" / "export_report.yml", "Report: {}");
+		writeText(m_root / "game" / "Test.owlpack", "PACK");
+		writeText(m_root / "game" / "runner.yml", "Runner: {}");
+		writeText(m_root / "game" / "export_report.yml", "Report: {}");
 		// A name longer than 72 bytes once prefixed: the manifest of the JAR folds the line.
-		writeFile(m_root / "game" / "textures" / "a_very_long_folder_name_to_fold_the_manifest_line" /
+		writeText(m_root / "game" / "textures" / "a_very_long_folder_name_to_fold_the_manifest_line" /
 						  "a_very_long_file_name_too.png",
 				  "PNG");
-		writeFile(m_root / "runner" / "lib" / "arm64-v8a" / "libOwlGameRunner.so", "RUNNER");
-		writeFile(m_root / "runner" / "lib" / "arm64-v8a" / "libc++_shared.so", "LIBCXX");
-		writeFile(m_root / "icon.png", "\x89PNG fake");
+		writeText(m_root / "runner" / "lib" / "arm64-v8a" / "libOwlGameRunner.so", "RUNNER");
+		writeText(m_root / "runner" / "lib" / "arm64-v8a" / "libc++_shared.so", "LIBCXX");
+		writeText(m_root / "icon.png", "\x89PNG fake");
 		const auto key = SigningKey::loadOrCreateDebug(m_root / "keys" / "debug.p12");
 		EXPECT_TRUE(key.has_value());
 		m_bundle = m_root / "Test.aab";
@@ -243,7 +235,7 @@ TEST(AndroidBundle, TheResourcesHoldTheIconAsAFileReference) {
 }
 
 TEST_F(AndroidBundleFixture, TheBundleHoldsOneBaseModuleSignedAsAJar) {
-	const auto content = readFile(m_bundle);
+	const auto content = readText(m_bundle);
 	ASSERT_GT(content.size(), 22u);
 	EXPECT_EQ(u32(content, content.size() - 22), 0x06054b50u);
 	const auto names = zipNames(content);
@@ -300,8 +292,8 @@ TEST_F(AndroidBundleFixture, TheJarSignatureVerifiesWithOpenSsl) {
 	const auto unzip = std::format("unzip -q -o '{}' 'META-INF/*' -d '{}'", m_bundle.string(), out.string());
 	// NOLINTNEXTLINE(bugprone-command-processor) The test checks the bundle against the system tools.
 	ASSERT_EQ(std::system(unzip.c_str()), 0);
-	const auto sf = readFile(out / "META-INF" / "CERT.SF");
-	const auto manifest = readFile(out / "META-INF" / "MANIFEST.MF");
+	const auto sf = readText(out / "META-INF" / "CERT.SF");
+	const auto manifest = readText(out / "META-INF" / "MANIFEST.MF");
 	// The PKCS #7 block signs the signature file: OpenSSL, not this writer, checks it (the certificate is self-signed).
 	const auto verify =
 			std::format("openssl smime -verify -binary -inform DER -in '{}' -content '{}' -noverify -out /dev/null "
@@ -309,7 +301,7 @@ TEST_F(AndroidBundleFixture, TheJarSignatureVerifiesWithOpenSsl) {
 						(out / "META-INF" / "CERT.RSA").string(), (out / "META-INF" / "CERT.SF").string(),
 						(out / "openssl.log").string());
 	// NOLINTNEXTLINE(bugprone-command-processor) The test checks the bundle against the system tools.
-	ASSERT_EQ(std::system(verify.c_str()), 0) << readFile(out / "openssl.log");
+	ASSERT_EQ(std::system(verify.c_str()), 0) << readText(out / "openssl.log");
 
 	// The signature file holds the digest of the whole manifest, then of each manifest section.
 	EXPECT_NE(sf.find("SHA-256-Digest-Manifest: " + sha256Base64(manifest)), std::string::npos);
@@ -350,12 +342,12 @@ TEST_F(AndroidBundleFixture, BundletoolAcceptsTheBundle) {
 	const auto validate =
 			std::format("java -jar '{}' validate --bundle='{}' > '{}' 2>&1", jar.string(), m_bundle.string(), log);
 	// NOLINTNEXTLINE(bugprone-command-processor) The test checks the bundle against bundletool.
-	ASSERT_EQ(std::system(validate.c_str()), 0) << readFile(log);
+	ASSERT_EQ(std::system(validate.c_str()), 0) << readText(log);
 	// Building the APKs of the bundle goes through the manifest, the resources and the module layout.
 	const auto build = std::format("java -jar '{}' build-apks --bundle='{}' --output='{}' --mode=universal > '{}' 2>&1",
 								   jar.string(), m_bundle.string(), (m_root / "out.apks").string(), log);
 	// NOLINTNEXTLINE(bugprone-command-processor) The test checks the bundle against bundletool.
-	ASSERT_EQ(std::system(build.c_str()), 0) << readFile(log);
+	ASSERT_EQ(std::system(build.c_str()), 0) << readText(log);
 	EXPECT_TRUE(std::filesystem::is_regular_file(m_root / "out.apks"));
 }
 #endif

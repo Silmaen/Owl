@@ -7,6 +7,7 @@
  */
 
 #include "commands/CommandRegistry.h"
+#include "DummyApp.h"
 #include "UndoManager.h"
 #include "commands/HudCommands.h"
 #include "commands/WalkAreaCommands.h"
@@ -100,20 +101,7 @@ OWL_DIAG_POP
 
 /// A dummy application: its engine context owns the sound the editor commands drive.
 struct DummyApp {
-	DummyApp() {
-		mp_app = mkShared<app::Application>(app::AppParams{.args = nullptr,
-														   .frameLogFrequency = 0,
-														   .name = "commandRegistryTest",
-														   .assetsPattern = "",
-														   .icon = "",
-														   .width = 0,
-														   .height = 0,
-														   .argCount = 0,
-														   .renderer = renderer::gpu::RenderAPI::Type::Null,
-														   .hasGui = false,
-														   .useDebugging = false,
-														   .isDummy = true});
-	}
+	DummyApp() { mp_app = owl::test::makeDummyApp("commandRegistryTest"); }
 	DummyApp(const DummyApp&) = delete;
 	auto operator=(const DummyApp&) -> DummyApp& = delete;
 	~DummyApp() {

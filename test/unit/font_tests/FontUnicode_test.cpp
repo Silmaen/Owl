@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <renderer/Renderer.h>
@@ -30,10 +31,7 @@ class FontUnicode : public testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		m_app = mkShared<app::Application>(app::AppParams{.renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .useDebugging = false,
-														  .isDummy = true});
+		m_app = owl::test::makeDummyApp("");
 		m_dir = std::filesystem::temp_directory_path() / "owl_font_unicode_test";
 		std::filesystem::remove_all(m_dir);
 		std::filesystem::create_directories(m_dir);

@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "LuaSceneKit.h"
 #include "testHelper.h"
 
 #include <core/Log.h>
@@ -16,17 +17,16 @@
 #include <scene/component/components.h>
 
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <variant>
 #include <vector>
 
 using namespace owl;
+using owl::test::lua::makeStep;
 using namespace owl::scene;
 
 namespace {
@@ -48,20 +48,11 @@ protected:
 	}
 
 	[[nodiscard]] auto writeScript(const std::string& iName, const std::string& iCode) const -> std::string {
-		const auto path = m_dir / iName;
-		std::ofstream file(path);
-		file << iCode;
-		return path.string();
+		return owl::test::lua::writeScript(m_dir, iName, iCode);
 	}
 
 	std::filesystem::path m_dir;
 };
-
-auto makeStep(const int iMs) -> core::Timestep {
-	core::Timestep ts;
-	ts.forceUpdate(std::chrono::milliseconds(iMs));
-	return ts;
-}
 
 auto getInt(const Scene& iScene, const std::string& iKey) -> int64_t {
 	const auto value = iScene.getGameState().get(iKey, int64_t{-1});

@@ -6,13 +6,12 @@
  * All modification must get authorization from the author.
  */
 
+#include "HeadlessApp.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
 #include <app/EngineContext.h>
-#include <core/Log.h>
 #include <renderer/gpu/Framebuffer.h>
-#include <renderer/gpu/RenderAPI.h>
 #include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/ScenePreview.h>
@@ -29,21 +28,6 @@ using namespace owl;
 
 namespace {
 
-auto makeApp(const char* iName) -> shared<app::Application> {
-	return mkShared<app::Application>(app::AppParams{.args = nullptr,
-													 .frameLogFrequency = 0,
-													 .name = iName,
-													 .assetsPattern = "",
-													 .icon = "",
-													 .width = 0,
-													 .height = 0,
-													 .argCount = 0,
-													 .renderer = renderer::gpu::RenderAPI::Type::Null,
-													 .hasGui = false,
-													 .useDebugging = false,
-													 .isDummy = true});
-}
-
 auto byName(const scene::Scene& iScene, const std::string& iName) -> scene::Entity {
 	for (const auto& entity: iScene.getAllEntities())
 		if (entity.getName() == iName)
@@ -59,11 +43,10 @@ auto cubePath() -> std::filesystem::path {
 	return test::getTestAssetsPath("render_tests") / "meshes" / "textured_cube.glb";
 }
 
-class ScenePreviewTest : public testing::Test {
+class ScenePreviewTest : public HeadlessAppTest {
 protected:
 	void SetUp() override {
-		core::Log::init(core::Log::Level::Off);
-		mp_app = makeApp("ScenePreview");
+		HeadlessAppTest::SetUp();
 		m_scene = mkShared<scene::Scene>();
 		m_scene->setEngineContext(&app::Application::get().getEngineContext());
 		m_scene->createEntity("Main").addComponent<scene::component::Camera>().primary = true;
@@ -71,16 +54,13 @@ protected:
 
 	void TearDown() override {
 		m_scene.reset();
-		app::Application::invalidate();
-		mp_app.reset();
-		core::Log::invalidate();
+		HeadlessAppTest::TearDown();
 	}
 
 	[[nodiscard]] auto settings(const std::string& iName) const -> scene::PreviewSettings {
 		return {.source = cubePath(), .targetName = iName, .size = {64, 32}};
 	}
 
-	shared<app::Application> mp_app;
 	shared<scene::Scene> m_scene;
 };
 

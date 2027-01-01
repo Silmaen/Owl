@@ -6,7 +6,8 @@
  * All modification must get authorization from the author.
  */
 
-#include <core/Log.h>
+#include "FuzzHarness.h"
+
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>
 
@@ -19,11 +20,7 @@
 extern "C" auto LLVMFuzzerTestOneInput(const uint8_t* iData, size_t iSize) -> int;
 
 extern "C" auto LLVMFuzzerTestOneInput(const uint8_t* iData, const size_t iSize) -> int {
-	static const bool s_logReady = []() -> bool {
-		owl::core::Log::init(owl::core::Log::Level::Off);
-		return true;
-	}();
-	static_cast<void>(s_logReady);
+	owl::fuzz::silenceLogOnce();
 	const std::string_view text{reinterpret_cast<const char*>(iData), iSize};
 	const std::string str{text};
 	// An entity text of a save file or a paste from a pack or a download is untrusted: any input is either read or refused, never a crash.

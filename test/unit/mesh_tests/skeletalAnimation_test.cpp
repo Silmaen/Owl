@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "testHelper.h"
 
 #include <data/animation/SkeletalClip.h>
@@ -22,11 +23,12 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <numbers>
 #include <span>
 #include <string>
 #include <vector>
+
+using owl::test::readBytes;
 
 using namespace owl;
 using namespace owl::data::animation;
@@ -35,11 +37,6 @@ using namespace owl::data::geometry;
 namespace {
 
 auto armPath() -> std::filesystem::path { return test::getTestAssetsPath("mesh_tests") / "skinned_arm.gltf"; }
-
-auto readBytes(const std::filesystem::path& iPath) -> std::vector<uint8_t> {
-	std::ifstream file(iPath, std::ios::binary);
-	return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
 
 auto aboutZ(const float iDegrees) -> math::quat {
 	const float half = iDegrees * std::numbers::pi_v<float> / 360.f;

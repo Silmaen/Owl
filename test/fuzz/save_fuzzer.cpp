@@ -6,7 +6,8 @@
  * All modification must get authorization from the author.
  */
 
-#include <core/Log.h>
+#include "FuzzHarness.h"
+
 #include <scene/SaveManager.h>
 #include <scene/Scene.h>
 
@@ -17,12 +18,12 @@
 extern "C" auto LLVMFuzzerTestOneInput(const uint8_t* iData, size_t iSize) -> int;
 
 extern "C" auto LLVMFuzzerTestOneInput(const uint8_t* iData, const size_t iSize) -> int {
-	static const bool s_logReady = []() -> bool {
-		owl::core::Log::init(owl::core::Log::Level::Off);
+	owl::fuzz::silenceLogOnce();
+	static const bool s_gameReady = []() -> bool {
 		owl::scene::SaveManager::setGameName("OwlSaveFuzzer");
 		return true;
 	}();
-	static_cast<void>(s_logReady);
+	static_cast<void>(s_gameReady);
 	// A save file is the player's, edited or corrupted at will: any input is either read or refused, never a crash.
 	constexpr uint32_t slot = 0;
 	{

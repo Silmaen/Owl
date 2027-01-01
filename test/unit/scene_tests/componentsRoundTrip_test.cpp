@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -27,20 +28,7 @@ using namespace owl;
 
 namespace {
 
-auto makeApp(const char* iName) -> shared<app::Application> {
-	return mkShared<app::Application>(app::AppParams{.args = nullptr,
-													 .frameLogFrequency = 0,
-													 .name = iName,
-													 .assetsPattern = "",
-													 .icon = "",
-													 .width = 0,
-													 .height = 0,
-													 .argCount = 0,
-													 .renderer = renderer::gpu::RenderAPI::Type::Null,
-													 .hasGui = false,
-													 .useDebugging = false,
-													 .isDummy = true});
-}
+auto makeApp(const char* iName) -> shared<app::Application> { return test::makeDummyApp(iName); }
 
 template<typename Mutate, typename Verify>
 void roundTrip(const char* iCaseName, Mutate&& iMutate, Verify&& iVerify) {

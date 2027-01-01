@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
 #include "testHelper.h"
 
 #include <app/Application.h>
@@ -85,10 +86,7 @@ TEST(Renderer2D, transientFrameDoesNotAllocate) {
 	GTEST_SKIP() << "Allocation counting needs the global operator new of this binary.";
 #else
 	core::Log::init(core::Log::Level::Off);
-	auto app = mkShared<app::Application>(app::AppParams{.renderer = gpu::RenderAPI::Type::Null,
-														 .hasGui = false,
-														 .useDebugging = false,
-														 .isDummy = true});
+	auto app = owl::test::makeDummyApp("");
 	const auto font = app->getFontLibrary().getDefaultFont();
 	owl::renderer::Renderer renderer{gpu::RenderAPI::Type::Null};
 	renderer.init();

@@ -6,6 +6,8 @@
  * All modification must get authorization from the author.
  */
 
+#include "DummyApp.h"
+#include "TextFiles.h"
 #include "UndoManager.h"
 #include "commands/CommandRegistry.h"
 #include "testHelper.h"
@@ -22,11 +24,13 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <tuple>
 #include <variant>
 #include <vector>
+
+using owl::test::writeBytes;
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::nest;
@@ -40,10 +44,7 @@ class AssetCommandsTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		core::Log::init(core::Log::Level::Off);
-		m_app = mkShared<app::Application>(app::AppParams{.name = "asset commands",
-														  .renderer = renderer::gpu::RenderAPI::Type::Null,
-														  .hasGui = false,
-														  .isDummy = true});
+		m_app = owl::test::makeDummyApp("asset commands");
 		m_root = std::filesystem::temp_directory_path() / "owl_asset_commands";
 		std::filesystem::remove_all(m_root);
 		const std::vector<uint8_t> pixels(8 * 8 * 4, 0x40);
@@ -60,16 +61,6 @@ protected:
 		app::Application::invalidate();
 		m_app.reset();
 		core::Log::invalidate();
-	}
-
-	static void writeBytes(const std::filesystem::path& iFile, const std::vector<uint8_t>& iBytes) {
-		std::filesystem::create_directories(iFile.parent_path());
-		std::ofstream file(iFile, std::ios::binary);
-		file.write(reinterpret_cast<const char*>(iBytes.data()), static_cast<std::streamsize>(iBytes.size()));
-	}
-
-	static void writeText(const std::filesystem::path& iFile, const std::string& iText) {
-		writeBytes(iFile, std::vector<uint8_t>(iText.begin(), iText.end()));
 	}
 
 	auto run(const std::string& iName, const CommandArgs& iArgs) -> expected<CommandResult, CommandFailure> {

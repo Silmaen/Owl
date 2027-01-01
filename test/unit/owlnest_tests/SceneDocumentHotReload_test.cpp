@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "TextFiles.h"
 #include "document/SceneDocument.h"
 #include "nestTestHelper.h"
 
@@ -13,8 +14,9 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <string>
+
+using owl::test::writeText;
 
 using namespace owl;
 using namespace owl::nest;
@@ -28,12 +30,7 @@ auto hasEntityNamed(const scene::Scene& iScene, const std::string& iName) -> boo
 	});
 }
 
-void writeText(const std::filesystem::path& iPath, const std::string& iContent) {
-	std::ofstream file(iPath, std::ios::binary | std::ios::trunc);
-	file << iContent;
-}
-
-class SceneDocumentHotReload : public test::NestTest {};
+class SceneDocumentHotReload : public nest::test::NestTest {};
 
 }// namespace
 
