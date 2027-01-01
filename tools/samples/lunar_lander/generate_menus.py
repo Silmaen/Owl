@@ -39,17 +39,17 @@ def backdrop(entities: y.Entities, name: str) -> None:
     entities.add(
         "Earth", [f"WorldPosition: {{position: {y.vec(*lv.EARTH_CENTRE)}}}\n", lv.earth()], position=lv.EARTH_CENTRE
     )
-    entities.add("Moon", [lv.mesh("models/moon.glb")])
+    entities.add("Moon", [y.mesh("models/moon.glb")])
     position, rotation = lv.pad_pose(lay.PADS[0])
-    pad = entities.add("Pad1", [lv.mesh("models/pad.glb", glow=3000)], position=position, rotation=rotation)
-    parked = entities.add("ParkedLander", [lv.mesh("models/lander_hull.glb")], position=(0, 1.6, 0), parent=pad)
+    pad = entities.add("Pad1", [y.mesh("models/pad.glb", glow=3000)], position=position, rotation=rotation)
+    parked = entities.add("ParkedLander", [y.mesh("models/lander_hull.glb")], position=(0, 1.6, 0), parent=pad)
     for index in range(4):
         import math
 
         angle = math.pi / 4 + index * math.pi / 2
         entities.add(
             f"ParkedLeg{index + 1}",
-            [lv.mesh("models/lander_leg.glb")],
+            [y.mesh("models/lander_leg.glb")],
             position=(1.05 * math.cos(angle), -0.75, 1.05 * math.sin(angle)),
             rotation=(0, -angle + math.pi, 0),
             parent=parked,

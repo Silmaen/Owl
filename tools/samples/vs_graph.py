@@ -9,7 +9,7 @@ that pin to the input instead of typing a constant. ``Graph.chain`` links execut
 
 from __future__ import annotations
 
-from collections.abc import Iterable, MutableSet
+from collections.abc import Callable, Iterable, MutableSet
 from dataclasses import dataclass, field
 
 Value = object
@@ -422,3 +422,37 @@ _ENGINE_EVENTS = {
 
 _PURE_READERS = {"engine.version", "time.delta", "time.real_delta", "time.tick_alpha", "scene.find_entity", "ui.find"}
 """Bindings read where their value is used although their name says nothing (``BindingNodes.cpp``)."""
+
+
+def message_and_pause(g: Graph, widget: Callable[[str], Value], prefix: str) -> None:
+    """The functions ``say(text)``, the message line for three seconds, and ``set_paused(paused)``, the pause window.
+
+    ``widget(tag)`` is the entity id of a widget named ``tag`` (``Message``, ``PauseWindow``, ``ResumeButton``); the
+    game state keys are ``<prefix>_message`` and ``<prefix>_paused``.
+    """
+    g.function("say", [("text", "string")])
+    entry = g.entry("say")
+    g.chain(
+        entry,
+        g.call("ui.set_text", entity_id=widget("Message"), text=entry["text"]),
+        g.call("ui.set_visible", entity_id=widget("Message"), visible=True),
+        g.set("message_time", 3.0),
+        g.call("gamestate.set", key=f"{prefix}_message", value=entry["text"]),
+        g.node("func.return", function="say"),
+    )
+    g.function("set_paused", [("paused", "boolean")])
+    entry = g.entry("set_paused")
+    show = g.branch(entry["paused"])
+    g.chain(
+        entry,
+        g.set("paused", entry["paused"]),
+        g.call("time.set_paused", paused=entry["paused"]),
+        g.call("ui.set_visible", entity_id=widget("PauseWindow"), visible=entry["paused"]),
+        g.call("gamestate.set", key=f"{prefix}_paused", value=entry["paused"]),
+        show,
+    )
+    g.chain(
+        show["True"],
+        g.call("ui.raise_window", entity_id=widget("PauseWindow")),
+        g.call("ui.set_focus", entity_id=widget("ResumeButton")),
+    )

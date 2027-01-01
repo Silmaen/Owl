@@ -26,13 +26,11 @@ from __future__ import annotations
 import math
 import random
 import shutil
-import struct
-import wave
-from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from tools.samples import synth as s
 from tools.samples.tower_defence import creatures, medieval_ui, scenery, world_map_art
 
 REPOSITORY = Path(__file__).resolve().parents[3]
@@ -342,38 +340,8 @@ def textures() -> None:
 
 
 def _write(name: str, samples: list[float], peak: float = 0.8) -> None:
-    """Write the samples, scaled so that the loudest one reaches ``peak`` of the full scale."""
-    path = SOUNDS / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    top = max(1e-9, max(abs(s) for s in samples))
-    data = b"".join(struct.pack("<h", round(max(-1.0, min(1.0, s / top * peak)) * 32767)) for s in samples)
-    with wave.open(str(path), "wb") as out:
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(RATE)
-        out.writeframes(data)
-
-
-def _tone(seconds: float, frequency: Callable[[float], float], decay: float, square: float = 0.0) -> list[float]:
-    """A tone of a varying frequency, an exponential decay and a share of square wave."""
-    out, phase = [], 0.0
-    for i in range(round(seconds * RATE)):
-        t = i / RATE
-        phase += 2 * math.pi * frequency(t) / RATE
-        sine = math.sin(phase)
-        value = (1.0 - square) * sine + square * (1.0 if sine >= 0.0 else -1.0)
-        out.append(value * min(1.0, t / 0.004) * math.exp(-t * decay))
-    return out
-
-
-def _noise(seconds: float, decay: float, seed: int, smooth: float = 0.0) -> list[float]:
-    """White noise with an exponential decay, low-passed by ``smooth`` (0 none, close to 1 a dull thud)."""
-    rng = random.Random(seed)
-    out, last = [], 0.0
-    for i in range(round(seconds * RATE)):
-        last = smooth * last + (1.0 - smooth) * rng.uniform(-1.0, 1.0)
-        out.append(last * math.exp(-i / RATE * decay))
-    return out
+    """Write a sound of the game, scaled so that the loudest sample reaches ``peak`` of the full scale."""
+    s.write(SOUNDS / name, samples, peak)
 
 
 def _mix(*tracks: list[float]) -> list[float]:
@@ -384,10 +352,6 @@ def _mix(*tracks: list[float]) -> list[float]:
 def _at(seconds: float, track: list[float]) -> list[float]:
     """A track delayed by ``seconds``."""
     return [0.0] * round(seconds * RATE) + track
-
-
-def _constant(frequency: float) -> Callable[[float], float]:
-    return lambda _t: frequency
 
 
 def _horn() -> list[float]:
@@ -414,23 +378,23 @@ def _bell(seconds: float, frequency: float) -> list[float]:
 
 def sounds() -> None:
     """Every sound of the game."""
-    knock = _mix(_noise(0.12, 30.0, 1, smooth=0.9), _tone(0.12, lambda t: 120.0 - 200.0 * t, 25.0))
+    knock = _mix(s.noise(0.12, 30.0, 1, smooth=0.9), s.chip(0.12, lambda t: 120.0 - 200.0 * t, 25.0))
     _write("game/build.wav", _mix(knock, _at(0.1, knock)), peak=0.6)
-    coins = _mix(*(_at(0.05 * i, _tone(0.12, _constant(1800.0 + 300.0 * i), 30.0)) for i in range(4)))
+    coins = _mix(*(_at(0.05 * i, s.chip(0.12, s.constant(1800.0 + 300.0 * i), 30.0)) for i in range(4)))
     _write("game/sell.wav", coins, peak=0.4)
     _write("game/coins.wav", _mix(coins, _at(0.12, coins)), peak=0.45)
-    twang = _mix(_tone(0.12, lambda t: 520.0 - 900.0 * t, 28.0, square=0.15), _noise(0.05, 80.0, 2, smooth=0.3))
+    twang = _mix(s.chip(0.12, lambda t: 520.0 - 900.0 * t, 28.0, square=0.15), s.noise(0.05, 80.0, 2, smooth=0.3))
     _write("game/arrow.wav", twang, peak=0.35)
-    _write("game/cannon.wav", _mix(_noise(0.35, 12.0, 3, smooth=0.93), _tone(0.3, lambda t: 70.0 - 40.0 * t, 10.0)))
-    _write("game/boom.wav", _noise(0.4, 9.0, 4, smooth=0.88), peak=0.6)
-    shimmer = _mix(*(_at(0.03 * i, _tone(0.2, _constant(1200.0 + 400.0 * i), 14.0)) for i in range(4)))
+    _write("game/cannon.wav", _mix(s.noise(0.35, 12.0, 3, smooth=0.93), s.chip(0.3, lambda t: 70.0 - 40.0 * t, 10.0)))
+    _write("game/boom.wav", s.noise(0.4, 9.0, 4, smooth=0.88), peak=0.6)
+    shimmer = _mix(*(_at(0.03 * i, s.chip(0.2, s.constant(1200.0 + 400.0 * i), 14.0)) for i in range(4)))
     _write("game/frost.wav", shimmer, peak=0.3)
-    _write("game/hit.wav", _noise(0.05, 70.0, 5, smooth=0.7), peak=0.3)
-    _write("game/pop.wav", _tone(0.1, lambda t: 300.0 + 1200.0 * t, 25.0, square=0.2), peak=0.35)
-    _write("game/leak.wav", _mix(_noise(0.3, 14.0, 6, smooth=0.95), _tone(0.3, lambda t: 90.0 - 50.0 * t, 9.0)))
+    _write("game/hit.wav", s.noise(0.05, 70.0, 5, smooth=0.7), peak=0.3)
+    _write("game/pop.wav", s.chip(0.1, lambda t: 300.0 + 1200.0 * t, 25.0, square=0.2), peak=0.35)
+    _write("game/leak.wav", _mix(s.noise(0.3, 14.0, 6, smooth=0.95), s.chip(0.3, lambda t: 90.0 - 50.0 * t, 9.0)))
     _write("game/horn.wav", _horn(), peak=0.5)
     _write("game/defeat.wav", _mix(_bell(1.2, 220.0), _at(0.3, _bell(1.2, 185.0)), _at(0.6, _bell(1.4, 147.0))))
-    _write("ui/click.wav", _tone(0.05, _constant(900.0), 60.0, square=0.3), peak=0.3)
+    _write("ui/click.wav", s.chip(0.05, s.constant(900.0), 60.0, square=0.3), peak=0.3)
     _write("ui/start.wav", _mix(_bell(0.6, 392.0), _at(0.15, _bell(0.6, 494.0)), _at(0.3, _bell(1.0, 587.0))))
     shutil.copyfile(DEMO / "sounds" / "ui" / "victory.wav", SOUNDS / "ui" / "victory.wav")
 
@@ -461,8 +425,8 @@ def _pluck(frequency: float, seconds: float, decay: float = 3.5) -> list[float]:
 
 def _drum(seconds: float, seed: int) -> list[float]:
     """A frame drum: a low falling tone and a soft skin noise."""
-    body = _tone(seconds, lambda t: 95.0 - 40.0 * t, 14.0)
-    skin = _noise(seconds, 30.0, seed, smooth=0.85)
+    body = s.chip(seconds, lambda t: 95.0 - 40.0 * t, 14.0)
+    skin = s.noise(seconds, 30.0, seed, smooth=0.85)
     return [b + 0.5 * s for b, s in zip(body, skin, strict=True)]
 
 

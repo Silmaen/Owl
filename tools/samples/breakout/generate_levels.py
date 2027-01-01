@@ -7,13 +7,15 @@ instance of ``prefabs/brick.owlprefab`` overriding its colour and its script pro
 placed prefab; the scenes stay editable in Owl Nest afterwards (move, add or delete bricks, change their properties),
 and running this script again overwrites those edits.
 
-Run from the repository root: ``./docker_run.sh poetry run python tools/samples/breakout/generate_levels.py``.
+Run from the repository root: ``./docker_run.sh poetry run python -m tools.samples.breakout.generate_levels``.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+
+from tools.samples import scene_yaml as y
 
 ROOT = Path(__file__).resolve().parents[3] / "samples" / "breakout"
 """The sample project."""
@@ -151,66 +153,12 @@ def layout(level: int) -> list[Brick]:
     return bricks
 
 
-def _num(value: float) -> str:
-    text = f"{value:.4f}".rstrip("0").rstrip(".")
-    return "0" if text in ("-0", "") else text
-
-
-def _vec(*values: float) -> str:
-    return "[" + ", ".join(_num(v) for v in values) + "]"
-
-
-class _Entities:
-    """Accumulates entities in the YAML layout of a scene, with consecutive identifiers from a base."""
-
-    def __init__(self, base: int) -> None:
-        self.next_id = base
-        self.lines: list[str] = []
-
-    def new_id(self) -> int:
-        """Reserve the next identifier."""
-        self.next_id += 1
-        return self.next_id
-
-    def add(
-        self,
-        tag: str,
-        components: list[str],
-        position: tuple[float, float, float] = (0, 0, 0),
-        scale: tuple[float, float, float] = (1, 1, 1),
-        parent: int = 0,
-        visible: bool = True,
-        uuid: int = 0,
-    ) -> int:
-        """Append an entity: tag, transform, visibility, hierarchy, then the given component blocks."""
-        uuid = uuid or self.new_id()
-        self.lines += [
-            f"  - Entity: {uuid}",
-            "    Tag:",
-            f"      tag: {tag}",
-            "    Transform:",
-            f"      translation: {_vec(*position)}",
-            "      rotation: [0, 0, 0]",
-            f"      scale: {_vec(*scale)}",
-            "    Visibility:",
-            f"      gameVisible: {'true' if visible else 'false'}",
-            "    Hierarchy:" + (f"\n      parentId: {parent}" if parent else " {}"),
-        ]
-        for component in components:
-            self.lines += ["    " + line if line else "" for line in component.splitlines()]
-        return uuid
-
-    def text(self) -> str:
-        """The entities block."""
-        return "\n".join(self.lines) + "\n"
-
-
 def sprite(texture: str, colour: tuple[float, ...] = (1, 1, 1, 1), tiling: tuple[float, float] = (1, 1)) -> str:
     """A ``SpriteRenderer`` block."""
     rgba = (*colour, 1.0) if len(colour) == 3 else colour
-    tiling_text = _num(tiling[0]) if tiling[0] == tiling[1] else _vec(*tiling)
+    tiling_text = y.num(tiling[0]) if tiling[0] == tiling[1] else y.vec(*tiling)
     return (
-        f"SpriteRenderer:\n  color: {_vec(*rgba)}\n  tilingFactor: {tiling_text}\n  texture: nam:textures/{texture}\n"
+        f"SpriteRenderer:\n  color: {y.vec(*rgba)}\n  tilingFactor: {tiling_text}\n  texture: nam:textures/{texture}\n"
     )
 
 
@@ -219,7 +167,7 @@ def body(kind: str, restitution: float = 0.0, friction: float = 0.0) -> str:
     density = 1 if kind == "Dynamic" else 0
     return (
         f"PhysicBody:\n  type: {kind}\n  fixedRotation: true\n  colliderSize: [1, 1, 1]\n  density: {density}\n"
-        f"  restitution: {_num(restitution)}\n  friction: {_num(friction)}\n"
+        f"  restitution: {y.num(restitution)}\n  friction: {y.num(friction)}\n"
     )
 
 
@@ -234,7 +182,7 @@ def script(path: str, properties: list[tuple[str, str, object]]) -> str:
             elif kind == "string":
                 text = str(value) if "/" in str(value) else f"'{value}'"  # a path as Owl Nest writes it
             elif kind == "float":
-                text = _num(float(value))  # type: ignore[arg-type]
+                text = y.num(float(value))  # type: ignore[arg-type]
             else:
                 text = str(value)
             out += f"    - name: {name}\n      type: {kind}\n      value: {text}\n"
@@ -263,7 +211,7 @@ PREFAB_ROOT = 7000000000000000001
 
 def prefab() -> str:
     """The brick prefab: a static box, its sprite and its script."""
-    entities = _Entities(0)
+    entities = y.Entities(0)
     sample = Brick(0, 0, 1, "")
     entities.add(
         "Brick",
@@ -285,7 +233,7 @@ def camera() -> str:
 
 def level_scene(level: int) -> str:
     """The scene of a level, from 0."""
-    entities = _Entities(7100000000000000000 + (level + 1) * 1000000)
+    entities = y.Entities(7100000000000000000 + (level + 1) * 1000000)
     entities.add("MainCamera", [camera()], position=(0, 0, 5))
     entities.add(
         "Background",
@@ -345,11 +293,11 @@ def level_scene(level: int) -> str:
             f"    - inst: {uuid}\n      canon: {PREFAB_ROOT}\n  overrides:\n"
             f"    - {PREFAB_ROOT}:SpriteRenderer\n    - {PREFAB_ROOT}:LuaScript\n"
         )
-        x, y = brick.position
+        left, top = brick.position
         entities.add(
             "Brick",
             [sprite("brick.png", brick.start_colour), body("Static", restitution=1.0), brick_script(brick), link],
-            position=(x, y, 0),
+            position=(left, top, 0),
             scale=(*BRICK_SIZE, 1),
             uuid=uuid,
         )
@@ -363,14 +311,14 @@ def _rect(
     units: tuple[str, str] = ("ScreenHeight", "ScreenHeight"),
 ) -> str:
     return (
-        f"UiRect:\n  anchorMin: {_vec(*anchor)}\n  anchorMax: {_vec(*anchor)}\n  pivot: {_vec(*anchor)}\n"
-        f"  size: {_vec(*size)}\n  sizeUnit: [{units[0]}, {units[1]}]\n  offset: {_vec(*offset)}\n"
+        f"UiRect:\n  anchorMin: {y.vec(*anchor)}\n  anchorMax: {y.vec(*anchor)}\n  pivot: {y.vec(*anchor)}\n"
+        f"  size: {y.vec(*size)}\n  sizeUnit: [{units[0]}, {units[1]}]\n  offset: {y.vec(*offset)}\n"
     )
 
 
 def _text(text: str, size: int, align: str = "Center", colour: tuple[float, ...] = (1, 1, 1, 1)) -> str:
     return (
-        f"UiText:\n  outlineWidth: 2\n  text: '{text}'\n  color: {_vec(*colour)}\n  fontSize: {size}\n"
+        f"UiText:\n  outlineWidth: 2\n  text: '{text}'\n  color: {y.vec(*colour)}\n  fontSize: {size}\n"
         f"  horizontalAlignment: {align}\n  verticalAlignment: Middle\n  kerning: 0\n  lineSpacing: 0\n"
         "  wrap: false\n  fit: Shrink\n  minFontSize: 12\n"
     )
@@ -379,15 +327,15 @@ def _text(text: str, size: int, align: str = "Center", colour: tuple[float, ...]
 def _button(callback: str, colour: tuple[float, float, float]) -> str:
     r, g, b = colour
     return (
-        f"UiButton:\n  normalColor: {_vec(r, g, b, 1)}\n  hoverColor: {_vec(r + 0.1, g + 0.1, b + 0.1, 1)}\n"
-        f"  pressedColor: {_vec(r - 0.05, g - 0.05, b - 0.05, 1)}\n  disabledColor: [0.15, 0.15, 0.15, 0.5]\n"
+        f"UiButton:\n  normalColor: {y.vec(r, g, b, 1)}\n  hoverColor: {y.vec(r + 0.1, g + 0.1, b + 0.1, 1)}\n"
+        f"  pressedColor: {y.vec(r - 0.05, g - 0.05, b - 0.05, 1)}\n  disabledColor: [0.15, 0.15, 0.15, 0.5]\n"
         f"  onClickCallback: {callback}\n"
     )
 
 
 def hud() -> str:
     """The play HUD: score, level and lives across the top, a message in the middle, the pause window."""
-    entities = _Entities(7090000000000000000)
+    entities = y.Entities(7090000000000000000)
     canvas = entities.add(
         "HUDCanvas",
         [

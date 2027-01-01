@@ -7,19 +7,19 @@ walls and a dark backdrop tile; for the menus (``textures/ui/``), the neon title
 flickers) and the neon outline of a button, from the fonts of the engine. Sounds: mono 16 bit at 22.05 kHz, sine,
 square and noise only; the music loops without a click; ``sounds/ui/start.wav`` is the start jingle of the game.
 
-Run from the repository root: ``./docker_run.sh poetry run python tools/samples/breakout/generate_assets.py``.
+Run from the repository root: ``./docker_run.sh poetry run python -m tools.samples.breakout.generate_assets``.
 """
 
 from __future__ import annotations
 
 import math
 import random
-import struct
-import wave
 from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from tools.samples import synth as s
 
 ROOT = Path(__file__).resolve().parents[3] / "samples" / "breakout"
 """The sample project."""
@@ -27,8 +27,6 @@ TEXTURES = ROOT / "textures"
 """Folder of the written images."""
 SOUNDS = ROOT / "sounds"
 """Folder of the written sounds."""
-RATE = 22050
-"""Samples per second."""
 FONTS = Path(__file__).resolve().parents[3] / "engine_assets" / "fonts"
 """The fonts of the engine, for the title art."""
 
@@ -188,34 +186,8 @@ def button_frame() -> Image.Image:
 
 
 def _write(name: str, samples: list[float], peak: float = 0.8) -> None:
-    """Write the samples, scaled so that the loudest one reaches ``peak`` of the full scale."""
-    path = SOUNDS / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    top = max(1e-9, max(abs(s) for s in samples))
-    data = b"".join(struct.pack("<h", round(max(-1.0, min(1.0, s / top * peak)) * 32767)) for s in samples)
-    with wave.open(str(path), "wb") as out:
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(RATE)
-        out.writeframes(data)
-
-
-def _tone(seconds: float, frequency: Callable[[float], float], decay: float, square: float = 0.0) -> list[float]:
-    """A tone of a varying frequency, an exponential decay and a share of square wave for a chip sound."""
-    out, phase = [], 0.0
-    for i in range(round(seconds * RATE)):
-        t = i / RATE
-        phase += 2 * math.pi * frequency(t) / RATE
-        sine = math.sin(phase)
-        wave_value = (1.0 - square) * sine + square * (1.0 if sine >= 0.0 else -1.0)
-        attack = min(1.0, t / 0.004)
-        out.append(wave_value * attack * math.exp(-t * decay))
-    return out
-
-
-def _noise(seconds: float, decay: float, seed: int) -> list[float]:
-    rng = random.Random(seed)
-    return [rng.uniform(-1.0, 1.0) * math.exp(-i / RATE * decay) for i in range(round(seconds * RATE))]
+    """Write a sound of the game, scaled so that the loudest sample reaches ``peak`` of the full scale."""
+    s.write(SOUNDS / name, samples, peak)
 
 
 def _mix(*tracks: list[float]) -> list[float]:
@@ -223,29 +195,32 @@ def _mix(*tracks: list[float]) -> list[float]:
     return [sum(t[i] for t in tracks if i < len(t)) for i in range(length)]
 
 
-def _constant(frequency: float) -> Callable[[float], float]:
-    return lambda _t: frequency
-
-
 def _notes(notes: list[tuple[float, float]], step: float, decay: float) -> list[float]:
     """A sequence of (frequency, gain) notes, one every ``step`` seconds."""
     out: list[float] = []
     for frequency, gain in notes:
-        out += [s * gain for s in _tone(step, _constant(frequency), decay, square=0.3)]
+        out += [v * gain for v in s.chip(step, s.constant(frequency), decay, square=0.3)]
     return out
 
 
 def sounds() -> None:
     """Every sound of the game."""
-    _write("game/paddle.wav", _tone(0.09, lambda t: 420.0 + 300.0 * t, 30.0, square=0.5))
-    _write("game/wall.wav", _tone(0.06, _constant(300.0), 45.0, square=0.4), peak=0.55)
-    _write("game/brick.wav", _tone(0.08, _constant(640.0), 35.0, square=0.5), peak=0.7)
-    _write("game/metal.wav", _mix(_tone(0.25, _constant(1180.0), 18.0), _tone(0.25, _constant(1770.0), 25.0)), peak=0.6)
-    crack = _mix(_tone(0.16, lambda t: 900.0 - 1800.0 * t, 22.0, square=0.6), [s * 0.6 for s in _noise(0.16, 30.0, 1)])
+    _write("game/paddle.wav", s.chip(0.09, lambda t: 420.0 + 300.0 * t, 30.0, square=0.5))
+    _write("game/wall.wav", s.chip(0.06, s.constant(300.0), 45.0, square=0.4), peak=0.55)
+    _write("game/brick.wav", s.chip(0.08, s.constant(640.0), 35.0, square=0.5), peak=0.7)
+    _write(
+        "game/metal.wav",
+        _mix(s.chip(0.25, s.constant(1180.0), 18.0), s.chip(0.25, s.constant(1770.0), 25.0)),
+        peak=0.6,
+    )
+    crack = _mix(
+        s.chip(0.16, lambda t: 900.0 - 1800.0 * t, 22.0, square=0.6),
+        [v * 0.6 for v in s.noise(0.16, 30.0, 1, 0.0)],
+    )
     _write("game/brick_break.wav", crack)
     _write("game/power_up.wav", _notes([(523.3, 1.0), (659.3, 1.0), (784.0, 1.0), (1046.5, 1.0)], 0.07, 12.0))
-    _write("game/serve.wav", _tone(0.12, lambda t: 300.0 + 2400.0 * t, 14.0, square=0.3), peak=0.6)
-    _write("game/lose.wav", _tone(0.7, lambda t: 620.0 * math.exp(-t * 2.4), 3.0, square=0.4))
+    _write("game/serve.wav", s.chip(0.12, lambda t: 300.0 + 2400.0 * t, 14.0, square=0.3), peak=0.6)
+    _write("game/lose.wav", s.chip(0.7, lambda t: 620.0 * math.exp(-t * 2.4), 3.0, square=0.4))
     _write("game/level_clear.wav", _notes([(523.3, 1.0), (659.3, 1.0), (784.0, 1.0), (1046.5, 1.2)], 0.12, 6.0))
     _write("music/loop.wav", music(), peak=0.5)
     _write("ui/start.wav", jingle(), peak=0.5)
@@ -254,8 +229,8 @@ def sounds() -> None:
 def jingle() -> list[float]:
     """The start jingle, 0.9 second: a quick rising arpeggio in soft square, then its chord dying away."""
     notes = _notes([(392.0, 0.7), (523.3, 0.8), (659.3, 0.9)], 0.07, 16.0)
-    chord = _mix(*(_tone(0.7, _constant(f), 5.0, square=0.2) for f in (523.3, 659.3, 784.0)))
-    return notes + [s * 0.5 for s in chord]
+    chord = _mix(*(s.chip(0.7, s.constant(f), 5.0, square=0.2) for f in (523.3, 659.3, 784.0)))
+    return notes + [v * 0.5 for v in chord]
 
 
 def music() -> list[float]:

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .sample_map import CHUNK, DARK_GRASS, DIRT, FLOWERS, GRASS, PAVEMENT, RAIL, ROCK, SAND, WATER, _chunk, _fnv1a
-from .terrain import EAST, NORTH, ROAD_MASKS, SLOPES, SOUTH, WEST
+from .terrain import EAST, NORTH, ROAD_MASKS, SLOPES, SOUTH, WEST, road_mask
 
 SIZE = 24
 """Map size in cells."""
@@ -162,23 +162,6 @@ def ring_cells() -> list[tuple[int, int]]:
     cells += [(x, y1) for x in range(x1 - 1, x0 - 1, -1)]
     cells += [(x0, y) for y in range(y1 - 1, y0, -1)]
     return cells
-
-
-def road_mask(cells: set[tuple[int, int]], x: int, y: int) -> int:
-    """
-    Neighbour mask of a road cell.
-
-    :param cells: Every road cell.
-    :param x: Cell column.
-    :param y: Cell row.
-    :return: The OR of ``NORTH`` (-y), ``EAST`` (+x), ``SOUTH`` (+y) and ``WEST`` (-x) for the neighbours in ``cells``.
-    """
-    return (
-        (NORTH if (x, y - 1) in cells else 0)
-        | (EAST if (x + 1, y) in cells else 0)
-        | (SOUTH if (x, y + 1) in cells else 0)
-        | (WEST if (x - 1, y) in cells else 0)
-    )
 
 
 def road_tiles() -> dict[tuple[int, int], int]:

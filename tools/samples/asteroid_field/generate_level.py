@@ -29,7 +29,7 @@ from pathlib import Path
 from tools.samples import menu_kit as mk
 from tools.samples import scene_yaml as y
 from tools.samples.rail_shooter import generate_level as rail
-from tools.samples.vs_graph import Graph, Node, Pin
+from tools.samples.vs_graph import Graph, Node, Pin, message_and_pause
 
 ROOT = Path(__file__).resolve().parents[3] / "samples" / "asteroid_field"
 """The sample project."""
@@ -179,7 +179,7 @@ def rocks(entities: y.Entities) -> None:
         tint = (grey, grey * 0.95, grey * 0.9, 1)
         entities.add(
             "Rock",
-            [rail.mesh(rng.choice(models), tint), rock_body()],
+            [y.mesh(rng.choice(models), tint), rock_body()],
             position=point,
             scale=(size,) * 3,
             rotation=rotation,
@@ -190,9 +190,7 @@ def rocks(entities: y.Entities) -> None:
         if abs(point[0]) < 150 and abs(point[1]) < 90:
             continue
         size = rng.uniform(10, 30)
-        entities.add(
-            "FarRock", [rail.mesh(rng.choice(models), (0.6, 0.58, 0.55, 1))], position=point, scale=(size,) * 3
-        )
+        entities.add("FarRock", [y.mesh(rng.choice(models), (0.6, 0.58, 0.55, 1))], position=point, scale=(size,) * 3)
 
 
 def mission_scene() -> str:
@@ -207,9 +205,9 @@ def mission_scene() -> str:
         marker = rail.hud_marker("textures/hud/target.png", 40, (0.45, 1, 0.6, 1), f"FREIGHTER {index}", True)
         obstacle = "NavObstacle: {radius: 5, height: 5}\n"
         root = entities.add(f"Freighter{index}", [follower(route, start), marker, obstacle])
-        entities.add(f"Freighter{index}Model", [rail.mesh("models/freighter.glb", glow=900)], parent=root)
+        entities.add(f"Freighter{index}Model", [y.mesh("models/freighter.glb", glow=900)], parent=root)
     player = entities.add("Player", [ship(60, 70)], position=(0, 6, 70))
-    entities.add("PlayerModel", [rail.mesh("models/player.glb")], parent=player)
+    entities.add("PlayerModel", [y.mesh("models/player.glb")], parent=player)
     for side in (-1, 1):
         entities.add(
             "PlayerTrail",
@@ -237,14 +235,14 @@ def mission_scene() -> str:
         )
         entities.add(
             f"Wing{index}Model",
-            [rail.mesh("models/player.glb", (0.7, 0.85, 1, 1))],
+            [y.mesh("models/player.glb", (0.7, 0.85, 1, 1))],
             rotation=(0, math.pi, 0),
             parent=root,
         )
     gate = entities.add(
         "Gate",
         [
-            rail.mesh("models/gate.glb", glow=4000),
+            y.mesh("models/gate.glb", glow=4000),
             rail.hud_marker("textures/hud/target.png", 48, (0.8, 0.6, 1, 1), "JUMP GATE", True),
         ],
         position=ROUTE[-1],
@@ -316,7 +314,7 @@ def prefabs() -> dict[str, str]:
                 rail.hud_marker("textures/hud/target.png", 30, colour, "", True),
             ],
         )
-        entities.add("EnemyModel", [rail.mesh(f"models/{kind}.glb")], rotation=(0, math.pi, 0), parent=root)
+        entities.add("EnemyModel", [y.mesh(f"models/{kind}.glb")], rotation=(0, math.pi, 0), parent=root)
         entities.add(
             "EnemyTrail", [rail.trail((1, 0.5, 0.3, 0.9), 0.2, 0.25, 4000)], position=(0, 0, -1.2), parent=root
         )
@@ -329,7 +327,7 @@ def prefabs() -> dict[str, str]:
     for index, (name, model, glow) in enumerate(lasers):
         entities = y.Entities(7691000000000000000 + index * 100)
         sound = spatial_loop("sounds/game/bolt_hiss.wav", 0.6, 40)
-        entities.add("Bolt", [rail.mesh(model, glow=30000), rail.trail(glow, 0.2, 0.1, 12000), sound])
+        entities.add("Bolt", [y.mesh(model, glow=30000), rail.trail(glow, 0.2, 0.1, 12000), sound])
         out[f"{name}.owlprefab"] = prefab(name, entities)
     return out
 
@@ -869,35 +867,7 @@ def mission_graph() -> str:
         g.call("scene.transition_to", scene_path=target, kind="fade", duration=0.8, rgba=LOOK.sweep),
     )
 
-    # say(text): the message line, for three seconds.
-    g.function("say", [("text", "string")])
-    entry = g.entry("say")
-    g.chain(
-        entry,
-        g.call("ui.set_text", entity_id=widget("Message"), text=entry["text"]),
-        g.call("ui.set_visible", entity_id=widget("Message"), visible=True),
-        g.set("message_time", 3.0),
-        g.call("gamestate.set", key="field_message", value=entry["text"]),
-        g.node("func.return", function="say"),
-    )
-
-    # set_paused(paused).
-    g.function("set_paused", [("paused", "boolean")])
-    entry = g.entry("set_paused")
-    show = g.branch(entry["paused"])
-    g.chain(
-        entry,
-        g.set("paused", entry["paused"]),
-        g.call("time.set_paused", paused=entry["paused"]),
-        g.call("ui.set_visible", entity_id=widget("PauseWindow"), visible=entry["paused"]),
-        g.call("gamestate.set", key="field_paused", value=entry["paused"]),
-        show,
-    )
-    g.chain(
-        show["True"],
-        g.call("ui.raise_window", entity_id=widget("PauseWindow")),
-        g.call("ui.set_focus", entity_id=widget("ResumeButton")),
-    )
+    message_and_pause(g, widget, "field")
 
     # The leaves of the behaviour trees: global functions the agents call with (entity, dt).
     for name, function in (

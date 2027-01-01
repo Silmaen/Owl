@@ -52,6 +52,18 @@ def tone(
     return out
 
 
+def chip(seconds: float, frequency: Callable[[float], float], decay: float, square: float = 0.0) -> Samples:
+    """A tone of a varying frequency with a share of square wave (``square`` from 0 to 1), a 4 ms attack and a decay."""
+    out, phase = [], 0.0
+    for i in range(round(seconds * RATE)):
+        t = i / RATE
+        phase += 2 * math.pi * frequency(t) / RATE
+        sine = math.sin(phase)
+        wave_value = (1.0 - square) * sine + square * (1.0 if sine >= 0.0 else -1.0)
+        out.append(wave_value * min(1.0, t / 0.004) * math.exp(-t * decay))
+    return out
+
+
 def square(seconds: float, frequency: Callable[[float], float], decay: float, duty: float = 0.5) -> Samples:
     """A soft square wave (chip sound), decaying."""
     out, phase = [], 0.0

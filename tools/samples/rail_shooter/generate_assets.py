@@ -21,12 +21,12 @@ from __future__ import annotations
 import math
 import random
 import shutil
-import struct
-import wave
-from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from tools.samples import synth as s
+from tools.samples.art_kit import canvas
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 """The repository root."""
@@ -119,11 +119,6 @@ def starfield(width: int = 2048, height: int = 1024) -> bytes:
 # ------------------------------------------------------------------------------------------------------------ images
 
 
-def _canvas(width: int, height: int) -> tuple[Image.Image, ImageDraw.ImageDraw]:
-    image = Image.new("RGBA", (width * SS, height * SS), (0, 0, 0, 0))
-    return image, ImageDraw.Draw(image)
-
-
 def _finish(image: Image.Image, width: int, height: int, glow: float = 0.0) -> Image.Image:
     """Downsample a supersampled drawing, with a halo of its own colours when ``glow`` is above 0."""
     small = image.resize((width, height), Image.Resampling.LANCZOS)
@@ -136,7 +131,7 @@ def _finish(image: Image.Image, width: int, height: int, glow: float = 0.0) -> I
 def reticle() -> Image.Image:
     """The far reticle: four corner brackets around a small diamond, cyan."""
     size = 128
-    image, draw = _canvas(size, size)
+    image, draw = canvas(size, size)
     s = SS
     w = 5 * s
     for cx, cy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
@@ -151,7 +146,7 @@ def reticle() -> Image.Image:
 def reticle_near() -> Image.Image:
     """The near reticle: a thin open ring with four ticks."""
     size = 96
-    image, draw = _canvas(size, size)
+    image, draw = canvas(size, size)
     s = SS
     c = size * s / 2
     for start in (20, 110, 200, 290):
@@ -165,7 +160,7 @@ def reticle_near() -> Image.Image:
 
 def target(colour: tuple[int, int, int], size: int, gap: float) -> Image.Image:
     """Target brackets around an enemy, opened by ``gap`` (a share of the side)."""
-    image, draw = _canvas(size, size)
+    image, draw = canvas(size, size)
     s = SS
     m = 6 * s
     full = size * s
@@ -186,7 +181,7 @@ def medals() -> Image.Image:
         ((255, 205, 60), (170, 110, 20)),
     ]
     for index, metal in enumerate(metals):
-        image, draw = _canvas(cell, cell)
+        image, draw = canvas(cell, cell)
         s = SS
         c = cell * s / 2
         if metal is None:
@@ -215,7 +210,7 @@ def medals() -> Image.Image:
 def title_art() -> Image.Image:
     """RING RUNNER in wide italic capitals, white to cyan, crossed by an amber orbit."""
     width, height = 1400, 340
-    image, draw = _canvas(width, height)
+    image, draw = canvas(width, height)
     s = SS
     font = ImageFont.truetype(str(FONTS / "OpenSans-ExtraBoldItalic.ttf"), 150 * s)
     text = "RING RUNNER"
@@ -246,7 +241,7 @@ def title_art() -> Image.Image:
 def button_frame() -> Image.Image:
     """A frame with cut corners, cyan, for the buttons."""
     width, height = 512, 96
-    image, draw = _canvas(width, height)
+    image, draw = canvas(width, height)
     s = SS
     cut = 18 * s
     w, h = width * s - 3 * s, height * s - 3 * s
@@ -275,176 +270,101 @@ def textures() -> None:
 
 
 def _write(name: str, samples: list[float], peak: float = 0.7) -> None:
-    """Write the samples, scaled so that the loudest one reaches ``peak`` of the full scale."""
-    path = SOUNDS / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    top = max(1e-9, max(abs(s) for s in samples))
-    data = b"".join(struct.pack("<h", round(max(-1.0, min(1.0, s / top * peak)) * 32767)) for s in samples)
-    with wave.open(str(path), "wb") as out:
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(RATE)
-        out.writeframes(data)
-
-
-def _tone(
-    seconds: float,
-    frequency: Callable[[float], float],
-    decay: float,
-    attack: float = 0.004,
-    harmonics: tuple[float, ...] = (1.0,),
-) -> list[float]:
-    """A tone of a varying frequency with a few harmonics, a short attack and an exponential decay."""
-    out, phase = [], 0.0
-    for i in range(round(seconds * RATE)):
-        t = i / RATE
-        phase += 2 * math.pi * frequency(t) / RATE
-        value = sum(weight * math.sin(phase * (k + 1)) for k, weight in enumerate(harmonics))
-        out.append(value * min(1.0, t / attack) * math.exp(-t * decay))
-    return out
-
-
-def _noise(seconds: float, decay: float, seed: int, smooth: float) -> list[float]:
-    """White noise through a one-pole low-pass (``smooth`` near 1 is darker), decaying."""
-    rng = random.Random(seed)
-    out, last = [], 0.0
-    for i in range(round(seconds * RATE)):
-        last = smooth * last + (1.0 - smooth) * rng.uniform(-1.0, 1.0)
-        out.append(last * math.exp(-i / RATE * decay))
-    return out
-
-
-def _constant(frequency: float) -> Callable[[float], float]:
-    """A frequency that does not change."""
-    return lambda _t: frequency
-
-
-def _mix(*tracks: tuple[list[float], float]) -> list[float]:
-    length = max(len(t) for t, _ in tracks)
-    return [sum(t[i] * gain for t, gain in tracks if i < len(t)) for i in range(length)]
+    """Write a sound of the game, scaled so that the loudest sample reaches ``peak`` of the full scale."""
+    s.write(SOUNDS / name, samples, peak)
 
 
 def _fade_out(samples: list[float], seconds: float) -> list[float]:
     count = round(seconds * RATE)
-    return [s * min(1.0, (len(samples) - i) / count) for i, s in enumerate(samples)]
-
-
-def _note(frequency: float, seconds: float, decay: float = 3.0) -> list[float]:
-    return _tone(seconds, _constant(frequency), decay, 0.01, (1.0, 0.25, 0.08))
-
-
-def _sequence(notes: list[tuple[float, float]], step: float, decay: float = 4.0) -> list[float]:
-    """Notes (frequency, length in steps; 0 Hz is a rest) one after the other, each ringing a little past its end."""
-    total = sum(length for _, length in notes) * step
-    out = [0.0] * round((total + 0.4) * RATE)
-    cursor = 0.0
-    for frequency, length in notes:
-        if frequency > 0:
-            start = round(cursor * RATE)
-            for i, value in enumerate(_note(frequency, step * length + 0.3, decay)):
-                if start + i < len(out):
-                    out[start + i] += value
-        cursor += step * length
-    return out
-
-
-def _pad(chords: list[list[float]], seconds: float) -> list[float]:
-    """Slow chords, each fading in and out over its length, the loop's last chord running into its first."""
-    each = seconds / len(chords)
-    count = round(each * RATE)
-    out: list[float] = []
-    for chord in chords:
-        for i in range(count):
-            t = i / RATE
-            envelope = math.sin(math.pi * i / count) ** 0.6
-            value = sum(math.sin(2 * math.pi * f * t) + 0.3 * math.sin(2 * math.pi * f * 2.003 * t) for f in chord)
-            out.append(value * envelope / len(chord))
-    return out
+    return [v * min(1.0, (len(samples) - i) / count) for i, v in enumerate(samples)]
 
 
 def music_flight() -> list[float]:
     """The flight loop, 16 s: a minor pad, a soft pulse on the root and a sparse arpeggio, ending where it starts."""
     seconds = 16.0
     a, c, d, e, f, g = 110.0, 130.81, 146.83, 164.81, 174.61, 196.0
-    pad = _pad([[a, e, 2 * c], [f, c * 2, 2 * a], [d, a, 2 * f], [e, g, 2 * e]], seconds)
+    pad = s.pad([[a, e, 2 * c], [f, c * 2, 2 * a], [d, a, 2 * f], [e, g, 2 * e]], seconds)
     pulse: list[float] = []
     beat = 0.25
     for k in range(round(seconds / beat)):
         half_root = [a, f, d, e][k * 4 // round(seconds / beat)] / 2
-        pulse += _tone(beat, _constant(half_root), 9.0, 0.003, (1.0, 0.5, 0.25))
+        pulse += s.tone(beat, s.constant(half_root), 9.0, 0.003, (1.0, 0.5, 0.25))
     arpeggio_notes = []
     for root in (a, f, d, e):
         for ratio in (2.0, 3.0, 4.0, 3.0, 2.5, 3.0, 4.0, 5.0):
             arpeggio_notes.append((root * ratio, 1.0))
         arpeggio_notes += [(0.0, 8.0)]
-    arpeggio = _sequence(arpeggio_notes, 0.25, 6.0)[: len(pad)]
-    return _mix((pad, 0.5), (pulse[: len(pad)], 0.35), (arpeggio, 0.12))
+    arpeggio = s.sequence(arpeggio_notes, 0.25, 6.0)[: len(pad)]
+    return s.mix((pad, 0.5), (pulse[: len(pad)], 0.35), (arpeggio, 0.12))
 
 
 def music_menu() -> list[float]:
     """The menu loop, 16 s: open fifths and a slow bell now and then."""
     seconds = 16.0
-    pad = _pad([[98.0, 147.0, 196.0], [87.3, 130.8, 174.6], [110.0, 165.0, 220.0], [98.0, 147.0, 246.9]], seconds)
-    bells = _sequence(
+    pad = s.pad([[98.0, 147.0, 196.0], [87.3, 130.8, 174.6], [110.0, 165.0, 220.0], [98.0, 147.0, 246.9]], seconds)
+    bells = s.sequence(
         [(587.3, 8), (0.0, 8), (493.9, 8), (0.0, 8), (659.3, 8), (0.0, 8), (587.3, 8), (0.0, 8)], 0.25, 1.5
     )[: len(pad)]
-    return _mix((pad, 0.55), (bells, 0.12))
+    return s.mix((pad, 0.55), (bells, 0.12))
 
 
 def sounds() -> None:
     """Write every sound."""
     _write(
         "game/laser.wav",
-        _mix(
-            (_tone(0.16, lambda t: 1400 - 5000 * t, 22.0, 0.002, (1.0, 0.3)), 1.0), (_noise(0.05, 60.0, 1, 0.6), 0.15)
+        s.mix(
+            (s.tone(0.16, lambda t: 1400 - 5000 * t, 22.0, 0.002, (1.0, 0.3)), 1.0), (s.noise(0.05, 60.0, 1, 0.6), 0.15)
         ),
         0.45,
     )
-    _write("game/enemy_laser.wav", _tone(0.2, lambda t: 620 - 1600 * t, 16.0, 0.003, (1.0, 0.5, 0.2)), 0.4)
-    _write("game/hit.wav", _mix((_noise(0.12, 30.0, 2, 0.75), 1.0), (_tone(0.1, _constant(220.0), 30.0), 0.5)), 0.5)
+    _write("game/enemy_laser.wav", s.tone(0.2, lambda t: 620 - 1600 * t, 16.0, 0.003, (1.0, 0.5, 0.2)), 0.4)
+    _write("game/hit.wav", s.mix((s.noise(0.12, 30.0, 2, 0.75), 1.0), (s.tone(0.1, s.constant(220.0), 30.0), 0.5)), 0.5)
     _write(
         "game/explosion.wav",
-        _fade_out(_mix((_noise(0.9, 4.5, 3, 0.93), 1.0), (_tone(0.6, lambda t: 90 - 50 * t, 5.0), 0.6)), 0.2),
+        _fade_out(s.mix((s.noise(0.9, 4.5, 3, 0.93), 1.0), (s.tone(0.6, lambda t: 90 - 50 * t, 5.0), 0.6)), 0.2),
         0.7,
     )
     _write(
         "game/pop.wav",
-        _mix((_noise(0.4, 9.0, 10, 0.9), 1.0), (_tone(0.3, lambda t: 140 - 80 * t, 12.0, 0.002), 0.7)),
+        s.mix((s.noise(0.4, 9.0, 10, 0.9), 1.0), (s.tone(0.3, lambda t: 140 - 80 * t, 12.0, 0.002), 0.7)),
         0.55,
     )
     _write(
         "game/rock_hit.wav",
-        _mix((_noise(0.14, 26.0, 11, 0.82), 1.0), (_tone(0.12, lambda t: 160 - 90 * t, 24.0, 0.001, (1.0, 0.4)), 0.8)),
+        s.mix(
+            (s.noise(0.14, 26.0, 11, 0.82), 1.0),
+            (s.tone(0.12, lambda t: 160 - 90 * t, 24.0, 0.001, (1.0, 0.4)), 0.8),
+        ),
         0.5,
     )
-    _write("game/rock_break.wav", _mix((_noise(0.35, 11.0, 4, 0.88), 1.0), (_noise(0.08, 40.0, 5, 0.4), 0.4)), 0.55)
+    _write("game/rock_break.wav", s.mix((s.noise(0.35, 11.0, 4, 0.88), 1.0), (s.noise(0.08, 40.0, 5, 0.4), 0.4)), 0.55)
     _write(
         "game/hull_hit.wav",
-        _mix((_tone(0.35, lambda t: 120 - 60 * t, 9.0, 0.002, (1.0, 0.6)), 1.0), (_noise(0.25, 14.0, 6, 0.9), 0.6)),
+        s.mix((s.tone(0.35, lambda t: 120 - 60 * t, 9.0, 0.002, (1.0, 0.6)), 1.0), (s.noise(0.25, 14.0, 6, 0.9), 0.6)),
         0.65,
     )
     _write(
         "game/roll.wav",
-        [v * math.sin(math.pi * i / round(0.5 * RATE)) for i, v in enumerate(_noise(0.5, 0.0, 7, 0.96))],
+        [v * math.sin(math.pi * i / round(0.5 * RATE)) for i, v in enumerate(s.noise(0.5, 0.0, 7, 0.96))],
         0.4,
     )
-    alarm = _sequence([(440.0, 2), (330.0, 2), (440.0, 2), (330.0, 2)], 0.18, 5.0)
+    alarm = s.sequence([(440.0, 2), (330.0, 2), (440.0, 2), (330.0, 2)], 0.18, 5.0)
     _write("game/alarm.wav", alarm, 0.45)
     _write(
         "game/boss_explosion.wav",
         _fade_out(
-            _mix(
-                (_noise(2.2, 1.8, 8, 0.95), 1.0),
-                (_tone(1.8, lambda t: 70 - 25 * t, 2.0), 0.7),
-                (_noise(0.4, 8.0, 9, 0.85), 0.5),
+            s.mix(
+                (s.noise(2.2, 1.8, 8, 0.95), 1.0),
+                (s.tone(1.8, lambda t: 70 - 25 * t, 2.0), 0.7),
+                (s.noise(0.4, 8.0, 9, 0.85), 0.5),
             ),
             0.5,
         ),
         0.75,
     )
-    _write("ui/start.wav", _sequence([(392.0, 1), (523.3, 1), (659.3, 1), (784.0, 3)], 0.1, 3.5), 0.55)
-    _write("ui/game_over.wav", _sequence([(392.0, 2), (349.2, 2), (311.1, 2), (261.6, 5)], 0.16, 2.5), 0.5)
-    _write("ui/select.wav", _tone(0.08, _constant(880.0), 30.0, 0.002, (1.0, 0.2)), 0.3)
+    _write("ui/start.wav", s.sequence([(392.0, 1), (523.3, 1), (659.3, 1), (784.0, 3)], 0.1, 3.5), 0.55)
+    _write("ui/game_over.wav", s.sequence([(392.0, 2), (349.2, 2), (311.1, 2), (261.6, 5)], 0.16, 2.5), 0.5)
+    _write("ui/select.wav", s.tone(0.08, s.constant(880.0), 30.0, 0.002, (1.0, 0.2)), 0.3)
     _write("music/flight.wav", music_flight(), 0.5)
     _write("music/menu.wav", music_menu(), 0.45)
     shutil.copyfile(REPOSITORY / "engine_demo" / "sounds" / "ui" / "victory.wav", SOUNDS / "ui" / "victory.wav")

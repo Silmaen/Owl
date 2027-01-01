@@ -30,8 +30,6 @@ from tools.samples import scene_yaml as y
 
 ROOT = Path(__file__).resolve().parents[3] / "samples" / "rail_shooter"
 """The sample project."""
-MESH = "RendererTag:\n  Name: mesh_world\n"
-"""Routes a mesh to the mesh layer."""
 Vec3 = tuple[float, float, float]
 
 RAIL_STEP = 200.0
@@ -198,14 +196,6 @@ def steering(
     )
 
 
-def mesh(path: str, colour: y.Colour = (1, 1, 1, 1), glow: float = 0.0) -> str:
-    """A ``MeshRenderer`` of a model of the project, its first material glowing at ``glow`` nits when above 0."""
-    out = f"MeshRenderer:\n  mesh: {path}\n  color: {y.vec(*colour)}\n  transparent: false\n"
-    if glow > 0:
-        out += f"  materials:\n    - {{overrides: {{emissiveLuminance: {y.num(glow)}}}}}\n"
-    return out + MESH
-
-
 def trail(colour: y.Colour, width: float, lifetime: float, emissive: float) -> str:
     """A ``Trail`` tapering and fading, additive and glowing."""
     return (
@@ -274,7 +264,7 @@ def hud_marker(
         f"  size: [{y.num(size)}, {y.num(size)}]\n  offset: [0, 0, 0]\n  label: {y.quote(label)}\n"
         "  labelColor: [1, 0.85, 0.85, 1]\n  fontSize: 16\n  showDistance: false\n  maxDistance: 0\n"
         f"  offscreenIndicator: {'true' if offscreen else 'false'}\n  edgeMargin: 40\n"
-    ) + MESH
+    ) + y.MESH
 
 
 def perspective(fov: float, primary: bool, post: bool) -> str:
@@ -407,7 +397,7 @@ def _rock(
     rotation = (rng.uniform(-3, 3), rng.uniform(-3, 3), rng.uniform(-3, 3))
     entities.add(
         tag,
-        [mesh(rng.choice(models), tint)],
+        [y.mesh(rng.choice(models), tint)],
         position=rail.place(distance, across, up),
         scale=(size, size, size),
         rotation=rotation,
@@ -472,15 +462,15 @@ def explosion_pools(entities: y.Entities) -> None:
         entities.add(f"Flash{index}", [FLASH])
         entities.add(
             f"Shockwave{index}",
-            [mesh("models/shockwave.glb", glow=12000).replace("transparent: false", "transparent: true")],
+            [y.mesh("models/shockwave.glb", glow=12000).replace("transparent: false", "transparent: true")],
             scale=(0.01, 0.01, 0.01),
             visible=False,
         )
     for index in range(1, 19):
-        entities.add(f"Shard{index}", [mesh("models/shard.glb")], scale=(0.01, 0.01, 0.01), visible=False)
+        entities.add(f"Shard{index}", [y.mesh("models/shard.glb")], scale=(0.01, 0.01, 0.01), visible=False)
         entities.add(
             f"RockChunk{index}",
-            [mesh(f"models/asteroid_{'abc'[index % 3]}.glb", (0.78, 0.7, 0.64, 1))],
+            [y.mesh(f"models/asteroid_{'abc'[index % 3]}.glb", (0.78, 0.7, 0.64, 1))],
             scale=(0.01, 0.01, 0.01),
             visible=False,
         )
@@ -499,14 +489,14 @@ def level(rail: Rail) -> tuple[str, int]:
     )
     cut = entities.add("CutCamera", [perspective(0.9, False, True)], position=(0, 1.3, 10), parent=carrier)
     ship = entities.add("Ship", [], parent=carrier)
-    entities.add("ShipModel", [mesh("models/player.glb")], parent=ship)
+    entities.add("ShipModel", [y.mesh("models/player.glb")], parent=ship)
     # Two wingmen holding their slots beside the ship on their steering agents, facing the way of the carrier.
     for side in (-1, 1):
         slot = (side * 3.6, 0.4, -1.0)
         wingman = entities.add(
             "Wingman",
             [
-                mesh("models/player.glb", (0.62, 0.8, 1, 1)),
+                y.mesh("models/player.glb", (0.62, 0.8, 1, 1)),
                 steering("wing", 60, 90, 1, 2, True, ship, slot),
                 y.script("scripts/game/wingman.owlvs"),
             ],
@@ -591,16 +581,18 @@ def prefabs() -> dict[str, str]:
     """Every prefab the script spawns, by file name."""
     out: dict[str, str] = {}
     bolt = y.Entities(7710000000000000000)
-    bolt.add("Bolt", [mesh("models/bolt.glb", glow=30000), trail((0.5, 0.95, 1, 1), 0.22, 0.12, 12000)])
+    bolt.add("Bolt", [y.mesh("models/bolt.glb", glow=30000), trail((0.5, 0.95, 1, 1), 0.22, 0.12, 12000)])
     out["bolt"] = prefab("Bolt", bolt)
     enemy_bolt = y.Entities(7711000000000000000)
-    enemy_bolt.add("EnemyBolt", [mesh("models/enemy_bolt.glb", glow=30000), trail((1, 0.5, 0.15, 1), 0.3, 0.15, 12000)])
+    enemy_bolt.add(
+        "EnemyBolt", [y.mesh("models/enemy_bolt.glb", glow=30000), trail((1, 0.5, 0.15, 1), 0.3, 0.15, 12000)]
+    )
     out["enemy_bolt"] = prefab("EnemyBolt", enemy_bolt)
     # The wingmen's bolts, green: their shots are told from the player's.
     wing_bolt = y.Entities(7713000000000000000)
     wing_bolt.add(
         "WingBolt",
-        [mesh("models/bolt.glb", (0.55, 1, 0.5, 1), glow=30000), trail((0.45, 1, 0.4, 1), 0.2, 0.12, 12000)],
+        [y.mesh("models/bolt.glb", (0.55, 1, 0.5, 1), glow=30000), trail((0.45, 1, 0.4, 1), 0.2, 0.12, 12000)],
     )
     out["wing_bolt"] = prefab("WingBolt", wing_bolt)
     icons = {
@@ -613,7 +605,7 @@ def prefabs() -> dict[str, str]:
         icon, label, offscreen = icons.get(kind.key, ("textures/hud/target.png", "", False))
         ship = y.Entities(7712000000000000000 + blocks[kind.key] * 1000000000000)
         # The model on the root itself: the script flashes it on a hit (`entity.set_tint` of the spawned id).
-        model = mesh(f"models/{kind.model}.glb", kind.tint).replace(MESH, "")
+        model = y.mesh(f"models/{kind.model}.glb", kind.tint).replace(y.MESH, "")
         parts = [hud_marker(icon, kind.marker_size, kind.marker, label, offscreen), model]
         if kind.model == "fighter":
             # Off until `foes.lua` puts the fighter in the formation of its squadron.

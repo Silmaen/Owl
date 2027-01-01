@@ -25,12 +25,10 @@ from tools.samples import menu_kit as mk
 from tools.samples import scene_yaml as y
 from tools.samples.lunar_lander import layout as lay
 from tools.samples.lunar_lander.generate_models import pad_height
-from tools.samples.vs_graph import Graph
+from tools.samples.vs_graph import Graph, message_and_pause
 
 ROOT = Path(__file__).resolve().parents[3] / "samples" / "lunar_lander"
 """The sample project."""
-MESH = "RendererTag:\n  Name: mesh_world\n"
-"""Draw an entity in the mesh layer."""
 SCREEN = ("ScreenHeight", "ScreenHeight")
 """Sizes and offsets in screen heights."""
 TEXT = (0.9, 0.93, 1.0, 1)
@@ -139,14 +137,6 @@ def start(landing: lay.Landing) -> tuple[Vec3, Vec3, Vec3]:
 # ------------------------------------------------------------------------------------------------------ components
 
 
-def mesh(path: str, colour: y.Colour = (1, 1, 1, 1), glow: float = 0.0) -> str:
-    """A ``MeshRenderer`` of a model of the project, its materials glowing at ``glow`` nits when above 0."""
-    out = f"MeshRenderer:\n  mesh: {path}\n  color: {y.vec(*colour)}\n  transparent: false\n"
-    if glow > 0:
-        out += f"  materials:\n    - {{overrides: {{emissiveLuminance: {y.num(glow)}}}}}\n"
-    return out + MESH
-
-
 def body(
     kind: str, shape: str, size: Vec3, layer: int = 0, mask: int = 255, density: float = 1.0, friction: float = 0.8
 ) -> str:
@@ -225,7 +215,7 @@ def hud_marker(icon: str, colour: y.Colour, label: str, enabled: bool) -> str:
         f"HudMarker:\n  enabled: {'true' if enabled else 'false'}\n  icon: nam:{icon}\n  color: {y.vec(*colour)}\n"
         f"  size: [28, 28]\n  offset: [0, 1.5, 0]\n  label: {y.quote(label)}\n  labelColor: [1, 0.9, 0.7, 1]\n"
         "  fontSize: 16\n  showDistance: true\n  maxDistance: 0\n  offscreenIndicator: true\n  edgeMargin: 40\n"
-    ) + MESH
+    ) + y.MESH
 
 
 HEADER = (
@@ -246,11 +236,11 @@ def world(entities: y.Entities, target: int) -> dict[str, int]:
         f"GravitySource: {{type: Spherical, enabled: true, strength: {y.num(lay.GRAVITY)}, "
         f"radius: {y.num(lay.MOON_RADIUS)}, range: 0, direction: [0, -1, 0]}}\n"
     )
-    ids["Moon"] = entities.add("Moon", [mesh("models/moon.glb"), body("Static", "Mesh", (1, 1, 1)), gravity])
+    ids["Moon"] = entities.add("Moon", [y.mesh("models/moon.glb"), body("Static", "Mesh", (1, 1, 1)), gravity])
     for index, pad in enumerate(lay.PADS):
         position, rotation = pad_pose(pad)
         lit = index == target
-        components = [mesh("models/pad.glb", glow=6000 if lit else 400), body("Static", "Box", (8.4, 0.4, 8.4))]
+        components = [y.mesh("models/pad.glb", glow=6000 if lit else 400), body("Static", "Box", (8.4, 0.4, 8.4))]
         components.append(hud_marker("textures/hud/pad.png", (1, 0.8, 0.35, 1), pad.name, lit))
         ids[pad.tag] = entities.add(pad.tag, components, position=position, rotation=rotation)
         if lit:
@@ -263,7 +253,7 @@ def lander(entities: y.Entities, position: Vec3, rotation: Vec3) -> int:
     hull_script = y.script("scripts/game/hull.owlvs")
     hull = entities.add(
         "Lander",
-        [mesh("models/lander_hull.glb"), body("Dynamic", "Box", (1.6, 1.1, 1.6), 1, 1, 1.0, 0.6), hull_script],
+        [y.mesh("models/lander_hull.glb"), body("Dynamic", "Box", (1.6, 1.1, 1.6), 1, 1, 1.0, 0.6), hull_script],
         position=position,
         rotation=rotation,
     )
@@ -273,7 +263,7 @@ def lander(entities: y.Entities, position: Vec3, rotation: Vec3) -> int:
         entities.add(
             f"Leg{index + 1}",
             [
-                mesh("models/lander_leg.glb"),
+                y.mesh("models/lander_leg.glb"),
                 body("Dynamic", "Box", (0.45, 1.0, 0.45), 1, 1, 0.8, 0.9),
                 joint(hull, (0, 0.5, 0)),
             ],
@@ -283,7 +273,7 @@ def lander(entities: y.Entities, position: Vec3, rotation: Vec3) -> int:
         )
     flame = entities.add(
         "Flame",
-        [mesh("models/flame.glb", glow=20000)],
+        [y.mesh("models/flame.glb", glow=20000)],
         position=(0, -0.95, 0),
         scale=(1, 0.01, 1),
         parent=hull,
@@ -301,11 +291,11 @@ def landing_scene(number: int, landing: lay.Landing) -> str:
     lander(entities, position, rotation)
     entities.add("ChaseCamera", [camera()], position=_add(position, _unit(position), 8.0))
     for index in range(1, BEADS + 1):
-        entities.add(f"Bead{index}", [mesh("models/bead.glb", glow=3000)], visible=False)
+        entities.add(f"Bead{index}", [y.mesh("models/bead.glb", glow=3000)], visible=False)
     marker = hud_marker("textures/hud/impact.png", (1, 0.4, 0.3, 1), "", False).replace(
         "showDistance: true", "showDistance: false"
     )
-    entities.add("ImpactMarker", [mesh("models/impact.glb", glow=5000), marker], visible=False)
+    entities.add("ImpactMarker", [y.mesh("models/impact.glb", glow=5000), marker], visible=False)
     entities.add("FlightMusic", [y.music("sounds/music/flight.wav", 0.5)])
     pad = lay.PADS[landing.pad]
     following = f"scenes/landing_{number + 1}.owl" if number < len(lay.LANDINGS) else "scenes/victory.owl"
@@ -825,35 +815,7 @@ def landing_graph() -> str:
         g.node("func.return", function="lose"),
     )
 
-    # say(text): the message line.
-    g.function("say", [("text", "string")])
-    entry = g.entry("say")
-    g.chain(
-        entry,
-        g.call("ui.set_text", entity_id=widget("Message"), text=entry["text"]),
-        g.call("ui.set_visible", entity_id=widget("Message"), visible=True),
-        g.set("message_time", 3.0),
-        g.call("gamestate.set", key="lander_message", value=entry["text"]),
-        g.node("func.return", function="say"),
-    )
-
-    # set_paused(paused): the scene clock stops, the pause window shows the controls.
-    g.function("set_paused", [("paused", "boolean")])
-    entry = g.entry("set_paused")
-    show = g.branch(entry["paused"])
-    g.chain(
-        entry,
-        g.set("paused", entry["paused"]),
-        g.call("time.set_paused", paused=entry["paused"]),
-        g.call("ui.set_visible", entity_id=widget("PauseWindow"), visible=entry["paused"]),
-        g.call("gamestate.set", key="lander_paused", value=entry["paused"]),
-        show,
-    )
-    g.chain(
-        show["True"],
-        g.call("ui.raise_window", entity_id=widget("PauseWindow")),
-        g.call("ui.set_focus", entity_id=widget("ResumeButton")),
-    )
+    message_and_pause(g, widget, "lander")
 
     resume = g.event("on_resume_clicked")
     g.chain(resume, g.node("func.call", function="set_paused", paused=False))

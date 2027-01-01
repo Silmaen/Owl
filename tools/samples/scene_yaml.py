@@ -53,9 +53,11 @@ class Entities:
         parent: int = 0,
         visible: bool = True,
         rotation: tuple[float, float, float] = (0, 0, 0),
+        uuid: int = 0,
     ) -> int:
-        """Append an entity: tag, transform, visibility, hierarchy, then the given component blocks."""
-        uuid = self.new_id()
+        """Append an entity: tag, transform, visibility, hierarchy, then the given component blocks (``uuid``: its
+        identifier, the next one when 0)."""
+        uuid = uuid or self.new_id()
         self.lines += [
             f"  - Entity: {uuid}",
             "    Tag:",
@@ -340,3 +342,15 @@ def ui_list(
         f"  selectedColor: {vec(*selected)}\n  textColor: {vec(*text_colour)}\n"
         f"  onSelectCallback: {select}\n  onBindCallback: {bind}\n"
     )
+
+
+MESH = "RendererTag:\n  Name: mesh_world\n"
+"""The renderer tag that draws an entity in the mesh layer."""
+
+
+def mesh(path: str, colour: Colour = (1, 1, 1, 1), glow: float = 0.0) -> str:
+    """A ``MeshRenderer`` of a model of the project, its materials glowing at ``glow`` nits when above 0."""
+    out = f"MeshRenderer:\n  mesh: {path}\n  color: {vec(*colour)}\n  transparent: false\n"
+    if glow > 0:
+        out += f"  materials:\n    - {{overrides: {{emissiveLuminance: {num(glow)}}}}}\n"
+    return out + MESH

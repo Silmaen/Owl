@@ -48,7 +48,7 @@ def backdrop(entities: y.Entities, name: str) -> None:
         rotation = (rng.uniform(-3, 3), rng.uniform(-3, 3), rng.uniform(-3, 3))
         entities.add(
             "MenuRock",
-            [rail.mesh(rng.choice(models), (0.75, 0.72, 0.68, 1))],
+            [y.mesh(rng.choice(models), (0.75, 0.72, 0.68, 1))],
             position=point,
             scale=(size,) * 3,
             rotation=rotation,
@@ -56,14 +56,14 @@ def backdrop(entities: y.Entities, name: str) -> None:
     for index in range(3):
         entities.add(
             "MenuFreighter",
-            [rail.mesh("models/freighter.glb", glow=900)],
+            [y.mesh("models/freighter.glb", glow=900)],
             position=(-12 + index * 4, -4 + index, -20 - index * 26),
             rotation=(0, 0.35, 0),
         )
     for side in (-1, 1):
         entities.add(
             "MenuFighter",
-            [rail.mesh("models/player.glb")],
+            [y.mesh("models/player.glb")],
             position=(side * 9 - 4, 3, -12),
             rotation=(0, 0.35, side * 0.2),
         )

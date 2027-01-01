@@ -71,14 +71,14 @@ def _backdrop(entities: y.Entities, ship: bool, speed: float, seed: int) -> None
         rotation = (rng.uniform(-3, 3), rng.uniform(-3, 3), rng.uniform(-3, 3))
         entities.add(
             "MenuRock",
-            [lv.mesh(rng.choice(models), tint)],
+            [y.mesh(rng.choice(models), tint)],
             position=position,
             scale=(size, size, size),
             rotation=rotation,
         )
     if ship:
         root = entities.add("MenuShip", [], position=(2.6, -1.4, -9.0))
-        entities.add("MenuShipModel", [lv.mesh("models/player.glb")], parent=root)
+        entities.add("MenuShipModel", [y.mesh("models/player.glb")], parent=root)
         for side in (-1, 1):
             entities.add(
                 "MenuShipTrail",

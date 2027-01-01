@@ -245,6 +245,23 @@ ROAD_MASKS: dict[int, int] = {
 """Overlay tile id of each of the 16 road neighbour masks."""
 
 
+def road_mask(cells: set[tuple[int, int]], x: int, y: int) -> int:
+    """
+    Neighbour mask of a road cell.
+
+    :param cells: Every road cell.
+    :param x: Cell column.
+    :param y: Cell row.
+    :return: The OR of ``NORTH`` (-y), ``EAST`` (+x), ``SOUTH`` (+y) and ``WEST`` (-x) for the neighbours in ``cells``.
+    """
+    return (
+        (NORTH if (x, y - 1) in cells else 0)
+        | (EAST if (x + 1, y) in cells else 0)
+        | (SOUTH if (x, y + 1) in cells else 0)
+        | (WEST if (x - 1, y) in cells else 0)
+    )
+
+
 def _road_mask(mask: int) -> Material:
     """
     Material of a road cell joined to the neighbours of ``mask``.

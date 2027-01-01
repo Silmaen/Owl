@@ -26,12 +26,10 @@ from pathlib import Path
 from tools.samples import menu_kit as mk
 from tools.samples import scene_yaml as y
 from tools.samples.bridge_builder import layout as lay
-from tools.samples.vs_graph import Graph, Node, Pin
+from tools.samples.vs_graph import Graph, Node, Pin, message_and_pause
 
 ROOT = Path(__file__).resolve().parents[3] / "samples" / "bridge_builder"
 """The sample project."""
-MESH = "RendererTag:\n  Name: mesh_world\n"
-"""Draw an entity in the mesh layer."""
 SCREEN = ("ScreenHeight", "ScreenHeight")
 """Sizes and offsets in screen heights."""
 TEXT = (1, 0.95, 0.85, 1)
@@ -66,14 +64,6 @@ LAYERS = {"ground": (0, 255), "road": (1, 9), "beam": (2, 1), "vehicle": (3, 3),
 
 
 # ------------------------------------------------------------------------------------------------------ components
-
-
-def mesh(path: str, colour: y.Colour = (1, 1, 1, 1), glow: float = 0.0) -> str:
-    """A ``MeshRenderer`` of a model of the project, its materials glowing at ``glow`` nits when above 0."""
-    out = f"MeshRenderer:\n  mesh: {path}\n  color: {y.vec(*colour)}\n  transparent: false\n"
-    if glow > 0:
-        out += f"  materials:\n    - {{overrides: {{emissiveLuminance: {y.num(glow)}}}}}\n"
-    return out + MESH
 
 
 def body(
@@ -137,13 +127,13 @@ def valley(entities: y.Entities, width: float, seed: int) -> None:
     rng = random.Random(seed)
     entities.add("Sun", [SUN], rotation=(-0.75, -0.55, 0.0))
     entities.add("Sky", [SKY])
-    entities.add("River", [mesh("models/water.glb")], position=(width / 2, -11.5, -20), scale=(width + 80, 1, 60))
+    entities.add("River", [y.mesh("models/water.glb")], position=(width / 2, -11.5, -20), scale=(width + 80, 1, 60))
     for index in range(9):
         x = width / 2 + (index - 4) * 26 + rng.uniform(-6, 6)
         size = rng.uniform(28, 46)
         entities.add(
             "Mountain",
-            [mesh("models/mountain.glb")],
+            [y.mesh("models/mountain.glb")],
             position=(x, -12, -95 - rng.uniform(0, 30)),
             scale=(size * 1.4, size, size),
         )
@@ -153,7 +143,7 @@ def valley(entities: y.Entities, width: float, seed: int) -> None:
         top = 0.0 if side < 0 else 0.0
         size = rng.uniform(2.5, 4.5)
         entities.add(
-            "Tree", [mesh("models/tree.glb")], position=(x, top, -rng.uniform(4, 22)), scale=(size, size, size)
+            "Tree", [y.mesh("models/tree.glb")], position=(x, top, -rng.uniform(4, 22)), scale=(size, size, size)
         )
 
 
@@ -165,18 +155,18 @@ def gorge(entities: y.Entities, level: lay.Level) -> None:
         ("CliffRight", float(level.width), level.width + 40.0, level.right_top + DECK),
     ):
         height = top + 20.0
-        components = [mesh("models/cliff.glb"), body("Static", "Box", (1, 1, 1), "ground")]
+        components = [y.mesh("models/cliff.glb"), body("Static", "Box", (1, 1, 1), "ground")]
         # The block reaches just in front of the plane of the bridge: its face at the gap stays in view.
         entities.add(tag, components, position=((x0 + x1) / 2, top - height / 2, -7), scale=(x1 - x0, height, 17))
     for x, top in level.pillars:
         height = top + 20.0
-        components = [mesh("models/cliff.glb", (0.9, 0.88, 0.85, 1)), body("Static", "Box", (1, 1, 1), "ground")]
+        components = [y.mesh("models/cliff.glb", (0.9, 0.88, 0.85, 1)), body("Static", "Box", (1, 1, 1), "ground")]
         entities.add("Pillar", components, position=(x, top - height / 2 - 0.3, 0), scale=(2.4, height, 4))
     if level.towers:
         for tower_x in (-1.0, level.width + 1.0):
             entities.add(
                 "Tower",
-                [mesh("models/cliff.glb", (0.8, 0.78, 0.75, 1))],
+                [y.mesh("models/cliff.glb", (0.8, 0.78, 0.75, 1))],
                 position=(tower_x, 2.4, -1.8),
                 scale=(2, 4.8, 1.6),
             )
@@ -185,7 +175,7 @@ def gorge(entities: y.Entities, level: lay.Level) -> None:
 def anchors(entities: y.Entities, level: lay.Level) -> None:
     """The fixed nodes: static bodies colliding with nothing, the joints of the run hold to them."""
     for x, y_ in level.anchors:
-        components = [mesh("models/anchor.glb"), body("Static", "Sphere", (0.4, 0.4, 0.4), "anchor")]
+        components = [y.mesh("models/anchor.glb"), body("Static", "Sphere", (0.4, 0.4, 0.4), "anchor")]
         entities.add("Anchor", components, position=(x, y_, 0))
 
 
@@ -202,7 +192,7 @@ def vehicles(entities: y.Entities, level: lay.Level) -> None:
         root = entities.add(
             f"Vehicle{index}",
             [
-                mesh(f"models/{kind}.glb"),
+                y.mesh(f"models/{kind}.glb"),
                 body("Dynamic", "Box", (length * 0.9, height * 0.45, 1), "vehicle", density, 0.2),
                 script,
             ],
@@ -227,8 +217,8 @@ def level_scene(number: int, level: lay.Level) -> str:
     vehicles(entities, level)
     distance = 20.0 + level.width * 0.6
     entities.add("LevelCamera", [camera()], position=(level.width / 2, -1.5, distance))
-    entities.add("Cursor", [mesh("models/cursor.glb", glow=40000)])
-    entities.add("Preview", [mesh("models/wood.glb", (0.4, 1, 0.5, 0.8))], visible=False)
+    entities.add("Cursor", [y.mesh("models/cursor.glb", glow=40000)])
+    entities.add("Preview", [y.mesh("models/wood.glb", (0.4, 1, 0.5, 0.8))], visible=False)
     entities.add("BuildMusic", [y.music("sounds/music/build.wav", 0.45)])
     following = f"scenes/level_{number + 1}.owl" if number < len(lay.LEVELS) else "scenes/victory.owl"
     properties = [
@@ -262,13 +252,13 @@ def prefabs() -> dict[str, str]:
     kinds = {"road": ("road", 1.0, 0.3, 30.0), "wood": ("beam", 1.0, 0.22, 18.0), "steel": ("beam", 1.0, 0.18, 40.0)}
     for index, (kind, (layer, _, thickness, density)) in enumerate(kinds.items()):
         plan = y.Entities(7590000000000000000 + index * 100)
-        plan.add("Plan", [mesh(f"models/{kind}.glb", (0.85, 0.9, 1, 1))])
+        plan.add("Plan", [y.mesh(f"models/{kind}.glb", (0.85, 0.9, 1, 1))])
         out[f"plan_{kind}.owlprefab"] = prefab(f"Plan {kind}", plan)
         run = y.Entities(7591000000000000000 + index * 100)
         root = run.add(
             "Part",
             [
-                mesh(f"models/{kind}.glb"),
+                y.mesh(f"models/{kind}.glb"),
                 body("Dynamic", "Box", (1, thickness, 1), layer, density, 0.9),
                 y.script("scripts/game/part.owlvs"),
             ],
@@ -284,10 +274,10 @@ def prefabs() -> dict[str, str]:
         )
         out[f"{kind}.owlprefab"] = prefab(kind.capitalize(), run)
     node = y.Entities(7592000000000000000)
-    node.add("Node", [mesh("models/node.glb")])
+    node.add("Node", [y.mesh("models/node.glb")])
     out["node.owlprefab"] = prefab("Node", node)
     anchor = y.Entities(7592000000000000100)
-    anchor.add("AnchorMark", [mesh("models/node.glb", (1, 0.5, 0.4, 1))], scale=(1.3, 1.3, 1.05))
+    anchor.add("AnchorMark", [y.mesh("models/node.glb", (1, 0.5, 0.4, 1))], scale=(1.3, 1.3, 1.05))
     out["anchor_node.owlprefab"] = prefab("Anchor node", anchor)
     return out
 
@@ -904,35 +894,7 @@ def level_graph() -> str:
         g.node("func.return", function="tally"),
     )
 
-    # say(text): the message line, for three seconds.
-    g.function("say", [("text", "string")])
-    entry = g.entry("say")
-    g.chain(
-        entry,
-        g.call("ui.set_text", entity_id=widget("Message"), text=entry["text"]),
-        g.call("ui.set_visible", entity_id=widget("Message"), visible=True),
-        g.set("message_time", 3.0),
-        g.call("gamestate.set", key="bridge_message", value=entry["text"]),
-        g.node("func.return", function="say"),
-    )
-
-    # set_paused(paused): the scene clock stops, the pause window shows the controls.
-    g.function("set_paused", [("paused", "boolean")])
-    entry = g.entry("set_paused")
-    show = g.branch(entry["paused"])
-    g.chain(
-        entry,
-        g.set("paused", entry["paused"]),
-        g.call("time.set_paused", paused=entry["paused"]),
-        g.call("ui.set_visible", entity_id=widget("PauseWindow"), visible=entry["paused"]),
-        g.call("gamestate.set", key="bridge_paused", value=entry["paused"]),
-        show,
-    )
-    g.chain(
-        show["True"],
-        g.call("ui.raise_window", entity_id=widget("PauseWindow")),
-        g.call("ui.set_focus", entity_id=widget("ResumeButton")),
-    )
+    message_and_pause(g, widget, "bridge")
 
     for kind in ("road", "wood", "steel"):
         event = g.event(f"on_{kind}_clicked")

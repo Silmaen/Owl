@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .sample_map import CHUNK, DARK_GRASS, DIRT, FLOWERS, GRASS, PAVEMENT, RAIL, ROCK, SAND, WATER, _chunk, _fnv1a
-from .terrain import EAST, NORTH, ROAD_MASKS, SLOPES, SOUTH, WEST
+from .terrain import ROAD_MASKS, SLOPES, road_mask
 
 SIZE = 64
 """Map size in cells."""
@@ -213,23 +213,6 @@ def surface_z(heights: list[int], x: float, y: float) -> float:
     """
     cx, cy = min(SIZE - 1, max(0, int(x))), min(SIZE - 1, max(0, int(y)))
     return sum(cell_corners(heights, cx, cy)) / 4.0 * STEP_Z
-
-
-def road_mask(cells: set[tuple[int, int]], x: int, y: int) -> int:
-    """
-    Neighbour mask of a road cell.
-
-    :param cells: Every road cell.
-    :param x: Cell column.
-    :param y: Cell row.
-    :return: The OR of ``NORTH`` (-y), ``EAST`` (+x), ``SOUTH`` (+y) and ``WEST`` (-x) for the neighbours in ``cells``.
-    """
-    return (
-        (NORTH if (x, y - 1) in cells else 0)
-        | (EAST if (x + 1, y) in cells else 0)
-        | (SOUTH if (x, y + 1) in cells else 0)
-        | (WEST if (x - 1, y) in cells else 0)
-    )
 
 
 def road_tiles() -> dict[tuple[int, int], int]:

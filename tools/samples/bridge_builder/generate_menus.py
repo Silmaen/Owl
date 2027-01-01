@@ -31,7 +31,7 @@ def _stretch(entities: y.Entities, tag: str, model: str, a: tuple[float, float],
     dx, dy = b[0] - a[0], b[1] - a[1]
     entities.add(
         tag,
-        [lv.mesh(model)],
+        [y.mesh(model)],
         position=((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0),
         rotation=(0, 0, math.atan2(dy, dx)),
         scale=(math.hypot(dx, dy), 1, 1),
@@ -42,7 +42,7 @@ def backdrop(entities: y.Entities, name: str) -> None:
     """The valley, a gorge spanned by a truss bridge, a car on it; the camera on a pivot that sways."""
     lv.valley(entities, SPAN, 7)
     for tag, x0, x1 in (("CliffLeft", -40.0, 0.0), ("CliffRight", float(SPAN), SPAN + 40.0)):
-        entities.add(tag, [lv.mesh("models/cliff.glb")], position=((x0 + x1) / 2, -10, 0), scale=(x1 - x0, 20, 30))
+        entities.add(tag, [y.mesh("models/cliff.glb")], position=((x0 + x1) / 2, -10, 0), scale=(x1 - x0, 20, 30))
     for x in range(0, SPAN, 3):
         _stretch(entities, "Deck", "models/road.glb", (x, 0), (x + 3, 0))
     for x in range(0, SPAN, 3):
@@ -51,8 +51,8 @@ def backdrop(entities: y.Entities, name: str) -> None:
         if x + 4.5 <= SPAN:
             _stretch(entities, "Chord", "models/wood.glb", (x + 1.5, -2), (x + 4.5, -2))
     for x in range(0, SPAN + 1, 3):
-        entities.add("Bolt", [lv.mesh("models/node.glb")], position=(x, 0, 0))
-    entities.add("Car", [lv.mesh("models/car.glb")], position=(4.5, 0.62, 0))
+        entities.add("Bolt", [y.mesh("models/node.glb")], position=(x, 0, 0))
+    entities.add("Car", [y.mesh("models/car.glb")], position=(4.5, 0.62, 0))
     script = y.script("scripts/ui/backdrop.owlvs", [("amplitude", "float", 0.12 if name == "title" else 0.06)])
     pivot = entities.add("ViewPivot", [script], position=(SPAN / 2, -1, 0))
     entities.add("MenuCamera", [lv.camera()], position=(0, 1.5, 24), rotation=(-0.06, 0, 0), parent=pivot)
