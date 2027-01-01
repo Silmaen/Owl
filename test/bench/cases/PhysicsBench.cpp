@@ -369,13 +369,17 @@ void runPhysicsBenches(Runner& ioRunner) {
 					[&]() -> void {
 						for (uint32_t f = 0; f < g_FramesPerSample; ++f) physics::PhysicCommand::frame(*scn, step);
 					});
+			const auto settledName = std::format("physics/step_settled{}/{}_bodies", suffix, count);
+			if (!ioRunner.wants(settledName))
+				continue;
+			// Settled once: each sample goes back to the same state, bit for bit, and measures the same frames.
+			scn = makeBoxScene(count, workers);
+			physics::PhysicCommand::init(*scn);
+			for (uint32_t f = 0; f < 600; ++f) physics::PhysicCommand::frame(*scn, step);
+			const auto settled = physics::PhysicCommand::saveState(*scn);
 			ioRunner.measureWithSetup(
-					std::format("physics/step_settled{}/{}_bodies", suffix, count), g_FramesPerSample,
-					[&]() -> void {
-						scn = makeBoxScene(count, workers);
-						physics::PhysicCommand::init(*scn);
-						for (uint32_t f = 0; f < 600; ++f) physics::PhysicCommand::frame(*scn, step);
-					},
+					settledName, g_FramesPerSample,
+					[&]() -> void { doNotOptimize(physics::PhysicCommand::restoreState(*scn, settled)); },
 					[&]() -> void {
 						for (uint32_t f = 0; f < g_FramesPerSample; ++f) physics::PhysicCommand::frame(*scn, step);
 					});
