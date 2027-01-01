@@ -866,8 +866,65 @@ sphere of influence of a moon goes on around its planet.
 on a rails orbit, during the time warps too: a constant acceleration along the velocity, the normal of the orbit and
 away from the centre, until a time of the rails clock. The orbit is integrated by steps of about a sixtieth of a
 revolution that depend on the record alone, so the result is the same whatever the warp and the frame rate. The burn is
-saved with the orbit. It knows neither the ground nor the spheres of influence: the game watches them, with a
-predicted trajectory for example.
+saved with the orbit. It knows neither the ground nor the spheres of influence: the game watches the spheres through the
+[events](#rails-events), and the ground with a predicted trajectory for example.
+
+### Resources and events on rails {#rails-events}
+
+A rails orbit carries resources, an alarm and watches, so that a game keeping hundreds of far craft polls none of them:
+
+- `PhysicCommand::setRailsResource` (Lua `physics.set_rails_resource(id, name, amount, capacity, [rate], [time])`) gives
+  it a named amount changing at a constant rate per second of the rails clock. The amount at any time is the one at its
+  epoch plus the rate times the elapsed time, kept between 0 and the capacity: nothing adds up from tick to tick.
+  `setRailsResourceRate` changes the rate from a time on, `readRailsResources` reads one resource of many craft.
+- `setRailsAlarm` (`physics.set_rails_alarm(id, [time])`) asks for an event at a date.
+- `watchRailsShadow` (`physics.watch_rails_shadow(id, body, [sun])`) watches the craft enter and leave the place where the
+  body hides the centre of the sun, a `Star` or a light along one direction.
+- `watchRailsInfluence` (`physics.watch_rails_influence(id, true)`) watches it enter and leave the spheres of influence:
+  the one of its reference, and those of the bodies around the reference.
+
+`PhysicCommand::takeRailsEvent` (Lua `physics.take_rails_event()`) gives the events due at the present rails time one by
+one, in the order of their dates over all the craft, each once and with its exact date. The next event is worked out
+after the answer to the one before, so a script that answers at the date of the event gets the same story in one step of
+an hour as in an hour of steps:
+
+```lua
+function on_update(dt)
+    local event = physics.take_rails_event()
+    while event ~= nil do
+        if event.type == "enter_shadow" then
+            physics.set_rails_resource_rate(event.id, "charge", -0.2, event.time)
+        elseif event.type == "leave_shadow" then
+            physics.set_rails_resource_rate(event.id, "charge", 0.5, event.time)
+        elseif event.type == "empty" then
+            log.info("Craft " .. event.id .. " ran out of " .. event.resource .. " at " .. event.time)
+        end
+        event = physics.take_rails_event()
+    end
+end
+```
+
+One place of the game takes them: an event is given to the first that asks. An orbit set again with the date of an
+event as its `epoch` (a craft handed to the moon it enters) has its events from that date on. A change made at a later
+time drops the events of what it changes that were not taken before it: take the events first.
+
+**Cost.** The next date of each craft is kept in one ordered list. A time with nothing due reads its first entry,
+whatever the number of craft; an event, or a change of a resource, an alarm or an orbit, works out the next date of its
+own craft only. A resource and an alarm cost a division. A shadow or a sphere is searched along the orbit, by steps that
+never go farther than the nearest edge can be: a few tens of places of the orbit, at most 256, then the exact date by
+halving. A search that finds nothing stops there, a few revolutions ahead for a low orbit, and starts again when the
+clock gets there. A passage shorter than about a six-thousandth of a revolution may be missed.
+
+**Bounds.** At most 256 events are given and 64 searches made for one time of the rails clock; the rest waits for its
+next advance with its dates unchanged. Watching the shadow of many craft on low orbits under a strong warp asks for more
+than that: the events then come late, never lost nor out of order. A craft giving 64 events at one date (an alarm set
+again at its own date) waits for the next advance too, and the others pass before it.
+
+The bodies, the sun and the spheres follow their `Orbit`; one moved otherwise is taken where it stands at the search, and
+a change of its `Orbit` is seen at the next one. The resources, the alarm, the watches and the place they have reached
+are saved with the record and copied with the scene; an event not taken yet is given after the load. `getNextRailsEvent`
+(`physics.get_next_rails_event(id)`) reads the next event of a craft for a display. A record without any of these costs
+nothing.
 
 ### Trajectories with forces {#trajectories}
 

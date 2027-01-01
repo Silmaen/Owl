@@ -31,6 +31,7 @@
 #include "scene/HudTheme.h"
 #include "scene/HudThemeLibrary.h"
 #include "scene/KeptScenes.h"
+#include "scene/RailsSchedule.h"
 #include "scene/ScreenTransition.h"
 #include "scene/Tileset.h"
 #include "scene/WorldStreamer.h"
@@ -249,6 +250,16 @@ auto Scene::getNavigation() const -> nav::NavWorld& {
 	return *m_navigation;
 }
 
+auto Scene::getRailsSchedule() -> RailsSchedule& {
+	if (mp_railsSchedule == nullptr) {
+		mp_railsSchedule = mkUniq<RailsSchedule>();
+		for (const auto id: m_railsLedgers | std::views::keys) mp_railsSchedule->invalidate(id, true);
+	}
+	return *mp_railsSchedule;
+}
+
+void Scene::resetRailsSchedule() { mp_railsSchedule.reset(); }
+
 auto Scene::copy(const shared<Scene>& iOther) -> shared<Scene> {
 	shared<Scene> newScene = mkShared<Scene>();
 
@@ -260,6 +271,7 @@ auto Scene::copy(const shared<Scene>& iOther) -> shared<Scene> {
 	newScene->m_mixSettings = iOther->m_mixSettings;
 	newScene->m_railsOrbits = iOther->m_railsOrbits;
 	newScene->m_railsTime = iOther->m_railsTime;
+	newScene->m_railsLedgers = iOther->m_railsLedgers;
 	newScene->m_activeFrame = iOther->m_activeFrame;
 	newScene->m_worldPartitionSettings = iOther->m_worldPartitionSettings;
 	newScene->m_worldOrigin = iOther->m_worldOrigin;

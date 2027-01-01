@@ -306,7 +306,8 @@ function table cannot say.
 
 A single-value read costs one Lua call per value, so a script reading many entities each frame batches them:
 `transform.read_world(ids, out, rotations)`, `physics.read_parts(id, out, air)`, `physics.read_rails_orbits(ids, out, time)`,
-`physics.read_rails_path(id, times, out)`, `physics.read_lines_of_sight(ax, ay, az, bx, by, bz, bodies, out)` and
+`physics.read_rails_resources(ids, name, out, time)`, `physics.read_rails_path(id, times, out)`,
+`physics.read_lines_of_sight(ax, ay, az, bx, by, bz, bodies, out)` and
 `scene.read_planet_ground(planet_id, xs, ys, zs, out, normals)`. Each returns flat arrays by name, indexed from 1, with
 `count` the length of the list; every value equals the single call it batches. The table given as `out` is refilled in
 place, so a script reusing the table of its last call allocates nothing, and the entries past a shorter list are cleared.

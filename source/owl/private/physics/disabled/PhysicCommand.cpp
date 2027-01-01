@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -266,6 +267,57 @@ auto PhysicCommand::takeTrajectory([[maybe_unused]] scene::Scene& ioScene, [[may
 auto PhysicCommand::cancelTrajectory([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iRequest)
 		-> bool {
 	return false;
+}
+
+auto PhysicCommand::setRailsResource([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId,
+									 [[maybe_unused]] const std::string_view iName,
+									 [[maybe_unused]] const scene::RailsResource& iResource) -> bool {
+	return false;
+}
+
+auto PhysicCommand::setRailsResourceRate([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId,
+										 [[maybe_unused]] const std::string_view iName,
+										 [[maybe_unused]] const double iRate,
+										 [[maybe_unused]] const std::optional<double> iTime) -> bool {
+	return false;
+}
+
+auto PhysicCommand::removeRailsResource([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId,
+										[[maybe_unused]] const std::string_view iName) -> bool {
+	return false;
+}
+
+void PhysicCommand::readRailsResources([[maybe_unused]] const scene::Scene& iScene,
+									   const std::span<const uint64_t> iIds,
+									   [[maybe_unused]] const std::string_view iName,
+									   [[maybe_unused]] const std::optional<double> iTime,
+									   std::vector<std::optional<scene::RailsResource>>& oResources) {
+	oResources.assign(iIds.size(), std::nullopt);
+}
+
+auto PhysicCommand::setRailsAlarm([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId,
+								  [[maybe_unused]] const std::optional<double> iTime) -> bool {
+	return false;
+}
+
+auto PhysicCommand::watchRailsShadow([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId,
+									 [[maybe_unused]] const core::UUID iBody, [[maybe_unused]] const core::UUID iSun)
+		-> bool {
+	return false;
+}
+
+auto PhysicCommand::watchRailsInfluence([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId,
+										[[maybe_unused]] const bool iWatched) -> bool {
+	return false;
+}
+
+auto PhysicCommand::takeRailsEvent([[maybe_unused]] scene::Scene& ioScene) -> std::optional<scene::RailsEvent> {
+	return std::nullopt;
+}
+
+auto PhysicCommand::getNextRailsEvent([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId)
+		-> std::optional<scene::RailsEvent> {
+	return std::nullopt;
 }
 
 auto PhysicCommand::removeRailsOrbit([[maybe_unused]] scene::Scene& ioScene, [[maybe_unused]] const uint64_t iId)

@@ -15,6 +15,7 @@
 #include "GravityField.h"
 #include "JoltWorld.h"
 #include "PlanetColliders.h"
+#include "RailsEvents.h"
 #include "SolverTaskPool.h"
 #include "TrajectoryIntegrator.h"
 #include "TransferGridSolver.h"
@@ -4417,17 +4418,6 @@ auto PhysicCommand::getOrbitPath(const scene::Entity& iEntity, const uint32_t iP
 
 namespace {
 
-// Gravitational parameter of the central field of an entity; 0 without an enabled one.
-auto railsParameterOf(const scene::Entity& iReference) -> double {
-	if (!iReference || !iReference.hasComponent<scene::component::GravitySource>())
-		return 0.0;
-	const auto& source = iReference.getComponent<scene::component::GravitySource>();
-	if (!source.enabled || source.type == scene::component::GravitySource::Type::Uniform ||
-		source.type == scene::component::GravitySource::Type::Axial)
-		return 0.0;
-	return source.getGravitationalParameter();
-}
-
 // An ellipse with a positive axis or a hyperbola with a negative one; a parabola is refused.
 auto isConic(const math::OrbitElements& iElements) -> bool {
 	return iElements.eccentricity >= 0.0 && iElements.eccentricity != 1.0 &&
@@ -4444,6 +4434,7 @@ auto PhysicCommand::setRailsOrbit(scene::Scene& ioScene, const uint64_t iId, con
 		return false;
 	}
 	ioScene.getRailsOrbits()[iId] = iOrbit;
+	onRailsOrbitReplaced(ioScene, iId);
 	return true;
 }
 
@@ -4552,6 +4543,7 @@ auto PhysicCommand::setRailsThrust(scene::Scene& ioScene, const uint64_t iId, co
 	record.epoch = now;
 	record.thrust = iAcceleration;
 	record.thrustEnd = iEnd.value_or(std::numeric_limits<double>::infinity());
+	onRailsThrustChanged(ioScene, iId);
 	return true;
 }
 
@@ -4575,6 +4567,7 @@ auto PhysicCommand::solveTransferGrid(const scene::Scene& iScene, const uint64_t
 }
 
 auto PhysicCommand::removeRailsOrbit(scene::Scene& ioScene, const uint64_t iId) -> bool {
+	forgetRailsLedger(ioScene, iId);
 	return ioScene.getRailsOrbits().erase(iId) > 0;
 }
 
@@ -4614,8 +4607,7 @@ auto PhysicCommand::spawnFromRails(const scene::Entity& iEntity, const uint64_t 
 		setTransform3D(iEntity, local, rotation);
 		setVelocity3D(iEntity, PhysicsWorld::toFloat(state->velocity));
 	}
-	scene.getRailsOrbits().erase(iId);
-	return true;
+	return removeRailsOrbit(scene, iId);
 }
 
 auto PhysicCommand::setOrbit(const scene::Entity& iEntity, const scene::RailsOrbit& iOrbit) -> bool {

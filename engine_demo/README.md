@@ -75,7 +75,8 @@ flowchart LR
    a cider. Escape returns to the hub without completing.
 8. **Observatory** (`far_orbit.owl`, through the telescope of the hub) — fly a ship from its cockpit (`ShipController`:
    mouse to steer, W / S thrust, A / D roll, Z flight assist). **Objective: fly within 6 m of the debris** (its marker
-   and the dashboard show the distance). Escape returns to the hub without completing.
+   and the dashboard show the distance). Escape returns to the hub without completing. A supply tender circles Cinder on
+   rails, without an entity: its battery charges in the sun and drains in the shadow of Cinder, under any time warp.
 9. **Generated caves** (`pcg_caves.owl`, the door at the east end of the high street of the hub) — Space draws the next
    seed: `tilemap.generate` runs the graph `pcg/caves.owlpcg` on the tilemap `pcg_caves.owltilemap`, the same seed
    always giving the same cave; the HUD shows the seed and the walls. A job (`jobs.start`) searches the longest way of

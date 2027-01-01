@@ -634,6 +634,155 @@ auto luaPhysicsRemoveRailsOrbit(lua_State* iState) -> int {
 	return 1;
 }
 
+// Time of the rails clock at a stack index, none when absent.
+auto optionalTime(lua_State* iState, const int iIndex) -> std::optional<double> {
+	return lua_isnoneornil(iState, iIndex) ? std::nullopt : std::optional<double>{luaL_checknumber(iState, iIndex)};
+}
+
+auto luaPhysicsSetRailsResource(lua_State* iState) -> int {
+	auto* const boundScene = getBoundScene(iState);
+	const auto id = static_cast<uint64_t>(checkInteger(iState, 1));
+	const char* const name = luaL_checkstring(iState, 2);
+	const double amount = luaL_checknumber(iState, 3);
+	const double capacity = luaL_checknumber(iState, 4);
+	const double rate = luaL_optnumber(iState, 5, 0.0);
+	const auto time = optionalTime(iState, 6);
+	const bool done = boundScene != nullptr &&
+					  physics::PhysicCommand::setRailsResource(*boundScene, id, name,
+															   {.amount = amount,
+																.capacity = capacity,
+																.rate = rate,
+																.epoch = time.value_or(boundScene->getRailsTime())});
+	lua_pushboolean(iState, done ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsSetRailsResourceRate(lua_State* iState) -> int {
+	auto* const boundScene = getBoundScene(iState);
+	const auto id = static_cast<uint64_t>(checkInteger(iState, 1));
+	const char* const name = luaL_checkstring(iState, 2);
+	const double rate = luaL_checknumber(iState, 3);
+	const auto time = optionalTime(iState, 4);
+	const bool done =
+			boundScene != nullptr && physics::PhysicCommand::setRailsResourceRate(*boundScene, id, name, rate, time);
+	lua_pushboolean(iState, done ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsRemoveRailsResource(lua_State* iState) -> int {
+	auto* const boundScene = getBoundScene(iState);
+	const auto id = static_cast<uint64_t>(checkInteger(iState, 1));
+	const char* const name = luaL_checkstring(iState, 2);
+	const bool done = boundScene != nullptr && physics::PhysicCommand::removeRailsResource(*boundScene, id, name);
+	lua_pushboolean(iState, done ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsGetRailsResource(lua_State* iState) -> int {
+	thread_local std::vector<std::optional<scene::RailsResource>> read;
+	const auto* const boundScene = getBoundScene(iState);
+	const std::array<uint64_t, 1> ids{static_cast<uint64_t>(checkInteger(iState, 1))};
+	const char* const name = luaL_checkstring(iState, 2);
+	const auto time = optionalTime(iState, 3);
+	read.clear();
+	if (boundScene != nullptr)
+		physics::PhysicCommand::readRailsResources(*boundScene, ids, name, time, read);
+	if (read.empty() || !read.front()) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	lua_pushnumber(iState, static_cast<lua_Number>(read.front()->amount));
+	lua_pushnumber(iState, static_cast<lua_Number>(read.front()->capacity));
+	lua_pushnumber(iState, static_cast<lua_Number>(read.front()->rate));
+	return 3;
+}
+
+auto luaPhysicsSetRailsAlarm(lua_State* iState) -> int {
+	auto* const boundScene = getBoundScene(iState);
+	const auto id = static_cast<uint64_t>(checkInteger(iState, 1));
+	const auto time = optionalTime(iState, 2);
+	const bool done = boundScene != nullptr && physics::PhysicCommand::setRailsAlarm(*boundScene, id, time);
+	lua_pushboolean(iState, done ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsWatchRailsShadow(lua_State* iState) -> int {
+	auto* const boundScene = getBoundScene(iState);
+	const auto id = static_cast<uint64_t>(checkInteger(iState, 1));
+	const bool stop = lua_isnoneornil(iState, 2);
+	const auto body = stop ? std::nullopt : entityAt(iState, 2);
+	const auto sun = lua_isnoneornil(iState, 3) ? std::nullopt : entityAt(iState, 3);
+	const bool done = boundScene != nullptr && (stop || body) &&
+					  physics::PhysicCommand::watchRailsShadow(*boundScene, id, body ? body->getUUID() : core::UUID{0},
+															   sun ? sun->getUUID() : core::UUID{0});
+	lua_pushboolean(iState, done ? 1 : 0);
+	return 1;
+}
+
+auto luaPhysicsWatchRailsInfluence(lua_State* iState) -> int {
+	auto* const boundScene = getBoundScene(iState);
+	const auto id = static_cast<uint64_t>(checkInteger(iState, 1));
+	const bool watched = lua_toboolean(iState, 2) != 0;
+	const bool done = boundScene != nullptr && physics::PhysicCommand::watchRailsInfluence(*boundScene, id, watched);
+	lua_pushboolean(iState, done ? 1 : 0);
+	return 1;
+}
+
+auto nameOf(const scene::RailsEvent::Type iType) -> const char* {
+	using Type = scene::RailsEvent::Type;
+	switch (iType) {
+		case Type::ResourceEmpty:
+			return "empty";
+		case Type::ResourceFull:
+			return "full";
+		case Type::Alarm:
+			return "alarm";
+		case Type::EnterShadow:
+			return "enter_shadow";
+		case Type::LeaveShadow:
+			return "leave_shadow";
+		case Type::EnterInfluence:
+			return "enter_influence";
+		case Type::LeaveInfluence:
+			return "leave_influence";
+	}
+	return "";
+}
+
+auto pushRailsEvent(lua_State* iState, const std::optional<scene::RailsEvent>& iEvent) -> int {
+	if (!iEvent) {
+		lua_pushnil(iState);
+		return 1;
+	}
+	lua_createtable(iState, 0, 4);
+	setNumberField(iState, "id", static_cast<double>(iEvent->id));
+	lua_pushstring(iState, nameOf(iEvent->type));
+	lua_setfield(iState, -2, "type");
+	setNumberField(iState, "time", iEvent->time);
+	if (!iEvent->resource.empty()) {
+		lua_pushstring(iState, iEvent->resource.c_str());
+		lua_setfield(iState, -2, "resource");
+	}
+	if (iEvent->body != core::UUID{0}) {
+		pushEntity(iState, iEvent->body);
+		lua_setfield(iState, -2, "body");
+	}
+	return 1;
+}
+
+auto luaPhysicsTakeRailsEvent(lua_State* iState) -> int {
+	auto* const boundScene = getBoundScene(iState);
+	return pushRailsEvent(iState,
+						  boundScene != nullptr ? physics::PhysicCommand::takeRailsEvent(*boundScene) : std::nullopt);
+}
+
+auto luaPhysicsGetNextRailsEvent(lua_State* iState) -> int {
+	auto* const boundScene = getBoundScene(iState);
+	const auto id = static_cast<uint64_t>(checkInteger(iState, 1));
+	return pushRailsEvent(iState, boundScene != nullptr ? physics::PhysicCommand::getNextRailsEvent(*boundScene, id)
+														: std::nullopt);
+}
+
 auto luaPhysicsSaveToRails(lua_State* iState) -> int {
 	const auto entity = findEntity(iState);
 	lua_pushboolean(
@@ -1665,6 +1814,29 @@ auto luaPhysicsReadRailsOrbits(lua_State* iState) -> int {
 	return 1;
 }
 
+auto luaPhysicsReadRailsResources(lua_State* iState) -> int {
+	using Entry = std::optional<scene::RailsResource>;
+	thread_local std::vector<uint64_t> ids;
+	thread_local std::vector<Entry> resources;
+	readIdArray(iState, 1, ids);
+	const std::string name = luaL_checkstring(iState, 2);
+	const auto time = optionalTime(iState, 4);
+	if (const auto* boundScene = getBoundScene(iState); boundScene != nullptr)
+		physics::PhysicCommand::readRailsResources(*boundScene, ids, name, time, resources);
+	else
+		resources.assign(ids.size(), std::nullopt);
+	const int table = prepareOutTable(iState, 3, 5);
+	setNumberField(iState, "count", static_cast<double>(resources.size()));
+	fillArray(iState, table, "amount", resources,
+			  [](const Entry& iEntry) -> double { return iEntry ? iEntry->amount : 0.0; });
+	fillArray(iState, table, "capacity", resources,
+			  [](const Entry& iEntry) -> double { return iEntry ? iEntry->capacity : 0.0; });
+	fillArray(iState, table, "rate", resources,
+			  [](const Entry& iEntry) -> double { return iEntry ? iEntry->rate : 0.0; });
+	fillArray(iState, table, "valid", resources, [](const Entry& iEntry) -> double { return iEntry ? 1.0 : 0.0; });
+	return 1;
+}
+
 auto luaPhysicsReadRailsPath(lua_State* iState) -> int {
 	thread_local std::vector<double> times;
 	thread_local std::vector<math::OrbitState> states;
@@ -2443,8 +2615,63 @@ void appendPhysicsBindings(std::vector<LuaBinding>& ioBindings) {
 					{"bodies", Table}, {"out", Table, true}},
 		 .returns = {{"out", Table}}},
 		{.table = "physics", .name = "remove_rails_orbit", .function = guarded<luaPhysicsRemoveRailsOrbit>,
-		 .description = "Forget a rails orbit; false when the id is unknown.",
+		 .description = "Forget a rails orbit, its resources and its events; false when the id is unknown.",
 		 .params = {{"id", Integer}}, .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "set_rails_resource", .function = guarded<luaPhysicsSetRailsResource>,
+		 .description = "Give a rails orbit a resource, or replace the one of the same name: an amount from 0 to its "
+						"capacity (`math.huge` never fills), changing by `rate` per second of the rails clock from "
+						"`time` on (now by default). Nothing runs on each tick: `take_rails_event` tells when it gets "
+						"empty or full. Saved with the orbit.",
+		 .params = {{"id", Integer}, {"name", String}, {"amount", Number}, {"capacity", Number},
+					{"rate", Number, true}, {"time", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "set_rails_resource_rate", .function = guarded<luaPhysicsSetRailsResourceRate>,
+		 .description = "Change the rate of a resource of a rails orbit from a rails time on (now by default), its "
+						"amount going on from there. Give the `time` of the event answered: the change is then exact "
+						"whatever the time warp.",
+		 .params = {{"id", Integer}, {"name", String}, {"rate", Number}, {"time", Number, true}},
+		 .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "remove_rails_resource", .function = guarded<luaPhysicsRemoveRailsResource>,
+		 .description = "Take a resource off a rails orbit; false when it has none of this name.",
+		 .params = {{"id", Integer}, {"name", String}}, .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "get_rails_resource", .function = guarded<luaPhysicsGetRailsResource>,
+		 .description = "Amount of a resource of a rails orbit at a rails time (now by default), its capacity and its "
+						"rate; nil for an unknown orbit or resource.",
+		 .params = {{"id", Integer}, {"name", String}, {"time", Number, true}},
+		 .returns = {{"amount", Number, true}, {"capacity", Number, true}, {"rate", Number, true}}},
+		{.table = "physics", .name = "read_rails_resources", .function = guarded<luaPhysicsReadRailsResources>,
+		 .description = "A resource of several rails orbits in one call: for each id of `ids`, the `amount` at the "
+						"rails time `time` (now by default), the `capacity`, the `rate`, and `valid` 1 when the orbit "
+						"has it, else 0 with zeros; flat arrays with `count`. Pass the table of the last call as `out` "
+						"to reuse its arrays.",
+		 .params = {{"ids", Table}, {"name", String}, {"out", Table, true}, {"time", Number, true}},
+		 .returns = {{"out", Table}}},
+		{.table = "physics", .name = "set_rails_alarm", .function = guarded<luaPhysicsSetRailsAlarm>,
+		 .description = "Set the alarm of a rails orbit at a rails time, replacing the one it had; no time forgets it. "
+						"`take_rails_event` gives it once.",
+		 .params = {{"id", Integer}, {"time", Number, true}}, .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "watch_rails_shadow", .function = guarded<luaPhysicsWatchRailsShadow>,
+		 .description = "Watch a rails orbit enter and leave the shadow of a body (the radius of its `Planet`, else of "
+						"its central `GravitySource`): where the body hides the centre of `sun`, the entity of a "
+						"directional light, the sun of the body by default. No `body` stops the watch. False without a "
+						"sun, a sphere or an orbit.",
+		 .params = {{"id", Integer}, {"body", Entity, true}, {"sun", Entity, true}}, .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "watch_rails_influence", .function = guarded<luaPhysicsWatchRailsInfluence>,
+		 .description = "Watch a rails orbit enter and leave spheres of influence: the one of its reference, and those "
+						"of the bodies around the reference; false as `watched` stops it. The orbit stays around its "
+						"reference: set another one with the `time` of the event as epoch.",
+		 .params = {{"id", Integer}, {"watched", Boolean}}, .returns = {{"done", Boolean}}},
+		{.table = "physics", .name = "take_rails_event", .function = guarded<luaPhysicsTakeRailsEvent>,
+		 .description = "Take the next event due on the rails orbits, in the order of the dates, each one once: `{id, "
+						"type, time, resource, body}`, `time` its exact rails time, `type` one of `empty`, `full` "
+						"(with `resource`), `alarm`, `enter_shadow`, `leave_shadow`, `enter_influence`, `leave_influence` "
+						"(with `body`). Call it on each update until it gives nil, in one script of the scene. After "
+						"many events the others wait for the next advance of the clock, their dates kept.",
+		 .returns = {{"event", Table, true}}},
+		{.table = "physics", .name = "get_next_rails_event", .function = guarded<luaPhysicsGetNextRailsEvent>,
+		 .description = "The next event of a rails orbit, due or to come, as `take_rails_event` gives it, without "
+						"taking it; nil when none is found as far as the search goes.",
+		 .params = {{"id", Integer}}, .returns = {{"event", Table, true}}},
 		{.table = "physics", .name = "save_to_rails", .function = guarded<luaPhysicsSaveToRails>,
 		 .description = "Keep the orbit the entity follows now as a rails orbit under an id; the entity is left as it "
 						"is, destroy or hold it afterwards.",

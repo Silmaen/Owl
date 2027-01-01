@@ -2,6 +2,7 @@
 # the satellite half a turn on along its `Orbit`; U draws the spiral of the first moonlet under thrust; V shows the relay camera on the HUD, 400 000 km away; N switches the
 # multisampling and H the temporal anti-aliasing, kept in the settings, the debris halo on a layer of its own; M opens the map (dashed orbit, relief picture of Cinder, flare and
 # clouds dimmed, scan grid) and closes it; Period warps the time to 1000, the moonlets on rails, Comma brings it back;
+# the battery of the tender on rails fills in the sun and drains in the shadow of Cinder during the warp;
 # J jumps to the relay, which demotes the moonlets, and back; W raises the pitch of the engine with the throttle.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
@@ -65,6 +66,8 @@ steps:
   - frames: 2
   - expect: {gamestate: orbit_temporal, equals: 0}
   - expect: {gamestate: orbit_launched, equals: 1}
+  - expect: {gamestate: orbit_tender_charge, greater: 50}
+  - expect: {gamestate: orbit_tender_eclipses, equals: 0}
   - expect: {gamestate: orbit_rails, equals: 0}
   - input: {key: Period, frames: 1}
   - frames: 2
@@ -75,6 +78,8 @@ steps:
   - expect: {gamestate: orbit_warp, equals: 1000}
   - expect: {gamestate: orbit_rails, equals: 1}
   - expect: {gamestate: orbit_drift, less: 0.05}
+  - expect: {gamestate: orbit_tender_eclipses, greater: 0}
+  - expect: {gamestate: orbit_tender_fills, greater: 0}
   - input: {key: Comma, frames: 1}
   - frames: 2
   - input: {key: Comma, frames: 1}

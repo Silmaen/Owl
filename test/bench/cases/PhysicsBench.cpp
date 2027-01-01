@@ -333,6 +333,59 @@ void runSimulationBenches(Runner& ioRunner) {
 	}
 }
 
+// The resources and the events of craft on rails: a time of the clock with nothing due, and one event answered.
+constexpr uint32_t g_RailsRecords = 1000;
+
+auto makeRailsScene(const uint32_t iRecords) -> std::pair<shared<scene::Scene>, core::UUID> {
+	auto scn = mkShared<scene::Scene>();
+	auto planet = scn->createEntity("planet");
+	auto& field = planet.addComponent<scene::component::GravitySource>();
+	field.type = scene::component::GravitySource::Type::Point;
+	field.strength = 100.f;
+	field.radius = 100.f;
+	scn->createEntity("sun").addComponent<scene::component::Light>().type = scene::component::Light::Type::Directional;
+	for (uint32_t id = 1; id <= iRecords; ++id) {
+		physics::PhysicCommand::setRailsOrbit(
+				*scn, id,
+				{.reference = planet.getUUID(),
+				 .elements = {.semiMajorAxis = 200.0 + static_cast<double>(id), .inclination = 0.1}});
+		physics::PhysicCommand::setRailsResource(*scn, id, "fuel", {.amount = 1e12, .capacity = 1e12, .rate = -1.0});
+	}
+	return {scn, planet.getUUID()};
+}
+
+void runRailsEventBenches(Runner& ioRunner) {
+	if (const auto name = std::format("physics/rails_events/nothing_due/{}_records", g_RailsRecords);
+		ioRunner.wants(name)) {
+		const auto scn = makeRailsScene(g_RailsRecords).first;
+		ioRunner.measure(name, 1, [&]() -> void {
+			scn->setRailsTime(scn->getRailsTime() + 1e-3);
+			doNotOptimize(physics::PhysicCommand::takeRailsEvent(*scn));
+		});
+	}
+	if (const auto name = std::format("physics/rails_events/one_event/{}_records", g_RailsRecords);
+		ioRunner.wants(name)) {
+		const auto scn = makeRailsScene(g_RailsRecords).first;
+		for (uint32_t id = 1; id <= g_RailsRecords; ++id)
+			physics::PhysicCommand::setRailsAlarm(*scn, id, static_cast<double>(id));
+		ioRunner.measure(name, 1, [&]() -> void {
+			scn->setRailsTime(scn->getRailsTime() + 1.0);
+			if (const auto event = physics::PhysicCommand::takeRailsEvent(*scn); event)
+				physics::PhysicCommand::setRailsAlarm(*scn, event->id, event->time + g_RailsRecords);
+		});
+	}
+	// An eclipse, the next one being searched along the orbit.
+	if (const std::string name = "physics/rails_events/one_eclipse/1_record"; ioRunner.wants(name)) {
+		const auto [scn, planet] = makeRailsScene(1);
+		physics::PhysicCommand::watchRailsShadow(*scn, 1, planet);
+		ioRunner.measure(name, 1, [&world = *scn]() -> void {
+			if (const auto next = physics::PhysicCommand::getNextRailsEvent(world, 1); next)
+				world.setRailsTime(next->time);
+			doNotOptimize(physics::PhysicCommand::takeRailsEvent(world));
+		});
+	}
+}
+
 }// namespace
 
 void runPhysicsBenches(Runner& ioRunner) {
@@ -399,6 +452,7 @@ void runPhysicsBenches(Runner& ioRunner) {
 				});
 	}
 	runSimulationBenches(ioRunner);
+	runRailsEventBenches(ioRunner);
 }
 
 }// namespace owl::bench

@@ -17,6 +17,7 @@
 #include "physics/PlanetCollision.h"
 #include "scene/Entity.h"
 #include "scene/PhysicsSnapshot.h"
+#include "scene/RailsLedger.h"
 #include "scene/Scene.h"
 #include "scene/SceneBody.h"
 
@@ -25,6 +26,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -1016,7 +1018,8 @@ public:
 	 * @brief
 	 *  Keep an orbit without a body under an id, carried along its arc by the rails clock of the scene.
 	 *
-	 * The record is saved with the scene. It replaces the one of the same id.
+	 * The record is saved with the scene. It replaces the one of the same id, whose resources, alarm and watched events
+	 * are kept; the events are those of the new orbit from `epoch` on, or from now when none was waiting.
 	 * @param[in,out] ioScene The scene.
 	 * @param[in] iId The id of the record, chosen by the caller.
 	 * @param[in] iOrbit The orbit: reference entity, elements at `epoch` (`Scene::getRailsTime()` for now).
@@ -1096,12 +1099,131 @@ public:
 
 	/**
 	 * @brief
-	 *  Forget a rails orbit.
+	 *  Forget a rails orbit, its resources and its events.
 	 * @param[in,out] ioScene The scene.
 	 * @param[in] iId The id of the record.
 	 * @return False when there was none.
 	 */
 	static auto removeRailsOrbit(scene::Scene& ioScene, uint64_t iId) -> bool;
+
+	/**
+	 * @brief
+	 *  Give a rails orbit a resource, or replace the one of the same name: an amount changing at a constant rate, read
+	 *  in closed form. Saved with the record.
+	 *
+	 * `takeRailsEvent` tells when it gets empty or full; an event of the replaced resource not taken yet is dropped.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iId The id of the record.
+	 * @param[in] iName Name of the resource, not empty.
+	 * @param[in] iResource The amount at `epoch` (`Scene::getRailsTime()` for now), kept within the capacity, and its
+	 *  rate.
+	 * @return False for an unknown id, an empty name or values that are no numbers.
+	 */
+	static auto setRailsResource(scene::Scene& ioScene, uint64_t iId, std::string_view iName,
+								 const scene::RailsResource& iResource) -> bool;
+
+	/**
+	 * @brief
+	 *  Change the rate of a resource from a time on, its amount going on from there.
+	 *
+	 * An event of the resource before that time and not taken yet is dropped.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iId The id of the record.
+	 * @param[in] iName Name of the resource.
+	 * @param[in] iRate Change per second of the rails clock.
+	 * @param[in] iTime Time of the rails clock of the change, now when none: the date of an event answers it exactly. A
+	 *  time before the last change counts as that change.
+	 * @return False for an unknown id or resource, or a rate that is no number.
+	 */
+	static auto setRailsResourceRate(scene::Scene& ioScene, uint64_t iId, std::string_view iName, double iRate,
+									 std::optional<double> iTime = std::nullopt) -> bool;
+
+	/**
+	 * @brief
+	 *  Take a resource off a rails orbit.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iId The id of the record.
+	 * @param[in] iName Name of the resource.
+	 * @return False when there was none.
+	 */
+	static auto removeRailsResource(scene::Scene& ioScene, uint64_t iId, std::string_view iName) -> bool;
+
+	/**
+	 * @brief
+	 *  Read a resource of several rails orbits at a time of the rails clock.
+	 * @param[in] iScene The scene.
+	 * @param[in] iIds The ids of the records.
+	 * @param[in] iName Name of the resource.
+	 * @param[in] iTime The time to read at, `Scene::getRailsTime()` when none.
+	 * @param[out] oResources One entry per id, in order, cleared first: the resource, its amount and its `epoch` at
+	 *  that time; none for an unknown id or a record without it.
+	 */
+	static void readRailsResources(const scene::Scene& iScene, std::span<const uint64_t> iIds, std::string_view iName,
+								   std::optional<double> iTime,
+								   std::vector<std::optional<scene::RailsResource>>& oResources);
+
+	/**
+	 * @brief
+	 *  Set the alarm of a rails orbit: `takeRailsEvent` gives it once at its date.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iId The id of the record.
+	 * @param[in] iTime Date on the rails clock, replacing the one set before; none to forget it.
+	 * @return False for an unknown id or a date that is no number.
+	 */
+	static auto setRailsAlarm(scene::Scene& ioScene, uint64_t iId, std::optional<double> iTime) -> bool;
+
+	/**
+	 * @brief
+	 *  Watch a rails orbit enter and leave the shadow of a body: where the body hides the centre of the sun.
+	 *
+	 * The bodies follow their `Orbit` from where they are, and stand still without one. A change of them is seen at the
+	 * next search, made after each event of the watch, and after 256 places looked at without one.
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iId The id of the record.
+	 * @param[in] iBody The entity casting the shadow, a sphere of the radius of its `Planet`, else of its central
+	 *  `GravitySource`; 0 stops the watch.
+	 * @param[in] iSun The entity of the directional light; 0 for the sun of the body (`component::getPlanetSun`).
+	 * @return False for an unknown id, a record without a central field to orbit, a body without a sphere or no sun.
+	 */
+	static auto watchRailsShadow(scene::Scene& ioScene, uint64_t iId, core::UUID iBody, core::UUID iSun = core::UUID{0})
+			-> bool;
+
+	/**
+	 * @brief
+	 *  Watch a rails orbit enter and leave spheres of influence: the one of its reference, and those of the sources the
+	 *  reference holds.
+	 *
+	 * The orbit stays around its reference: the game sets another one at the date of the event (`setRailsOrbit`).
+	 * @param[in,out] ioScene The scene.
+	 * @param[in] iId The id of the record.
+	 * @param[in] iWatched False stops the watch.
+	 * @return False for an unknown id or a record without a central field to orbit.
+	 */
+	static auto watchRailsInfluence(scene::Scene& ioScene, uint64_t iId, bool iWatched) -> bool;
+
+	/**
+	 * @brief
+	 *  Take the next event of the rails orbits that is due at the present time of the scene, in the order of the dates,
+	 *  then of the ids. Each event is given once.
+	 *
+	 * Call it until it gives none, on each tick: answering an event at its date (`setRailsResourceRate` with the time
+	 * of the event) before taking the next one keeps the order right over any step of the clock. At most 256 events are
+	 * given and 64 searches of a shadow or a sphere made per time of the clock: the others wait for its next advance,
+	 * their dates kept. A record giving 64 events at one date waits for it too, and lets the others pass.
+	 * @param[in,out] ioScene The scene.
+	 * @return The event; none when nothing is due.
+	 */
+	static auto takeRailsEvent(scene::Scene& ioScene) -> std::optional<scene::RailsEvent>;
+
+	/**
+	 * @brief
+	 *  Read the next event of a rails orbit without taking it, due or to come.
+	 * @param[in,out] ioScene The scene, which keeps the date found.
+	 * @param[in] iId The id of the record.
+	 * @return The event; none for an unknown id, or when none is found as far as the search goes.
+	 */
+	[[nodiscard]] static auto getNextRailsEvent(scene::Scene& ioScene, uint64_t iId)
+			-> std::optional<scene::RailsEvent>;
 
 	/**
 	 * @brief
@@ -1117,7 +1239,7 @@ public:
 	/**
 	 * @brief
 	 *  Hand a rails orbit back to an entity: it is placed where the orbit is now, with its velocity, and the record
-	 *  is forgotten.
+	 *  is forgotten with its resources and its events.
 	 *
 	 * A running body takes the position and velocity; a root entity with a `WorldPosition` is placed in double.
 	 * @param[in] iEntity The root entity to place.

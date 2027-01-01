@@ -47,6 +47,7 @@
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace owl::scene {
 
@@ -402,6 +403,82 @@ void deserializeSubspaces(Scene& ioScene, const core::YamlNode& iNode) {
 			ioScene.setSubspaceRate(entry["id"].as<uint32_t>(0), entry["rate"].as<double>(1.0));
 }
 
+// The keys of an orbit on rails, in the open map.
+void serializeRailsOrbit(core::YamlEmitter& ioEmitter, const RailsOrbit& iRecord) {
+	const auto& elements = iRecord.elements;
+	ioEmitter << core::yaml::Key << "reference" << core::yaml::Value << static_cast<uint64_t>(iRecord.reference);
+	ioEmitter << core::yaml::Key << "epoch" << core::yaml::Value << iRecord.epoch;
+	ioEmitter << core::yaml::Key << "semiMajorAxis" << core::yaml::Value << elements.semiMajorAxis;
+	ioEmitter << core::yaml::Key << "eccentricity" << core::yaml::Value << elements.eccentricity;
+	ioEmitter << core::yaml::Key << "inclination" << core::yaml::Value << elements.inclination;
+	ioEmitter << core::yaml::Key << "ascendingNode" << core::yaml::Value << elements.ascendingNode;
+	ioEmitter << core::yaml::Key << "periapsisArgument" << core::yaml::Value << elements.periapsisArgument;
+	ioEmitter << core::yaml::Key << "meanAnomaly" << core::yaml::Value << elements.meanAnomaly;
+	if (!iRecord.isThrusting())
+		return;
+	ioEmitter << core::yaml::Key << "thrust" << core::yaml::Value << iRecord.thrust;
+	if (std::isfinite(iRecord.thrustEnd))
+		ioEmitter << core::yaml::Key << "thrustEnd" << core::yaml::Value << iRecord.thrustEnd;
+}
+
+auto deserializeRailsOrbit(const core::YamlNode& iNode) -> RailsOrbit {
+	RailsOrbit orbit;
+	orbit.reference = core::UUID{iNode["reference"].as<uint64_t>(0)};
+	orbit.epoch = iNode["epoch"].as<double>(0.0);
+	orbit.elements = {.semiMajorAxis = iNode["semiMajorAxis"].as<double>(1.0),
+					  .eccentricity = iNode["eccentricity"].as<double>(0.0),
+					  .inclination = iNode["inclination"].as<double>(0.0),
+					  .ascendingNode = iNode["ascendingNode"].as<double>(0.0),
+					  .periapsisArgument = iNode["periapsisArgument"].as<double>(0.0),
+					  .meanAnomaly = iNode["meanAnomaly"].as<double>(0.0)};
+	orbit.thrust = iNode["thrust"].as<math::vec3d>(orbit.thrust);
+	orbit.thrustEnd = iNode["thrustEnd"].as<double>(orbit.thrustEnd);
+	return orbit;
+}
+
+// What a record carries, as keys of its open map.
+void serializeRailsLedger(core::YamlEmitter& ioEmitter, const RailsLedger& iLedger) {
+	if (!iLedger.resources.empty()) {
+		ioEmitter << core::yaml::Key << "resources" << core::yaml::Value << core::yaml::BeginSeq;
+		for (const auto& [name, resource]: iLedger.resources) {
+			ioEmitter << core::yaml::BeginMap;
+			ioEmitter << core::yaml::Key << "name" << core::yaml::Value << name;
+			ioEmitter << core::yaml::Key << "amount" << core::yaml::Value << resource.amount;
+			if (std::isfinite(resource.capacity))
+				ioEmitter << core::yaml::Key << "capacity" << core::yaml::Value << resource.capacity;
+			ioEmitter << core::yaml::Key << "rate" << core::yaml::Value << resource.rate;
+			ioEmitter << core::yaml::Key << "epoch" << core::yaml::Value << resource.epoch;
+			ioEmitter << core::yaml::EndMap;
+		}
+		ioEmitter << core::yaml::EndSeq;
+	}
+	if (iLedger.alarm)
+		ioEmitter << core::yaml::Key << "alarm" << core::yaml::Value << *iLedger.alarm;
+	if (!iLedger.isWatching())
+		return;
+	ioEmitter << core::yaml::Key << "watch" << core::yaml::Value << core::yaml::BeginMap;
+	ioEmitter << core::yaml::Key << "time" << core::yaml::Value << iLedger.watchedTo;
+	if (iLedger.shadowBody != core::UUID{0}) {
+		ioEmitter << core::yaml::Key << "shadowBody" << core::yaml::Value << static_cast<uint64_t>(iLedger.shadowBody);
+		if (iLedger.shadowSun != core::UUID{0})
+			ioEmitter << core::yaml::Key << "sun" << core::yaml::Value << static_cast<uint64_t>(iLedger.shadowSun);
+		if (iLedger.shadowed)
+			ioEmitter << core::yaml::Key << "shadowed" << core::yaml::Value << *iLedger.shadowed;
+	}
+	if (iLedger.influence) {
+		ioEmitter << core::yaml::Key << "influence" << core::yaml::Value << true;
+		if (iLedger.sphere)
+			ioEmitter << core::yaml::Key << "sphere" << core::yaml::Value << static_cast<uint64_t>(*iLedger.sphere);
+	}
+	// Without a burn the arc is the record itself.
+	if (iLedger.arc.isThrusting()) {
+		ioEmitter << core::yaml::Key << "arc" << core::yaml::Value << core::yaml::BeginMap;
+		serializeRailsOrbit(ioEmitter, iLedger.arc);
+		ioEmitter << core::yaml::EndMap;
+	}
+	ioEmitter << core::yaml::EndMap;
+}
+
 void serializeRailsOrbits(core::YamlEmitter& ioEmitter, const Scene& iScene) {
 	const auto& records = iScene.getRailsOrbits();
 	if (records.empty() && iScene.getRailsTime() == 0.0)
@@ -410,30 +487,50 @@ void serializeRailsOrbits(core::YamlEmitter& ioEmitter, const Scene& iScene) {
 	ioEmitter << core::yaml::Key << "time" << core::yaml::Value << iScene.getRailsTime();
 	ioEmitter << core::yaml::Key << "records" << core::yaml::Value << core::yaml::BeginSeq;
 	for (const auto& [id, record]: records) {
-		const auto& elements = record.elements;
 		ioEmitter << core::yaml::BeginMap;
 		ioEmitter << core::yaml::Key << "id" << core::yaml::Value << id;
-		ioEmitter << core::yaml::Key << "reference" << core::yaml::Value << static_cast<uint64_t>(record.reference);
-		ioEmitter << core::yaml::Key << "epoch" << core::yaml::Value << record.epoch;
-		ioEmitter << core::yaml::Key << "semiMajorAxis" << core::yaml::Value << elements.semiMajorAxis;
-		ioEmitter << core::yaml::Key << "eccentricity" << core::yaml::Value << elements.eccentricity;
-		ioEmitter << core::yaml::Key << "inclination" << core::yaml::Value << elements.inclination;
-		ioEmitter << core::yaml::Key << "ascendingNode" << core::yaml::Value << elements.ascendingNode;
-		ioEmitter << core::yaml::Key << "periapsisArgument" << core::yaml::Value << elements.periapsisArgument;
-		ioEmitter << core::yaml::Key << "meanAnomaly" << core::yaml::Value << elements.meanAnomaly;
-		if (record.isThrusting()) {
-			ioEmitter << core::yaml::Key << "thrust" << core::yaml::Value << record.thrust;
-			if (std::isfinite(record.thrustEnd))
-				ioEmitter << core::yaml::Key << "thrustEnd" << core::yaml::Value << record.thrustEnd;
-		}
+		serializeRailsOrbit(ioEmitter, record);
+		if (const auto ledger = iScene.getRailsLedgers().find(id); ledger != iScene.getRailsLedgers().end())
+			serializeRailsLedger(ioEmitter, ledger->second);
 		ioEmitter << core::yaml::EndMap;
 	}
 	ioEmitter << core::yaml::EndSeq;
 	ioEmitter << core::yaml::EndMap;
 }
 
+auto deserializeRailsLedger(const core::YamlNode& iNode, const RailsOrbit& iRecord) -> RailsLedger {
+	RailsLedger ledger;
+	if (const auto resources = iNode["resources"]; resources.isSequence())
+		for (const auto entry: resources) {
+			RailsResource resource;
+			resource.amount = entry["amount"].as<double>(0.0);
+			resource.capacity = entry["capacity"].as<double>(resource.capacity);
+			resource.rate = entry["rate"].as<double>(0.0);
+			resource.epoch = entry["epoch"].as<double>(0.0);
+			ledger.resources[entry["name"].as<std::string>(std::string{})] = resource;
+		}
+	if (const auto alarm = iNode["alarm"]; alarm.isScalar())
+		ledger.alarm = alarm.as<double>(0.0);
+	const auto watch = iNode["watch"];
+	if (!watch.isMap())
+		return ledger;
+	ledger.watchedTo = watch["time"].as<double>(0.0);
+	ledger.shadowBody = core::UUID{watch["shadowBody"].as<uint64_t>(0)};
+	ledger.shadowSun = core::UUID{watch["sun"].as<uint64_t>(0)};
+	if (const auto shadowed = watch["shadowed"]; shadowed.isScalar())
+		ledger.shadowed = shadowed.as<bool>(false);
+	ledger.influence = watch["influence"].as<bool>(false);
+	if (const auto sphere = watch["sphere"]; sphere.isScalar())
+		ledger.sphere = core::UUID{sphere.as<uint64_t>(0)};
+	const auto arc = watch["arc"];
+	ledger.arc = arc.isMap() ? deserializeRailsOrbit(arc) : iRecord;
+	return ledger;
+}
+
 void deserializeRailsOrbits(Scene& ioScene, const core::YamlNode& iNode) {
 	ioScene.getRailsOrbits().clear();
+	ioScene.getRailsLedgers().clear();
+	ioScene.resetRailsSchedule();
 	ioScene.setRailsTime(0.0);
 	if (!iNode.isMap())
 		return;
@@ -446,18 +543,11 @@ void deserializeRailsOrbits(Scene& ioScene, const core::YamlNode& iNode) {
 			OWL_CORE_WARN("SceneSerializer: A rails orbit without 'id' is skipped.")
 			continue;
 		}
-		RailsOrbit orbit;
-		orbit.reference = core::UUID{record["reference"].as<uint64_t>(0)};
-		orbit.epoch = record["epoch"].as<double>(0.0);
-		orbit.elements = {.semiMajorAxis = record["semiMajorAxis"].as<double>(1.0),
-						  .eccentricity = record["eccentricity"].as<double>(0.0),
-						  .inclination = record["inclination"].as<double>(0.0),
-						  .ascendingNode = record["ascendingNode"].as<double>(0.0),
-						  .periapsisArgument = record["periapsisArgument"].as<double>(0.0),
-						  .meanAnomaly = record["meanAnomaly"].as<double>(0.0)};
-		orbit.thrust = record["thrust"].as<math::vec3d>(orbit.thrust);
-		orbit.thrustEnd = record["thrustEnd"].as<double>(orbit.thrustEnd);
-		ioScene.getRailsOrbits()[record["id"].as<uint64_t>()] = orbit;
+		const auto id = record["id"].as<uint64_t>();
+		const RailsOrbit orbit = deserializeRailsOrbit(record);
+		ioScene.getRailsOrbits()[id] = orbit;
+		if (auto ledger = deserializeRailsLedger(record, orbit); !ledger.isEmpty())
+			ioScene.getRailsLedgers()[id] = std::move(ledger);
 	}
 }
 
@@ -738,6 +828,7 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 	const auto previousSeed = mp_scene->getRandomSeed();
 	const auto previousRails = mp_scene->getRailsOrbits();
 	const auto previousRailsTime = mp_scene->getRailsTime();
+	const auto previousLedgers = mp_scene->getRailsLedgers();
 	const auto previousFrame = mp_scene->getActiveFrame();
 	const auto previousHud = mp_scene->getHudPath();
 	const auto previousHudTheme = mp_scene->getHudThemePath();
@@ -763,6 +854,8 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 		mp_scene->setRandomSeed(previousSeed);
 		mp_scene->getRailsOrbits() = previousRails;
 		mp_scene->setRailsTime(previousRailsTime);
+		mp_scene->getRailsLedgers() = previousLedgers;
+		mp_scene->resetRailsSchedule();
 		mp_scene->setActiveFrameId(previousFrame);
 		mp_scene->setHudPath(previousHud);
 		mp_scene->setHudThemePath(previousHudTheme);

@@ -30,7 +30,9 @@
 -- the salvage tug snaps, the scene script hears it too (`on_joint_break(a, b)`, `a` the entity of the joint). The sun
 -- is a `Star` one astronomical unit away, lighting each body from where it stands for it, and a red dwarf companion
 -- adds a second colour to the sky of Cinder. V shows the relay camera on the HUD: 400 000 km from the floating origin,
--- its view is drawn relative to its own eye, so the relay and its moon keep their shapes.
+-- its view is drawn relative to its own eye, so the relay and its moon keep their shapes. A supply tender circles Cinder
+-- without an entity, an orbit on rails with a battery: the sun charges it, the shadow of Cinder drains it, and the script
+-- only answers the events at their dates, whatever the time warp; the HUD shows the charge.
 -- Demonstrates: transform.get_world_position / set_world_position (double precision), scene.get_world_origin, the
 -- floating origin of a scene (`FloatingOrigin:`), the world partition (`WorldPartition:`), a `Planet`,
 -- scene.get_loaded_world_cells, scene.get_planet_altitude, a distance in double, ui.set_text, entity.get_ship_speed,
@@ -39,6 +41,8 @@
 -- physics.set_transform, physics.raycast_3d, scene.get_carried_velocity, physics.get_atmosphere (and its air profile),
 -- physics.get_orbit_path, physics.get_orbit, physics.set_orbit, entity.set_hud_marker_enabled,
 -- physics.request_trajectory, physics.poll_trajectory, physics.get_rails_time (a path under thrust),
+-- physics.set_rails_orbit, physics.set_rails_resource, physics.set_rails_resource_rate, physics.get_rails_resource,
+-- physics.watch_rails_shadow, physics.take_rails_event (a battery in and out of a shadow, on rails),
 -- entity.set_ship_enabled, polyline.set_points, planetmap.request (the map picture), entity.set_render_target_enabled, entity.set_material_param, a `Star`,
 -- settings.get_quality, settings.set_quality, on_joint_break in a scene script, sound.set_pitch (the engine follows the
 -- throttle), sound.set_filter (muffled on the map), sound.set_position (the beacon of the debris, with its Doppler),
@@ -126,6 +130,43 @@ local engine_sound = 0
 local beacon_sound = 0
 local peak_pitch = 0
 
+local TENDER = 1           -- id of the rails orbit of the tender
+local TENDER_POWER = 0.5   -- percent of its battery per second, gained in the sun and lost in the dark
+local tender_eclipses = 0
+local tender_fills = 0
+local tender_dark = false
+
+-- A tender on a circular orbit around Cinder, its battery half full.
+local function launch_tender()
+    if physics.set_rails_orbit(TENDER, planet_id, 45000, 0, 0, 0, 0, 90) then
+        physics.set_rails_resource(TENDER, "charge", 50, 100, TENDER_POWER)
+        physics.watch_rails_shadow(TENDER, planet_id)
+    end
+end
+
+-- The events of the tender since the last frame, each answered at its own date; the charge for the HUD.
+local function update_tender()
+    local event = physics.take_rails_event()
+    while event ~= nil do
+        if event.type == "enter_shadow" then
+            tender_dark = true
+            tender_eclipses = tender_eclipses + 1
+            physics.set_rails_resource_rate(TENDER, "charge", -TENDER_POWER, event.time)
+        elseif event.type == "leave_shadow" then
+            tender_dark = false
+            physics.set_rails_resource_rate(TENDER, "charge", TENDER_POWER, event.time)
+        elseif event.type == "full" then
+            tender_fills = tender_fills + 1
+        end
+        event = physics.take_rails_event()
+    end
+    local charge = physics.get_rails_resource(TENDER, "charge") or 0
+    gamestate.set("orbit_tender_charge", charge)
+    gamestate.set("orbit_tender_eclipses", tender_eclipses)
+    gamestate.set("orbit_tender_fills", tender_fills)
+    return charge
+end
+
 function on_create()
     readout_id = ui.find("WorldReadout")
     objective_id = ui.find("ObjectiveText")
@@ -150,6 +191,7 @@ function on_create()
     debris_id = scene.find_entity(debris)
     warp_id = ui.find("WarpText")
     moon_id = scene.find_entity(moon)
+    launch_tender()
     for index = 0, moonlet_count - 1 do
         local id = scene.find_entity("Moonlet" .. index)
         if id ~= 0 then
@@ -622,6 +664,7 @@ function on_update(dt)
         launch_moonlets()
     end
     update_warp()
+    local tender_charge = update_tender()
     ring_clock = ring_clock + dt * ring_rate
     if ring_id ~= 0 then
         entity.set_field(ring_id, "DebrisField", "time", ring_clock)
@@ -713,7 +756,8 @@ function on_update(dt)
     local script_ms = (time.now() - started) * 1000.0
     gamestate.set("orbit_script_ms", script_ms)
     ui.set_text(readout_id, string.format(
-        "Camera in the world: %.3f, %.3f, %.3f m\nWorld origin: %.0f, %.0f, %.0f m\n%s altitude: %.1f km, cells loaded: %d\nScript: %.2f ms\nShadow cascades: %d drawn, %d reused (K)\nBodies: %d resident, %d far, %.1f MB (B)",
+        "Camera in the world: %.3f, %.3f, %.3f m\nWorld origin: %.0f, %.0f, %.0f m\n%s altitude: %.1f km, cells loaded: %d\nScript: %.2f ms\nShadow cascades: %d drawn, %d reused (K)\nBodies: %d resident, %d far, %.1f MB (B), tender: %.0f %% in the %s",
         x, y, z, ox, oy, oz, planet, altitude / 1000.0, scene.get_loaded_world_cells(), script_ms,
-        shadows.cascades_drawn, shadows.cascades_reused, bodies.resident, bodies.far, bodies.resident_mb))
+        shadows.cascades_drawn, shadows.cascades_reused, bodies.resident, bodies.far, bodies.resident_mb,
+        tender_charge, tender_dark and "dark" or "sun"))
 end

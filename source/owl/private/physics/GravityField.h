@@ -52,6 +52,8 @@ struct FieldSource {
 	 * around its parent for the others, bounded by `range`; 0 for a uniform field.
 	 */
 	double influence = 0.0;
+	/// Index, among the gathered sources, of the heavier one `influence` is measured around; none for the heaviest.
+	std::optional<size_t> parent{};// NOLINT(readability-redundant-member-init): designated inits omit it
 };
 
 /**
@@ -61,6 +63,14 @@ struct FieldSource {
  * @return False for a uniform or an axial field.
  */
 [[nodiscard]] auto isCentral(const FieldSource& iSource) -> bool;
+
+/**
+ * @brief
+ *  Gravitational parameter of the central field of an entity, which the orbits on rails follow.
+ * @param[in] iReference The entity.
+ * @return The parameter; 0 without an enabled point or ball source.
+ */
+[[nodiscard]] auto railsParameterOf(const scene::Entity& iReference) -> double;
 
 /**
  * @brief

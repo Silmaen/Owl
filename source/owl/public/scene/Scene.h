@@ -28,6 +28,7 @@
 #include "scene/FloatingOriginSettings.h"
 #include "scene/NetworkHook.h"
 #include "scene/PhysicsSettings.h"
+#include "scene/RailsLedger.h"
 #include "scene/RailsOrbit.h"
 #include "scene/Replay.h"
 #include "scene/SimulationClock.h"
@@ -105,6 +106,7 @@ namespace owl::scene {
 class Entity;
 class HudTheme;
 class KeptScenes;
+class RailsSchedule;
 namespace render {
 class SceneRenderer;
 }// namespace render
@@ -1497,6 +1499,36 @@ public:
 
 	/**
 	 * @brief
+	 *  Resources, alarms and watched events of the orbits on rails, by id of their record, saved with the scene.
+	 *
+	 * `physics::PhysicCommand` changes them (`setRailsResource`, `setRailsAlarm`, `watchRailsShadow`); a ledger written
+	 * here asks for `resetRailsSchedule()` afterwards.
+	 * @return The ledgers; a record without one has none of these.
+	 */
+	[[nodiscard]] auto getRailsLedgers() -> std::map<uint64_t, RailsLedger>& { return m_railsLedgers; }
+
+	/**
+	 * @brief
+	 *  Resources, alarms and watched events of the orbits on rails (const).
+	 * @return The ledgers.
+	 */
+	[[nodiscard]] auto getRailsLedgers() const -> const std::map<uint64_t, RailsLedger>& { return m_railsLedgers; }
+
+	/**
+	 * @brief
+	 *  The ordered list of the next event of every ledger, built from them when missing.
+	 * @return The list.
+	 */
+	[[nodiscard]] auto getRailsSchedule() -> RailsSchedule&;
+
+	/**
+	 * @brief
+	 *  Forget the list of the next events: it is built again from the ledgers at its next use.
+	 */
+	void resetRailsSchedule();
+
+	/**
+	 * @brief
 	 *  Access the scene's mix (mutable): volume, mute and solo of each bus, Doppler factor, given to the mixer when
 	 *  the scene starts.
 	 * @return The mix.
@@ -2541,6 +2573,10 @@ private:
 	std::map<uint64_t, RailsOrbit> m_railsOrbits;
 	/// Clock of the orbits on rails, in seconds.
 	double m_railsTime = 0.0;
+	/// Resources, alarms and watched events of the orbits on rails, by id of their record.
+	std::map<uint64_t, RailsLedger> m_railsLedgers;
+	/// Next event of every ledger, null until it is asked for.
+	uniq<RailsSchedule> mp_railsSchedule;
 	/// Active reference frame: the entity of a `Frame` component, 0 for the universe.
 	core::UUID m_activeFrame{0};
 	/// World partition settings (`WorldPartition:` in the scene file).

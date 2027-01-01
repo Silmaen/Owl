@@ -57,6 +57,16 @@ auto isCentral(const FieldSource& iSource) -> bool {
 		   iSource.field.type != scene::component::GravitySource::Type::Axial;
 }
 
+auto railsParameterOf(const scene::Entity& iReference) -> double {
+	if (!iReference || !iReference.hasComponent<scene::component::GravitySource>())
+		return 0.0;
+	const auto& source = iReference.getComponent<scene::component::GravitySource>();
+	if (!source.enabled || source.type == scene::component::GravitySource::Type::Uniform ||
+		source.type == scene::component::GravitySource::Type::Axial)
+		return 0.0;
+	return source.getGravitationalParameter();
+}
+
 void gatherFieldSources(const scene::Scene& iScene, const std::function<math::vec3f(core::UUID)>& iVelocityOf,
 						std::vector<FieldSource>& oSources) {
 	oSources.clear();
@@ -97,6 +107,7 @@ void computeInfluences(const std::span<FieldSource> ioSources) {
 	order.reserve(ioSources.size());
 	for (size_t index = 0; index < ioSources.size(); ++index) {
 		ioSources[index].influence = 0.0;
+		ioSources[index].parent.reset();
 		if (isCentral(ioSources[index]))
 			order.push_back(index);
 	}
@@ -122,6 +133,7 @@ void computeInfluences(const std::span<FieldSource> ioSources) {
 		if (source.field.range > 0.f)
 			influence = std::min(influence, static_cast<double>(source.field.range));
 		source.influence = influence;
+		source.parent = parent;
 	}
 }
 
