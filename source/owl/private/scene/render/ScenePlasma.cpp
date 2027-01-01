@@ -174,8 +174,7 @@ void SceneRenderer::recordPlasmaPasses(renderer::RenderGraph& ioGraph) {
 		return;
 	}
 	const math::vec2ui mapSize{renderer::PlasmaPass::g_mapSize, renderer::PlasmaPass::g_mapSize};
-	for (size_t index = 0; index < m_plasmas.size(); ++index) {
-		auto& draw = m_plasmas[index];
+	for (size_t index = 0; auto& draw: m_plasmas) {
 		draw.depth = ioGraph.createTarget("plasma depth", Graph::TargetFormat::Depth, mapSize);
 		draw.rows = ioGraph.createTarget("plasma rows", Graph::TargetFormat::Linear, mapSize);
 		draw.shape = ioGraph.createTarget("plasma shape", Graph::TargetFormat::Linear, mapSize);
@@ -209,6 +208,7 @@ void SceneRenderer::recordPlasmaPasses(renderer::RenderGraph& ioGraph) {
 					const auto& drawn = m_plasmas[index];
 					rendering().getPlasma().spread(iContext.getTexture(drawn.rows), drawn.flow);
 				});
+		++index;
 	}
 }
 

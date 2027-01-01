@@ -9,6 +9,7 @@
 #include "testHelper.h"
 
 #include <core/Log.h>
+#include <scene/Entity.h>
 #include <scene/Scene.h>
 #include <scene/component/LuaScript.h>
 #include <script/ScriptInstance.h>

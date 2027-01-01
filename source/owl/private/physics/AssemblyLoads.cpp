@@ -112,7 +112,8 @@ void LoadSolver::solve(const std::span<const LoadNode> iNodes, const LoadMotion&
 	}
 	for (uint32_t index = 0; index < static_cast<uint32_t>(iNodes.size()); ++index) {
 		const auto& node = iNodes[index];
-		const math::vec3d needed = (acceleration + (turning ^ node.centre) + (spin ^ (spin ^ node.centre))) * node.mass;
+		const math::vec3d swept = spin ^ node.centre;
+		const math::vec3d needed = (acceleration + (turning ^ node.centre) + (spin ^ swept)) * node.mass;
 		oLinks[index].force = needed - node.applied.force;
 		oLinks[index].torque = (node.centre ^ needed) + applyInertia(node.inertia, turning) +
 							   (spin ^ applyInertia(node.inertia, spin)) - node.applied.torque;

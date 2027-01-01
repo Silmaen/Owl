@@ -78,7 +78,7 @@ auto roundProfile(const scene::SceneBody::Shape iShape, const math::vec3f& iSize
 			const uint32_t step = side < 0.f ? ring : g_Rings - ring;
 			const float angle =
 					static_cast<float>(step) / static_cast<float>(g_Rings) * std::numbers::pi_v<float> * 0.5f;
-			profile.push_back({radius * math::sin(angle), side * (straight + radius * math::cos(angle))});
+			profile.emplace_back(radius * math::sin(angle), side * (straight + radius * math::cos(angle)));
 		}
 	return profile;
 }

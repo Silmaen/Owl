@@ -279,10 +279,10 @@ TEST_F(OrbitPlanningTest, AThrustOnRailsClimbsTheSpiralThenStops) {
 }
 
 TEST_F(OrbitPlanningTest, AThrustOnRailsIsTheSameWhateverTheTicks) {
-	RailsOrbit direct{.reference = m_planet.getUUID(),
-					  .elements = {.semiMajorAxis = 500.0, .eccentricity = 0.2, .inclination = 0.3},
-					  .thrust = {1e-2, 2e-3, 1e-3},
-					  .thrustEnd = 400.0};
+	const RailsOrbit direct{.reference = m_planet.getUUID(),
+							.elements = {.semiMajorAxis = 500.0, .eccentricity = 0.2, .inclination = 0.3},
+							.thrust = {1e-2, 2e-3, 1e-3},
+							.thrustEnd = 400.0};
 	RailsOrbit ticked = direct;
 	for (int tick = 0; tick < 557; ++tick) ticked.advanceThrust(g_Mu, 0.7 * tick);
 	EXPECT_GT(ticked.epoch, 380.0);
