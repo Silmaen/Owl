@@ -991,8 +991,10 @@ void SceneRenderer::renderTargets() {
 	bool drawn = false;
 	// A requested image is not counted while textures, meshes or pipelines are still on their way.
 	const auto* const scheduler = std::as_const(m_scene).getTaskScheduler();
-	const bool loading = (scheduler != nullptr && scheduler->hasPendingTasks()) ||
-						 rendering().getDevice().getPendingPipelineCount() > 0;
+	const auto isLoading = [this, scheduler]() -> bool {
+		return (scheduler != nullptr && scheduler->hasPendingTasks()) ||
+			   rendering().getDevice().getPendingPipelineCount() > 0;
+	};
 	for (const auto view = m_scene.m_registry.view<component::RenderTarget, component::Camera>();
 		 const auto handle: view) {
 		auto& target = view.get<component::RenderTarget>(handle);
@@ -1045,7 +1047,7 @@ void SceneRenderer::renderTargets() {
 		m_drawingRenderTarget = false;
 		m_farView = false;
 		target.m_framebuffer->unbind();
-		if (target.update == component::RenderTarget::Update::OnRequest && target.m_pendingFrames > 0 && !loading)
+		if (target.update == component::RenderTarget::Update::OnRequest && target.m_pendingFrames > 0 && !isLoading())
 			--target.m_pendingFrames;
 		drawn = true;
 	}

@@ -44,9 +44,6 @@
 
 namespace owl::nest::session {
 
-using commands::CommandError;
-using commands::CommandFailure;
-
 namespace pluginhostdetail {
 
 auto refuse(std::string iMessage) -> script::HostResult {

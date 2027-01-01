@@ -1694,24 +1694,24 @@
     {
       "name": "sample/editor_update/far_orbit",
       "items": 1,
-      "batch": 197,
+      "batch": 171,
       "samples": 15,
-      "median_ns": 62397.2,
-      "p25_ns": 62311.4,
-      "p75_ns": 62442.9,
-      "min_ns": 62214.9,
-      "max_ns": 62546.1
+      "median_ns": 71412.3,
+      "p25_ns": 71378.4,
+      "p75_ns": 71458.4,
+      "min_ns": 71324.9,
+      "max_ns": 71515.2
     },
     {
       "name": "sample/editor_update/game_over",
       "items": 1,
-      "batch": 862,
+      "batch": 743,
       "samples": 15,
-      "median_ns": 13702.0,
-      "p25_ns": 13696.3,
-      "p75_ns": 13707.6,
-      "min_ns": 13686.8,
-      "max_ns": 13732.4
+      "median_ns": 15964.4,
+      "p25_ns": 15954.6,
+      "p75_ns": 15987.8,
+      "min_ns": 15939.4,
+      "max_ns": 16140.0
     },
     {
       "name": "sample/editor_update/iso_town",
@@ -1727,24 +1727,24 @@
     {
       "name": "sample/editor_update/main_menu",
       "items": 1,
-      "batch": 246,
+      "batch": 223,
       "samples": 15,
-      "median_ns": 48266.7,
-      "p25_ns": 48222.8,
-      "p75_ns": 48326.8,
-      "min_ns": 48126.7,
-      "max_ns": 48577.9
+      "median_ns": 53380.1,
+      "p25_ns": 53355.6,
+      "p75_ns": 53411.1,
+      "min_ns": 53283.0,
+      "max_ns": 53456.6
     },
     {
       "name": "sample/editor_update/pcg_caves",
       "items": 1,
-      "batch": 896,
+      "batch": 756,
       "samples": 15,
-      "median_ns": 13210.0,
-      "p25_ns": 13203.8,
-      "p75_ns": 13234.6,
-      "min_ns": 13195.1,
-      "max_ns": 13265.8
+      "median_ns": 15374.7,
+      "p25_ns": 15338.4,
+      "p75_ns": 15402.7,
+      "min_ns": 15300.5,
+      "max_ns": 15433.5
     },
     {
       "name": "sample/editor_update/platformer_house",
@@ -1782,35 +1782,35 @@
     {
       "name": "sample/editor_update/tavern",
       "items": 1,
-      "batch": 169,
+      "batch": 147,
       "samples": 15,
-      "median_ns": 70865.5,
-      "p25_ns": 70837.2,
-      "p75_ns": 70931.3,
-      "min_ns": 70820.1,
-      "max_ns": 71453.6
+      "median_ns": 81648.4,
+      "p25_ns": 81571.5,
+      "p75_ns": 81696.4,
+      "min_ns": 81479.8,
+      "max_ns": 81734.0
     },
     {
       "name": "sample/editor_update/tavern_cellar",
       "items": 1,
-      "batch": 429,
+      "batch": 345,
       "samples": 15,
-      "median_ns": 27990.6,
-      "p25_ns": 27970.1,
-      "p75_ns": 28005.0,
-      "min_ns": 27941.1,
-      "max_ns": 28016.7
+      "median_ns": 34588.1,
+      "p25_ns": 34535.6,
+      "p75_ns": 34625.8,
+      "min_ns": 34399.4,
+      "max_ns": 34659.2
     },
     {
       "name": "sample/editor_update/victory",
       "items": 1,
-      "batch": 910,
+      "batch": 763,
       "samples": 15,
-      "median_ns": 13053.5,
-      "p25_ns": 13047.9,
-      "p75_ns": 13060.9,
-      "min_ns": 13019.8,
-      "max_ns": 13097.7
+      "median_ns": 15639.6,
+      "p25_ns": 15617.5,
+      "p75_ns": 15660.9,
+      "min_ns": 15579.6,
+      "max_ns": 15674.8
     },
     {
       "name": "sample/editor_update/voxel_terrain",
@@ -3058,13 +3058,13 @@
     {
       "name": "sample/editor_update/persistent_world",
       "items": 1,
-      "batch": 1714,
+      "batch": 1446,
       "samples": 15,
-      "median_ns": 6907.3,
-      "p25_ns": 6890.8,
-      "p75_ns": 6916.6,
-      "min_ns": 6854.0,
-      "max_ns": 6948.1
+      "median_ns": 8028.1,
+      "p25_ns": 8013.7,
+      "p75_ns": 8103.0,
+      "min_ns": 7996.3,
+      "max_ns": 8146.0
     },
     {
       "name": "sample/load/planet_walk",
@@ -3102,13 +3102,13 @@
     {
       "name": "sample/editor_update/subspaces",
       "items": 1,
-      "batch": 1455,
+      "batch": 1000,
       "samples": 15,
-      "median_ns": 8197.9,
-      "p25_ns": 8185.9,
-      "p75_ns": 8212.1,
-      "min_ns": 8156.3,
-      "max_ns": 8255.2
+      "median_ns": 10472.0,
+      "p25_ns": 10457.9,
+      "p75_ns": 10483.5,
+      "min_ns": 10438.7,
+      "max_ns": 10502.7
     },
     {
       "name": "script/assembly/aero_per_part/500_parts",
@@ -3340,6 +3340,28 @@
       "p75_ns": 501046.3,
       "min_ns": 500483.0,
       "max_ns": 502669.4
+    },
+    {
+      "name": "planet/scatter/matrices",
+      "items": 1,
+      "batch": 7,
+      "samples": 15,
+      "median_ns": 1654312.7,
+      "p25_ns": 1654088.1,
+      "p75_ns": 1654771.6,
+      "min_ns": 1653255.0,
+      "max_ns": 1655809.3
+    },
+    {
+      "name": "planet/scatter/matrices_workers",
+      "items": 1,
+      "batch": 18,
+      "samples": 15,
+      "median_ns": 638074.5,
+      "p25_ns": 637436.2,
+      "p75_ns": 638728.3,
+      "min_ns": 636685.4,
+      "max_ns": 640464.7
     }
   ],
   "metrics": [
