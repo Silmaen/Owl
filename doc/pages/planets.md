@@ -553,10 +553,10 @@ ground, so a high plateau is covered like the plains. An object stands on the he
 normal, its axes taken in the planet frame (`renderer::getScatterAxes`), so it keeps its turn as the planet moves.
 
 A placed cell is kept with the surface (`renderer::getScatterCell`, the least recently used ones dropped) and shared by
-the drawing, the collision and the scripts. The drawing asks the task workers for at most 16 new cells a frame, the
+the drawing, the collision and the scripts. The drawing asks the task workers for at most 64 new cells a frame, the
 nearest first; it selects the cells again only once the eye has moved by a twentieth of the distance. Each pass (the
-view, each shadow cascade) skips the cells out of its frustum, picks a level of detail for each object and queues the
-objects of a rule in one instanced draw a submesh and level (`RendererMesh::drawSubmeshCopies`), culled like any mesh.
+view, each shadow cascade) skips the cells out of its frustum and lets a compute pass choose the objects, their level of
+detail and their matrices ([Scattered objects](renderer.md)); without compute the CPU does it.
 
 Past `impostorDistance` an object is an impostor: one quad showing a picture of the mesh, so a forest costs two triangles
 a tree past some distance. The mesh is captured once, without light, from eight directions around its up axis on three

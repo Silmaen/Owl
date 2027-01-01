@@ -29,7 +29,7 @@ User-facing reference: `doc/pages/scripting.md` (guide), `doc/pages/lua-api.md` 
   (`<build>/test/lua-api/` under ctest) over `doc/pages/`. Every `table.fn(` in `scripting.md` must be bound (tested).
 - Tables (`getLuaTables()`): `transform`, `physics`, `input`, `sound`, `scene`, `time`, `log`, `entity`, `ui`,
   `gamestate`, `save`, `settings`, `locale`, `trigger`, `door`, `pushwall`, `tilemap`, `isometric`, `voxel`, `path`, `walk`, `nav`, `steer`, `bt`, `animator`,
-  `socket`, `spline`, `datatable`, `edit` (`EditHistory` per Lua state, snapping, `pick_mesh`), `engine`, `math` (`random` / `randomseed` on the scene stream and the engine's
+  `socket`, `spline`, `datatable`, `jobs` (`LuaJobs`), `edit` (`EditHistory` per Lua state, snapping, `pick_mesh`), `engine`, `math` (`random` / `randomseed` on the scene stream and the engine's
   elementary functions, over the standard table), `table` (`sorted_keys`, over the standard table).
 - Sandbox: only `base`, `table`, `string`, `math`, `utf8`, `coroutine`, `bit32`, `buffer`; never `os` nor `debug`.
   `load` is the engine's (text only, `luau_compile`), `collectgarbage` keeps `count` / `isrunning`. Every chunk goes
@@ -38,6 +38,9 @@ User-facing reference: `doc/pages/scripting.md` (guide), `doc/pages/lua-api.md` 
   only (no path, no `..`), read as `a/b.lua` from the pack then the asset folders, cached per state, under the
   script's quotas; the export packs the required modules. Require modules in `on_create`: Owl Nest runs a script's top
   level alone to read its properties.
+- Jobs (`LuaJobs`, `LuaJobBindings.cpp`): a module run on a worker in a `LuaEngine` of its own, plain data in and out
+  (`LuaPlainData`), stopped through `LuaEngine::setCancelFlag`. It sees only the bindings declared `inJobs` (the `math`,
+  `table` and `log` tables are): set it on a binding that reads no scene and may run on any thread.
 - Quotas per `ScriptInstance` (`ScriptQuotas`: 64 MiB, 250 ms per call by default): allocator ceiling (a full GC after
   a refused allocation) + watchdog thread installing the `interrupt` callback on the overdue call only (Luau calls a
   set callback at every loop iteration), which raises at the next safepoint; `protectedCall` removes it. Quota

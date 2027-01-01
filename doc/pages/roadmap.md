@@ -139,6 +139,9 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
   body the game moves, undocking from Lua, planets from data, craters and baked heights, no flare from an eclipsed
   star, lines at every quality
   ([Game capabilities](design/game-capabilities.md#game-capabilities-assemblies))
+- ![Done][done] Craft in flight for games on the SDK: transfers and predicted paths, thrust on rails, loads, air and heat
+  by part, soot and reentry glow, a drawing that bends, landed craft at rest, scenes kept in memory, script jobs
+  ([Physics](physics.md#assembly-loads))
 - ![Done][done] Weather and volumes: shadows and light of particles, wind, ray-marched volumes, smoke written
   at run time, shadows of volumes, volumetric planet clouds
   ([Game capabilities](design/game-capabilities.md#game-capabilities-weather))

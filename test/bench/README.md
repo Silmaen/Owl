@@ -42,9 +42,6 @@ Groups (name prefixes): `scene`, `serialize`, `prefab`, `renderer2d`, `hud`, `ti
 `script`, `physics`, `sample` (the Engine Demo scenes), `budget` (Play frames of reference views of the large-world
 scenes, rendering included: the cockpit of the far orbit, the eye 400 m from the free-shaped Pebble, the ground of the
 planet walk; `_eye_offset` checks that the eye stayed where it was placed), `assembly` (an assembly of 500 parts drawn part by part,
-merged, and far assemblies as impostors), `slang`, `iso`, `path`, `mcp`, `culling`, `ai`, `replay`. The first Slang compilation is only "cold" when `slang` is the first group to
-merged, and far assemblies as impostors; `assembly/exposure` draws the exposed areas of 500 parts along a new direction
-merged, merged with 200 parts heated each frame (`_heated`), and far assemblies as impostors; `assembly/exposure` draws
 merged, merged with 200 parts heated each frame (`_heated`), merged and pushed as one body with a straight or a bending
 drawing (`_pushed_rigid`, `_pushed_bending`), and far assemblies as impostors; `assembly/exposure` draws
 the exposed areas of 500 parts along a new direction
@@ -53,9 +50,6 @@ deflections of their drawing,
 `assembly/loads` a step of them with and without the loads read), `planet` (the chunks of a planet selected, built, culled
 and drawn; `planet/sea/patches` chooses the chunks of an open sea and places them as instances of one grid),
 `slang`, `iso`, `path`, `mcp`, `culling`, `ai`, `replay`. The first Slang compilation is only "cold" when `slang` is the first group to
-merged, and far assemblies as impostors; `assembly/exposure` draws the exposed areas of 500 parts along a new direction
-or reads the kept ones, `assembly/heat` is one implicit step of their temperatures,
-`assembly/loads` a step of them with and without the loads read),
 compile a shader in the process, which is the case for a full run. `voxel/streaming` streams a procedural world
 through a real `RendererVoxel` layer with frames paced at 60 Hz (about 12 s) and reports the main-thread CPU time per
 frame (p50, p99, peak), the meshing work and the chunk appearance latency.

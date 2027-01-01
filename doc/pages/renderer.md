@@ -372,9 +372,19 @@ The 3D layers (`RendererMesh`, `RendererVoxel`) are lit by the `Light` component
     over the volume of the map, how far the body carried its ground since the map was drawn (`measureBodyDrift`, its
     spin and its orbit included) is held to the same half texel;
   - a scatter cell that arrives makes stale the maps its ball touches;
-  - the animated skinned meshes, the shadow volumes, the shadow particles (the reach of their speed, gravity and shape)
-    and the rings of debris turning about the eye make stale, every frame, the maps their boxes touch;
   - a change no box tells (a visibility, the voxel meshes, the scatter rules, Edit and Play) makes every map stale.
+
+  The casters that move are kept **apart** (`ShadowOverlay`, pass `moving shadow casters`): the kept map of a far
+  cascade holds the casters at rest, and the moving ones are drawn every frame over a copy of it. A mesh that starts
+  to move makes the maps holding it drawn once more, without it; at rest for 20 frames, it goes back into them at
+  their next redraw. The animated skinned meshes, the shadow volumes, the shadow particles and the rings of debris
+  turning about the eye stay apart. A merged assembly is one caster. Nothing is copied when no caster apart lies in
+  the cascade; the cascade is drawn whole when every caster moves, or when its last map did not outlive a frame.
+
+  The far cascades are drawn again **in turn**: one a frame, the oldest first, for its age, a light that turned a
+  little, a small drift or a caster to take back; the others are sampled meanwhile with the camera they were drawn
+  with. A missing map, a slice of the camera out of it, a caster gone or a drift over two texels is drawn at once. The
+  maps of the local lights are drawn again whenever a caster in their range moves.
 
   In Play the kept cascades ride a frame (`ShadowAnchor`): the planet whose ground is within the shadow distance of the
   eye, else the root the camera hangs from, so the ground of a spinning planet and a craft on its orbit stay still in
@@ -383,7 +393,8 @@ The 3D layers (`RendererMesh`, `RendererVoxel`) are lit by the `Light` component
   drawn with, carried by its frame to the origin of the view.
   The polylines refresh at the interval only. Each view (the main camera, every render target) keeps its own cascades.
   `Scene::getShadowStatistics` (`renderer::ShadowCacheStats`), Lua `scene.get_shadow_stats()` and the Stats panel of
-  Owl Nest count the cascades and the local maps drawn and reused by the last frame, and the maps by reason
+  Owl Nest count the cascades and the local maps drawn and reused by the last frame, the cascades copied
+  to draw the moving casters over (`cascadesComposed`, Lua `cascades_composed`), and the maps by reason
   (`ShadowRedraw`: a light that turned, a caster that moved, a map too old). At 1 (`high`, `ultra`) every map is
   drawn every frame through transient targets, as without the cache.
   The gain follows what moves (1920 x 1080, 200 frames, RTX 5000 Ada, Vulkan, four cascades; the cascades are means a

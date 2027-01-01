@@ -1163,6 +1163,52 @@ function on_create() towers = require("scripts.game.towers") end
 function on_update(dt) local r = towers.range("archer") end
 ```
 
+### Long computations: jobs {#scripting-jobs}
+
+A route planner, a survey or a search that takes longer than a frame runs as a **job**: a Lua module on a worker thread,
+in a Lua state of its own.
+
+```lua
+-- scripts/game/plan.lua: a job module returns the function to run
+return function(args)
+    local best = math.huge
+    for _, cost in ipairs(args.costs) do
+        if cost < best then best = cost end
+    end
+    return { best = best }
+end
+```
+
+```lua
+local job
+function on_create() job = jobs.start("scripts.game.plan", { costs = { 4, 2, 9 } }) end
+function on_update(dt)
+    if not job then return end
+    local state, result = jobs.poll(job)
+    if state == "running" then return end
+    job = nil
+    if state == "done" then log.info("best: " .. result.best) else log.warn(tostring(result)) end
+end
+```
+
+- **Data**: the argument and the result are copies: nil, booleans, numbers, strings, buffers and tables of them, 16 MiB at
+  most. A function, a userdata, a table with a metatable or holding itself is refused. An entity is only a number in a
+  job: send the positions or the values it needs, not the handle.
+- **What a job can call**: the Lua libraries of the sandbox, `math`, `table` and `log`, and the functions marked *Also in
+  jobs* in the [Lua API](lua-api.md). Any other engine table raises an error. `math.random` is seeded from the
+  arguments: the same arguments give the same values.
+- **Modules**: `require` works in a job for the modules named as text (`require("scripts.game.costs")`), not for a
+  computed name. The export packs the modules started with a literal name.
+- **Limits**: twice the memory of a script and 240 times the time of a call (128 MiB and 60 s by default). A few jobs run
+  at a time, the others wait their turn; a script holds at most 64 jobs whose outcome it did not take.
+- **End**: `jobs.cancel(id)` stops a job. The jobs of a script stop with it: entity destroyed, scene left, game closed.
+
+> [!IMPORTANT]
+> The frame a job ends at depends on the machine. A game that must play the same everywhere (replay, lockstep) never acts
+> at the frame `jobs.poll` gives the result: either one machine sends it as a game input, applied by all at the same
+> tick, or every machine applies it at a tick fixed at the start and holds the simulation there while it is missing. The
+> result itself is the same on every run when the module iterates with `ipairs` or `table.sorted_keys`.
+
 ### Quotas
 
 Each script instance has its own `ScriptQuotas`, taken from

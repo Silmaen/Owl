@@ -860,6 +860,37 @@ the position and velocity, and the record is forgotten.
 `Patched` the source whose sphere of influence holds the body changes along the path, so a prediction leaving the
 sphere of influence of a moon goes on around its planet.
 
+### Thrust on rails {#rails-thrust}
+
+`PhysicCommand::setRailsThrust` (Lua `physics.set_rails_thrust(id, prograde, [normal, radial], [stop])`) burns an engine
+on a rails orbit, during the time warps too: a constant acceleration along the velocity, the normal of the orbit and
+away from the centre, until a time of the rails clock. The orbit is integrated by steps of about a sixtieth of a
+revolution that depend on the record alone, so the result is the same whatever the warp and the frame rate. The burn is
+saved with the orbit. It knows neither the ground nor the spheres of influence: the game watches them, with a
+predicted trajectory for example.
+
+### Trajectories with forces {#trajectories}
+
+`PhysicCommand::requestTrajectory(entity, settings)` predicts a path on a worker, under the gravity of the sources moving
+along their `Orbit`, burns and the drag of the `Atmosphere`s; `takeTrajectory` gives it once ready. In Lua:
+`physics.request_trajectory`, `physics.poll_trajectory` and `physics.cancel_trajectory`.
+
+- A burn goes from a `start` to an `end` of the rails clock (`Scene::getRailsTime()`, Lua `physics.get_rails_time()`), its
+  direction in the axes of the orbit or of the world, as an acceleration or as a force with the mass it burns.
+- The drag area is the one of the body, a constant, or a table by Mach number.
+- The path comes back as `samples` at regular times, in world coordinates or relative to a source, with its **events**:
+  periapsis, apoapsis, spheres of influence and air entered and left, and the ground, where it ends.
+
+The requests go with the scene. The frame a path is ready at depends on the machine: draw it, never simulate from it.
+
+### Transfers {#transfers}
+
+Lua `physics.solve_lambert` gives the velocities joining two positions in a given time (`math::solveLambert`),
+`physics.find_closest_approach` the closest approach of two orbits and `physics.find_sphere_crossing` the time an orbit
+enters or leaves the sphere of influence of another body. `physics.solve_transfer_grid`
+(`PhysicCommand::solveTransferGrid`) solves every departure time and duration between two rails orbits on the workers:
+the changes of speed of a transfer map, whose cheapest cell is the launch window.
+
 ## Fluids and buoyancy {#fluids}
 
 The `Fluid` component (YAML key `Fluid`, inspector *Fluid*, Physics category of the Add Component menu) is a volume of
