@@ -228,7 +228,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nightly job `sample-catalog` and its chain from merge requests (a rehearsal off `main`, nothing published).
 - `PackageSamples` and `PublishSamples` refuse a catalog the delivery site would refuse (names, images, bundle limits), before any upload.
 - The delivery site serves the sample catalog (OwlDelivery 0.5.2): [Sample catalog](design/sample-catalog.md) lists its rules on names, levels, images and deletion.
-- `PublishStatus` and the `github-*` jobs publish the GitLab pipeline state on the GitHub mirror (`GITHUB_STATUS_TOKEN`).
 - `NightlyTriage` and the `nightly-triage` job list each night's failures to fix apart from the jobs marked unstable (`allow_failure`).
 - `Task` priorities (`High`, `Normal`, `Low`), a failure callback, and `Scheduler::cancelTask` with a `std::stop_token` for the actions that watch it.
 - Scene gravity model `Patched` (`PhysicsSettings::gravityModel`, *Gravity Model* in *Scene Settings*, `gravity_model` of `scene.set_physics_settings`): a body feels only the source whose sphere of influence holds it, as on rails ([Gravity](physics.md#gravity)).

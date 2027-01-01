@@ -239,16 +239,11 @@ verdict given in another image.
 The development image is public ([Development image](building.md#building-dev-image)). Read the digest of a pushed image with
 `docker buildx imagetools inspect registry.argawaen.net/builder/<image>:latest --format '{{.Manifest.Digest}}'`.
 
-## GitHub status and nightly triage {#ci-github-triage}
+## Nightly triage {#ci-nightly-triage}
 
-- `github-pending` (first) and `github-success` or `github-failure` (last) publish the state of the pipeline on its
-  commit in the GitHub mirror (`PublishStatus`, check `gitlab/pipeline`, linked to the pipeline). They need
-  `GITHUB_STATUS_TOKEN`; without it, or when GitHub refuses, they warn and pass. GitLab gives no job the credentials of
-  the push mirror: the variable holds a copy of the mirror's token, which needs the *Commit statuses: write*
-  permission (`repo:status` for a classic token) besides *Contents: write*.
-- The last job of a nightly, `nightly-triage` (`NightlyTriage`), writes `output/nightly-triage.md`: the failures to
-  fix the next morning, apart from the jobs marked unstable. A job is marked unstable with `allow_failure: true` and the
-  reason in a comment above it: it fails without turning the nightly red, and the triage still lists it.
+The last job of a nightly, `nightly-triage` (`NightlyTriage`), writes `output/nightly-triage.md`: the failures to
+fix the next morning, apart from the jobs marked unstable. A job is marked unstable with `allow_failure: true` and the
+reason in a comment above it: it fails without turning the nightly red, and the triage still lists it.
 
 ## Runners and secrets {#ci-runners}
 

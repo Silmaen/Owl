@@ -27,7 +27,7 @@ paths:
 | `IncludeCheck`                                            | Every header and source compiled alone, strict libc++, no PCH.                         |
 | `Bench`, `Fuzz`                                           | `owl_bench` against `test/bench/baseline/<preset>.json`; each fuzzer for a fixed time. |
 | `BuildAndTest`                                            | One CI build job: configure, build, test, cover, document, package.                    |
-| `NightlyGate`, `NightlyTriage`, `Reuse`, `PublishStatus`  | Pipeline plumbing: child pipeline, failure report, job reuse, GitHub status.           |
+| `NightlyGate`, `NightlyTriage`, `Reuse`                   | Pipeline plumbing: child pipeline, failure report, job reuse.                          |
 | `DependencyReport`, `AbiReport`                           | Informative: newer dependencies, ABI changes against `main`.                           |
 | `SdkCheck`, `ConanPackage`                                | The SDK archive and the Conan package used as a third party does.                      |
 | `Package`, `PackageRunner`, `AssembleNest`, `SmokeExport` | Archives, game runners, Owl Nest with its runners, exported template played.           |
