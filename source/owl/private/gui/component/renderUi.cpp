@@ -783,6 +783,46 @@ void renderProps(UiScrollView& ioComponent) {
 	prop::ColorEdit4("Thumb Color", reinterpret_cast<float*>(&ioComponent.thumbColor));
 }
 
+namespace {
+
+void nodeProps(UiTree::Node& ioNode) {
+	prop::InputText("Text", &ioNode.text);
+	auto depth = ioNode.depth;
+	if (prop::DragInt("Depth", &depth, 0.1f, 0, 64))
+		ioNode.depth = depth;
+	fieldTooltip("Depth of the node, 0 for a root.");
+	prop::Checkbox("Expanded", &ioNode.expanded);
+	fieldTooltip("Whether the children of the node are shown.");
+	prop::InputText("Detail", &ioNode.detail);
+	fieldTooltip("Secondary text of the row, right aligned; empty for none.");
+	auto icon = nodeIcon(ioNode.icon);
+	if (widgets::textureField("Icon", icon))
+		ioNode.icon = icon ? icon->getSerializeString() : std::string{};
+	fieldTooltip("Icon drawn at the left of the row; the row has no icon when empty.");
+	auto iconFrame = static_cast<int>(ioNode.iconFrame);
+	if (prop::DragInt("Icon Frame", &iconFrame, 1.f, 0, 255))
+		ioNode.iconFrame = static_cast<uint32_t>(std::max(iconFrame, 0));
+	fieldTooltip("Cell of the icon in the sprite sheet grid of the list, row-major from the top left.");
+	bool ownIconColor = ioNode.iconColor.has_value();
+	if (prop::Checkbox("Own Icon Color", &ownIconColor))
+		ioNode.iconColor = ownIconColor ? std::optional{math::vec4{1.f, 1.f, 1.f, 1.f}} : std::optional<math::vec4>{};
+	fieldTooltip("Colour multiplied with the icon of this row; white when none.");
+	if (ioNode.iconColor) {
+		prop::ColorEdit4("Icon Color", colorData(*ioNode.iconColor));
+		fieldTooltip("Colour multiplied with the icon of this row.");
+	}
+	bool ownColor = ioNode.color.has_value();
+	if (prop::Checkbox("Own Color", &ownColor))
+		ioNode.color = ownColor ? std::optional{math::vec4{1.f, 1.f, 1.f, 1.f}} : std::optional<math::vec4>{};
+	fieldTooltip("Colour of the text and the detail of this row, in place of the list's text colour.");
+	if (ioNode.color) {
+		prop::ColorEdit4("Color", colorData(*ioNode.color));
+		fieldTooltip("Colour of the text and the detail of this row.");
+	}
+}
+
+}// namespace
+
 void renderProps(UiTree& ioComponent) {
 	ImGui::TextDisabled("Shown rows: %zu (rebuilt from the nodes).", ioComponent.rows.size());
 	prop::DragFloat("Indent", &ioComponent.indent, 0.5f, 0.0f, 200.0f);
@@ -793,40 +833,7 @@ void renderProps(UiTree& ioComponent) {
 		auto& node = ioComponent.nodes[index];
 		ImGui::PushID(static_cast<int>(index));
 		if (ImGui::TreeNodeEx("Node", ImGuiTreeNodeFlags_DefaultOpen, "Node %zu: %s", index + 1, node.text.c_str())) {
-			prop::InputText("Text", &node.text);
-			auto depth = node.depth;
-			if (prop::DragInt("Depth", &depth, 0.1f, 0, 64))
-				node.depth = depth;
-			fieldTooltip("Depth of the node, 0 for a root.");
-			prop::Checkbox("Expanded", &node.expanded);
-			fieldTooltip("Whether the children of the node are shown.");
-			prop::InputText("Detail", &node.detail);
-			fieldTooltip("Secondary text of the row, right aligned; empty for none.");
-			auto icon = nodeIcon(node.icon);
-			if (widgets::textureField("Icon", icon))
-				node.icon = icon ? icon->getSerializeString() : std::string{};
-			fieldTooltip("Icon drawn at the left of the row; the row has no icon when empty.");
-			auto iconFrame = static_cast<int>(node.iconFrame);
-			if (prop::DragInt("Icon Frame", &iconFrame, 1.f, 0, 255))
-				node.iconFrame = static_cast<uint32_t>(std::max(iconFrame, 0));
-			fieldTooltip("Cell of the icon in the sprite sheet grid of the list, row-major from the top left.");
-			bool ownIconColor = node.iconColor.has_value();
-			if (prop::Checkbox("Own Icon Color", &ownIconColor))
-				node.iconColor =
-						ownIconColor ? std::optional{math::vec4{1.f, 1.f, 1.f, 1.f}} : std::optional<math::vec4>{};
-			fieldTooltip("Colour multiplied with the icon of this row; white when none.");
-			if (node.iconColor) {
-				prop::ColorEdit4("Icon Color", colorData(*node.iconColor));
-				fieldTooltip("Colour multiplied with the icon of this row.");
-			}
-			bool ownColor = node.color.has_value();
-			if (prop::Checkbox("Own Color", &ownColor))
-				node.color = ownColor ? std::optional{math::vec4{1.f, 1.f, 1.f, 1.f}} : std::optional<math::vec4>{};
-			fieldTooltip("Colour of the text and the detail of this row, in place of the list's text colour.");
-			if (node.color) {
-				prop::ColorEdit4("Color", colorData(*node.color));
-				fieldTooltip("Colour of the text and the detail of this row.");
-			}
+			nodeProps(node);
 			if (ImGui::SmallButton("Remove Node"))
 				removed = index;
 			ImGui::TreePop();

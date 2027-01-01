@@ -10,6 +10,7 @@
 #include "core/Log.h"
 #include "core/task/Scheduler.h"
 
+#include <algorithm>
 #include <fstream>
 #include <optional>
 #include <utility>
@@ -48,19 +49,27 @@ void PackWriter::addData(const std::vector<uint8_t>& iData, const std::string& i
 	m_entries.push_back({iPackPath, iData, iType});
 }
 
+namespace {
+
+auto canPack(const std::string& iPackPath, const size_t iSize) -> bool {
+	if (!isSafeEntryPath(iPackPath)) {
+		OWL_CORE_ERROR("Pack: Entry path '{}' is absolute or escapes the pack root.", iPackPath)
+		return false;
+	}
+	if (iSize > g_maxEntrySize) {
+		OWL_CORE_ERROR("Pack: Entry '{}' is {} bytes (limit {}).", iPackPath, iSize, g_maxEntrySize)
+		return false;
+	}
+	return true;
+}
+
+}// namespace
+
 auto PackWriter::write(const std::filesystem::path& iOutputFile, const PackFlags iFlags,
 					   const ProgressCallback& iProgress, const CancelCheck& iCancelCheck) const -> bool {
-	for (const auto& entry: m_entries) {
-		if (!isSafeEntryPath(entry.packPath)) {
-			OWL_CORE_ERROR("Pack: Entry path '{}' is absolute or escapes the pack root.", entry.packPath)
-			return false;
-		}
-		if (entry.rawData.size() > g_maxEntrySize) {
-			OWL_CORE_ERROR("Pack: Entry '{}' is {} bytes (limit {}).", entry.packPath, entry.rawData.size(),
-						   g_maxEntrySize)
-			return false;
-		}
-	}
+	if (!std::ranges::all_of(
+				m_entries, [](const auto& iEntry) -> bool { return canPack(iEntry.packPath, iEntry.rawData.size()); }))
+		return false;
 	std::ofstream file(iOutputFile, std::ios::binary);
 	if (!file.is_open()) {
 		OWL_CORE_ERROR("Pack: Cannot open '{}' for writing.", iOutputFile.string())
@@ -118,9 +127,11 @@ auto PackWriter::write(const std::filesystem::path& iOutputFile, const PackFlags
 
 		if (workers && idx >= batchEnd)
 			compressBatch(idx);
-		auto block = workers    ? std::move(blocks[idx - batchBegin])
-					 : compress ? compressBuffer(entry.rawData)
-								: entry.rawData;
+		std::vector<uint8_t> block;
+		if (workers)
+			block = std::move(blocks[idx - batchBegin]);
+		else
+			block = compress ? compressBuffer(entry.rawData) : entry.rawData;
 		if (compress && block.empty() && !entry.rawData.empty()) {
 			OWL_CORE_ERROR("Pack: Compression failed on entry '{}' ({} bytes).", entry.packPath, entry.rawData.size())
 			return false;

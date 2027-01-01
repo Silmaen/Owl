@@ -125,11 +125,10 @@ auto freeRigSlot(Scene& iScene) -> int64_t {
 // Whether something under the model changes by itself each frame, so its image cannot stay still.
 template<typename Component>
 auto isAnimatedIn(Scene& iScene, const Entity& iRoot) -> bool {
-	for (const auto view = iScene.view<Component>(); const auto handle: view) {
-		if (iScene.isInSubtree(handle, static_cast<entt::entity>(iRoot)))
-			return true;
-	}
-	return false;
+	const auto view = iScene.view<Component>();
+	return std::ranges::any_of(view, [&iScene, &iRoot](const entt::entity iHandle) -> bool {
+		return iScene.isInSubtree(iHandle, static_cast<entt::entity>(iRoot));
+	});
 }
 
 auto movesByItself(Scene& iScene, const Entity& iRoot) -> bool {

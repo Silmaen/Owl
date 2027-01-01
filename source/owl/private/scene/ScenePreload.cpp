@@ -65,9 +65,9 @@ struct ScenePreload::State {
 	bool cancelled = false;
 	std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
 	// When each stage ended: the file is parsed, the resources are built, the level is ready.
-	std::chrono::steady_clock::time_point readEnd{};
-	std::chrono::steady_clock::time_point buildEnd{};
-	std::chrono::steady_clock::time_point warmEnd{};
+	std::chrono::steady_clock::time_point readEnd;
+	std::chrono::steady_clock::time_point buildEnd;
+	std::chrono::steady_clock::time_point warmEnd;
 	// Pipelines still pending at the last warm-up step, and the most seen; none sampled before the first step.
 	size_t pendingPipelines = 0;
 	size_t maxPendingPipelines = 0;
