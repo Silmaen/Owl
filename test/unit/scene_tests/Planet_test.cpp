@@ -307,7 +307,10 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 									   .seed = 9,
 									   .castShadows = false,
 									   .shadowDistance = 40.f,
-									   .impostorDistance = 120.f});
+									   .impostorDistance = 120.f,
+									   .groundColor = {0.1f, 0.3f, 0.2f},
+									   .groundRoughness = 0.7f,
+									   .groundCover = 0.6f});
 	planet.settings.nightLights = "nam:textures/city_lights.png";
 	planet.settings.nightIntensity = 120.f;
 	planet.settings.overlay = "runtime://scan";
@@ -366,6 +369,8 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_TRUE(read.settings.layers[0].normal.empty());
 	ASSERT_EQ(read.settings.scatter.size(), 1u);
 	EXPECT_EQ(read.settings.scatter[0], planet.settings.scatter[0].clamped());
+	EXPECT_FLOAT_EQ(read.settings.scatter[0].groundCover, 0.6f);
+	EXPECT_FLOAT_EQ(read.settings.scatter[0].groundColor.y(), 0.3f);
 	EXPECT_EQ(read.settings.nightLights, "nam:textures/city_lights.png");
 	EXPECT_FLOAT_EQ(read.settings.nightIntensity, 120.f);
 	EXPECT_EQ(read.settings.overlay, "runtime://scan");

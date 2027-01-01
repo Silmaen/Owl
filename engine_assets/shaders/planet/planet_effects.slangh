@@ -7,7 +7,8 @@
 //   liquid surface (its vertices carry the depth in metres in uv.x, negative past the shore, and the index of the liquid
 //   in uv.y; their normal is the up of the planet tilted by half the current), 4 a seabed
 //   under a sea drawn on its own, 8 the eye under that sea, 16 a liquid surface drawn over a finished scene: slots 1 and
-//   2 hold the colour and the depth of that scene, graph[5].w the steps of the reflected ray (0: the sky only).
+//   2 hold the colour and the depth of that scene, graph[5].w the steps of the reflected ray (0: the sky only), 32 a
+//   ground with the cover of its surface objects (planet_layers.slangh).
 //   graph[2].w: exposure of the frame, for the emission of the liquids.
 //   graph[3]: x the distance in metres from which the relief map (slot 4) fades in over the vertex normals, 0 for
 //   everywhere; y the texels along a face of that map, 0 without one; w the height value of the sea surface. The Z axis
@@ -21,16 +22,16 @@
 // The vertices of a geomorphing chunk carry in uv.y the height, in metres, to move along the planet up to reach the
 // surface of the parent level.
 // The layer table of the planet is the texture of slot 5 (see planet_terrain.slangh), bound for a layered planet and for
-// a planet with an ocean, a liquid surface or a continuous atmosphere; its texel 9 holds in x the roughness of the
-// liquid of the sea, texel 11 the radii of the sea and of the shell and the scale heights in metres, texel 12 the
+// a planet with an ocean, a liquid surface, a continuous atmosphere or a ground cover; its texel 9 holds in x the
+// roughness of the liquid of the sea, texel 11 the radii of the sea and of the shell and the scale heights in metres, texel 12 the
 // scattering coefficients per metre. The liquid texels follow (buildPlanetLiquidTable): texel 13 the waves (height,
 // length, foam depth in metres, 1 when on), texel 14 the sea (index of its liquid, height scale), then seven texels
 // per liquid from texel 15: shallow colour and depth, deep colour and roughness, linear emission and flow speed, fog
 // colour and density, pattern colour and scale, pattern kind, amount, glow and roughness, reflectivity, iridescence and
-// clarity.
+// clarity. The texels of the ground covers follow (planet_layers.slangh).
 
 static const int PLANET_TABLE_SLOT = 5;
-static const float PLANET_TABLE_WIDTH = 71.0f;
+static const float PLANET_TABLE_WIDTH = 120.0f;
 static const int PLANET_LIQUID_TEXEL = 13;
 static const float PLANET_WAVE_PERIOD = 16384.0f;
 

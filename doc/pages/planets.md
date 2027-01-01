@@ -223,7 +223,8 @@ texture sample.
 The terrain is a variant of the `mesh3d` shader (`engine_assets/shaders/planet/planet_terrain.slangh` replaces its surface
 block), so the sun, the shadows and the environment light it like any mesh; a separate shader would have duplicated the
 lighting. A planet coloured by its ramp with geomorphing or aerial perspective on draws through `engine_assets/shaders/planet/planet_ramp.slangh`, the same colours
-through such a block; both read their options from `engine_assets/shaders/planet/planet_effects.slangh`. A Web export keeps the colour ramp of the
+through such a block; both read their options from `engine_assets/shaders/planet/planet_effects.slangh` and the layer
+weights from `engine_assets/shaders/planet/planet_layers.slangh`. A Web export keeps the colour ramp of the
 default surface, without the options.
 
 ## Landforms {#planets-landforms}
@@ -545,6 +546,9 @@ long or a branching one. Several lakes of a planet have their own levels and liq
 | `castShadows`                | Whether the objects cast shadows (on by default); off for grass and pebbles.                     |
 | `shadowDistance`             | Distance from the camera they cast shadows within; 0 for `distance`.                             |
 | `impostorDistance`           | Distance from the camera past which an object is one card showing the mesh; 0 (default) for never. |
+| `groundCover`                | How much the ground takes the look of the objects past `distance`, 0 (default) to 1.             |
+| `groundColor`                | Colour the ground takes there (sRGB).                                                            |
+| `groundRoughness`            | Roughness the ground takes there.                                                                |
 
 The objects are placed in fixed cells: the quadtree nodes of the level whose side is about half the distance
 (`renderer::getScatterCellLevel`), each filled from the seed of the rule and the key of the cell
@@ -569,6 +573,17 @@ like the objects do. Keep the distance where an object covers less than about 64
 than one of level of detail. A mesh with a blended material is never an impostor, and a picture taken from 40 degrees
 above is the steepest: a forest seen straight from above looks tilted. The distance does not depend on the graphics
 quality.
+
+With `groundCover` above 0 the ground takes `groundColor` and `groundRoughness` past the last objects, so a forest seen
+from high up goes on to the horizon and up to orbit instead of ending at `distance`. The terrain shader
+(`engine_assets/shaders/planet/planet_layers.slangh`) applies the limits that place the objects: altitude, slope, the
+sea and the dominant ground layer, which carries the latitude, the regional noise and the facing. The cover grows by the
+area the objects lose as they shrink over the last tenth of `distance`, and is whole in scaled space, where no object is
+drawn. Its edges are softened over a pixel, and where two layers meet. `density` does not scale it: set `groundCover`
+to the share of the ground the objects hide seen from above (near 1 for a closed forest, a few tenths for scattered
+rocks) and `groundColor` to their mean colour from afar. A rule that places nothing covers nothing; several rules lay
+over each other in order. At 0 on every rule the shader reads nothing more. A Web export, whose planets keep the default
+surface, draws no cover, and the maps of `planetmap.request` do not show it.
 
 The objects are drawn by the first mesh layer of the stack (`mesh_world` in the templates), so a scene with scattered
 objects enables one. On a coarse level of detail of the terrain they may seem to float or sink a little, as the

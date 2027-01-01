@@ -186,6 +186,16 @@ struct OWL_API PlanetScatterRule {
 	 *  the mesh, casting no shadow. 0 for never; a mesh that blends never does.
 	 */
 	float impostorDistance = 0.f;
+	/// Colour the ground takes past the last objects, as they look from afar (sRGB as authored).
+	math::vec3 groundColor{0.16f, 0.22f, 0.1f};
+	/// Perceptual roughness of the ground there.
+	float groundRoughness = 0.9f;
+	/**
+	 * @brief
+	 *  How much the ground takes that look where the rule places objects, from 0 (unchanged) to 1 (whole), fading in as
+	 *  the objects shrink at `distance` and kept up to orbit.
+	 */
+	float groundCover = 0.f;
 
 	/**
 	 * @brief
@@ -927,6 +937,37 @@ constexpr uint32_t g_planetLayerTableWidth = g_planetLiquidTableStart + g_planet
  */
 [[nodiscard]] OWL_API auto buildPlanetLiquidTable(const PlanetSettings& iSettings)
 		-> std::array<float, size_t{4} * g_planetLiquidTableWidth>;
+
+/// First texel of the ground covers (`buildPlanetCoverTable`) in the texture the terrain shader reads.
+constexpr uint32_t g_planetCoverTableStart = g_planetLayerTableWidth;
+/// Texels the ground cover of a scatter rule takes in the cover table.
+constexpr uint32_t g_planetCoverTexels = 3;
+/// Texels of the cover table: a header, then those of each scatter rule with a ground cover.
+constexpr uint32_t g_planetCoverTableWidth = 1 + g_planetCoverTexels * static_cast<uint32_t>(g_planetMaxScatterRules);
+/// Texels of the texture the terrain shader reads: the layer table, then the ground covers.
+constexpr uint32_t g_planetShadingTableWidth = g_planetCoverTableStart + g_planetCoverTableWidth;
+
+/**
+ * @brief
+ *  Whether the ground of a planet takes the look of some surface objects past their distance: a scatter rule that can
+ *  place objects has a `groundCover` above 0.
+ * @param[in] iSettings The planet settings.
+ * @return True with at least one ground cover.
+ */
+[[nodiscard]] OWL_API auto hasPlanetGroundCover(const PlanetSettings& iSettings) -> bool;
+
+/**
+ * @brief
+ *  The ground cover texels that follow the liquid texels in the texture the terrain shader reads: the number of covers,
+ *  1 when the planet has a sea, 1 when a cover stands on some layers only, 0; then three texels for each scatter rule
+ *  with a cover, in order: colour (sRGB) and strength, lowest and highest altitude, steepest ground and distance of the
+ *  objects in metres, roughness, mask of the layers (bit `i` for layer `i`, 0 for any) and two zeros. A rule that places
+ *  nothing (no mesh, no density, no layer of its names) has none.
+ * @param[in] iSettings The planet settings.
+ * @return `4 * g_planetCoverTableWidth` floats.
+ */
+[[nodiscard]] OWL_API auto buildPlanetCoverTable(const PlanetSettings& iSettings)
+		-> std::array<float, size_t{4} * g_planetCoverTableWidth>;
 
 /**
  * @brief

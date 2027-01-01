@@ -89,7 +89,7 @@ constexpr std::array g_refinedScenes{
 		std::string_view{"planet_liquids"},      std::string_view{"planet_liquid_matters"},
 		std::string_view{"planet_underwater"},   std::string_view{"planet_biomes"},
 		std::string_view{"planet_liquid_scene"}, std::string_view{"planet_scatter_impostors"},
-		std::string_view{"planet_open_sea"}};
+		std::string_view{"planet_open_sea"},     std::string_view{"planet_scatter_cover"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
 	if (std::ranges::contains(g_slowScenes, iScene))
@@ -772,8 +772,9 @@ INSTANTIATE_TEST_SUITE_P(
 // surface block of the mesh shader, the vertices moved toward the coarser level); the layered ground fading into the
 // colour of the sky with the distance (aerial perspective); the night side of the orbit view glowing with its lights;
 // the sea of the ground view drawn as water, under the aerial perspective; cubes scattered on the ground of the
-// ground view by a rule, drawn by the mesh layer, and the same ones drawn as impostor cards past 40 m; the atmosphere
-// lit by its referenced sun beside a brighter fill light;
+// ground view by a rule, drawn by the mesh layer, and the same ones drawn as impostor cards past 40 m; cubes on the
+// grass of a layered ground that takes their colour past the last of them; the atmosphere lit by its referenced sun
+// beside a brighter fill light;
 // the layers and the sea of the ground view against the sun, each with its own roughness; the rock and the grass of the
 // layered view relieved by a normal map in a low sun; the orbit view under a filtered Environment image with a sun
 // disc and stars drawn at the resolution of the screen; the ground seen through a continuous atmosphere from just below
@@ -815,7 +816,8 @@ INSTANTIATE_TEST_SUITE_P(
 						RenderCase{"planet_biomes", "opengl"}, RenderCase{"planet_freeshape", "vulkan"},
 						RenderCase{"planet_freeshape", "opengl"}, RenderCase{"planet_stars", "vulkan"},
 						RenderCase{"planet_stars", "opengl"}, RenderCase{"planet_open_sea", "vulkan"},
-						RenderCase{"planet_open_sea", "opengl"}),
+						RenderCase{"planet_open_sea", "opengl"}, RenderCase{"planet_scatter_cover", "vulkan"},
+						RenderCase{"planet_scatter_cover", "opengl"}),
 		[](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 			return iInfo.param.scene + "_" + iInfo.param.backend;
 		});

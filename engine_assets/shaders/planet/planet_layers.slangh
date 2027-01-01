@@ -1,0 +1,146 @@
+// Layers of the planet ground shared by its surface blocks (planet_terrain.slangh, planet_ramp.slangh): the rules table
+// of slot 3 (buildPlanetLayerRules), the weights of the layers, and the ground cover, the look the ground takes where
+// the surface objects of a scatter rule stop. The cover is on with bit 32 of the liquid modes (graph[1].w); its texels
+// follow those of the liquids in the table of slot 5 (buildPlanetCoverTable): the number of covers, 1 with a sea and 1
+// when a cover reads the layers, then three texels per cover: colour and strength; lowest and highest altitude,
+// steepest ground and distance of the objects; roughness and mask of the layers (0 for any).
+
+#include "planet_effects.slangh"
+
+float planetHash(float3 p) {
+	p = frac(p * 0.3183099f + 0.1f);
+	p *= 17.0f;
+	return frac(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+// Value noise in [0, 1].
+float planetNoise(float3 x) {
+	float3 i = floor(x);
+	float3 f = frac(x);
+	f = f * f * (3.0f - 2.0f * f);
+	float n000 = planetHash(i);
+	float n100 = planetHash(i + float3(1, 0, 0));
+	float n010 = planetHash(i + float3(0, 1, 0));
+	float n110 = planetHash(i + float3(1, 1, 0));
+	float n001 = planetHash(i + float3(0, 0, 1));
+	float n101 = planetHash(i + float3(1, 0, 1));
+	float n011 = planetHash(i + float3(0, 1, 1));
+	float n111 = planetHash(i + float3(1, 1, 1));
+	return lerp(lerp(lerp(n000, n100, f.x), lerp(n010, n110, f.x), f.y),
+				lerp(lerp(n001, n101, f.x), lerp(n011, n111, f.x), f.y), f.z);
+}
+
+float planetRamp(float from, float to, float x) {
+	if (to <= from)
+		return x >= from ? 1.0f : 0.0f;
+	float t = saturate((x - from) / (to - from));
+	return t * t * (3.0f - 2.0f * t);
+}
+
+static const int PLANET_RULES_SLOT = 3;
+static const float PLANET_RULES_WIDTH = 58.0f;
+static const int PLANET_RULE_TEXELS = 7;
+static const int PLANET_MAX_LAYERS = 8;
+static const int PLANET_COVER_TEXEL = 71;
+static const int PLANET_COVER_RULE_TEXELS = 3;
+
+float4 planetRule(int index) {
+	return gTextures[PLANET_RULES_SLOT].SampleLevel(float2((float(index) + 0.5f) / PLANET_RULES_WIDTH, 0.5f), 0.0f);
+}
+
+// Presence of a band of a layer rule: 1 from the minimum to the maximum, fading to 0 over the blend below the minimum
+// and above the maximum (getPlanetBandPresence).
+float planetBand(float x, float from, float to, float blend) {
+	float rise = blend > 0.0f ? planetRamp(from - blend, from, x) : (x >= from ? 1.0f : 0.0f);
+	float fall = blend > 0.0f ? planetRamp(to, to + blend, x) : (x > to ? 1.0f : 0.0f);
+	return rise * (1.0f - fall);
+}
+
+// Weights of the layers at a point, from the top of the stack down (computePlanetLayerWeights); `header` is the first
+// texel of the rules.
+void planetLayerWeights(float4 header, float3 direction, float altitude, float steepness,
+						out float weights[PLANET_MAX_LAYERS]) {
+	int count = min(int(header.x + 0.5f), PLANET_MAX_LAYERS);
+	float noise = planetNoise(direction * header.z + header.w);
+	float bias = (noise - 0.5f) * 2.0f * header.y;
+	float latitude = abs(direction.y);
+	float remaining = 1.0f;
+	for (int layer = PLANET_MAX_LAYERS - 1; layer > 0; layer--) {
+		weights[layer] = 0.0f;
+		if (layer >= count)
+			continue;
+		int first = 2 + layer * PLANET_RULE_TEXELS;
+		float4 heights = planetRule(first + 1);
+		float4 slopes = planetRule(first + 2);
+		float4 latitudes = planetRule(first + 3);
+		float4 noises = planetRule(first + 4);
+		float4 facingAxis = planetRule(first + 5);
+		float4 facings = planetRule(first + 6);
+		float shift = bias * slopes.w - heights.w * latitude * latitude;
+		float presence = planetBand(altitude, heights.x + shift, heights.y + shift, heights.z) *
+						 planetBand(steepness, slopes.x, slopes.y, slopes.z) *
+						 planetBand(latitude, latitudes.x, latitudes.y, latitudes.z) *
+						 planetBand(noise, noises.x, noises.y, noises.z) *
+						 planetBand(dot(direction, facingAxis.xyz), facings.x, facings.y, facingAxis.w);
+		weights[layer] = remaining * presence;
+		remaining *= 1.0f - presence;
+	}
+	weights[0] = remaining;
+}
+
+bool planetHasGroundCover() {
+	return (planetLiquidModes() & 32) != 0;
+}
+
+// Whether a cover of the planet stands on some layers only.
+bool planetCoverReadsLayers() {
+	return planetTable(PLANET_COVER_TEXEL).z > 0.5f;
+}
+
+// Share of the ground inside a limit: 1 up to the limit, falling to 0 over the next pixel, so a far edge stays smooth.
+float planetCoverInside(float margin, float pixel) {
+	return saturate(1.0f + margin / pixel);
+}
+
+// Share of the ground where a layer of the mask is the dominant one, softened where two layers meet.
+float planetCoverOnLayers(int mask, float weights[PLANET_MAX_LAYERS]) {
+	if (mask == 0)
+		return 1.0f;
+	float allowed = 0.0f;
+	float other = 0.0f;
+	for (int layer = 0; layer < PLANET_MAX_LAYERS; layer++) {
+		if (((mask >> layer) & 1) != 0)
+			allowed = max(allowed, weights[layer]);
+		else
+			other = max(other, weights[layer]);
+	}
+	return saturate(0.5f + 4.0f * (allowed - other));
+}
+
+// Turns the ground to the look of the surface objects where their rules place them, past their distance: the limits are
+// those of scatterPlanetCell (renderer/PlanetScatter.h), and the cover takes the share of the ground the objects leave
+// while they shrink over the last tenth of it. A planet in scaled space draws no object: its cover is whole. Called by
+// every pixel of a draw, for the derivatives.
+void planetGroundCover(inout float3 color, inout float roughness, float altitude, float steepness, float distance,
+					   float weights[PLANET_MAX_LAYERS]) {
+	float2 pixel = max(fwidth(float2(altitude, steepness)), float2(1e-5f, 1e-5f));
+	float4 header = planetTable(PLANET_COVER_TEXEL);
+	int count = int(header.x + 0.5f);
+	float land = header.y > 0.5f ? saturate((altitude - 1e-5f) / pixel.x) : 1.0f;
+	bool scaledSpace = gMaterial.graph[0].w > 1.0001f;
+	for (int index = 0; index < count; index++) {
+		int first = PLANET_COVER_TEXEL + 1 + index * PLANET_COVER_RULE_TEXELS;
+		float4 limits = planetTable(first + 1);
+		float size = scaledSpace ? 0.0f : saturate((limits.w - distance) / (limits.w * 0.1f));
+		if (size >= 1.0f)
+			continue;
+		float4 look = planetTable(first);
+		float4 ground = planetTable(first + 2);
+		float cover = look.w * (1.0f - size * size) * land * planetCoverInside(altitude - limits.x, pixel.x) *
+					  planetCoverInside(limits.y - altitude, pixel.x) *
+					  planetCoverInside(limits.z - steepness, pixel.y) *
+					  planetCoverOnLayers(int(ground.y + 0.5f), weights);
+		color = lerp(color, authoredColor(look.rgb), cover);
+		roughness = lerp(roughness, ground.x, cover);
+	}
+}

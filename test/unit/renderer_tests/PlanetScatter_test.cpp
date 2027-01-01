@@ -131,15 +131,60 @@ TEST(PlanetScatter, TheRulesAreClamped) {
 								 .layers = {},
 								 .minScale = 3.f,
 								 .maxScale = 1.f,
-								 .impostorDistance = -5.f};
+								 .impostorDistance = -5.f,
+								 .groundColor = {2.f, -1.f, 0.5f},
+								 .groundRoughness = 4.f,
+								 .groundCover = 3.f};
 	const auto clamped = rule.clamped();
 	EXPECT_FLOAT_EQ(clamped.density, 0.f);
 	EXPECT_LE(clamped.minAltitude, clamped.maxAltitude);
 	EXPECT_LE(clamped.minScale, clamped.maxScale);
 	EXPECT_FLOAT_EQ(clamped.impostorDistance, 0.f);
+	EXPECT_EQ(clamped.groundColor, (math::vec3{1.f, 0.f, 0.5f}));
+	EXPECT_FLOAT_EQ(clamped.groundRoughness, 1.f);
+	EXPECT_FLOAT_EQ(clamped.groundCover, 1.f);
 	PlanetSettings settings;
 	settings.scatter.assign(20, rule);
 	EXPECT_EQ(settings.clamped().scatter.size(), g_planetMaxScatterRules);
+}
+
+TEST(PlanetScatter, TheCoverTableHoldsTheRulesThatCoverTheGround) {
+	auto settings = hillySettings();
+	settings.ocean = true;
+	settings.scatter = {rockRule(), rockRule(), rockRule(), rockRule()};
+	// Off by default: no cover, an empty table but for its flags.
+	EXPECT_FALSE(hasPlanetGroundCover(settings));
+	EXPECT_FLOAT_EQ(buildPlanetCoverTable(settings)[0], 0.f);
+	// Rules that place nothing cover nothing: no mesh, no layer of their names.
+	settings.scatter[0].mesh.clear();
+	settings.scatter[0].groundCover = 1.f;
+	settings.scatter[1].layers = {"lava"};
+	settings.scatter[1].groundCover = 1.f;
+	EXPECT_FALSE(hasPlanetGroundCover(settings));
+	auto& forest = settings.scatter[3];
+	forest.minAltitude = 0.1f;
+	forest.maxAltitude = 0.6f;
+	forest.maxSlope = 0.3f;
+	forest.layers = {settings.layers[0].name, settings.layers[3].name};
+	forest.groundColor = {0.1f, 0.3f, 0.2f};
+	forest.groundRoughness = 0.7f;
+	forest.groundCover = 0.8f;
+	EXPECT_TRUE(hasPlanetGroundCover(settings));
+	const auto table = buildPlanetCoverTable(settings);
+	EXPECT_FLOAT_EQ(table[0], 1.f);
+	EXPECT_FLOAT_EQ(table[1], 1.f);
+	EXPECT_FLOAT_EQ(table[2], 1.f);
+	const std::vector<float> expected{0.1f, 0.3f, 0.2f, 0.8f, 0.1f, 0.6f, 0.3f, 200.f, 0.7f, 9.f, 0.f, 0.f};
+	for (size_t index = 0; index < expected.size(); ++index)
+		EXPECT_FLOAT_EQ(table[4 + index], expected[index]) << index;
+	// On any layer of a body without a sea.
+	settings.ocean = false;
+	settings.seaLiquid.clear();
+	forest.layers.clear();
+	const auto dry = buildPlanetCoverTable(settings);
+	EXPECT_FLOAT_EQ(dry[1], 0.f);
+	EXPECT_FLOAT_EQ(dry[2], 0.f);
+	EXPECT_FLOAT_EQ(dry[13], 0.f);
 }
 
 TEST(PlanetScatter, ObjectAxesAreOrthogonalAndScaled) {
@@ -264,6 +309,7 @@ TEST(PlanetScatter, ACellIsPlacedOnceAndSharedByTheRulesPlacingTheSame) {
 	solid.collide = true;
 	solid.castShadows = false;
 	solid.impostorDistance = 50.f;
+	solid.groundCover = 0.5f;
 	EXPECT_EQ(findScatterCell(surface, solid, cells.front()), found.front());
 	auto reseeded = rule;
 	reseeded.seed = 6;

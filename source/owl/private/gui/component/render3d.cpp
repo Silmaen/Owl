@@ -687,6 +687,16 @@ void renderPlanetScatter(renderer::PlanetSettings& ioSettings) {
 		resetFloat("Impostor Distance", rule.impostorDistance, defaults.impostorDistance, 1.f, 0.f, 1e6f, "%.0f m");
 		fieldTooltip("Distance from the camera past which each object is one card showing a picture of the mesh, "
 					 "without shadow; 0 for never. For dense rules seen far away, a forest for example.");
+		resetFloat("Ground Cover", rule.groundCover, defaults.groundCover, 0.005f, 0.f, 1.f);
+		fieldTooltip(
+				"How much the ground takes the look of the objects where the rule places them, past their distance "
+				"and up to orbit, so a forest seems to go on; 0 leaves the ground as it is.");
+		ImGui::BeginDisabled(!(rule.groundCover > 0.f));
+		resetColor("Ground Colour", rule.groundColor, defaults.groundColor);
+		fieldTooltip("Colour of the ground there: that of the objects seen from afar.");
+		resetFloat("Ground Roughness", rule.groundRoughness, defaults.groundRoughness, 0.005f, 0.f, 1.f);
+		fieldTooltip("Roughness of the ground there, near 1 for foliage and rubble.");
+		ImGui::EndDisabled();
 		if (ImGui::Button("Remove"))
 			removed = index;
 		ImGui::PopID();

@@ -497,6 +497,7 @@ static auto hasLiquids(const PlanetTerrain& iTerrain) -> bool {
 }
 
 // Slots (shader slot - 1): albedo, normal, layer rules, relief, sea and air, night lights or overlay; 7 on: environment.
+constexpr size_t g_rulesSlot = 2;
 constexpr size_t g_reliefSlot = 3;
 constexpr size_t g_tableSlot = 4;
 constexpr size_t g_nightSlot = 5;
@@ -535,23 +536,27 @@ static auto selectPlanetTextures(PlanetTextures& oTextures, InternalData& ioData
 	const MaterialProgram* program = nullptr;
 	bool rampTable = false;
 	const auto& settings = *iParams.settings;
+	const bool covered = hasPlanetGroundCover(settings);
 	if (settings.layered && iTerrain.getLayerTable() && iTerrain.getLayerRules()) {
 		program = readTerrainProgram(ioData);
 		textures[0] = iParams.layerAtlas ? iParams.layerAtlas : iWhite;
 		textures[1] = iParams.normalAtlas ? iParams.normalAtlas : iWhite;
-		textures[2] = iTerrain.getLayerRules();
+		textures[g_rulesSlot] = iTerrain.getLayerRules();
 		textures[g_tableSlot] = iTerrain.getLayerTable();
 	} else if (settings.geomorphRange > 0.f || settings.aerialDistance > 0.f || iNightLights || settings.ocean ||
-			   settings.atmosphereContinuous || hasLiquids(iTerrain) || iTerrain.getReliefMap() ||
+			   settings.atmosphereContinuous || covered || hasLiquids(iTerrain) || iTerrain.getReliefMap() ||
 			   iParams.overlayTexture || std::ranges::any_of(settings.shells, [](const PlanetShell& iShell) -> bool {
 				   return iShell.kind == PlanetShellKind::Ring && iShell.castShadow;
 			   })) {
 		program = readRampProgram(ioData);
-		// The liquids and the continuous atmosphere read their values from the layer table.
-		if ((settings.ocean || settings.atmosphereContinuous || hasLiquids(iTerrain)) && iTerrain.getLayerTable()) {
+		// The liquids, the continuous atmosphere and the ground covers read their values from the layer table.
+		if ((settings.ocean || settings.atmosphereContinuous || covered || hasLiquids(iTerrain)) &&
+			iTerrain.getLayerTable()) {
 			textures[g_tableSlot] = iTerrain.getLayerTable();
 			rampTable = true;
 		}
+		if (covered && iTerrain.getLayerRules())
+			textures[g_rulesSlot] = iTerrain.getLayerRules();
 	}
 	if (program == nullptr)
 		return nullptr;
@@ -613,6 +618,8 @@ constexpr uint32_t g_liquidSurface = 2u;
 constexpr uint32_t g_liquidFloor = 4u;
 constexpr uint32_t g_liquidEyeUnder = 8u;
 constexpr uint32_t g_liquidOverScene = 16u;
+// Beside them, the ground takes the cover of its surface objects.
+constexpr uint32_t g_groundCover = 32u;
 // Slots of the scene colour and depth of a liquid drawn over it, those of the layer atlases the liquids do not read.
 constexpr size_t g_sceneColorSlot = 0;
 constexpr size_t g_sceneDepthSlot = 1;
@@ -1059,7 +1066,8 @@ void RendererPlanet::drawPlanet(const PlanetTerrain& iTerrain, const PlanetDrawP
 	const auto textureSpan = std::span<const shared<gpu::Texture2D>>{textures.slots}.first(textures.count);
 	std::array<math::vec4, g_materialBlockValueCount> values{};
 	const auto& settings = *iParams.settings;
-	const uint32_t groundModes = groundLiquidModes(settings, iParams.placement);
+	const bool covered = program != nullptr && iTerrain.getLayerTable() && hasPlanetGroundCover(settings);
+	const uint32_t groundModes = groundLiquidModes(settings, iParams.placement) | (covered ? g_groundCover : 0u);
 	const float exposure = m_renderer.get3D().getExposure();
 	const math::vec3 ocean{static_cast<float>(groundModes), exposure, settings.seaLevel};
 	values[6] = hazeOf(settings, (*mp_frame).sun, exposure, hasLiquids(iTerrain));

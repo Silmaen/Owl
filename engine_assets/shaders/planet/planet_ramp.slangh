@@ -1,9 +1,27 @@
 // Surface block of a planet coloured by its colour ramp with an option of planet_effects.slangh on (geomorphing,
 // liquids, aerial perspective, night lights; see RendererPlanet): the colour of the ramp texture (slot 1) at the height
 // value in uv.x, shaded by the relief map (slot 4) far from the eye, then the options; a liquid surface draw is shaded
-// there whole. A planet with none of them and no relief map draws through the default block of mesh3d.
+// there whole. The ground cover of the surface objects is that of planet_layers.slangh, which reads the layer rules of
+// slot 3 when a cover stands on some layers. A planet with none of them and no relief map draws through the default
+// block of mesh3d.
 
 #include "planet_effects.slangh"
+#include "planet_layers.slangh"
+
+// The ground cover of the surface objects over the colour of the ramp, at a height value.
+void planetRampCover(inout MaterialSurface ioSurface, float3 direction, float value, float3 position) {
+	float3 up = gMaterial.graph[1].xyz * direction.x + gMaterial.graph[2].xyz * direction.y + planetAxisZ() * direction.z;
+	float steepness = 1.0f - saturate(dot(ioSurface.normal, up));
+	float seaLevel = gMaterial.graph[3].w;
+	float altitude = (value - seaLevel) / max(1.0f - seaLevel, 0.0001f);
+	float weights[PLANET_MAX_LAYERS];
+	for (int layer = 0; layer < PLANET_MAX_LAYERS; layer++)
+		weights[layer] = 0.0f;
+	if (planetCoverReadsLayers())
+		planetLayerWeights(planetRule(0), direction, altitude, steepness, weights);
+	planetGroundCover(ioSurface.base.rgb, ioSurface.roughness, altitude, steepness,
+					  length(position) * gMaterial.graph[0].w, weights);
+}
 
 MaterialSurface evaluateSurface(SurfaceInput input) {
 	if (planetIsLiquidSurface())
@@ -25,6 +43,8 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	m.sheenRoughness = 0.0f;
 	m.anisotropy = 0.0f;
 	m.anisotropyRotation = 0.0f;
+	if (planetHasGroundCover())
+		planetRampCover(m, direction, input.uv.x, input.position);
 	planetOcean(m, input.uv.x, input.position);
 	planetAerialPerspective(m, input.position);
 	planetOverlay(m, input.position);

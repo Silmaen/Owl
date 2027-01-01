@@ -290,6 +290,17 @@ void readScatterLayers(const core::YamlNode& iNode, std::vector<std::string>& oL
 			oLayers.emplace_back(legacyNames[bit]);
 }
 
+// The ground cover of a scatter rule, its look kept while the cover is off.
+void emitGroundCover(core::YamlEmitter& ioOut, const renderer::PlanetScatterRule& iRule) {
+	const renderer::PlanetScatterRule defaults;
+	if (!(iRule.groundCover > 0.f) && iRule.groundColor == defaults.groundColor &&
+		!(std::abs(iRule.groundRoughness - defaults.groundRoughness) > 0.f))
+		return;
+	ioOut << core::yaml::Key << "groundColor" << core::yaml::Value << iRule.groundColor;
+	ioOut << core::yaml::Key << "groundRoughness" << core::yaml::Value << iRule.groundRoughness;
+	ioOut << core::yaml::Key << "groundCover" << core::yaml::Value << iRule.groundCover;
+}
+
 void emitShape(core::YamlEmitter& ioOut, const renderer::PlanetShape& iShape) {
 	if (iShape == renderer::PlanetShape{})
 		return;
@@ -468,6 +479,7 @@ void emitSettings(core::YamlEmitter& ioOut, const renderer::PlanetSettings& iSet
 				ioOut << core::yaml::Key << "shadowDistance" << core::yaml::Value << rule.shadowDistance;
 			if (rule.impostorDistance > 0.f)
 				ioOut << core::yaml::Key << "impostorDistance" << core::yaml::Value << rule.impostorDistance;
+			emitGroundCover(ioOut, rule);
 			ioOut << core::yaml::EndMap;
 		}
 		ioOut << core::yaml::EndSeq;
@@ -622,6 +634,9 @@ void readSettings(const core::YamlNode& iNode, renderer::PlanetSettings& ioSetti
 			readValue(node["castShadows"], rule.castShadows);
 			readValue(node["shadowDistance"], rule.shadowDistance);
 			readValue(node["impostorDistance"], rule.impostorDistance);
+			readValue(node["groundColor"], rule.groundColor);
+			readValue(node["groundRoughness"], rule.groundRoughness);
+			readValue(node["groundCover"], rule.groundCover);
 			ioSettings.scatter.push_back(std::move(rule));
 		}
 	}

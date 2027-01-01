@@ -149,6 +149,9 @@ auto placementOf(const PlanetScatterRule& iRule) -> PlanetScatterRule {
 	rule.castShadows = defaults.castShadows;
 	rule.shadowDistance = defaults.shadowDistance;
 	rule.impostorDistance = defaults.impostorDistance;
+	rule.groundColor = defaults.groundColor;
+	rule.groundRoughness = defaults.groundRoughness;
+	rule.groundCover = defaults.groundCover;
 	// The level of a cell is in its key.
 	rule.distance = defaults.distance;
 	return rule;

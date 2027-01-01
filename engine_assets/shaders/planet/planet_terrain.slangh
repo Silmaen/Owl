@@ -15,54 +15,18 @@
 // shift, latitude band and roughness, noise band and flags (1 albedo texture, 2 normal map), facing axis and blend,
 // facing band. The albedos are read from
 // the atlas of slot 1 and the normal maps from the atlas of slot 2 (buildPlanetLayerAtlas). The sea comes from texel 0
-// of the table of slot 5. The options (geomorphing, ocean, aerial perspective, night lights) are those of
+// of the table of slot 5. The weights of the layers and the ground cover of the surface objects are in
+// planet_layers.slangh. The options (geomorphing, ocean, aerial perspective, night lights) are those of
 // planet_effects.slangh; a liquid surface draw is shaded there whole.
 
 #include "planet_effects.slangh"
+#include "planet_layers.slangh"
 
 static const float PLANET_TEXTURE_PERIOD = 16384.0f;
 
-float planetHash(float3 p) {
-	p = frac(p * 0.3183099f + 0.1f);
-	p *= 17.0f;
-	return frac(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-
-// Value noise in [0, 1].
-float planetNoise(float3 x) {
-	float3 i = floor(x);
-	float3 f = frac(x);
-	f = f * f * (3.0f - 2.0f * f);
-	float n000 = planetHash(i);
-	float n100 = planetHash(i + float3(1, 0, 0));
-	float n010 = planetHash(i + float3(0, 1, 0));
-	float n110 = planetHash(i + float3(1, 1, 0));
-	float n001 = planetHash(i + float3(0, 0, 1));
-	float n101 = planetHash(i + float3(1, 0, 1));
-	float n011 = planetHash(i + float3(0, 1, 1));
-	float n111 = planetHash(i + float3(1, 1, 1));
-	return lerp(lerp(lerp(n000, n100, f.x), lerp(n010, n110, f.x), f.y),
-				lerp(lerp(n001, n101, f.x), lerp(n011, n111, f.x), f.y), f.z);
-}
-
-float planetRamp(float from, float to, float x) {
-	if (to <= from)
-		return x >= from ? 1.0f : 0.0f;
-	float t = saturate((x - from) / (to - from));
-	return t * t * (3.0f - 2.0f * t);
-}
-
 static const int PLANET_ALBEDO_ATLAS_SLOT = 1;
 static const int PLANET_NORMAL_ATLAS_SLOT = 2;
-static const int PLANET_RULES_SLOT = 3;
-static const float PLANET_RULES_WIDTH = 58.0f;
-static const int PLANET_RULE_TEXELS = 7;
-static const int PLANET_MAX_LAYERS = 8;
 static const float PLANET_ATLAS_CELL = 512.0f;
-
-float4 planetRule(int index) {
-	return gTextures[PLANET_RULES_SLOT].SampleLevel(float2((float(index) + 0.5f) / PLANET_RULES_WIDTH, 0.5f), 0.0f);
-}
 
 // Sample of the cell of a layer in an atlas two cells across (buildPlanetLayerAtlas) at a tiling coordinate, half a
 // texel inside the cell, the gradients of the continuous coordinate; `rows` is the number of rows of cells.
@@ -119,14 +83,6 @@ float3 planetLayerColor(int layer, float rows, float4 entry, bool textured, floa
 	return color;
 }
 
-// Presence of a band of a layer rule: 1 from the minimum to the maximum, fading to 0 over the blend below the minimum
-// and above the maximum (getPlanetBandPresence).
-float planetBand(float x, float from, float to, float blend) {
-	float rise = blend > 0.0f ? planetRamp(from - blend, from, x) : (x >= from ? 1.0f : 0.0f);
-	float fall = blend > 0.0f ? planetRamp(to, to + blend, x) : (x > to ? 1.0f : 0.0f);
-	return rise * (1.0f - fall);
-}
-
 MaterialSurface evaluateSurface(SurfaceInput input) {
 	if (planetIsLiquidSurface())
 		return planetLiquidSurface(input);
@@ -157,37 +113,15 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 	float roughness = gMaterial.factors.y;
 	float3 shadingNormal = normal;
 	int count = min(int(header.x + 0.5f), PLANET_MAX_LAYERS);
+	float weights[PLANET_MAX_LAYERS];
+	for (int layer = 0; layer < PLANET_MAX_LAYERS; layer++)
+		weights[layer] = 0.0f;
 	// Over a seabed the ground below the sea keeps its layers: the sea is drawn on its own.
 	if ((altitude <= 0.0f && (planetLiquidModes() & 4) == 0) || count <= 0) {
 		float3 deep = sea.rgb * lerp(0.45f, 1.0f, saturate(sea.w > 0.0f ? value / sea.w : 1.0f));
 		color = authoredColor(deep);
 	} else {
-		float noise = planetNoise(direction * header.z + header.w);
-		float bias = (noise - 0.5f) * 2.0f * header.y;
-		float latitude = abs(direction.y);
-		float weights[PLANET_MAX_LAYERS];
-		float remaining = 1.0f;
-		for (int layer = PLANET_MAX_LAYERS - 1; layer > 0; layer--) {
-			weights[layer] = 0.0f;
-			if (layer >= count)
-				continue;
-			int first = 2 + layer * PLANET_RULE_TEXELS;
-			float4 heights = planetRule(first + 1);
-			float4 slopes = planetRule(first + 2);
-			float4 latitudes = planetRule(first + 3);
-			float4 noises = planetRule(first + 4);
-			float4 facingAxis = planetRule(first + 5);
-			float4 facings = planetRule(first + 6);
-			float shift = bias * slopes.w - heights.w * latitude * latitude;
-			float presence = planetBand(altitude, heights.x + shift, heights.y + shift, heights.z) *
-							 planetBand(steepness, slopes.x, slopes.y, slopes.z) *
-							 planetBand(latitude, latitudes.x, latitudes.y, latitudes.z) *
-							 planetBand(noise, noises.x, noises.y, noises.z) *
-							 planetBand(dot(direction, facingAxis.xyz), facings.x, facings.y, facingAxis.w);
-			weights[layer] = remaining * presence;
-			remaining *= 1.0f - presence;
-		}
-		weights[0] = remaining;
+		planetLayerWeights(header, direction, altitude, steepness, weights);
 
 		float eyeDistance = length(input.position) * centre.w;
 		float fade = 1.0f - planetRamp(fades.x, fades.y, eyeDistance);
@@ -218,6 +152,9 @@ MaterialSurface evaluateSurface(SurfaceInput input) {
 			shadingNormal = normalize(axisX * bent.x + axisY * bent.y + axisZ * bent.z);
 		}
 	}
+
+	if (planetHasGroundCover())
+		planetGroundCover(color, roughness, altitude, steepness, length(input.position) * centre.w, weights);
 
 	MaterialSurface m;
 	m.base = float4(color, 1.0f);

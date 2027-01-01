@@ -376,6 +376,9 @@ auto PlanetScatterRule::clamped() const -> PlanetScatterRule {
 	out.collideScale = clampFinite(collideScale, 0.f, 1000.f, defaults.collideScale);
 	out.shadowDistance = clampFinite(shadowDistance, 0.f, 1e6f, defaults.shadowDistance);
 	out.impostorDistance = clampFinite(impostorDistance, 0.f, 1e6f, defaults.impostorDistance);
+	out.groundColor = clampColor(groundColor);
+	out.groundRoughness = clampFinite(groundRoughness, 0.f, 1.f, defaults.groundRoughness);
+	out.groundCover = clampFinite(groundCover, 0.f, 1.f, defaults.groundCover);
 	return out;
 }
 
@@ -1738,7 +1741,7 @@ auto computePlanetLayerWeights(const PlanetSettings& iSettings, const PlanetLaye
 
 namespace {
 
-// The hash and the value noise of planet_terrain.slangh, in the same float operations.
+// The hash and the value noise of planet_layers.slangh, in the same float operations.
 auto shaderFract(const float iValue) -> float { return iValue - std::floor(iValue); }
 
 // NOLINTNEXTLINE(modernize-use-std-numbers) the literal of the shader, not 1/pi: the CPU hash matches the GPU one.
@@ -1881,6 +1884,62 @@ auto buildPlanetLiquidTable(const PlanetSettings& iSettings)
 	return table;
 }
 
+namespace {
+
+// Mask of the layers the ground cover of a rule stands on (0 for any); none for a rule without a cover or an object.
+auto groundCoverLayers(const PlanetSettings& iSettings, const PlanetScatterRule& iRule) -> std::optional<uint32_t> {
+	if (!(iRule.groundCover > 0.f) || !(iRule.density > 0.f) || iRule.mesh.empty())
+		return std::nullopt;
+	if (iRule.layers.empty())
+		return 0u;
+	uint32_t mask = 0;
+	const size_t count = std::min(iSettings.layers.size(), g_planetMaxLayers);
+	for (size_t index = 0; index < count; ++index)
+		if (std::ranges::contains(iRule.layers, iSettings.layers[index].name))
+			mask |= 1u << index;
+	return mask == 0 ? std::nullopt : std::optional<uint32_t>{mask};
+}
+
+}// namespace
+
+auto hasPlanetGroundCover(const PlanetSettings& iSettings) -> bool {
+	return std::ranges::any_of(iSettings.scatter, [&iSettings](const PlanetScatterRule& iRule) -> bool {
+		return groundCoverLayers(iSettings, iRule).has_value();
+	});
+}
+
+auto buildPlanetCoverTable(const PlanetSettings& iSettings) -> std::array<float, size_t{4} * g_planetCoverTableWidth> {
+	const auto settings = iSettings.clamped();
+	std::array<float, size_t{4} * g_planetCoverTableWidth> table{};
+	size_t count = 0;
+	bool onLayers = false;
+	for (const auto& rule: settings.scatter) {
+		const auto mask = groundCoverLayers(settings, rule);
+		if (!mask)
+			continue;
+		const std::array<float, size_t{4} * g_planetCoverTexels> texels{rule.groundColor.x(),
+																		rule.groundColor.y(),
+																		rule.groundColor.z(),
+																		rule.groundCover,
+																		rule.minAltitude,
+																		rule.maxAltitude,
+																		rule.maxSlope,
+																		rule.distance,
+																		rule.groundRoughness,
+																		static_cast<float>(*mask),
+																		0.f,
+																		0.f};
+		const size_t first = (1 + count * g_planetCoverTexels) * 4;
+		std::ranges::copy(texels, table.begin() + static_cast<std::ptrdiff_t>(first));
+		onLayers = onLayers || *mask != 0;
+		++count;
+	}
+	table[0] = static_cast<float>(count);
+	table[1] = settings.hasSea() ? 1.f : 0.f;
+	table[2] = onLayers ? 1.f : 0.f;
+	return table;
+}
+
 auto buildPlanetLayerAtlas(const std::span<const DecodedImage> iImages, const std::array<uint8_t, 4>& iFill)
 		-> gpu::TextureLevels {
 	constexpr uint32_t cell = g_planetAtlasCell;
@@ -2010,10 +2069,12 @@ auto makeLayerTable(gpu::RenderDevice& ioDevice, const PlanetSettings& iSettings
 	const auto layers = buildPlanetLayerTable(iSettings, iSeed);
 	const auto surfaces = buildPlanetSurfaceTable(iSettings);
 	const auto liquids = buildPlanetLiquidTable(iSettings);
-	std::array<float, size_t{g_planetLayerTableWidth} * 4> table{};
+	const auto covers = buildPlanetCoverTable(iSettings);
+	std::array<float, size_t{g_planetShadingTableWidth} * 4> table{};
 	std::ranges::copy(layers, table.begin());
 	std::ranges::copy(surfaces, table.begin() + static_cast<std::ptrdiff_t>(layers.size()));
 	std::ranges::copy(liquids, table.begin() + static_cast<std::ptrdiff_t>(size_t{4} * g_planetLiquidTableStart));
+	std::ranges::copy(covers, table.begin() + static_cast<std::ptrdiff_t>(size_t{4} * g_planetCoverTableStart));
 	return makeTableTexture(ioDevice, table);
 }
 
@@ -2048,6 +2109,7 @@ void PlanetTerrain::setSurface(const shared<const PlanetSurface>& iSurface) {
 		if (!(m_surface->getSettings() == iSurface->getSettings())) {
 			m_colorRamp.reset();
 			m_layerTable.reset();
+			m_layerRules.reset();
 		}
 		m_surface = iSurface;
 		return;
@@ -2281,10 +2343,12 @@ void PlanetTerrain::makeShadingTables() {
 	if (!isGpuBackend(mp_renderer))
 		return;
 	const auto& settings = m_surface->getSettings();
-	if ((settings.layered || settings.ocean || settings.atmosphereContinuous || m_surface->hasLiquidMeshes()) &&
+	const bool covered = hasPlanetGroundCover(settings);
+	if ((settings.layered || settings.ocean || settings.atmosphereContinuous || covered ||
+		 m_surface->hasLiquidMeshes()) &&
 		!m_layerTable)
 		m_layerTable = makeLayerTable(mp_renderer->getDevice(), settings, m_surface->getSeed());
-	if (settings.layered && !m_layerRules)
+	if ((settings.layered || covered) && !m_layerRules)
 		m_layerRules = makeLayerRules(mp_renderer->getDevice(), settings, m_surface->getSeed());
 	if (!settings.layered && !m_colorRamp)
 		m_colorRamp = makeColorRamp(mp_renderer->getDevice(), settings);
