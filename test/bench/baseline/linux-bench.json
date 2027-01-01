@@ -1230,6 +1230,39 @@
       "max_ns": 8893891.0
     },
     {
+      "name": "physics/rails_events/nothing_due/1000_records",
+      "items": 1,
+      "batch": 1482699,
+      "samples": 15,
+      "median_ns": 8.4,
+      "p25_ns": 8.4,
+      "p75_ns": 8.4,
+      "min_ns": 8.4,
+      "max_ns": 8.4
+    },
+    {
+      "name": "physics/rails_events/one_event/1000_records",
+      "items": 1,
+      "batch": 21132,
+      "samples": 15,
+      "median_ns": 568.0,
+      "p25_ns": 567.9,
+      "p75_ns": 568.3,
+      "min_ns": 567.3,
+      "max_ns": 568.8
+    },
+    {
+      "name": "physics/rails_events/one_eclipse/1_record",
+      "items": 1,
+      "batch": 524,
+      "samples": 15,
+      "median_ns": 20436.2,
+      "p25_ns": 20080.7,
+      "p75_ns": 20552.2,
+      "min_ns": 20055.8,
+      "max_ns": 20706.7
+    },
+    {
       "name": "planet/build_chunk/16",
       "items": 1,
       "batch": 100,
@@ -3368,22 +3401,22 @@
       "items": 1000,
       "batch": 1,
       "samples": 15,
-      "median_ns": 8160742.0,
-      "p25_ns": 8153513.5,
-      "p75_ns": 8164374.0,
-      "min_ns": 8141885.0,
-      "max_ns": 8172895.0
+      "median_ns": 1858734.0,
+      "p25_ns": 1839981.5,
+      "p75_ns": 1889569.5,
+      "min_ns": 1825559.0,
+      "max_ns": 1904202.0
     },
     {
       "name": "serialize/save_async/10000",
       "items": 10000,
       "batch": 1,
       "samples": 15,
-      "median_ns": 130539889.0,
-      "p25_ns": 130499868.0,
-      "p75_ns": 130593598.0,
-      "min_ns": 130404323.0,
-      "max_ns": 130795653.0
+      "median_ns": 16161482.0,
+      "p25_ns": 16014567.0,
+      "p75_ns": 16208381.5,
+      "min_ns": 15778742.0,
+      "max_ns": 16459433.0
     },
     {
       "name": "script/bound_field/engine_plain",
