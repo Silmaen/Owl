@@ -459,12 +459,14 @@ void Viewport::handleRuntimeRequests(const shared<scene::Scene>& iScene) {
 	// Handle quit request from Lua (scene.quit()) → request stop.
 	if (iScene->quitRequested)
 		mp_document->requestStop();
-	if (auto pending = app::Application::get().getEngineContext().getScreenTransition().pendingLoadPath(); pending) {
+	if (auto& transition = app::Application::get().getEngineContext().getScreenTransition();
+		const auto pending = transition.pendingLoadPath()) {
 		iScene->teleportRequest.pending = true;
 		iScene->teleportRequest.levelName = *pending;
 		iScene->teleportRequest.targetName.clear();
 		iScene->teleportRequest.initialVelocity = {0.f, 0.f};
 		iScene->teleportRequest.rotationDelta = 0.f;
+		iScene->teleportRequest.keepCurrent = transition.isKeepingScene();
 	}
 	mp_document->handleTeleportRequest(getSize());
 	mp_document->handleSaveLoadRequest(getSize());

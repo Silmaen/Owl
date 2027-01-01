@@ -2,7 +2,7 @@
 -- changed, then loaded back; the script then plays the update of the game: before the load only the first migration
 -- is declared, after it the second too, so the save of the first version is migrated when it loads. An autosave
 -- policy is set and its slot is written without any save_game call.
--- Demonstrates: gamestate tables, save.save_game, save.load_game, save.register_migration, save.set_autosave,
+-- Demonstrates: gamestate tables, save.write_async, save.load_game, save.register_migration, save.set_autosave,
 -- save.has_save.
 
 local reloaded = gamestate.get("loaded_from_save", false)
@@ -44,7 +44,8 @@ function on_update(dt)
     if not reloaded then
         if frames == 3 then
             gamestate.set("saved", 1)
-            save.save_game(1)
+            -- Written by a worker; the load below waits for it.
+            save.write_async(1)
         elseif frames == 6 then
             -- Played on after the save: this state is lost by the load.
             gamestate.set("colony", {name = "Changed"})

@@ -56,6 +56,8 @@ void LoadingScreen::update(ScreenTransition& ioTransition, const core::Timestep&
 		mp_scene = load(ioTransition.getLoadingScreen());
 		if (mp_scene) {
 			OWL_CORE_DEBUG("LoadingScreen: '{}' shown while the next scene loads.", ioTransition.getLoadingScreen())
+			// The sounds and the mix belong to the scene to keep until it is suspended.
+			mp_scene->setSilent(ioTransition.isKeepingScene());
 			mp_scene->onViewportResize(iViewport);
 			mp_scene->onStartRuntime();
 		}

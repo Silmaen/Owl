@@ -44,6 +44,7 @@
 #include "renderer/ShadowCache.h"
 #include "scene/ComponentRegistry.h"
 #include "scene/Entity.h"
+#include "scene/KeptScenes.h"
 #include "scene/PrefabSerializer.h"
 #include "scene/SaveManager.h"
 #include "scene/Scene.h"
@@ -937,6 +938,28 @@ auto luaSceneLoadScene(lua_State* iState) -> int {
 	activeScene->teleportRequest.targetName.clear();
 	activeScene->teleportRequest.initialVelocity = {0.f, 0.f};
 	activeScene->teleportRequest.rotationDelta = 0.f;
+	activeScene->teleportRequest.keepCurrent = lua_toboolean(iState, 2) != 0;
+	return 0;
+}
+
+auto luaSceneIsKept(lua_State* iState) -> int {
+	const char* levelName = luaL_checkstring(iState, 1);
+	const auto* activeScene = getBoundScene(iState);
+	lua_pushboolean(iState, activeScene != nullptr && activeScene->getKeptScenes()->isKept(levelName) ? 1 : 0);
+	return 1;
+}
+
+auto luaSceneDropKept(lua_State* iState) -> int {
+	const char* levelName = luaL_checkstring(iState, 1);
+	const auto* activeScene = getBoundScene(iState);
+	lua_pushboolean(iState, activeScene != nullptr && activeScene->getKeptScenes()->drop(levelName) ? 1 : 0);
+	return 1;
+}
+
+auto luaSceneSetKeptLimit(lua_State* iState) -> int {
+	const auto limit = std::max<int64_t>(0, checkInteger(iState, 1));
+	if (const auto* activeScene = getBoundScene(iState); activeScene != nullptr)
+		activeScene->getKeptScenes()->setLimit(static_cast<size_t>(limit));
 	return 0;
 }
 
@@ -956,7 +979,7 @@ auto luaSceneGetLoadProgress(lua_State* iState) -> int {
 	return 1;
 }
 
-// The options table of `scene.transition_to`: kind, duration, hold, color {r, g, b, a} and loading screen.
+// The options table of `scene.transition_to`: kind, duration, hold, color {r, g, b, a}, loading screen and keep.
 void readTransitionOptions(lua_State* iState, const int iIndex, scene::ScreenTransition::SceneLoadRequest& ioRequest,
 						   std::string& ioKind) {
 	if (lua_getfield(iState, iIndex, "kind") == LUA_TSTRING)
@@ -970,6 +993,9 @@ void readTransitionOptions(lua_State* iState, const int iIndex, scene::ScreenTra
 	lua_pop(iState, 1);
 	if (lua_getfield(iState, iIndex, "loading") == LUA_TSTRING)
 		ioRequest.loadingScreen = data::assets::toAssetPath(lua_tostring(iState, -1));
+	lua_pop(iState, 1);
+	lua_getfield(iState, iIndex, "keep");
+	ioRequest.keepCurrent = lua_toboolean(iState, -1) != 0;
 	lua_pop(iState, 1);
 	if (lua_getfield(iState, iIndex, "color") == LUA_TTABLE) {
 		for (int channel = 0; channel < 4; ++channel) {
@@ -1575,8 +1601,20 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 						"reads by default).",
 		 .returns = {{"x", Number}, {"y", Number}}},
 		{.table = "scene", .name = "load_scene", .function = guarded<luaSceneLoadScene>,
-		 .description = "Load another level after this frame, keeping the game state (no transition).",
-		 .params = {{"level", String}}},
+		 .description = "Load another level after this frame, keeping the game state (no transition). With `keep`, the "
+						"scene left stays in memory, suspended: loading its level again resumes it as it was left.",
+		 .params = {{"level", String}, {"keep", Boolean, true}}},
+		{.table = "scene", .name = "is_kept", .function = guarded<luaSceneIsKept>,
+		 .description = "Whether the scene of a level is kept in memory, suspended.",
+		 .params = {{"level", String}},
+		 .returns = {{"kept", Boolean}}},
+		{.table = "scene", .name = "drop_kept", .function = blocking<luaSceneDropKept>,
+		 .description = "End the kept scene of a level (its scripts get `on_destroy`); false when it is not kept.",
+		 .params = {{"level", String}},
+		 .returns = {{"dropped", Boolean}}},
+		{.table = "scene", .name = "set_kept_limit", .function = blocking<luaSceneSetKeptLimit>,
+		 .description = "Set how many scenes are kept in memory at most, 1 by default; the oldest ones over it end.",
+		 .params = {{"count", Integer}}},
 		{.table = "scene", .name = "preload", .function = guarded<luaScenePreload>,
 		 .description = "Load a level on the workers while this one keeps running (file, entities, textures, planet "
 						"height maps); the next `scene.load_scene` or `scene.transition_to` of that level switches to it "
@@ -1590,9 +1628,10 @@ void appendSceneBindings(std::vector<LuaBinding>& ioBindings) {
 		{.table = "scene", .name = "transition_to", .function = guarded<luaSceneTransitionTo>,
 		 .description = "Load a level behind a screen transition (kind as in `ui.transition_play`, `fade` by default), "
 						"in a colour (opaque black by default). The second argument may be an options table instead: "
-						"`kind`, `duration`, `hold` (minimum seconds of the loading screen), `color` ({r, g, b, a}) and "
-						"`loading`, a scene (`.owl`) or HUD (`.owlhud`) drawn and updated while the level loads, its "
-						"scripts reading `scene.get_load_progress()`; without one, the scene's `LoadingScreen`.",
+						"`kind`, `duration`, `hold` (minimum seconds of the loading screen), `color` ({r, g, b, a}), "
+						"`keep` (true to keep the scene left in memory, as in `scene.load_scene`) and `loading`, a scene "
+						"(`.owl`) or HUD (`.owlhud`) drawn and updated while the level loads, its scripts reading "
+						"`scene.get_load_progress()`; without one, the scene's `LoadingScreen`.",
 		 .params = {{"scene_path", String},
 					{"kind", String, true},
 					{"duration", Number, true},

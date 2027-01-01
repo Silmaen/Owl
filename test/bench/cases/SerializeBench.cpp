@@ -9,6 +9,7 @@
 #include "cases/Cases.h"
 
 #include <core/YamlNode.h>
+#include <core/task/Scheduler.h>
 #include <platform/UserDirectory.h>
 #include <scene/Entity.h>
 #include <scene/PrefabSerializer.h>
@@ -136,6 +137,19 @@ void runSave(Runner& ioRunner) {
 		ioRunner.measure(std::format("serialize/save/{}", count), count,
 						 [&]() -> void { doNotOptimize(scene::SaveManager::save(0, scn, "bench.owl")); });
 	}
+	// Main-thread share only: the scheduler is never framed here, so the queued writes run in the untimed setup.
+	core::task::Scheduler scheduler;
+	for (const uint32_t count: {1000U, 10000U}) {
+		const auto scn = makeSpriteScene(count, Shape::Forest);
+		ioRunner.measureWithSetup(
+				std::format("serialize/save_async/{}", count), count,
+				[&]() -> void {
+					scene::SaveManager::waitAllWrites();
+					scheduler.clearQueue();
+				},
+				[&]() -> void { doNotOptimize(scene::SaveManager::saveAsync(0, scn, "bench.owl", &scheduler)); });
+	}
+	scene::SaveManager::waitAllWrites();
 	platform::setUserDirectory({});
 	std::filesystem::remove_all(directory, error);
 }

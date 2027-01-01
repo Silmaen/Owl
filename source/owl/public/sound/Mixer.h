@@ -261,6 +261,49 @@ public:
 
 	/**
 	 * @brief
+	 *  Pause a sound.
+	 * @param[in] iHandle The handle.
+	 */
+	void pause(SoundHandle iHandle);
+
+	/**
+	 * @brief
+	 *  Resume a paused sound.
+	 * @param[in] iHandle The handle.
+	 */
+	void resume(SoundHandle iHandle);
+
+	/**
+	 * @brief
+	 *  Put every sound aside: paused, no longer tracked and out of reach of `stopAll`, with the music track, the mix
+	 *  and the environment of this moment. The fades stop where they are.
+	 * @return The id of the group put aside, to give to `resumeHeld` or `stopHeld`.
+	 */
+	[[nodiscard]] auto holdAll() -> uint32_t;
+
+	/**
+	 * @brief
+	 *  Take a group of sounds back, with its music track, its mix and its environment; a sound paused before `holdAll`
+	 *  stays paused.
+	 * @param[in] iGroup The id of the group; an unknown one is ignored.
+	 */
+	void resumeHeld(uint32_t iGroup);
+
+	/**
+	 * @brief
+	 *  Stop a group of sounds put aside.
+	 * @param[in] iGroup The id of the group; an unknown one is ignored.
+	 */
+	void stopHeld(uint32_t iGroup);
+
+	/**
+	 * @brief
+	 *  Stop every sound but the ones put aside.
+	 */
+	void stopAll();
+
+	/**
+	 * @brief
 	 *  Set the source volume of a sound (before the fade and the bus gain).
 	 * @param[in] iHandle The handle.
 	 * @param[in] iVolume The volume.
@@ -424,6 +467,20 @@ private:
 		FadeCurve curve{FadeCurve::EqualPower};
 		/// Whether the sound stops when the fade ends.
 		bool stopAtEnd{false};
+		/// Whether the sound is paused.
+		bool paused{false};
+	};
+
+	/// The sounds put aside by `holdAll`, with what the mixer held then.
+	struct HeldGroup {
+		/// Sounds by handle.
+		std::unordered_map<SoundHandle, Source> sources;
+		/// The music track.
+		SoundHandle music{invalidSoundHandle};
+		/// The mix.
+		MixSettings mix;
+		/// The environment of the listener.
+		AudioEnvironment environment;
 	};
 
 	/**
@@ -470,6 +527,10 @@ private:
 	SoundHandle m_music{invalidSoundHandle};
 	/// Environment of the listener.
 	AudioEnvironment m_environment;
+	/// Groups of sounds put aside, by id.
+	std::unordered_map<uint32_t, HeldGroup> m_heldGroups;
+	/// Id of the next group put aside.
+	uint32_t m_nextGroup{1};
 };
 
 }// namespace owl::sound

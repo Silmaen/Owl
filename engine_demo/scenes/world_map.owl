@@ -2619,6 +2619,7 @@ Entities:
     scriptPath: gid:c178eb560dc26531:scripts/hub/place_door.owlvs
     properties:
     - {name: target_scene, type: string, value: scenes/subspaces.owl}
+    - {name: keep_hub, type: bool, value: true}
     - {name: transition, type: string, value: fade}
     - {name: done_key, type: string, value: ''}
     - {name: on_enter, type: string, value: ''}

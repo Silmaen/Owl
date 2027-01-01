@@ -275,6 +275,42 @@ TEST_F(MixerTest, AdaptiveMusicSwitchesStates) {
 	EXPECT_FALSE(player.start(AdaptiveMusic{}, "", m_mixer, play));
 }
 
+TEST_F(MixerTest, HeldSoundsComeBackAsTheyWere) {
+	const auto music = playLoop(Bus::Music);
+	const auto silenced = playLoop(Bus::SFX);
+	m_mixer.setBusVolume(Bus::Music, 0.5f);
+	m_mixer.setMusic(music, 0.f);
+	m_mixer.pause(silenced);
+	const auto group = m_mixer.holdAll();
+	EXPECT_EQ(m_mixer.getSourceCount(), 0u);
+	EXPECT_EQ(m_mixer.getMusic(), invalidSoundHandle);
+	EXPECT_TRUE(m_api.getSource(music)->paused);
+
+	m_mixer.setMix({});
+	const auto other = playLoop(Bus::SFX);
+	m_mixer.stopAll();
+	EXPECT_FALSE(m_api.hasSource(other));
+	ASSERT_TRUE(m_api.hasSource(music));
+
+	m_mixer.resumeHeld(group);
+	EXPECT_EQ(m_mixer.getMusic(), music);
+	EXPECT_FALSE(m_api.getSource(music)->paused);
+	EXPECT_TRUE(m_api.getSource(silenced)->paused);
+	EXPECT_FLOAT_EQ(backendGain(music), 0.5f);
+	m_mixer.resumeHeld(group);
+	EXPECT_EQ(m_mixer.getSourceCount(), 2u);
+}
+
+TEST_F(MixerTest, HeldSoundsStopAlone) {
+	const auto held = playLoop(Bus::SFX);
+	const auto group = m_mixer.holdAll();
+	const auto heard = playLoop(Bus::SFX);
+	m_mixer.stopHeld(group);
+	m_mixer.stopHeld(group);
+	EXPECT_FALSE(m_api.hasSource(held));
+	EXPECT_TRUE(m_api.hasSource(heard));
+}
+
 TEST(SoundSystemMixer, RoutesPlayAndVolumeThroughTheMixer) {
 	core::Log::init(core::Log::Level::Off);
 	SoundSystem sound(SoundAPI::Type::Null);

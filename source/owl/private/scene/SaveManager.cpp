@@ -13,11 +13,14 @@
 #include "TilemapCodec.h"
 #include "core/FormatVersionYaml.h"
 #include "core/SerializerImpl.h"
+#include "core/task/Scheduler.h"
+#include "core/task/Task.h"
 #include "data/assets/AssetSearchPaths.h"
 #include "physics/PhysicCommand.h"
 #include "platform/AtomicFile.h"
 #include "platform/UserDirectory.h"
 #include "scene/Entity.h"
+#include "scene/KeptScenes.h"
 #include "scene/PrefabSerializer.h"
 #include "scene/SceneSerializer.h"
 #include "scene/TilemapAsset.h"
@@ -26,14 +29,17 @@
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
+#include <deque>
 #include <exception>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -276,9 +282,28 @@ void keepBackup(const std::filesystem::path& iSlotPath, const std::filesystem::p
 }
 }// namespace
 
-auto SaveManager::save(const uint32_t iSlot, const shared<Scene>& iScene, const std::string& iScenePath) -> bool {
-	OWL_PROFILE_FUNCTION()
+namespace {
 
+using WriteState = SaveManager::WriteState;
+
+// A save taken on the calling thread, waiting for its write: the snapshot owns its text, the paths are the slot's.
+struct PendingWrite {
+	uint32_t slot = 0;
+	std::filesystem::path slotPath;
+	std::filesystem::path backupPath;
+	std::string timestamp;
+	// Null when the snapshot could not be taken: the write then reports that, in its turn.
+	shared<core::SerializerImpl> snapshot;
+};
+
+// Reads the scene into a detached snapshot: the ECS is not touched again once this returns.
+auto takeSnapshot(const uint32_t iSlot, const shared<Scene>& iScene, const std::string& iScenePath,
+				  std::filesystem::path iSlotPath, std::filesystem::path iBackupPath) -> PendingWrite {
+	PendingWrite write{.slot = iSlot,
+					   .slotPath = std::move(iSlotPath),
+					   .backupPath = std::move(iBackupPath),
+					   .timestamp = {},
+					   .snapshot = nullptr};
 	try {
 		// Interpolated transforms lag the simulation: save the poses that match the saved velocities.
 		physics::PhysicCommand::syncSimulatedTransforms(*iScene);
@@ -298,6 +323,8 @@ auto SaveManager::save(const uint32_t iSlot, const shared<Scene>& iScene, const 
 		sOut.getImpl()->emitter << core::yaml::Key << "OwlSave" << core::yaml::Value << core::yaml::BeginMap;
 		sOut.getImpl()->emitter << core::yaml::Key << "timestamp" << core::yaml::Value << timestamp;
 		sOut.getImpl()->emitter << core::yaml::Key << "scenePath" << core::yaml::Value << iScenePath;
+		if (const auto level = KeptScenes::levelKey(iScene->getLevelName()); !level.empty())
+			sOut.getImpl()->emitter << core::yaml::Key << "level" << core::yaml::Value << level;
 		sOut.getImpl()->emitter << core::yaml::EndMap;
 
 		// GameState (emitted directly).
@@ -348,25 +375,191 @@ auto SaveManager::save(const uint32_t iSlot, const shared<Scene>& iScene, const 
 		}
 
 		sOut.getImpl()->emitter << core::yaml::EndMap;
+		write.timestamp = timestamp;
+		write.snapshot = sOut.getImpl();
+	} catch (const std::exception& e) { OWL_CORE_ERROR("SaveManager: Save failed: {}.", e.what()) }
+	return write;
+}
 
-		keepBackup(getSlotPath(iSlot), getBackupPath(iSlot));
-		if (const auto written = platform::writeFileAtomic(getSlotPath(iSlot), sOut.getImpl()->emitter.str());
-			!written) {
-			OWL_CORE_ERROR("SaveManager: Cannot write to slot {}: {}.", iSlot, describe(written.error()))
-			return false;
+// Encodes a snapshot, then writes it over its slot file, keeping the previous file as the backup.
+auto writeSnapshot(const PendingWrite& iWrite) -> std::optional<std::string> {
+	if (iWrite.snapshot == nullptr)
+		return std::string{"the snapshot was not taken"};
+	OWL_PROFILE_SCOPE("Save write")
+	try {
+		// The text is produced here: the snapshot holds every value the file needs.
+		const std::string text = iWrite.snapshot->emitter.str();
+		keepBackup(iWrite.slotPath, iWrite.backupPath);
+		if (const auto written = platform::writeFileAtomic(iWrite.slotPath, text); !written) {
+			OWL_CORE_ERROR("SaveManager: Cannot write to slot {}: {}.", iWrite.slot, describe(written.error()))
+			return std::format("cannot write to slot {}: {}", iWrite.slot, describe(written.error()));
 		}
-		writtenSaves().note(getSlotPath(iSlot));
-		OWL_CORE_INFO("SaveManager: Saved to slot {} at {}.", iSlot, timestamp)
-		return true;
+		writtenSaves().note(iWrite.slotPath);
+		OWL_CORE_INFO("SaveManager: Saved to slot {} at {}.", iWrite.slot, iWrite.timestamp)
+		return std::nullopt;
 	} catch (const std::exception& e) {
 		OWL_CORE_ERROR("SaveManager: Save failed: {}.", e.what())
-		return false;
+		return std::format("save failed: {}", e.what());
 	}
 }
+
+// One queue per slot, written in request order by one writer at a time; never destroyed, a worker may still hold it.
+class SlotWriter final {
+public:
+	SlotWriter(const SlotWriter&) = delete;
+
+	SlotWriter(SlotWriter&&) = delete;
+
+	auto operator=(const SlotWriter&) -> SlotWriter& = delete;
+
+	auto operator=(SlotWriter&&) -> SlotWriter& = delete;
+
+	~SlotWriter() = delete;
+
+	static auto instance() -> SlotWriter& {
+		static auto* writer = new SlotWriter();// NOLINT(cppcoreguidelines-owning-memory) intentional leak.
+		return *writer;
+	}
+
+	// Queues a write; a worker of the scheduler writes it, or the calling thread when there is none.
+	void enqueue(PendingWrite iWrite, core::task::Scheduler* ioScheduler) {
+		const uint32_t slot = iWrite.slot;
+		{
+			const std::scoped_lock<std::mutex> lock{m_mutex};
+			auto& queue = m_slots[slot];
+			queue.state = WriteState::Pending;
+			queue.waiting.push_back(std::move(iWrite));
+		}
+		if (ioScheduler != nullptr) {
+			ioScheduler->pushTask(core::task::Task{[this, slot]() -> void { drain(slot); }});
+			return;
+		}
+		wait(slot);
+	}
+
+	// Waits until the writes of a slot are in place; writes them on this thread while no worker holds the slot.
+	void wait(const uint32_t iSlot) {
+		std::unique_lock<std::mutex> lock{m_mutex};
+		for (;;) {
+			const auto& queue = m_slots[iSlot];
+			if (queue.running) {
+				m_idle.wait(lock);
+				continue;
+			}
+			if (queue.waiting.empty())
+				return;
+			lock.unlock();
+			drain(iSlot);
+			lock.lock();
+		}
+	}
+
+	void waitAll() {
+		std::vector<uint32_t> busy;
+		{
+			const std::scoped_lock<std::mutex> lock{m_mutex};
+			for (const auto& [slot, queue]: m_slots)
+				if (queue.running || !queue.waiting.empty())
+					busy.push_back(slot);
+		}
+		for (const auto slot: busy) wait(slot);
+	}
+
+	// Keeps the outcome of a write made on the calling thread, as the asynchronous ones are kept.
+	void record(const uint32_t iSlot, const std::optional<std::string>& iError) {
+		const std::scoped_lock<std::mutex> lock{m_mutex};
+		auto& queue = m_slots[iSlot];
+		queue.state = iError ? WriteState::Failed : WriteState::Written;
+		queue.error = iError.value_or(std::string{});
+	}
+
+	[[nodiscard]] auto state(const uint32_t iSlot) -> WriteState {
+		const std::scoped_lock<std::mutex> lock{m_mutex};
+		return m_slots[iSlot].state;
+	}
+
+	[[nodiscard]] auto error(const uint32_t iSlot) -> std::string {
+		const std::scoped_lock<std::mutex> lock{m_mutex};
+		return m_slots[iSlot].error;
+	}
+
+private:
+	SlotWriter() = default;
+
+	struct SlotQueue {
+		std::deque<PendingWrite> waiting;
+		// True while one thread writes the queue: the writes of a slot never overlap.
+		bool running = false;
+		WriteState state = WriteState::Idle;
+		std::string error;
+	};
+
+	// Writes the queue of a slot until it is empty; a call finds the queue busy and leaves it to its writer.
+	void drain(const uint32_t iSlot) {
+		std::unique_lock<std::mutex> lock{m_mutex};
+		auto& queue = m_slots[iSlot];
+		if (queue.running)
+			return;
+		queue.running = true;
+		while (!queue.waiting.empty()) {
+			const PendingWrite write = std::move(queue.waiting.front());
+			queue.waiting.pop_front();
+			lock.unlock();
+			auto error = writeSnapshot(write);
+			lock.lock();
+			// The state is that of the last write asked, still to come when another one waits.
+			if (queue.waiting.empty())
+				queue.state = error ? WriteState::Failed : WriteState::Written;
+			queue.error = error.value_or(std::string{});
+		}
+		queue.running = false;
+		lock.unlock();
+		m_idle.notify_all();
+	}
+
+	std::mutex m_mutex;
+	std::condition_variable m_idle;
+	std::map<uint32_t, SlotQueue> m_slots;
+};
+
+}// namespace
+
+auto SaveManager::save(const uint32_t iSlot, const shared<Scene>& iScene, const std::string& iScenePath) -> bool {
+	OWL_PROFILE_FUNCTION()
+
+	SlotWriter::instance().wait(iSlot);
+	auto write = takeSnapshot(iSlot, iScene, iScenePath, getSlotPath(iSlot), getBackupPath(iSlot));
+	if (write.snapshot == nullptr) {
+		SlotWriter::instance().record(iSlot, std::string{"the snapshot was not taken"});
+		return false;
+	}
+	auto error = writeSnapshot(write);
+	SlotWriter::instance().record(iSlot, error);
+	return !error;
+}
+
+auto SaveManager::saveAsync(const uint32_t iSlot, const shared<Scene>& iScene, const std::string& iScenePath,
+							core::task::Scheduler* ioScheduler) -> bool {
+	OWL_PROFILE_FUNCTION()
+
+	auto write = takeSnapshot(iSlot, iScene, iScenePath, getSlotPath(iSlot), getBackupPath(iSlot));
+	const bool taken = write.snapshot != nullptr;
+	SlotWriter::instance().enqueue(std::move(write), ioScheduler);
+	return taken;
+}
+
+auto SaveManager::getWriteState(const uint32_t iSlot) -> WriteState { return SlotWriter::instance().state(iSlot); }
+
+auto SaveManager::getWriteError(const uint32_t iSlot) -> std::string { return SlotWriter::instance().error(iSlot); }
+
+void SaveManager::waitWrites(const uint32_t iSlot) { SlotWriter::instance().wait(iSlot); }
+
+void SaveManager::waitAllWrites() { SlotWriter::instance().waitAll(); }
 
 auto SaveManager::load(const uint32_t iSlot, const shared<Scene>& iScene) -> LoadResult {
 	OWL_PROFILE_FUNCTION()
 
+	waitWrites(iSlot);
 	LoadResult result;
 	try {
 		auto [document, path, fromBackup] = openSlot(getSlotPath(iSlot), getBackupPath(iSlot));
@@ -398,6 +591,9 @@ auto SaveManager::load(const uint32_t iSlot, const shared<Scene>& iScene) -> Loa
 			if (!serializer.deserializeFromBuffer(sceneData, "save_slot_" + std::to_string(iSlot)))
 				return result;
 		}
+		// The level the saved scene was, not the slot it is read from.
+		const auto level = root["OwlSave"].view()["level"];
+		iScene->setLevelName(level.isScalar() ? level.as<std::string>() : std::string{});
 
 		if (const auto hudData = root["HudData"]; hudData.isMap())
 			restoreHud(*iScene, hudData);
@@ -444,6 +640,7 @@ auto SaveManager::load(const uint32_t iSlot, const shared<Scene>& iScene) -> Loa
 }
 
 auto SaveManager::listSaves() -> std::vector<SaveInfo> {
+	waitAllWrites();
 	std::vector<SaveInfo> saves;
 	const auto saveDir = getSaveDirectory();
 	// Another process may add or remove saves while they are listed: a vanished entry is skipped, never thrown.
@@ -485,11 +682,13 @@ auto SaveManager::listSaves() -> std::vector<SaveInfo> {
 }
 
 auto SaveManager::hasSave(const uint32_t iSlot) -> bool {
+	waitWrites(iSlot);
 	std::error_code error;
 	return exists(getSlotPath(iSlot), error) || exists(getBackupPath(iSlot), error);
 }
 
 void SaveManager::deleteSave(const uint32_t iSlot) {
+	waitWrites(iSlot);
 	const auto path = getSlotPath(iSlot);
 	std::error_code error;
 	for (const auto& file: {path, getBackupPath(iSlot)}) {
@@ -575,6 +774,7 @@ auto SaveManager::readUserPrefab(const std::string_view iPath) -> std::optional<
 }
 
 auto SaveManager::getScenePath(const uint32_t iSlot) -> std::string {
+	waitWrites(iSlot);
 	try {
 		const auto document = openSlot(getSlotPath(iSlot), getBackupPath(iSlot)).document;
 		if (document == nullptr)

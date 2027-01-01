@@ -12,6 +12,7 @@
 #include "ScriptLoader.h"
 #include "app/Application.h"
 #include "platform/FileWatcher.h"
+#include "scene/KeptScenes.h"
 #include "scene/TilemapAsset.h"
 #include "scene/Tileset.h"
 #include "scene/component/ID.h"
@@ -23,7 +24,9 @@
 #include "scene/component/VoxelWorld.h"
 #include "script/visual/VisualScript.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <variant>
 
@@ -155,6 +158,12 @@ auto reloadEntityScripts(Scene& ioScene, entt::registry& ioRegistry, const std::
 auto Scene::onAssetFileChanged(const std::filesystem::path& iFile) -> bool {
 	OWL_PROFILE_FUNCTION()
 
+	if (m_suspended) {
+		if (!std::ranges::contains(m_changedFiles, iFile))
+			m_changedFiles.push_back(iFile);
+		return false;
+	}
+	mp_keptScenes->onAssetFileChanged(iFile);
 	const auto extension = iFile.extension().string();
 	const bool isScript = extension == ".lua" || extension == script::visual::g_VisualScriptExtension;
 	bool used = false;

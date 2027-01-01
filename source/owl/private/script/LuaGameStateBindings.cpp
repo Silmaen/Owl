@@ -279,6 +279,47 @@ auto luaSaveLoadGame(lua_State* iState) -> int {
 	return 0;
 }
 
+auto luaSaveWriteAsync(lua_State* iState) -> int {
+	auto* activeScene = getBoundScene(iState);
+	if (activeScene == nullptr)
+		return 0;
+	const auto slot = static_cast<uint32_t>(checkInteger(iState, 1));
+	// Deferred like save_game, then written by a worker of the scheduler.
+	activeScene->saveLoadRequest = {.pending = true, .isLoad = false, .slot = slot, .async = true};
+	return 0;
+}
+
+auto luaSavePollWrite(lua_State* iState) -> int {
+	const auto slot = static_cast<uint32_t>(checkInteger(iState, 1));
+	using scene::SaveManager;
+	// A write asked in this frame is taken at its end.
+	if (const auto* activeScene = getBoundScene(iState);
+		activeScene != nullptr && activeScene->saveLoadRequest.pending && activeScene->saveLoadRequest.async &&
+		activeScene->saveLoadRequest.slot == slot) {
+		lua_pushliteral(iState, "pending");
+		return 1;
+	}
+	switch (SaveManager::getWriteState(slot)) {
+		case SaveManager::WriteState::Idle:
+			lua_pushliteral(iState, "idle");
+			return 1;
+		case SaveManager::WriteState::Pending:
+			lua_pushliteral(iState, "pending");
+			return 1;
+		case SaveManager::WriteState::Written:
+			lua_pushliteral(iState, "written");
+			return 1;
+		case SaveManager::WriteState::Failed:
+			{
+				lua_pushliteral(iState, "error");
+				const auto error = SaveManager::getWriteError(slot);
+				lua_pushlstring(iState, error.data(), error.size());
+				return 2;
+			}
+	}
+	return 0;
+}
+
 auto luaSaveRegisterMigration(lua_State* iState) -> int {
 	auto* activeScene = getBoundScene(iState);
 	const auto version = checkInteger(iState, 1);
@@ -640,6 +681,16 @@ void appendGameStateBindings(std::vector<LuaBinding>& ioBindings) {
 		 .description = "Remove every key."},
 		{.table = "save", .name = "save_game", .function = guarded<luaSaveSaveGame>,
 		 .description = "Save the level and the game state to a slot after this frame.", .params = {{"slot", Integer}}},
+		{.table = "save", .name = "write_async", .function = guarded<luaSaveWriteAsync>,
+		 .description = "Save the level and the game state to a slot after this frame, written by a worker thread: "
+						"the frame is not held by the disk. Writes of a slot happen in the order they were asked; a "
+						"`save.load_game` or `save.delete_save` of the slot waits for them. Follow it with "
+						"`save.poll_write`.",
+		 .params = {{"slot", Integer}}},
+		{.table = "save", .name = "poll_write", .function = guarded<luaSavePollWrite>,
+		 .description = "State of the last write of a slot: `\"idle\"` (none asked), `\"pending\"` (waiting for or in "
+						"its worker), `\"written\"`, or `\"error\"` and the cause.",
+		 .params = {{"slot", Integer}}, .returns = {{"status", String}, {"error", String, true}}},
 		{.table = "save", .name = "load_game", .function = guarded<luaSaveLoadGame>,
 		 .description = "Load a slot after this frame; the level keeps running when the slot does not load.",
 		 .params = {{"slot", Integer}}},

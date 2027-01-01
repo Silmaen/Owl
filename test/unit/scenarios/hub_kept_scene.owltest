@@ -1,0 +1,26 @@
+# The subspaces door keeps the hub in memory: Escape in the subspaces comes back to the hub as it was left, the player at the
+# door and the script counter going on, without starting it again; the door works a second time.
+scene: ../../../engine_demo/scenes/world_map.owl
+steps:
+  - frames: 30
+  - expect: {gamestate: hub_starts, equals: 1}
+  - input: {key: W, frames: 168}
+  - input: {key: D, frames: 175}
+  - expect: {player: true, translation.x: {greater: 46.0, less: 49.0}}
+  - input: {key: E, frames: 3}
+  - frames: 30
+  - expect: {entity: FastClockBody, exists: true}
+  - expect: {gamestate: hub_returns, equals: 0}
+  - input: {key: Escape, frames: 2}
+  - frames: 60
+  - expect: {entity: SubspacesDoor, exists: true}
+  - expect: {gamestate: hub_returns, equals: 1}
+  - expect: {gamestate: hub_starts, equals: 1}
+  - expect: {player: true, translation.x: {greater: 46.0, less: 49.0}}
+  - input: {key: E, frames: 3}
+  - frames: 30
+  - expect: {entity: FastClockBody, exists: true}
+  - input: {key: Escape, frames: 2}
+  - frames: 60
+  - expect: {gamestate: hub_returns, equals: 2}
+  - expect: {gamestate: hub_starts, equals: 1}

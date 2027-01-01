@@ -104,6 +104,7 @@ namespace owl::scene {
 
 class Entity;
 class HudTheme;
+class KeptScenes;
 namespace render {
 class SceneRenderer;
 }// namespace render
@@ -355,9 +356,62 @@ public:
 
 	/**
 	 * @brief
-	 *  End scene runtime mode.
+	 *  End scene runtime mode, and with it the scenes it keeps (`getKeptScenes`).
 	 */
 	void onEndRuntime();
+
+	/**
+	 * @brief
+	 *  Put the playing scene aside as it is: no update, no physics step, no sound, until `onResumeRuntime`.
+	 *
+	 * Its scripts get `on_scene_suspend` first. Its sounds are paused, its recording and its replay stop, and a level
+	 * or a save a script asks for meanwhile is forgotten. Ignored for a scene that is not in runtime.
+	 */
+	void onSuspendRuntime();
+
+	/**
+	 * @brief
+	 *  Take a suspended scene back where it stopped: the clock does not count the time spent aside.
+	 *
+	 * The keys and the buttons held are no new press, the sounds resume with the mix of the scene, the files changed
+	 * meanwhile are reloaded, then its scripts get `on_scene_resume`. Ignored for a scene that is not suspended.
+	 */
+	void onResumeRuntime();
+
+	/**
+	 * @brief
+	 *  Whether the scene is suspended.
+	 * @return True from `onSuspendRuntime` to `onResumeRuntime` or `onEndRuntime`.
+	 */
+	[[nodiscard]] auto isSuspended() const -> bool { return m_suspended; }
+
+	/**
+	 * @brief
+	 *  The suspended scenes this one holds.
+	 * @return The kept scenes, never null.
+	 */
+	[[nodiscard]] auto getKeptScenes() const -> const shared<KeptScenes>& { return mp_keptScenes; }
+
+	/**
+	 * @brief
+	 *  Hand the scene the suspended scenes of the one it replaces.
+	 * @param[in] iKept The kept scenes, null for a new empty set.
+	 */
+	void setKeptScenes(const shared<KeptScenes>& iKept);
+
+	/**
+	 * @brief
+	 *  The level the scene was read from.
+	 * @return The pack entry or the file path, empty for a scene made in memory.
+	 */
+	[[nodiscard]] auto getLevelName() const -> const std::string& { return m_levelName; }
+
+	/**
+	 * @brief
+	 *  Name the level the scene is.
+	 * @param[in] iName The pack entry, the file path or the asset path.
+	 */
+	void setLevelName(const std::string& iName) { m_levelName = iName; }
 
 	/**
 	 * @brief
@@ -367,6 +421,8 @@ public:
 	 *    `resolveAllTilemapAssets` (colliders built at `onStartRuntime` are not rebuilt);
 	 *  - `.lua`: each running instance of the script is replaced by a fresh one, given the current values of the
 	 *    component's properties, then `on_create` runs; a script that fails to load keeps the previous instance.
+	 *
+	 * A suspended scene, and the ones this scene keeps, apply the change when they resume.
 	 * @param[in] iFile The changed file (absolute, or relative to the working directory).
 	 * @return True when something of the scene uses the file.
 	 */
@@ -1312,6 +1368,8 @@ public:
 		float rotationDelta = 0.f;
 		/// Mount the mods the player chose before loading the level (`mods.apply`).
 		bool applyMods = false;
+		/// Keep this scene in memory, suspended, instead of ending it (`KeptScenes`).
+		bool keepCurrent = false;
 	};
 	/// Pending teleport request (used for cross-level teleport).
 	TeleportRequest teleportRequest;
@@ -1326,6 +1384,8 @@ public:
 		bool isLoad = false;
 		/// Save slot number.
 		uint32_t slot = 0;
+		/// For a save: written by a worker of the scheduler (`SaveManager::saveAsync`) instead of the calling thread.
+		bool async = false;
 	};
 	/// Pending save/load request.
 	SaveLoadRequest saveLoadRequest;
@@ -1983,9 +2043,16 @@ public:
 	/**
 	 * @brief
 	 *  The sound of the engine context of the scene.
-	 * @return The sound, or nullptr without an engine context.
+	 * @return The sound, or nullptr without an engine context or for a silent scene.
 	 */
 	[[nodiscard]] auto getSound() const -> sound::SoundSystem*;
+
+	/**
+	 * @brief
+	 *  Cut the scene from the sound: it plays none and leaves those of the other scenes alone.
+	 * @param[in] iSilent True to cut it.
+	 */
+	void setSilent(const bool iSilent) { m_silent = iSilent; }
 
 	/**
 	 * @brief
@@ -2535,6 +2602,18 @@ private:
 	shared<script::EventBus> m_events = mkShared<script::EventBus>();
 	/// Time sinks of the scripts of each extension pack, with the time of the last frame (runtime only).
 	std::vector<PackScriptTime> m_packTimes;
+	/**
+	 * @brief
+	 *  Call a function without argument in every script of the scene: its own, the HUD's, the mods', the entities'.
+	 * @param[in] iEvent Name of the function; a script without it is skipped.
+	 */
+	void notifyAllScripts(const std::string& iEvent);
+	/**
+	 * @brief
+	 *  Start the input frames from the held state, without edge.
+	 * @param[in] iHeld The state of the devices.
+	 */
+	void resetInput(const input::InputState& iHeld);
 	/// Script the scene owns (runs before the entity scripts).
 	component::LuaScript m_sceneScript;
 	/// The script of the HUD, copied from the `.owlhud` and run in Play.
@@ -2547,6 +2626,18 @@ private:
 	app::EngineContext* mp_engineContext = nullptr;
 	/// Network session of the runtime, none when the scene plays alone.
 	shared<NetworkHook> m_networkHook;
+	/// The suspended scenes this one holds.
+	shared<KeptScenes> mp_keptScenes;
+	/// The level the scene was read from.
+	std::string m_levelName;
+	/// Files changed on disk while the scene was suspended.
+	std::vector<std::filesystem::path> m_changedFiles;
+	/// Group of the sounds put aside in the mixer while suspended, 0 for none.
+	uint32_t m_heldSounds = 0;
+	/// Whether the scene is suspended.
+	bool m_suspended = false;
+	/// Whether the scene is cut from the sound.
+	bool m_silent = false;
 	/// Scheduler the render preparation runs on (not owned).
 	core::task::Scheduler* mp_taskScheduler = nullptr;
 	/// Entity count from which the render preparation runs on the scheduler.

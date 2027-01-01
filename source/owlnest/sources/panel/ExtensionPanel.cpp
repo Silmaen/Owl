@@ -51,8 +51,9 @@ constexpr std::array<const char*, 2> g_kindNames{"Data", "Script"};
 constexpr std::array<const char*, 2> g_kindLabels{"Data (assets only)", "Script (assets and scripts)"};
 
 // Game events a mod handles in its entry script, in the order the panel lists them.
-constexpr std::array<const char*, 6> g_modHooks{"on_create",         "on_scene_load", "on_entity_spawn",
-												"on_entity_destroy", "on_update",     "on_tick"};
+constexpr std::array<const char*, 8> g_modHooks{"on_create",       "on_scene_load",   "on_scene_suspend",
+												"on_scene_resume", "on_entity_spawn", "on_entity_destroy",
+												"on_update",       "on_tick"};
 
 // Functions and components of the entry script of a pack, read from its folder.
 void readEntryScript(ExtensionPanel::Entry& ioEntry) {

@@ -8,6 +8,7 @@ VisualScript:
     - {name: on_enter, type: string, default: ""}
     - {name: minimap_dot, type: string, default: ""}
     - {name: door_sound, type: string, default: sounds/hub/door.wav}
+    - {name: keep_hub, type: bool, default: false}
     - {name: entering, type: bool, default: false, exposed: false}
     - {name: dot_id, type: entity, default: 0, exposed: false}
     - {name: player, type: entity, default: 0, exposed: false}
@@ -372,7 +373,7 @@ VisualScript:
         variable: target_scene
     - id: 8060000000000000082
       type: call.scene.transition_to
-      position: [3732, 1496]
+      position: [4052, 1496]
       values:
         split.rgba: true
     - id: 8060000000000000083
@@ -390,6 +391,30 @@ VisualScript:
       position: [3438, 1882]
       values:
         variable: duration
+    - id: 8060000000000000086
+      type: var.get
+      position: [3438, 2002]
+      values:
+        variable: keep_hub
+    - id: 8060000000000000087
+      type: flow.branch
+      position: [3732, 1496]
+    - id: 8060000000000000088
+      type: call.scene.load_scene
+      position: [4052, 1772]
+      values:
+        keep: true
+    - id: 8060000000000000089
+      type: event.custom
+      position: [0, 2830]
+      values:
+        function: on_scene_resume
+    - id: 8060000000000000090
+      type: var.set
+      position: [320, 2830]
+      values:
+        Value: false
+        variable: entering
   links:
     - {from: 8060000000000000002, fromPin: Value, to: 8060000000000000003, toPin: A}
     - {from: 8060000000000000004, fromPin: Result, to: 8060000000000000003, toPin: B}
@@ -482,8 +507,14 @@ VisualScript:
     - {from: 8060000000000000083, fromPin: Value, to: 8060000000000000082, toPin: scene_path}
     - {from: 8060000000000000084, fromPin: Value, to: 8060000000000000082, toPin: kind}
     - {from: 8060000000000000085, fromPin: Value, to: 8060000000000000082, toPin: duration}
-    - {from: 8060000000000000079, fromPin: Then, to: 8060000000000000082, toPin: Exec}
+    - {from: 8060000000000000086, fromPin: Value, to: 8060000000000000087, toPin: Condition}
+    - {from: 8060000000000000079, fromPin: Then, to: 8060000000000000087, toPin: Exec}
+    - {from: 8060000000000000087, fromPin: False, to: 8060000000000000082, toPin: Exec}
+    - {from: 8060000000000000083, fromPin: Value, to: 8060000000000000088, toPin: level}
+    - {from: 8060000000000000087, fromPin: True, to: 8060000000000000088, toPin: Exec}
+    - {from: 8060000000000000089, fromPin: Then, to: 8060000000000000090, toPin: Exec}
   groups:
     - {id: 174074265042006967, title: is_done, position: [-24, -52], size: [1052, 548], color: Red}
     - {id: 3070758579030215121, title: On Create, position: [-24, 620], size: [2339, 700], color: Yellow}
-    - {id: 10691534906478175341, title: on_door_interact, position: [-24, 1444], size: [3942, 1262], color: Teal}
+    - {id: 10691534906478175341, title: on_door_interact, position: [-24, 1444], size: [4352, 1262], color: Teal}
+    - {id: 5402718361940275518, title: on_scene_resume, position: [-24, 2778], size: [640, 220], color: Green}

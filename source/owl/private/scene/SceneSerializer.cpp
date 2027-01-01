@@ -819,6 +819,8 @@ auto SceneSerializer::applyParsed(const ParsedScene& iParsed) const -> SceneLoad
 	OWL_CORE_DEBUG("SceneSerializer: Hierarchy children rebuilt in {:.1f} ms.",
 				   std::chrono::duration<double, std::milli>{clk::now() - hierStart}.count())
 	mp_scene->setDocumentKind(iParsed.kind);
+	if (isScene)
+		mp_scene->setLevelName(iParsed.sourceName);
 	OWL_CORE_DEBUG("SceneSerializer: '{}' applied in {:.1f} ms ({} entities).", iParsed.sceneName,
 				   std::chrono::duration<double, std::milli>{clk::now() - t0}.count(), created.size())
 	return {};

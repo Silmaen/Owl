@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Parts glow with heat, darken with soot or whiten with frost with the `PartLook` component and `physics.set_part_looks`, read from one small buffer by assembly, so heating hundreds of merged parts adds no draw and no merge ([Scene](scene.md#part-look-component)).
+- A game keeps the scene it leaves in memory, suspended, and comes back to it at once as it was left (`scene.load_scene(level, true)`, option `keep` of `scene.transition_to`, `scene.is_kept`, `scene.drop_kept`, `scene.set_kept_limit`, hooks `on_scene_suspend` and `on_scene_resume`).
 - Planets asking for the same graph, seed, settings and rivers share one surface, across scenes too, and the last four are kept, so going back to a scene does not build it again.
 - Host functions receive a Luau `buffer` as a view over its memory, read and written in place without a copy ([Scripting](scripting.md#buffers)).
 - Host functions can declare their parameters and returns: a bad call raises a Lua error naming the parameter, and `ScriptEngine::generateHostReference` writes their Markdown reference.

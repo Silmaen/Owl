@@ -296,4 +296,11 @@ auto ScreenTransition::getLoadingScreen() const -> const std::string& {
 	return m_request ? m_request->loadingScreen : s_none;
 }
 
+void ScreenTransition::skipLoading() {
+	if (!m_request)
+		return;
+	m_request->loadingScreen.clear();
+	m_request->minHoldDuration = 0.f;
+}
+
 }// namespace owl::scene

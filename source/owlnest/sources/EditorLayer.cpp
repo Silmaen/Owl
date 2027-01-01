@@ -47,6 +47,7 @@
 #include <platform/AtomicFile.h>
 #include <platform/UserDirectory.h>
 #include <renderer/gpu/RenderDevice.h>
+#include <scene/SaveManager.h>
 #include <scene/Screenshot.h>
 #include <scene/component/components.h>
 #include <sound/SoundSystem.h>
@@ -471,6 +472,8 @@ void EditorLayer::onDetach() {
 	OWL_PROFILE_FUNCTION()
 
 	app::Application::get().getHotReload().removeListener(m_hotReloadListener);
+	// The saves under way end before the editor does.
+	scene::SaveManager::waitAllWrites();
 	gui::component::setNavigationGraphSwitch({});
 	appRenderer().getDevice().setGpuTimestampsEnabled(false);
 	app::Application::get().setFrameTimingsEnabled(false);
@@ -570,6 +573,7 @@ void EditorLayer::onUpdate(const core::Timestep& iTimeStep) {
 		if (const auto& s = scene->getActiveScene(); s) {
 			if (s->status == scene::Scene::Status::Editing)
 				s->onStartRuntime();
+			s->onResumeRuntime();
 			s->onUpdateRuntime(iTimeStep, /*iRender=*/false);
 			scene->applyPendingTeleportVelocity();
 		}
@@ -593,6 +597,10 @@ void EditorLayer::onUpdate(const core::Timestep& iTimeStep) {
 	if ((activeDoc->state() == SceneDocument::State::Play || activeDoc->state() == SceneDocument::State::Pause) &&
 		activeScene && activeScene->status == scene::Scene::Status::Editing) {
 		activeScene->onStartRuntime();
+		activeDoc->applyPendingTeleportVelocity();
+	}
+	if (activeScene && activeScene->isSuspended()) {
+		activeScene->onResumeRuntime();
 		activeDoc->applyPendingTeleportVelocity();
 	}
 

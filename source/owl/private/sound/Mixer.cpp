@@ -11,8 +11,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace owl::sound {
@@ -131,6 +133,60 @@ void Mixer::stop(const SoundHandle iHandle) {
 	m_sources.erase(iHandle);
 	if (iHandle == m_music)
 		m_music = invalidSoundHandle;
+}
+
+void Mixer::pause(const SoundHandle iHandle) {
+	mp_api->pause(iHandle);
+	if (const auto it = m_sources.find(iHandle); it != m_sources.end())
+		it->second.paused = true;
+}
+
+void Mixer::resume(const SoundHandle iHandle) {
+	mp_api->resume(iHandle);
+	if (const auto it = m_sources.find(iHandle); it != m_sources.end())
+		it->second.paused = false;
+}
+
+auto Mixer::holdAll() -> uint32_t {
+	for (const auto& [handle, source]: m_sources)
+		if (!source.paused)
+			mp_api->pause(handle);
+	const uint32_t group = m_nextGroup++;
+	m_heldGroups.emplace(group, HeldGroup{.sources = std::exchange(m_sources, {}),
+										  .music = std::exchange(m_music, invalidSoundHandle),
+										  .mix = getMix(),
+										  .environment = m_environment});
+	return group;
+}
+
+void Mixer::resumeHeld(const uint32_t iGroup) {
+	auto node = m_heldGroups.extract(iGroup);
+	if (node.empty())
+		return;
+	auto& held = node.mapped();
+	setEnvironment(held.environment);
+	for (const auto& [handle, source]: held.sources) m_sources.insert_or_assign(handle, source);
+	if (held.music != invalidSoundHandle)
+		m_music = held.music;
+	setMix(held.mix);
+	for (const auto& [handle, source]: held.sources)
+		if (!source.paused)
+			mp_api->resume(handle);
+}
+
+void Mixer::stopHeld(const uint32_t iGroup) {
+	const auto node = m_heldGroups.extract(iGroup);
+	if (node.empty())
+		return;
+	for (const auto& [handle, source]: node.mapped().sources) mp_api->stop(handle);
+}
+
+void Mixer::stopAll() {
+	if (m_heldGroups.empty())
+		mp_api->stopAll();
+	else
+		for (const auto& [handle, source]: m_sources) mp_api->stop(handle);
+	clear();
 }
 
 void Mixer::setVolume(const SoundHandle iHandle, const float iVolume) {

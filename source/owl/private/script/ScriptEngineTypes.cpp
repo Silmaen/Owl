@@ -92,7 +92,7 @@ auto ScriptEngine::getHookNames() -> const std::vector<std::string>& {
 			"on_coarse_tick",    "on_joint_break",  "on_player_join",    "on_player_leave",    "on_lobby_changed",
 			"on_match_start",    "on_desync",       "on_disconnected",   "on_scene_load",      "on_entity_spawn",
 			"on_entity_destroy", "on_block_broken", "on_block_placed",   "on_subspace_change", "on_text_link",
-			"on_physics_invalid"};
+			"on_scene_suspend",  "on_scene_resume", "on_physics_invalid"};
 	return names;
 }
 

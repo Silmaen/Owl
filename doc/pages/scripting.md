@@ -150,6 +150,8 @@ end
 | `on_promoted()`                        | The entity's `SimulationLod` promotes it                                                                             | None                          |
 | `on_coarse_tick(dt)`                   | Every `coarseInterval` ticks while demoted, instead of `on_update` and `on_tick`                                     | `dt`: seconds covered         |
 | `on_scene_load()`                      | Every script of the level is created; reaches mod entry scripts                                                      | None                          |
+| `on_scene_suspend()`                   | The scene is left with `keep`: it stays in memory; reaches every script of the scene                                 | None                          |
+| `on_scene_resume()`                    | The game comes back to the kept scene; reaches every script of the scene                                             | None                          |
 | `on_entity_spawn(id, root_id)`         | Each entity of a spawned subtree, root first; reaches scene, HUD and mod scripts                                     | `id`, `root_id`: handles      |
 | `on_entity_destroy(id)`                | An entity is destroyed at run time, before it goes; reaches mod entry scripts                                        | `id`: handle                  |
 | `on_player_join(player)`               | A player joins the lobby of the network session                                                                      | `player`: player number       |
@@ -668,6 +670,27 @@ function on_interact()
 end
 ```
 
+`scene.load_scene(level, true)` and the option `keep = true` of `scene.transition_to` keep the scene left in memory,
+suspended, instead of ending it: loading its level again, from any script or trigger, resumes it at once with its
+entities, its script variables and its physics as they were. `scene.is_kept(level)` tells whether a level is kept,
+`scene.drop_kept(level)` ends it, and `scene.set_kept_limit(count)` sets how many are kept (1 by default, the oldest
+ends first). `on_create` does not run again: what must happen at each return goes in `on_scene_resume`. A kept level
+needs no `scene.preload`. What a suspended scene does not keep is listed in [Kept scenes](scene.md#scene-kept).
+
+```lua
+-- Leave the base for a flight; the flight comes back with a plain scene.load_scene("scenes/base.owl").
+local launches = 0
+
+function on_launch()
+    launches = launches + 1
+    scene.transition_to("scenes/flight.owl", {kind = "fade", keep = true})
+end
+
+function on_scene_resume()
+    log.info("Back at the base after flight " .. launches)
+end
+```
+
 ```lua
 -- Cinematic exit before loading the raycast level: 0.3 s wipe-left in black.
 pending_scene = "scenes/raycast_demo.owl"
@@ -804,7 +827,8 @@ Save files are stored in `games/<game>/saves/` of the [user directory](architect
 widget values, the body velocities and the cells of every tilemap changed since it was read from its file
 (`tilemap.set_cell`, roads and buildings laid in game): the load puts them back before the colliders are built. The
 scene of a save keeps the edited chunks of a procedural `VoxelWorld`, the tilemap an entity shows, a slid
-`RaycastPushWall` and a `RaycastDoor` that is not closed.
+`RaycastPushWall` and a `RaycastDoor` that is not closed. The scenes kept in memory are not in the save, and loading one
+ends them: a game that keeps its base saves from the base, or writes what matters in the game state.
 
 A slot is written atomically, and the save it replaces, when it reads, stays beside it as `save_<slot>.owl_save.bak`.
 A slot file that does not read (corrupt, cut short, without its header) gives way to that backup at the load, in the
@@ -834,7 +858,15 @@ The project settings (**Saves** tab of Project Settings, `autosave:` in `owl_pro
 give the policy: an interval in seconds (0 for none), a save when a scene starts, and the slot (99 by default). A
 script changes it for the run with `save.set_autosave(interval, on_scene_change, slot)` and reads it with
 `save.get_autosave()`, a table `{interval, on_scene_change, slot}`. The save goes through the same deferred request as
-`save.save_game`.
+`save.write_async`.
+
+#### Saves written on a worker
+
+`save.write_async(slot)` saves as `save.save_game` does, but only the snapshot of the level is taken on the main thread:
+its text, the backup of the previous file and the write run on a worker, so the disk does not hold the frame.
+`save.poll_write(slot)` returns `"pending"`, then `"written"`, or `"error"` and the cause (`"idle"` when the slot was
+never saved). The saves of a slot are written in the order they were asked; loading, deleting or listing a slot, and
+leaving the game, wait for them. In C++: `SaveManager::saveAsync`, `getWriteState`, `waitWrites`.
 
 `save.write_prefab(entity, name)` writes an entity and its children as a prefab of the game, in
 `games/<game>/prefabs/` beside the saves, and returns its path (`user://prefabs/<name>.owlprefab`) for
@@ -1216,6 +1248,8 @@ In Play (editor) and in the development runner, saving a `.lua` file replaces ev
 2. it receives the current value of each property of the component (`speed` changed by the script itself is kept,
    a property the old instance lost falls back to the scene's value);
 3. `on_create` runs, then the old instance is dropped **without** `on_destroy`.
+
+A suspended scene reloads its scripts when it resumes, before `on_scene_resume`.
 
 Other globals start from the new file: keep the state that must survive in properties. See
 [Editor](editor_assets.md#editor-hot-reload).

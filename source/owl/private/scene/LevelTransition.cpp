@@ -122,6 +122,9 @@ auto LevelTransition::carryPersistentEntities(const Scene& iFrom, const shared<S
 			transform.translation() +=
 					math::vec3{static_cast<float>(originShift.x()), static_cast<float>(originShift.y()),
 							   static_cast<float>(originShift.z())};
+		// A level resumed already plays: its runtime start does not come for the copies.
+		if (ioTo->status == Scene::Status::Playing)
+			ioTo->startSpawnedSubtree(copy);
 	}
 	if (copied > 0)
 		OWL_CORE_INFO("LevelTransition: {} persistent entities carried to the next level.", copied)

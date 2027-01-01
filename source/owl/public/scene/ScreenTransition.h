@@ -117,6 +117,8 @@ public:
 		math::vec4 color{0.f, 0.f, 0.f, 1.f};
 		/// Scene (`.owl`) or HUD (`.owlhud`) drawn and updated while the next scene loads; empty for the plain cover.
 		std::string loadingScreen;
+		/// Keep the scene left in memory, suspended, instead of ending it (`KeptScenes`).
+		bool keepCurrent = false;
 	};
 
 	/**
@@ -236,6 +238,19 @@ public:
 	 * @return The asset path, empty without request or loading screen.
 	 */
 	[[nodiscard]] auto getLoadingScreen() const -> const std::string&;
+
+	/**
+	 * @brief
+	 *  Whether the running request keeps the scene left in memory.
+	 * @return True when it does, false without request.
+	 */
+	[[nodiscard]] auto isKeepingScene() const -> bool { return m_request && m_request->keepCurrent; }
+
+	/**
+	 * @brief
+	 *  Drop the loading screen and the hold time of the running request: its scene is in memory already.
+	 */
+	void skipLoading();
 
 	/**
 	 * @brief

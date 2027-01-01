@@ -203,6 +203,8 @@ the store and the host functions need a permission ([What a mod can reach](#mods
 |---------------------------------|-----------------------------------------------------------|
 | `on_create()`                   | The scene enters Play                                     |
 | `on_scene_load()`               | Every script of the level is created                      |
+| `on_scene_suspend()`            | The scene is left and kept in memory                      |
+| `on_scene_resume()`             | The game comes back to the kept scene                     |
 | `on_entity_spawn(id, root_id)`  | Each entity of a subtree spawned at run time, root first  |
 | `on_entity_destroy(id)`         | An entity is destroyed at run time, before it goes        |
 | `on_joint_break(a, b)`          | A breakable joint breaks (`b` 0 for the world)            |

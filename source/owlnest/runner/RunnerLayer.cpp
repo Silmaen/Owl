@@ -845,6 +845,8 @@ void RunnerLayer::onDetach() {
 	app::Application::get().getHotReload().removeListener(m_hotReloadListener);
 	finishFrameBench(/*iInterrupted=*/true);
 	saveRecording();
+	// The writes under way end before the game does.
+	scene::SaveManager::waitAllWrites();
 	m_captureTarget.reset();
 	// unload the active scene.
 	m_activeScene.reset();
@@ -896,6 +898,10 @@ void RunnerLayer::updateActiveScene(const core::Timestep& iTimeStep) {
 		applyPendingTeleport();
 		return;
 	}
+	if (m_activeScene->isSuspended()) {
+		m_activeScene->onResumeRuntime();
+		applyPendingTeleport();
+	}
 	updateStartedScene(iTimeStep);
 }
 
@@ -937,23 +943,27 @@ void RunnerLayer::updateGameFrame(const core::Timestep& iTimeStep) {
 		app::Application::get().close();
 		return;
 	}
-	if (const auto pending = app::Application::get().getEngineContext().getScreenTransition().pendingLoadPath();
-		pending) {
+	if (auto& transition = app::Application::get().getEngineContext().getScreenTransition();
+		const auto pending = transition.pendingLoadPath()) {
 		m_activeScene->teleportRequest.pending = true;
 		m_activeScene->teleportRequest.levelName = *pending;
 		m_activeScene->teleportRequest.targetName.clear();
 		m_activeScene->teleportRequest.initialVelocity = {0.f, 0.f};
 		m_activeScene->teleportRequest.rotationDelta = 0.f;
+		m_activeScene->teleportRequest.keepCurrent = transition.isKeepingScene();
 	}
 	handleTeleportRequest();
 	if (const auto& autosave = app::Application::get().getEngineContext().getAutosaveSettings();
 		m_activeScene && !m_activeScene->saveLoadRequest.pending &&
 		m_autosaver.onFrame(autosave, static_cast<double>(iTimeStep.getSeconds()), m_activeScene.get()))
-		m_activeScene->saveLoadRequest = {.pending = true, .isLoad = false, .slot = autosave.slot};
+		m_activeScene->saveLoadRequest = {.pending = true, .isLoad = false, .slot = autosave.slot, .async = true};
 	if (m_activeScene && m_activeScene->saveLoadRequest.pending) {
 		const auto slr = m_activeScene->saveLoadRequest;
 		m_activeScene->saveLoadRequest.pending = false;
-		if (!slr.isLoad)
+		if (!slr.isLoad && slr.async)
+			std::ignore = scene::SaveManager::saveAsync(slr.slot, m_activeScene, "",
+														&app::Application::get().getTaskScheduler());
+		else if (!slr.isLoad)
 			std::ignore = scene::SaveManager::save(slr.slot, m_activeScene, "");
 		else if (auto loaded = scene::LevelTransition::loadSavedGame(slr.slot, *m_activeScene, m_viewportSize))
 			m_activeScene = std::move(loaded);
@@ -976,7 +986,7 @@ void RunnerLayer::finishTransition(const scene::LevelLoader::Result& iResult) {
 		return;
 	// The old level stops only once the new one loaded, so a failed teleport resumes the current level.
 	saveRecording();
-	m_activeScene->onEndRuntime();
+	scene::LevelLoader::leave(m_activeScene, iResult);
 	iResult.scene->onViewportResize(m_viewportSize);
 
 	m_pendingTeleportVelocity = true;

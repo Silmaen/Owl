@@ -193,6 +193,8 @@ void SceneDocument::onScenePlay() {
 void SceneDocument::startRuntime(const shared<const scene::Replay>& iPlayback) {
 	resetHudValues();
 	m_activeScene = scene::Scene::copy(m_editorScene);
+	if (!m_scenePath.empty())
+		m_activeScene->setLevelName(m_scenePath.generic_string());
 	std::ignore = m_activeScene->setPlaybackReplay(iPlayback);
 	// Every Play records its timeline, the inputs the rewind plays again.
 	std::ignore = m_activeScene->setRecordingReplay(true);
@@ -390,7 +392,7 @@ void SceneDocument::handleTeleportRequest(const math::vec2ui& iViewportSize) {
 	// The running level is only torn down once the target loaded, so a failed teleport keeps playing.
 	keepRecording(m_activeScene->takeRecordedReplay());
 	mp_timeline.reset();
-	m_activeScene->onEndRuntime();
+	scene::LevelLoader::leave(m_activeScene, *result);
 	level->onViewportResize(iViewportSize);
 
 	m_pendingTeleportVelocity = true;
@@ -413,13 +415,17 @@ void SceneDocument::handleSaveLoadRequest(const math::vec2ui& iViewportSize) {
 	m_lastAutosaveTick = now;
 	if (const auto& autosave = app::Application::get().getEngineContext().getAutosaveSettings();
 		!m_activeScene->saveLoadRequest.pending && m_autosaver.onFrame(autosave, seconds, m_activeScene.get()))
-		m_activeScene->saveLoadRequest = {.pending = true, .isLoad = false, .slot = autosave.slot};
+		m_activeScene->saveLoadRequest = {.pending = true, .isLoad = false, .slot = autosave.slot, .async = true};
 	if (!m_activeScene->saveLoadRequest.pending)
 		return;
 	const auto slr = m_activeScene->saveLoadRequest;
 	m_activeScene->saveLoadRequest.pending = false;
 	if (!slr.isLoad) {
-		std::ignore = scene::SaveManager::save(slr.slot, m_activeScene, m_scenePath.string());
+		if (slr.async)
+			std::ignore = scene::SaveManager::saveAsync(slr.slot, m_activeScene, m_scenePath.string(),
+														&app::Application::get().getTaskScheduler());
+		else
+			std::ignore = scene::SaveManager::save(slr.slot, m_activeScene, m_scenePath.string());
 		return;
 	}
 	if (auto loaded = scene::LevelTransition::loadSavedGame(slr.slot, *m_activeScene, iViewportSize); loaded) {

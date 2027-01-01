@@ -1880,6 +1880,39 @@ Recoverable corruption is repaired with a warning instead of failing the load:
 - a hierarchy cycle (including an entity parented to itself) is cut, one entity of the cycle
   becoming a root, so duplication and cascade deletion always terminate.
 
+#### Kept scenes {#scene-kept}
+
+A game may leave a level and find it as it was: a request that asks for it (`TeleportRequest::keepCurrent`,
+`scene.load_scene(level, true)`, `scene.transition_to(level, {keep = true})`) suspends the running scene
+(`Scene::onSuspendRuntime`) instead of ending it. Any later load of that level, a teleport trigger included, resumes it
+(`Scene::onResumeRuntime`) in the next frame, without reading a file and without loading screen. `scene::KeptScenes`
+holds the suspended scenes, one by default (`setLimit`, Lua `scene.set_kept_limit`); the oldest ends when another is
+kept over the limit. The running scene carries them (`Scene::getKeptScenes`) to the one that takes its place.
+
+A suspended scene keeps its entities, its script instances with their variables, its physics world, its random streams
+and its clock. It is neither updated, simulated nor drawn and gets no input; its sounds are paused with their fades and
+the mix, and its worker tasks finish. Its textures, meshes and buffers stay on the graphics card: every kept scene costs
+its memory. It resumes at the tick where it stopped, a key still held being no new press. Its scripts get
+`on_scene_suspend()` and `on_scene_resume()`.
+
+| What                       | When a scene is kept                                                                                 |
+|----------------------------|------------------------------------------------------------------------------------------------------|
+| Game state                 | Follows the player: the resumed scene takes the one of the scene left                                |
+| `Persistent` entities      | Follow the player: they replace those of the resumed scene, their scripts created anew               |
+| HUD widget values          | Shared by the scenes of one `.owlhud`: they hold what the last scene wrote                           |
+| Engine settings of scripts | Renderer settings and the like are not put back: a script sets them again in `on_scene_resume`       |
+| Voxel meshes               | Made again at the resume from the chunks in memory                                                   |
+| Network session            | A scene playing in one is not kept, with a warning; a kept one is ended and loaded anew              |
+| Save                       | Holds the running scene and the game state, not the kept scenes; loading a save ends them            |
+| Mods                       | The mod scripts suspend with their scene; applying mods ends the kept scenes                         |
+| Hot reload                 | Scripts, tilesets and tilemaps changed meanwhile are reloaded at the resume; a changed `.owl` is not |
+| Recording, replay, rewind  | End when the scene is left, as at any change of level                                                |
+| Loading screen             | Silent while it covers a load that keeps the scene left                                              |
+| End of the game            | Quitting, stopping Play or seeking its timeline ends the kept scenes, `on_destroy` included          |
+
+A scene made in memory has no level name (`Scene::getLevelName`) and is not kept. Without the option a scene ends when
+it is left. In the Engine Demo, the door of the subspaces keeps the hub (`keep_hub`, scenario `hub_kept_scene`).
+
 ### YAML Format
 
 ```yaml

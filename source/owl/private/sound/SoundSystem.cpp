@@ -173,13 +173,13 @@ void SoundSystem::stop(const SoundHandle iHandle) {
 }
 
 void SoundSystem::pause(const SoundHandle iHandle) {
-	if (mp_api)
-		mp_api->pause(iHandle);
+	if (mp_mixer)
+		mp_mixer->pause(iHandle);
 }
 
 void SoundSystem::resume(const SoundHandle iHandle) {
-	if (mp_api)
-		mp_api->resume(iHandle);
+	if (mp_mixer)
+		mp_mixer->resume(iHandle);
 }
 
 void SoundSystem::setVolume(const SoundHandle iHandle, const float iVolume) {
@@ -251,10 +251,8 @@ void SoundSystem::setListenerGain(const float iGain) {
 }
 
 void SoundSystem::stopAll() {
-	if (mp_api)
-		mp_api->stopAll();
 	if (mp_mixer)
-		mp_mixer->clear();
+		mp_mixer->stopAll();
 }
 
 auto SoundSystem::isPlaying(const SoundHandle iHandle) const -> bool { return mp_api && mp_api->isPlaying(iHandle); }

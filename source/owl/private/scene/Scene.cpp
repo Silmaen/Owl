@@ -19,6 +19,7 @@
 #include "core/task/Task.h"
 #include "data/voxel/Chunk.h"
 #include "data/voxel/TerrainGenerator.h"
+#include "input/Input.h"
 #include "math/elementaryFunctions.h"
 #include "physics/PhysicCommand.h"
 #include "renderer/Renderer.h"
@@ -29,6 +30,7 @@
 #include "scene/HudLibrary.h"
 #include "scene/HudTheme.h"
 #include "scene/HudThemeLibrary.h"
+#include "scene/KeptScenes.h"
 #include "scene/ScreenTransition.h"
 #include "scene/Tileset.h"
 #include "scene/WorldStreamer.h"
@@ -193,6 +195,7 @@ void startRuntimeSounds(Scene& ioScene) {
 Scene::Scene()
 	: m_systems{SystemSchedule::getDefault()},
 	  mp_engineContext{app::Application::instanced() ? &app::Application::get().getEngineContext() : nullptr},
+	  mp_keptScenes{mkShared<KeptScenes>()},
 	  mp_taskScheduler{app::Application::instanced() ? &app::Application::get().getTaskScheduler() : nullptr},
 	  mp_sceneRenderer{mkUniq<render::SceneRenderer>(*this)} {
 	m_registry.on_construct<component::Visibility>().connect<&Scene::onVisibilityChanged>(*this);
@@ -267,6 +270,7 @@ auto Scene::copy(const shared<Scene>& iOther) -> shared<Scene> {
 	newScene->m_loadingScreen = iOther->m_loadingScreen;
 	newScene->m_sceneScript = iOther->m_sceneScript;
 	newScene->m_documentKind = iOther->m_documentKind;
+	newScene->m_levelName = iOther->m_levelName;
 	newScene->m_simulationClock.setSettings(iOther->m_simulationClock.getSettings());
 	newScene->m_systems = iOther->m_systems;
 	newScene->mp_engineContext = iOther->mp_engineContext;
@@ -443,12 +447,7 @@ void Scene::onStartRuntime() {
 	if (m_networkHook != nullptr)
 		m_networkHook->onRuntimeStart(*this);
 	syncWorldPositions();
-	const auto heldInput = startReplay();
-	m_frameInput.reset(heldInput);
-	m_tickInput.reset(heldInput);
-	m_inputSampler.reset(heldInput);
-	m_frameActions.update(getActionMap(), m_frameInput);
-	m_tickActions.update(getActionMap(), m_tickInput);
+	resetInput(startReplay());
 
 	using clk = std::chrono::steady_clock;
 	const auto runtimeStart = clk::now();
@@ -552,12 +551,17 @@ void Scene::onStartRuntime() {
 void Scene::onEndRuntime() {
 	OWL_PROFILE_FUNCTION()
 
+	mp_keptScenes->clear();
 	flushPendingDestructions();
 	disconnectRuntimeHooks(*this, m_registry);
 	m_cursorHidden = false;
-	// Stop all active sounds (both component-based and Lua-created).
-	if (auto* audio = getSound(); audio != nullptr)
-		audio->stopAll();
+	// Stop all active sounds (both component-based and Lua-created); a suspended scene has only the ones put aside.
+	if (auto* audio = getSound(); audio != nullptr) {
+		if (!m_suspended)
+			audio->stopAll();
+		else if (auto* mixer = audio->getMixer(); mixer != nullptr)
+			mixer->stopHeld(std::exchange(m_heldSounds, 0));
+	}
 	for (auto&& [entity, music]: m_registry.view<component::AdaptiveMusic>().each()) music.runtimePlayer.reset();
 
 	// Destroy Lua scripts
@@ -583,12 +587,69 @@ void Scene::onEndRuntime() {
 
 	physics::PhysicCommand::destroy(*this);
 	status = Status::Editing;
+	m_suspended = false;
+	m_changedFiles.clear();
 	m_playOutcome.reset();
+}
+
+void Scene::onSuspendRuntime() {
+	OWL_PROFILE_FUNCTION()
+
+	if (m_suspended || status == Status::Editing)
+		return;
+	flushPendingDestructions();
+	notifyAllScripts("on_scene_suspend");
+	m_suspended = true;
+	if (auto* mixer = getSound() != nullptr ? getSound()->getMixer() : nullptr; mixer != nullptr)
+		m_heldSounds = mixer->holdAll();
+	m_recordArmed = false;
+	m_recording.reset();
+	mp_playback.reset();
+	teleportRequest = {};
+	saveLoadRequest = {};
+}
+
+void Scene::onResumeRuntime() {
+	OWL_PROFILE_FUNCTION()
+
+	if (!m_suspended)
+		return;
+	m_suspended = false;
+	// The session of the context, without role here, starts over with this scene at its next frame.
+	if (mp_engineContext != nullptr && mp_engineContext->hasNetworkSession())
+		m_networkHook.reset();
+	m_framePointer.reset();
+	resetInput(mp_engineContext != nullptr ? mp_engineContext->getInput().readState() : input::InputState{});
+	// A button still held from the scene left is no click on a widget of this one.
+	m_uiInputState.wasPressed = true;
+	if (auto* mixer = getSound() != nullptr ? getSound()->getMixer() : nullptr; mixer != nullptr)
+		mixer->resumeHeld(std::exchange(m_heldSounds, 0));
+	// The cache holds the voxel meshes of the scene that played meanwhile.
+	if (mp_engineContext != nullptr)
+		mp_engineContext->getVoxelMeshCache().clear();
+	for (const auto view = m_registry.view<component::RenderTarget>(); const auto entity: view)
+		view.get<component::RenderTarget>(entity).requestUpdate();
+	for (const auto& file: std::exchange(m_changedFiles, {})) std::ignore = onAssetFileChanged(file);
+	notifyAllScripts("on_scene_resume");
+}
+
+void Scene::setKeptScenes(const shared<KeptScenes>& iKept) {
+	mp_keptScenes = iKept != nullptr ? iKept : mkShared<KeptScenes>();
+}
+
+void Scene::resetInput(const input::InputState& iHeld) {
+	m_frameInput.reset(iHeld);
+	m_tickInput.reset(iHeld);
+	m_inputSampler.reset(iHeld);
+	m_frameActions.update(getActionMap(), m_frameInput);
+	m_tickActions.update(getActionMap(), m_tickInput);
 }
 
 void Scene::onUpdateRuntime(const core::Timestep& iTimeStep, const bool iRender) {
 	OWL_PROFILE_FUNCTION()
 
+	if (m_suspended)
+		return;
 	using clock = std::chrono::steady_clock;
 	const bool timed = m_runtimeTimingsEnabled;
 	const auto now = [timed]() -> clock::time_point { return timed ? clock::now() : clock::time_point{}; };
@@ -757,6 +818,24 @@ void Scene::notifyModScripts(const std::string& iEvent, const core::UUID iEntity
 		else
 			std::ignore = instance->callFunction(iEvent, static_cast<uint64_t>(iEntity));
 	}
+}
+
+void Scene::notifyAllScripts(const std::string& iEvent) {
+	const auto notify = [&iEvent](const script::ScriptInstance* iInstance) -> void {
+		if (iInstance != nullptr && iInstance->isValid() && iInstance->hasFunction(iEvent))
+			std::ignore = iInstance->callFunction(iEvent);
+	};
+	notify(m_sceneScript.instance.get());
+	notify(m_hudScript.instance.get());
+	notifyModScripts(iEvent);
+	// Looked up again one by one: a script may take the component of another away.
+	std::vector<core::UUID> scripted;
+	for (const auto&& [entity, luaScript, id]: m_registry.view<component::LuaScript, component::ID>().each())
+		if (luaScript.instance)
+			scripted.push_back(id.id);
+	for (const auto uuid: scripted)
+		if (const Entity entity = findEntityByUUID(uuid); entity && entity.hasComponent<component::LuaScript>())
+			notify(entity.getComponent<component::LuaScript>().instance.get());
 }
 
 void Scene::startSpawnedEntity(const Entity& iEntity) {
@@ -1302,7 +1381,7 @@ auto Scene::rendering() const -> renderer::Renderer& {
 }
 
 auto Scene::getSound() const -> sound::SoundSystem* {
-	return mp_engineContext != nullptr ? &mp_engineContext->getSound() : nullptr;
+	return mp_engineContext != nullptr && !m_silent ? &mp_engineContext->getSound() : nullptr;
 }
 
 void Scene::remapEntityLinks(const std::vector<Entity>& iEntities,

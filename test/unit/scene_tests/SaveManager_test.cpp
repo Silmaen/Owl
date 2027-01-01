@@ -175,6 +175,18 @@ TEST(SaveManager, loadCorruptSaveFile) {
 	core::Log::invalidate();
 }
 
+TEST(SaveManager, aLoadedSceneKnowsItsLevel) {
+	core::Log::init(core::Log::Level::Off);
+	const TestSaveGuard guard;
+	auto scn = mkShared<Scene>();
+	scn->setLevelName("scenes/harbour.owl");
+	ASSERT_TRUE(SaveManager::save(4, scn, ""));
+	auto loaded = mkShared<Scene>();
+	ASSERT_TRUE(SaveManager::load(4, loaded).success);
+	EXPECT_EQ(loaded->getLevelName(), "harbour.owl");
+	core::Log::invalidate();
+}
+
 TEST(SaveManager, overwritingKeepsTheBackupLoadedWhenTheSlotIsCorrupt) {
 	core::Log::init(core::Log::Level::Off);
 	const TestSaveGuard guard;

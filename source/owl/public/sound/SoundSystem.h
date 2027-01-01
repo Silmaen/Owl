@@ -300,7 +300,7 @@ public:
 
 	/**
 	 * @brief
-	 *  Stop every sound.
+	 *  Stop every sound but the ones the mixer put aside (`Mixer::holdAll`).
 	 */
 	void stopAll();
 

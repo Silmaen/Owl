@@ -21,6 +21,10 @@
 #include <unordered_map>
 #include <vector>
 
+namespace owl::core::task {
+class Scheduler;
+}// namespace owl::core::task
+
 namespace owl::scene {
 /**
  * @brief
@@ -79,6 +83,63 @@ public:
 	 * @return True on success.
 	 */
 	[[nodiscard]] static auto save(uint32_t iSlot, const shared<Scene>& iScene, const std::string& iScenePath) -> bool;
+
+	/**
+	 * @brief
+	 *  State of the last write of a slot: `Idle` when none was requested, `Pending` while it waits for a worker.
+	 */
+	enum struct WriteState : uint8_t {
+		Idle,///< No asynchronous write of the slot was requested.
+		Pending,///< The snapshot waits for its worker, or is being written.
+		Written,///< The file is in place.
+		Failed,///< The file is not written: `getWriteError` gives the cause.
+	};
+
+	/**
+	 * @brief
+	 *  Save the current scene to a slot on a worker of the scheduler: the main thread takes the snapshot, the worker
+	 *  encodes the text, rotates the backup and writes the file.
+	 *
+	 * Writes of one slot run one after the other in the order they were requested. Without a scheduler the write is
+	 * done on the calling thread, as `save` does.
+	 * @param[in] iSlot Save slot number.
+	 * @param[in] iScene The scene to save; only read on the calling thread.
+	 * @param[in] iScenePath The current scene file path (for restore).
+	 * @param[in] ioScheduler The scheduler whose workers write the file, null to write on the calling thread.
+	 * @return True when the snapshot was taken (the write is queued or done); false when taking it failed.
+	 */
+	[[nodiscard]] static auto saveAsync(uint32_t iSlot, const shared<Scene>& iScene, const std::string& iScenePath,
+										core::task::Scheduler* ioScheduler) -> bool;
+
+	/**
+	 * @brief
+	 *  State of the last write of a slot, asynchronous or not.
+	 * @param[in] iSlot Save slot number.
+	 * @return The state.
+	 */
+	[[nodiscard]] static auto getWriteState(uint32_t iSlot) -> WriteState;
+
+	/**
+	 * @brief
+	 *  Cause of the last failed write of a slot.
+	 * @param[in] iSlot Save slot number.
+	 * @return The message, empty when the last write did not fail.
+	 */
+	[[nodiscard]] static auto getWriteError(uint32_t iSlot) -> std::string;
+
+	/**
+	 * @brief
+	 *  Wait until the writes requested for a slot are in place. The waiting thread writes them itself when no worker
+	 *  has started them yet.
+	 * @param[in] iSlot Save slot number.
+	 */
+	static void waitWrites(uint32_t iSlot);
+
+	/**
+	 * @brief
+	 *  Wait until every requested write is in place, for the end of the game or of the editor.
+	 */
+	static void waitAllWrites();
 
 	/**
 	 * @brief

@@ -104,10 +104,10 @@ inline auto contextOf(lua_State* iState) -> app::EngineContext* {
 	return boundScene != nullptr ? boundScene->getEngineContext() : nullptr;
 }
 
-// The sound of the bound scene's engine context, null without one.
+// The sound of the bound scene, null without an engine context or for a silent scene.
 inline auto soundOf(lua_State* iState) -> sound::SoundSystem* {
-	auto* context = contextOf(iState);
-	return context != nullptr ? &context->getSound() : nullptr;
+	const auto* boundScene = getBoundScene(iState);
+	return boundScene != nullptr ? boundScene->getSound() : nullptr;
 }
 
 // The renderer of the bound scene's engine context, null without one.

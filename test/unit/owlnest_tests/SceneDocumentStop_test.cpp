@@ -17,6 +17,7 @@
 #include <scene/SceneSerializer.h>
 
 #include <filesystem>
+#include <string>
 #include <tuple>
 
 using namespace owl;
@@ -70,4 +71,29 @@ TEST_F(SceneDocumentStop, StoppingInATeleportedLevelGivesBackTheRenderersOfTheEd
 	m_doc.onSceneStop();
 	EXPECT_TRUE(m_doc.consumeSceneSwapped());
 	EXPECT_EQ(m_doc.getActiveScene()->getEnabledRenderers().toYaml(), edited);
+}
+
+TEST_F(SceneDocumentStop, AKeptLevelComesBackInPlayAndEndsWithTheStop) {
+	m_doc.onScenePlay();
+	const auto played = m_doc.getActiveScene();
+	const auto goTo = [this](const std::string& iLevel, const bool iKeep) -> void {
+		auto& request = m_doc.getActiveScene()->teleportRequest;
+		request.pending = true;
+		request.levelName = iLevel;
+		request.keepCurrent = iKeep;
+		m_doc.handleTeleportRequest({64, 64});
+		mp_app->getTaskScheduler().waitEmptyQueue();
+		m_doc.handleTeleportRequest({64, 64});
+	};
+	goTo("scenes/world_map.owl", true);
+	ASSERT_NE(m_doc.getActiveScene(), played);
+	EXPECT_TRUE(played->isSuspended());
+	goTo("scenes/far_orbit.owl", false);
+	EXPECT_EQ(m_doc.getActiveScene(), played);
+	EXPECT_TRUE(played->isSuspended());
+	played->onResumeRuntime();
+
+	goTo("scenes/world_map.owl", true);
+	m_doc.onSceneStop();
+	EXPECT_EQ(played->status, scene::Scene::Status::Editing);
 }

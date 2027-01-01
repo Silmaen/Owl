@@ -29,6 +29,9 @@ namespace owl::scene {
  * running. A scene with an engine context loads through its `ScenePreload`: the entities are created in a frame of
  * the scheduler, the textures and the planet height maps built on the workers, and a level already preloaded is taken
  * as it is instead of being read again.
+ *
+ * A level the running scene keeps in memory (`Scene::getKeptScenes`) is not read: `poll` returns its suspended scene at
+ * once. The host gives the place to the level with `leave`, then starts it, or resumes it when it is suspended.
  */
 class OWL_API LevelLoader final {
 public:
@@ -45,6 +48,8 @@ public:
 		std::string targetName;
 		/// Velocity of the player on arrival, in the frame of the target.
 		math::vec2f velocity{0.f, 0.f};
+		/// Whether the request asked to keep the running scene in memory.
+		bool keepsCurrent = false;
 	};
 
 	LevelLoader(const LevelLoader&) = delete;
@@ -68,7 +73,8 @@ public:
 	 *  Start loading the level of the teleport request of a scene, and clear that request.
 	 *
 	 * A request that applies the mods mounts them first, so the level and its scripts come from them; with an empty
-	 * level name it reloads `iCurrentLevel`.
+	 * level name it reloads `iCurrentLevel`. It ends the kept scenes, whose scripts come from the previous mods, and
+	 * keeps none. A level kept by a scene that joined a network session since is ended and loaded anew.
 	 * @param[in,out] ioCurrent The running scene.
 	 * @param[in] iCurrentLevel The level the running scene was read from.
 	 * @return True when a load started; false without a pending request or while a load is in flight.
@@ -96,6 +102,15 @@ public:
 	 */
 	void cancel() noexcept;
 
+	/**
+	 * @brief
+	 *  Leave the running scene for the level of a result: it is suspended and kept when the request asked for it and
+	 *  nothing prevents it, else its runtime ends. The scenes it kept go to the new level.
+	 * @param[in] iCurrent The running scene.
+	 * @param[in] iResult The result of `poll`, with a level.
+	 */
+	static void leave(const shared<Scene>& iCurrent, const Result& iResult);
+
 private:
 	/// State shared with the worker.
 	struct State;
@@ -117,6 +132,14 @@ private:
 	 * @return The result once the preload is ready or failed, nullopt while it runs.
 	 */
 	auto pollPreload(const Scene& iCurrent) -> std::optional<Result>;
+
+	/**
+	 * @brief
+	 *  Take the level out of the kept scenes (main thread).
+	 * @param[in] iCurrent The running scene, whose game state and persistent entities the level takes.
+	 * @return The result, its scene suspended.
+	 */
+	auto takeKept(const Scene& iCurrent) -> Result;
 
 	/// The load in flight.
 	shared<State> mp_state;
