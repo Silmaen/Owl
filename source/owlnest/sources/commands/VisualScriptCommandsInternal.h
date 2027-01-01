@@ -9,6 +9,7 @@
 #pragma once
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "VisualScriptCommands.h"
 
 #include <script/visual/VisualScript.h>
@@ -36,14 +37,6 @@ struct Edit {
 // Edits the graph given; the editor of the document gives what the graph does not hold (text widths).
 using GraphEdit = auto (*)(vs::VisualScript&, const CommandArgs&, const VisualScriptEditor&)
 		-> expected<Edit, CommandFailure>;
-
-auto fail(CommandError iError, std::string iMessage) -> unexpected<CommandFailure>;
-
-auto unchanged() -> unexpected<CommandFailure>;
-
-auto parseId(std::string_view iText) -> std::optional<core::UUID>;
-
-auto idText(core::UUID iId) -> std::string;
 
 auto nodeArg(const vs::VisualScript& iScript, const CommandArgs& iArgs, const std::string& iName)
 		-> expected<core::UUID, CommandFailure>;

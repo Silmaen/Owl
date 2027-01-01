@@ -9,6 +9,7 @@
 #include "ExtensionCommands.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "core/Log.h"
 
 #include <app/Application.h>
@@ -40,10 +41,6 @@ using data::assets::pack::ExtensionManifest;
 using data::assets::pack::ExtensionPatch;
 using data::assets::pack::ExtensionVersion;
 using data::assets::pack::g_extensionManifestEntry;
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
 
 auto isPackFolder(const std::filesystem::path& iFolder) -> bool {
 	std::error_code error;

@@ -10,6 +10,7 @@
 
 #include "../EntitySnapshot.h"
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "ComponentCommands.h"
 #include "PrefabCommands.h"
 
@@ -22,15 +23,6 @@ namespace owl::nest::commands {
 
 /// A command factory result: the prepared undo command, or why it cannot be built.
 using Prepared = expected<PreparedCommand, CommandFailure>;
-
-/**
- * @brief
- *  Build a command failure.
- * @param[in] iError Failure reason.
- * @param[in] iMessage Explanation.
- * @return The failure, ready to be returned.
- */
-[[nodiscard]] auto fail(CommandError iError, std::string iMessage) -> unexpected<CommandFailure>;
 
 /**
  * @brief

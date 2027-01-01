@@ -300,12 +300,26 @@ public:
 		return true;
 	}
 
+	/**
+	 * @brief
+	 *  Record whether the window of the document has the keyboard focus on this frame.
+	 * @param[in] iFocused True when the window is focused on this frame.
+	 * @return True when the window has just taken the focus.
+	 */
+	[[nodiscard]] auto updateFocus(const bool iFocused) -> bool {
+		const bool gained = iFocused && !m_windowFocused;
+		m_windowFocused = iFocused;
+		return gained;
+	}
+
 	/// Frames a focus request lasts: a tab docked on its first frame can be left behind the previously selected one.
 	static constexpr uint8_t focusFrames = 3;
 
 private:
 	/// Stable identifier used by the UI (tab id, ImGui window suffix).
 	core::UUID m_id;
+	/// True when the window had the keyboard focus on the previous frame.
+	bool m_windowFocused = false;
 	/// True when the next render should pull keyboard / tab focus to this document's window.
 	uint8_t m_focusFrames = focusFrames;
 };

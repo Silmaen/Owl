@@ -9,6 +9,7 @@
 #include "DialogueCommands.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "DocumentCommands.h"
 
 #if OWL_WITH_GUI
@@ -42,29 +43,6 @@ using data::dialogue::DialogueNode;
 using data::dialogue::DialogueOption;
 using data::dialogue::DialogueRoute;
 using data::dialogue::NodeKind;
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
-
-auto unchanged() -> unexpected<CommandFailure> { return fail(CommandError::NotApplicable, "nothing changes"); }
-
-auto trimmed(std::string_view iText) -> std::string_view {
-	while (!iText.empty() && iText.front() == ' ') iText.remove_prefix(1);
-	while (!iText.empty() && iText.back() == ' ') iText.remove_suffix(1);
-	return iText;
-}
-
-auto parseId(const std::string_view iText) -> std::optional<core::UUID> {
-	const auto text = trimmed(iText);
-	uint64_t value = 0;
-	if (const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-		error != std::errc{} || end != text.data() + text.size())
-		return std::nullopt;
-	return core::UUID{value};
-}
-
-auto formatId(const core::UUID iId) -> std::string { return std::to_string(static_cast<uint64_t>(iId)); }
 
 // What a command does to the dialogue: the description of its undo entry, or why it cannot.
 struct Edit {
@@ -182,7 +160,7 @@ auto addNode(Dialogue& ioDialogue, const CommandArgs& iArgs) -> expected<Edit, C
 								 node.id))
 			return fail(CommandError::InvalidArgument, "the `from` node has no such output");
 	}
-	const auto id = formatId(node.id);
+	const auto id = idText(node.id);
 	ioDialogue.nodes.push_back(std::move(node));
 	return Edit{.description = std::format("Add {} node", data::dialogue::getNodeKindName(*kind)),
 				.merge = false,
@@ -237,7 +215,7 @@ auto duplicateNodes(Dialogue& ioDialogue, const CommandArgs& iArgs) -> expected<
 		added.push_back(std::move(copy));
 	}
 	std::string list;
-	for (const auto& node: added) list += (list.empty() ? "" : ",") + formatId(node.id);
+	for (const auto& node: added) list += (list.empty() ? "" : ",") + idText(node.id);
 	ioDialogue.nodes.insert(ioDialogue.nodes.end(), added.begin(), added.end());
 	ioDialogue.routes.insert(ioDialogue.routes.end(), routes.begin(), routes.end());
 	return Edit{.description = ids->size() > 1 ? "Duplicate nodes" : "Duplicate node",

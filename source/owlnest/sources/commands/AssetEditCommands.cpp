@@ -10,6 +10,7 @@
 
 #include "AppContext.h"
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "DocumentCommands.h"
 
 #include <scene/TilemapTerrain.h>
@@ -43,17 +44,11 @@ namespace {
 
 using data::fonts::CodePointRange;
 
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
-
 auto done(const std::filesystem::path& iPath, std::string iDescription) -> CommandResult {
 	CommandResult result{.entity = core::UUID{0}, .description = std::move(iDescription), .data = {}};
 	result.data.emplace("path", iPath.generic_string());
 	return result;
 }
-
-auto unchanged() -> unexpected<CommandFailure> { return fail(CommandError::NotApplicable, "nothing changes"); }
 
 auto pathSpec(const char* iExtension) -> ArgSpec {
 	return {.name = "path",

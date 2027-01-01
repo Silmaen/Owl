@@ -9,8 +9,8 @@
 #include "DataTableCommands.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "DocumentCommands.h"
-
 
 #include <cstdint>
 #include <filesystem>
@@ -32,18 +32,6 @@ namespace {
 using data::table::Column;
 using data::table::ColumnType;
 using data::table::DataTable;
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
-
-auto unchanged() -> unexpected<CommandFailure> { return fail(CommandError::NotApplicable, "nothing changes"); }
-
-auto trimmed(std::string_view iText) -> std::string_view {
-	while (!iText.empty() && iText.front() == ' ') iText.remove_prefix(1);
-	while (!iText.empty() && iText.back() == ' ') iText.remove_suffix(1);
-	return iText;
-}
 
 auto splitList(const std::string_view iText) -> std::vector<std::string> {
 	std::vector<std::string> items;

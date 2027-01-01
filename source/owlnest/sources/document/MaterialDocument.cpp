@@ -7,6 +7,7 @@
  */
 
 #include "MaterialDocument.h"
+#include "DocumentWindow.h"
 
 #include "../SnapshotCommand.h"
 
@@ -26,7 +27,6 @@
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
 #include <imgui.h>
-#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 OWL_DIAG_POP
 
@@ -349,36 +349,11 @@ auto MaterialDocument::isDragging() -> bool {
 }
 
 void MaterialDocument::onImGuiRender() {
-	const auto display =
-			(mp_editorLayer != nullptr) ? mp_editorLayer->getDocumentManager().displayTitleFor(this) : title();
-	const auto winTitle = documentWindowTitle(DocumentType::Material, display, static_cast<uint64_t>(id()));
-	ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse;
-	if (isDirty())
-		flags |= ImGuiWindowFlags_UnsavedDocument;
-	if (const auto dockspaceId = ImGui::GetID("OwlDockSpace");
-		const auto* centralNode = ImGui::DockBuilderGetCentralNode(dockspaceId))
-		ImGui::SetNextWindowDockID(centralNode->ID, ImGuiCond_FirstUseEver);
-	const bool wantFocus = consumeFocusRequest();
-	if (wantFocus)
-		ImGui::SetNextWindowFocus();
-	const bool open = ImGui::Begin(winTitle.c_str(), &m_pOpen, flags);
-	if (mp_editorLayer != nullptr)
-		mp_editorLayer->renderDocumentTabMenu(*this);
-	if (wantFocus) {
-		ImGui::SetWindowFocus();
-		if (mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
-	}
-	if (open) {
-		const bool windowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-		if (windowFocused && !m_wasFocused && mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
-		m_wasFocused = windowFocused;
-		if (windowFocused && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
-			std::ignore = save();
+	const auto win = beginDocumentWindow(*this, mp_editorLayer, m_pOpen);
+	if (win.visible) {
 		renderToolbar();
 		if (isGraph()) {
-			renderGraphView(windowFocused);
+			renderGraphView(win.focused);
 		} else {
 			const float listWidth = std::max(320.f, ImGui::GetContentRegionAvail().x * 0.42f);
 			ImGui::BeginChild("##materialParameters", ImVec2{listWidth, 0.f}, ImGuiChildFlags_Borders);

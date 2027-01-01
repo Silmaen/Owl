@@ -10,6 +10,7 @@
 
 #include "../EntitySnapshot.h"
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "ComponentCommands.h"
 #include "PrefabCommands.h"
 
@@ -28,10 +29,6 @@ namespace owl::nest::commands {
 namespace {
 
 using Prepared = expected<PreparedCommand, CommandFailure>;
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
 
 auto describe(const scene::nav::NavBuildError iError) -> const char* {
 	switch (iError) {

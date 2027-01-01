@@ -7,6 +7,7 @@
  */
 
 #include "CommandForm.h"
+#include "CommandText.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -19,10 +20,6 @@
 namespace owl::nest::commands {
 
 namespace {
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
 
 auto valueText(const ArgValue& iValue) -> std::string {
 	return std::visit(

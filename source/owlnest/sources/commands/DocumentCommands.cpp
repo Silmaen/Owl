@@ -9,6 +9,7 @@
 #include "DocumentCommands.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 
 #include <charconv>
 #include <cstdint>
@@ -51,16 +52,6 @@ auto DocumentHost::openPcgGraph([[maybe_unused]] const std::filesystem::path& iP
 	return nullptr;
 }
 
-namespace {
-
-auto trimmed(std::string_view iText) -> std::string_view {
-	while (!iText.empty() && iText.front() == ' ') iText.remove_prefix(1);
-	while (!iText.empty() && iText.back() == ' ') iText.remove_suffix(1);
-	return iText;
-}
-
-}// namespace
-
 auto parseIndices(const std::string_view iText) -> std::optional<std::vector<size_t>> {
 	std::vector<size_t> indices;
 	for (const auto part: iText | std::views::split(',')) {
@@ -83,10 +74,6 @@ auto formatIndices(const std::span<const size_t> iIndices) -> std::string {
 }
 
 namespace {
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
 
 auto getNumber(const CommandArgs& iArgs, const std::string& iName) -> std::optional<float> {
 	if (const auto value = iArgs.get<double>(iName); value)
@@ -137,8 +124,6 @@ auto localeRunner(LocaleEdit iEdit) -> CommandSpec::Runner {
 		return done(path, std::move(*description));
 	};
 }
-
-auto unchanged() -> unexpected<CommandFailure> { return fail(CommandError::NotApplicable, "nothing changes"); }
 
 auto takeIndices(const SoundCueEditor& iEditor, const CommandArgs& iArgs)
 		-> expected<std::vector<size_t>, CommandFailure> {

@@ -53,10 +53,6 @@ auto refuse(std::string iMessage) -> script::HostResult {
 	return {.ok = false, .error = std::move(iMessage), .fields = {}};
 }
 
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
-
 auto textOf(const Fields& iArgs, const std::string& iName, std::string iDefault) -> std::string {
 	const auto found = iArgs.find(iName);
 	if (found == iArgs.end())

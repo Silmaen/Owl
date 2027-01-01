@@ -455,8 +455,6 @@ private:
 	std::optional<sound::SoundCue> m_previewBefore;
 	/// Tracks the ImGui "Open" state of the tab.
 	bool m_pOpen{true};
-	/// Whether the tab was focused last frame.
-	bool m_wasFocused{false};
 };
 
 /**

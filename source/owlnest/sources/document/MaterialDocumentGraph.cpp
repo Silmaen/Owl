@@ -8,6 +8,7 @@
 
 #include "MaterialDocument.h"
 
+#include "../commands/CommandText.h"
 #include "EditorLayer.h"
 #include "NodeGraphDocument.h"
 #include "core/Log.h"
@@ -62,6 +63,7 @@ namespace owl::nest {
 
 namespace {
 
+using commands::idText;
 using renderer::MaterialGraph;
 using renderer::MaterialGraphNode;
 using renderer::MaterialParameterType;
@@ -190,8 +192,6 @@ auto scoped(commands::CommandArgs iArgs, const std::string& iScope) -> commands:
 		iArgs.set("function", iScope);
 	return iArgs;
 }
-
-auto idText(const core::UUID iId) -> std::string { return std::to_string(static_cast<uint64_t>(iId)); }
 
 // One entry of the palette.
 struct PaletteEntry {

@@ -24,10 +24,6 @@
 
 namespace owl::nest::commands {
 
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
-
 auto entityArg(const scene::Scene& iScene, const CommandArgs& iArgs, const std::string& iName)
 		-> expected<scene::Entity, CommandFailure> {
 	const auto& values = iArgs.getValues();

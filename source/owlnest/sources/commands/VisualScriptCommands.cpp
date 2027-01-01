@@ -10,6 +10,7 @@
 #include "VisualScriptCommandsInternal.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "DocumentCommands.h"
 
 #include <platform/AtomicFile.h>
@@ -36,24 +37,6 @@ namespace owl::nest::commands {
 VisualScriptEditor::~VisualScriptEditor() = default;
 
 namespace vsc {
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
-
-auto unchanged() -> unexpected<CommandFailure> { return fail(CommandError::NotApplicable, "nothing changes"); }
-
-auto parseId(std::string_view iText) -> std::optional<core::UUID> {
-	while (!iText.empty() && iText.front() == ' ') iText.remove_prefix(1);
-	while (!iText.empty() && iText.back() == ' ') iText.remove_suffix(1);
-	uint64_t value = 0;
-	if (const auto [end, error] = std::from_chars(iText.data(), iText.data() + iText.size(), value);
-		error != std::errc{} || end != iText.data() + iText.size() || iText.empty())
-		return std::nullopt;
-	return core::UUID{value};
-}
-
-auto idText(const core::UUID iId) -> std::string { return std::format("{}", static_cast<uint64_t>(iId)); }
 
 auto nodeArg(const vs::VisualScript& iScript, const CommandArgs& iArgs, const std::string& iName)
 		-> expected<core::UUID, CommandFailure> {
@@ -108,16 +91,12 @@ auto flag(const char* iName, const char* iDescription) -> ArgSpec {
 namespace {
 
 using vsc::Edit;
-using vsc::fail;
 using vsc::findPin;
 using vsc::flag;
 using vsc::GraphEdit;
-using vsc::idText;
 using vsc::nodeArg;
 using vsc::nodesArg;
-using vsc::parseId;
 using vsc::text;
-using vsc::unchanged;
 using vsc::vec2;
 namespace vs = script::visual;
 

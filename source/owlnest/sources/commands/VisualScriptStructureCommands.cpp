@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "CommandText.h"
 #include "VisualScriptCommandsInternal.h"
 
 #include "VisualScriptEdits.h"
@@ -29,12 +30,6 @@
 namespace owl::nest::commands::vsc {
 
 namespace {
-
-auto trimmed(std::string_view iText) -> std::string_view {
-	while (!iText.empty() && iText.front() == ' ') iText.remove_prefix(1);
-	while (!iText.empty() && iText.back() == ' ') iText.remove_suffix(1);
-	return iText;
-}
 
 // The items of a comma list, trimmed; an empty text is an empty list.
 auto listItems(const std::string& iText) -> std::vector<std::string> {

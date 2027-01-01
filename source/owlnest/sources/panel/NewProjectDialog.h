@@ -68,6 +68,13 @@ enum struct NewProjectIssue : uint8_t {
 
 /**
  * @brief
+ *  Draw the location row of a project dialogue: the parent folder field and its folder picker.
+ * @param[in,out] ioParentDirectory Folder that will hold the project folder, edited in place.
+ */
+void renderParentFolderField(std::string& ioParentDirectory);
+
+/**
+ * @brief
  *  Index reached by moving a selection in a grid read row by row.
  * @param[in] iCurrent Current index.
  * @param[in] iCount Number of items.

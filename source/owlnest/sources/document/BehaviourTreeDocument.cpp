@@ -7,8 +7,10 @@
  */
 
 #include "BehaviourTreeDocument.h"
+#include "DocumentWindow.h"
 
 #include "../SnapshotCommand.h"
+#include "../commands/CommandText.h"
 
 #include "EditorLayer.h"
 #include "SceneDocument.h"
@@ -59,6 +61,9 @@ OWL_DIAG_POP
 namespace owl::nest {
 
 namespace {
+
+using commands::idText;
+using commands::parseFloat;
 
 using scene::ai::NodeKind;
 using scene::ai::NodeStatus;
@@ -150,14 +155,6 @@ auto toLabel(const std::string& iName) -> std::string {
 		label.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(label.front())));
 	return label;
 }
-
-auto parseFloat(const std::string& iText) -> float {
-	float value = 0.f;
-	std::ignore = std::from_chars(iText.data(), iText.data() + iText.size(), value);
-	return value;
-}
-
-auto idText(const core::UUID iId) -> std::string { return std::format("{}", static_cast<uint64_t>(iId)); }
 
 auto idsText(const std::span<const core::UUID> iIds) -> std::string {
 	std::string text;
@@ -641,30 +638,8 @@ auto BehaviourTreeDocument::restoreRecoverySnapshot(const std::string& iSnapshot
 }
 
 void BehaviourTreeDocument::onImGuiRender() {
-	const auto winTitle = documentWindowTitle(DocumentType::NodeGraph, title(), static_cast<uint64_t>(id()));
-	ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar;
-	if (isDirty())
-		flags |= ImGuiWindowFlags_UnsavedDocument;
-	if (const auto dockspaceId = ImGui::GetID("OwlDockSpace");
-		const auto* centralNode = ImGui::DockBuilderGetCentralNode(dockspaceId))
-		ImGui::SetNextWindowDockID(centralNode->ID, ImGuiCond_FirstUseEver);
-	const bool wantFocus = consumeFocusRequest();
-	if (wantFocus)
-		ImGui::SetNextWindowFocus();
-	const bool open = ImGui::Begin(winTitle.c_str(), &m_pOpen, flags);
-	if (mp_editorLayer != nullptr)
-		mp_editorLayer->renderDocumentTabMenu(*this);
-	if (wantFocus) {
-		ImGui::SetWindowFocus();
-		if (mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
-	}
-	if (open) {
-		const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-		if (focused && mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
-		if (focused && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
-			std::ignore = save();
+	const auto win = beginDocumentWindow(*this, mp_editorLayer, m_pOpen, {.flags = ImGuiWindowFlags_NoScrollbar});
+	if (win.visible) {
 		m_watched = findWatched();
 		renderToolbar();
 		m_linkDeleted = false;
@@ -691,12 +666,13 @@ void BehaviourTreeDocument::onImGuiRender() {
 		}
 		const auto selection = m_canvas.selection();
 		const bool typing = ImGui::GetIO().WantTextInput;
-		if (focused && !m_linkDeleted && !selection.empty() && !typing && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+		if (win.focused && !m_linkDeleted && !selection.empty() && !typing &&
+			ImGui::IsKeyPressed(ImGuiKey_Delete, false))
 			deleteNodes(selection);
-		if (focused && !selection.empty() && !typing && ImGui::GetIO().KeyCtrl &&
+		if (win.focused && !selection.empty() && !typing && ImGui::GetIO().KeyCtrl &&
 			ImGui::IsKeyPressed(ImGuiKey_D, false))
 			duplicateNodes(selection);
-		if (focused && ImGui::IsKeyPressed(ImGuiKey_Home, false))
+		if (win.focused && ImGui::IsKeyPressed(ImGuiKey_Home, false))
 			m_canvas.requestFitToContent();
 		renderGraphMenu();
 	}

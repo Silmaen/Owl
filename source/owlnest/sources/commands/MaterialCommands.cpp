@@ -9,6 +9,7 @@
 #include "MaterialCommands.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "DocumentCommands.h"
 
 #include <data/assets/AssetSearchPaths.h>
@@ -54,15 +55,9 @@ constexpr std::array g_pinTypes{MaterialPinType::Float, MaterialPinType::Float2,
 constexpr std::array g_parameterTypes{MaterialParameterType::Float, MaterialParameterType::Vector,
 									  MaterialParameterType::Color, MaterialParameterType::Texture};
 
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
-
 auto invalid(std::string iMessage) -> unexpected<CommandFailure> {
 	return fail(CommandError::InvalidArgument, std::move(iMessage));
 }
-
-auto unchanged() -> unexpected<CommandFailure> { return fail(CommandError::NotApplicable, "nothing changes"); }
 
 auto trim(std::string_view iText) -> std::string_view {
 	while (!iText.empty() && std::isspace(static_cast<unsigned char>(iText.front())) != 0) iText.remove_prefix(1);
@@ -86,8 +81,6 @@ auto parseUuid(const std::string_view iText) -> std::optional<core::UUID> {
 		return std::nullopt;
 	return core::UUID{value};
 }
-
-auto formatUuid(const core::UUID iId) -> std::string { return std::to_string(static_cast<uint64_t>(iId)); }
 
 auto parseNodeList(const std::string_view iText) -> std::optional<std::vector<core::UUID>> {
 	std::vector<core::UUID> nodes;
@@ -343,7 +336,7 @@ auto addNode(const MaterialAsset& iAsset, const CommandArgs& iArgs) -> expected<
 	if (const auto setting = referenceSetting(typeId); !setting.empty() && iArgs.has("item"))
 		node.values[std::string{setting}] = iArgs.getText("item");
 	edit.description = std::format("Add {}", type->title);
-	edit.data["node"] = formatUuid(node.id);
+	edit.data["node"] = idText(node.id);
 	scope->nodes->push_back(std::move(node));
 	return edit;
 }
@@ -912,7 +905,7 @@ auto formatMaterialNodes(const std::span<const core::UUID> iNodes) -> std::strin
 	for (const auto node: iNodes) {
 		if (!result.empty())
 			result += ' ';
-		result += formatUuid(node);
+		result += idText(node);
 	}
 	return result;
 }

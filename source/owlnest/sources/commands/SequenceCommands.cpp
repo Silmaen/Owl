@@ -9,6 +9,7 @@
 #include "SequenceCommands.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "DocumentCommands.h"
 
 #include <math/trigonometry.h>
@@ -38,12 +39,6 @@ using data::sequence::CameraTrack;
 using data::sequence::EventKey;
 using data::sequence::EventTrack;
 using data::sequence::Sequence;
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
-
-auto unchanged() -> unexpected<CommandFailure> { return fail(CommandError::NotApplicable, "nothing changes"); }
 
 // What a command does to the sequence: the description of its undo entry, or why it cannot.
 struct Edit {

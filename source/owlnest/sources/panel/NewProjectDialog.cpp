@@ -331,21 +331,25 @@ void NewProjectDialog::renderDetails(const ProjectTemplate& iTemplate, const flo
 	}
 }
 
+void renderParentFolderField(std::string& ioParentDirectory) {
+	gui::widgets::propertyLabel("Location", "Folder that will hold the project folder.");
+	const float buttonWidth = ImGui::GetFrameHeight();
+	ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - buttonWidth - ImGui::GetStyle().ItemSpacing.x);
+	ImGui::InputTextWithHint("##location", "Parent folder", &ioParentDirectory);
+	ImGui::SameLine();
+	if (gui::widgets::iconButton("browse", {.glyph = gui::icon::folderOpen, .tooltip = "Pick the folder"})) {
+		if (const auto picked = platform::FileDialog::pickFolder(); !picked.empty())
+			ioParentDirectory = picked.string();
+	}
+	std::ignore = gui::widgets::propertyReset(false);
+}
+
 void NewProjectDialog::renderProjectFields() {
 	if (!gui::widgets::sectionHeader("Project", gui::icon::folder, false).open)
 		return;
 	if (gui::widgets::beginProperties("##newProject")) {
 		std::ignore = gui::widgets::propertyText("Name", m_name, g_defaultName, "Name of the game, also its folder.");
-		gui::widgets::propertyLabel("Location", "Folder that will hold the project folder.");
-		const float buttonWidth = ImGui::GetFrameHeight();
-		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - buttonWidth - ImGui::GetStyle().ItemSpacing.x);
-		ImGui::InputTextWithHint("##location", "Parent folder", &m_parentDirectory);
-		ImGui::SameLine();
-		if (gui::widgets::iconButton("browse", {.glyph = gui::icon::folderOpen, .tooltip = "Pick the folder"})) {
-			if (const auto picked = platform::FileDialog::pickFolder(); !picked.empty())
-				m_parentDirectory = picked.string();
-		}
-		std::ignore = gui::widgets::propertyReset(false);
+		renderParentFolderField(m_parentDirectory);
 		gui::widgets::endProperties();
 	}
 	if (const auto issue = getIssue(); issue != NewProjectIssue::None) {

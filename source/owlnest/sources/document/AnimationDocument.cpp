@@ -7,6 +7,7 @@
  */
 
 #include "AnimationDocument.h"
+#include "DocumentWindow.h"
 
 #include "AppContext.h"
 #include "EditorLayer.h"
@@ -26,7 +27,6 @@
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
 #include <imgui.h>
-#include <imgui_internal.h>
 OWL_DIAG_POP
 
 #include <algorithm>
@@ -85,32 +85,11 @@ void AnimationDocument::onEvent([[maybe_unused]] event::Event& ioEvent) {
 }
 
 void AnimationDocument::onImGuiRender() {
-	const auto winTitle = documentWindowTitle(DocumentType::Animation, title(), static_cast<uint64_t>(id()));
-
-	ImGuiWindowFlags flags =
-			ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-	if (isDirty())
-		flags |= ImGuiWindowFlags_UnsavedDocument;
-
-	if (const auto dockspaceId = ImGui::GetID("OwlDockSpace");
-		const auto* centralNode = ImGui::DockBuilderGetCentralNode(dockspaceId))
-		ImGui::SetNextWindowDockID(centralNode->ID, ImGuiCond_FirstUseEver);
-
-	const bool wantFocus = consumeFocusRequest();
-	if (wantFocus)
-		ImGui::SetNextWindowFocus();
-	const bool open = ImGui::Begin(winTitle.c_str(), &m_pOpen, flags);
-	if (mp_editorLayer != nullptr)
-		mp_editorLayer->renderDocumentTabMenu(*this);
-	if (wantFocus)
-		ImGui::SetWindowFocus();
-	if (open) {
+	const auto win = beginDocumentWindow(*this, mp_editorLayer, m_pOpen,
+										 {.flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse});
+	if (win.visible) {
 		if (m_currentFrame < m_clip.firstFrame || m_currentFrame > m_clip.lastFrame)
 			m_currentFrame = m_clip.firstFrame;
-
-		const bool windowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-		if (windowFocused && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
-			std::ignore = save();
 
 		const auto avail = ImGui::GetContentRegionAvail();
 		// The timeline section: its header, the sequencer and the section frame, kept whole below the panels.

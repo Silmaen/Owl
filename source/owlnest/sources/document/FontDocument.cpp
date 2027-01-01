@@ -7,6 +7,7 @@
  */
 
 #include "FontDocument.h"
+#include "DocumentWindow.h"
 
 #include "../SnapshotCommand.h"
 
@@ -34,7 +35,6 @@
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wreserved-identifier")
 #include <imgui.h>
-#include <imgui_internal.h>
 OWL_DIAG_POP
 
 #include <algorithm>
@@ -79,7 +79,6 @@ constexpr float g_sampleMargin = 0.18f;
 constexpr float g_sampleGap = 8.f;
 // Left margin of the sample lines, in pixels.
 constexpr float g_sampleLeft = 12.f;
-
 
 auto presetName(const CodePointRange& iRange) -> std::string_view {
 	const auto* const found = std::ranges::find_if(
@@ -214,7 +213,6 @@ void FontDocument::applyEdit(const std::string& iDescription, const FontSettings
 	m_undoManager.push(mkUniq<SnapshotCommand<FontSettings>>(m_settings, iSettings, iDescription, iMergeable));
 	m_settings = iSettings;
 }
-
 
 auto FontDocument::runCommand(const std::string_view iName, commands::CommandArgs iArgs) -> bool {
 	if (mp_editorLayer == nullptr) {
@@ -403,33 +401,8 @@ void FontDocument::drawAtlasTab(const shared<data::fonts::Font>& iFont) {
 }
 
 void FontDocument::onImGuiRender() {
-	const auto display =
-			(mp_editorLayer != nullptr) ? mp_editorLayer->getDocumentManager().displayTitleFor(this) : title();
-	const auto winTitle = documentWindowTitle(DocumentType::Font, display, static_cast<uint64_t>(id()));
-	ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse;
-	if (isDirty())
-		flags |= ImGuiWindowFlags_UnsavedDocument;
-	if (const auto dockspaceId = ImGui::GetID("OwlDockSpace");
-		const auto* centralNode = ImGui::DockBuilderGetCentralNode(dockspaceId))
-		ImGui::SetNextWindowDockID(centralNode->ID, ImGuiCond_FirstUseEver);
-	const bool wantFocus = consumeFocusRequest();
-	if (wantFocus)
-		ImGui::SetNextWindowFocus();
-	const bool open = ImGui::Begin(winTitle.c_str(), &m_pOpen, flags);
-	if (mp_editorLayer != nullptr)
-		mp_editorLayer->renderDocumentTabMenu(*this);
-	if (wantFocus) {
-		ImGui::SetWindowFocus();
-		if (mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
-	}
-	if (open) {
-		const bool windowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-		if (windowFocused && !m_wasFocused && mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
-		m_wasFocused = windowFocused;
-		if (windowFocused && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
-			std::ignore = save();
+	const auto win = beginDocumentWindow(*this, mp_editorLayer, m_pOpen);
+	if (win.visible) {
 		if (const auto font = viewedFont(); font == nullptr || !font->getAtlasTexture()) {
 			std::ignore = gui::widgets::emptyState(gui::icon::type, "Font not loaded",
 												   "The file could not be read as a font.");

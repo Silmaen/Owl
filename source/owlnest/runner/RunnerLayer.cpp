@@ -102,6 +102,20 @@ void updateCursorCapture(window::CursorCapture& ioCapture, const bool iAllowed, 
 	if (next != current)
 		window.setCursorMode(next);
 }
+
+// Hands the simulation, script, network, HUD and extension settings of the config to the engine.
+void applyGameConfig(const RunnerConfig& iConfig) {
+	auto& app = app::Application::get();
+	app.getEngineContext().setSimulationSettings(iConfig.simulation);
+	script::ScriptEngine::setGcSettings(iConfig.scriptGc);
+	app.getEngineContext().setNetworkRules(iConfig.network);
+	app.getEngineContext().setNetworkGame(iConfig.gameName, network::getVersionNumber(iConfig.version));
+	app.getEngineContext().setDefaultHud(iConfig.defaultHud);
+	app.getEngineContext().setDefaultHudTheme(iConfig.defaultHudTheme);
+	app.getEngineContext().setModScreen(iConfig.modScreen);
+	app.getExtensions().setRefusedPermissions(iConfig.refusedModPermissions);
+	app.getExtensions().setNativePluginsAllowed(iConfig.allowNativePlugins);
+}
 }// namespace
 
 void RunnerConfig::loadYaml(const std::filesystem::path& iPath) {
@@ -284,17 +298,8 @@ void RunnerLayer::onAttach() {
 		}
 		m_config.loadYaml(config);
 	}
-	app::Application::get().getEngineContext().setSimulationSettings(m_config.simulation);
-	script::ScriptEngine::setGcSettings(m_config.scriptGc);
+	applyGameConfig(m_config);
 	app::Application::get().getEngineContext().setAutosaveSettings(m_config.autosave);
-	app::Application::get().getEngineContext().setNetworkRules(m_config.network);
-	app::Application::get().getEngineContext().setNetworkGame(m_config.gameName,
-															  network::getVersionNumber(m_config.version));
-	app::Application::get().getEngineContext().setDefaultHud(m_config.defaultHud);
-	app::Application::get().getEngineContext().setDefaultHudTheme(m_config.defaultHudTheme);
-	app::Application::get().getEngineContext().setModScreen(m_config.modScreen);
-	app::Application::get().getExtensions().setRefusedPermissions(m_config.refusedModPermissions);
-	app::Application::get().getExtensions().setNativePluginsAllowed(m_config.allowNativePlugins);
 
 	// Initialize settings system.
 	if (!m_config.gameName.empty()) {
@@ -589,16 +594,7 @@ auto RunnerLayer::attachSourceScene(const std::filesystem::path& iProject, const
 			std::ignore = app::Application::get().getEngineContext().loadLocalisation(iProject);
 	}
 	app::Application::get().getEngineContext().getSettings().setGameName(m_config.gameName);
-	app::Application::get().getEngineContext().setSimulationSettings(m_config.simulation);
-	script::ScriptEngine::setGcSettings(m_config.scriptGc);
-	app::Application::get().getEngineContext().setNetworkRules(m_config.network);
-	app::Application::get().getEngineContext().setNetworkGame(m_config.gameName,
-															  network::getVersionNumber(m_config.version));
-	app::Application::get().getEngineContext().setDefaultHud(m_config.defaultHud);
-	app::Application::get().getEngineContext().setDefaultHudTheme(m_config.defaultHudTheme);
-	app::Application::get().getEngineContext().setModScreen(m_config.modScreen);
-	app::Application::get().getExtensions().setRefusedPermissions(m_config.refusedModPermissions);
-	app::Application::get().getExtensions().setNativePluginsAllowed(m_config.allowNativePlugins);
+	applyGameConfig(m_config);
 	std::ignore = app.syncPlugins();
 	m_viewportSize = app.getWindow().getSize();
 	m_activeScene = mkShared<scene::Scene>();

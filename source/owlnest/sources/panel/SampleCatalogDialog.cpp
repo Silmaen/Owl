@@ -22,7 +22,6 @@
 #include <gui/widgets/PropertyGrid.h>
 #include <gui/widgets/SectionHeader.h>
 #include <imgui.h>
-#include <imgui_stdlib.h>
 #include <platform/FileDialog.h>
 
 #include <algorithm>
@@ -294,16 +293,7 @@ void SampleCatalogDialog::renderSources() {
 	if (gui::widgets::beginProperties("##sampleSources")) {
 		std::ignore = gui::widgets::propertyText("Name", m_projectName, sample.id.c_str(),
 												 "Name of the project folder the sources are unpacked into.");
-		gui::widgets::propertyLabel("Location", "Folder that will hold the project folder.");
-		const float buttonWidth = ImGui::GetFrameHeight();
-		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - buttonWidth - ImGui::GetStyle().ItemSpacing.x);
-		ImGui::InputTextWithHint("##location", "Parent folder", &m_parentDirectory);
-		ImGui::SameLine();
-		if (gui::widgets::iconButton("browse", {.glyph = gui::icon::folderOpen, .tooltip = "Pick the folder"})) {
-			if (const auto picked = platform::FileDialog::pickFolder(); !picked.empty())
-				m_parentDirectory = picked.string();
-		}
-		std::ignore = gui::widgets::propertyReset(false);
+		renderParentFolderField(m_parentDirectory);
 		gui::widgets::propertyLabel("Archive");
 		ImGui::Text("%.1f MB", megabytes(sample.source->size));
 		std::ignore = gui::widgets::propertyReset(false);

@@ -466,8 +466,6 @@ private:
 	EditorLayer* mp_editorLayer{nullptr};
 	/// ImGui open state of the tab.
 	bool m_pOpen{true};
-	/// Whether the window was focused last frame.
-	bool m_wasFocused{false};
 	/// Placeholder: `Document::undoManager()` returns a `SceneUndoManager&`.
 	SceneUndoManager m_emptySceneUndo;
 };

@@ -9,6 +9,7 @@
 #include "PcgGraphCommands.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "DocumentCommands.h"
 
 #include <algorithm>
@@ -60,22 +61,6 @@ struct Edit {
 };
 
 using GraphEdit = auto (*)(pcg::Graph&, const CommandArgs&) -> expected<Edit, CommandFailure>;
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
-
-auto parseId(std::string_view iText) -> std::optional<core::UUID> {
-	while (!iText.empty() && iText.front() == ' ') iText.remove_prefix(1);
-	while (!iText.empty() && iText.back() == ' ') iText.remove_suffix(1);
-	uint64_t value = 0;
-	if (const auto [end, error] = std::from_chars(iText.data(), iText.data() + iText.size(), value);
-		iText.empty() || error != std::errc{} || end != iText.data() + iText.size())
-		return std::nullopt;
-	return core::UUID{value};
-}
-
-auto idText(const core::UUID iId) -> std::string { return std::format("{}", static_cast<uint64_t>(iId)); }
 
 auto nodeArg(const pcg::Graph& iGraph, const CommandArgs& iArgs, const std::string& iName)
 		-> expected<core::UUID, CommandFailure> {

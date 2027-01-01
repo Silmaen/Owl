@@ -7,6 +7,7 @@
  */
 
 #include "TilemapDocument.h"
+#include "DocumentWindow.h"
 
 #include "EditorLayer.h"
 
@@ -148,37 +149,8 @@ auto TilemapDocument::loadFromFile(const std::filesystem::path& iPath) -> bool {
 }
 
 void TilemapDocument::onImGuiRender() {
-	const auto display =
-			(mp_editorLayer != nullptr) ? mp_editorLayer->getDocumentManager().displayTitleFor(this) : title();
-	const auto winTitle = documentWindowTitle(DocumentType::Tilemap, display, static_cast<uint64_t>(id()));
-
-	ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse;
-	if (isDirty())
-		flags |= ImGuiWindowFlags_UnsavedDocument;
-
-	if (const auto dockspaceId = ImGui::GetID("OwlDockSpace");
-		const auto* centralNode = ImGui::DockBuilderGetCentralNode(dockspaceId))
-		ImGui::SetNextWindowDockID(centralNode->ID, ImGuiCond_FirstUseEver);
-
-	const bool wantFocus = consumeFocusRequest();
-	if (wantFocus)
-		ImGui::SetNextWindowFocus();
-	const bool open = ImGui::Begin(winTitle.c_str(), &m_pOpen, flags);
-	if (mp_editorLayer != nullptr)
-		mp_editorLayer->renderDocumentTabMenu(*this);
-	if (wantFocus) {
-		ImGui::SetWindowFocus();
-		if (mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
-	}
-	if (open) {
-		const bool windowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-		if (windowFocused && !m_wasFocused && mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
-		m_wasFocused = windowFocused;
-		if (windowFocused && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
-			std::ignore = save();
-
+	const auto win = beginDocumentWindow(*this, mp_editorLayer, m_pOpen);
+	if (win.visible) {
 		renderCanvas();
 	}
 	ImGui::End();

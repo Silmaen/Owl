@@ -9,6 +9,7 @@
 #include "BuiltinCommands.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 
 #include <input/ActionMap.h>
 
@@ -21,10 +22,6 @@
 namespace owl::nest::commands {
 
 namespace {
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
 
 // The action map of a file; an absent file is an empty map.
 auto readMap(const std::filesystem::path& iPath) -> expected<input::ActionMap, CommandFailure> {

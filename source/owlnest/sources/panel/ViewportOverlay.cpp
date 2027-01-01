@@ -143,9 +143,21 @@ void drawTriggerIcons(const shared<scene::Scene>& iScene) {
 	}
 }
 
+// Line from the selected element to its destination, with a ring on the destination.
+void drawDestinationGuide(const math::vec3& iOrigin, const math::vec3& iDest, const scene::Entity& iSelected) {
+	constexpr math::vec4 kDestinationLine{0.95f, 0.85f, 0.25f, 1.f};
+	const auto entityId = static_cast<int>(static_cast<uint32_t>(iSelected));
+	appRenderer().get2D().drawLine(
+			{.point1 = iOrigin, .point2 = iDest, .color = kDestinationLine, .entityId = entityId});
+	math::Transform circleTr;
+	circleTr.translation() = iDest;
+	circleTr.scale() = math::vec3{0.2f, 0.2f, 1.f};
+	appRenderer().get2D().drawCircle(
+			{.transform = circleTr, .color = kDestinationLine, .thickness = 0.5f, .fade = 0.01f, .entityId = entityId});
+}
+
 void drawPushWallOverlay(const shared<scene::Scene>& iScene, const scene::Entity& iSelected) {
 	constexpr math::vec4 kPushwallOutline{0.25f, 0.85f, 0.35f, 1.f};
-	constexpr math::vec4 kDestinationLine{0.95f, 0.85f, 0.25f, 1.f};
 	// 1. Green outline around every pushwall.
 	for (const auto view = iScene->view<scene::component::RaycastPushWall, scene::component::Transform>();
 		 const auto entity: view) {
@@ -163,23 +175,11 @@ void drawPushWallOverlay(const shared<scene::Scene>& iScene, const scene::Entity
 		const math::vec3 origin{wt.translation().x(), wt.translation().y(), wt.translation().z() + 0.03f};
 		const math::vec3 dest{origin.x() + push.slideDirection.x() * push.slideDistance,
 							  origin.y() + push.slideDirection.y() * push.slideDistance, origin.z()};
-		appRenderer().get2D().drawLine({.point1 = origin,
-										.point2 = dest,
-										.color = kDestinationLine,
-										.entityId = static_cast<int>(static_cast<uint32_t>(iSelected))});
-		math::Transform circleTr;
-		circleTr.translation() = dest;
-		circleTr.scale() = math::vec3{0.2f, 0.2f, 1.f};
-		appRenderer().get2D().drawCircle({.transform = circleTr,
-										  .color = kDestinationLine,
-										  .thickness = 0.5f,
-										  .fade = 0.01f,
-										  .entityId = static_cast<int>(static_cast<uint32_t>(iSelected))});
+		drawDestinationGuide(origin, dest, iSelected);
 	}
 }
 
 void drawDoorOverlay(const shared<scene::Scene>& iScene, const scene::Entity& iSelected) {
-	constexpr math::vec4 kDestinationLine{0.95f, 0.85f, 0.25f, 1.f};
 	if (iSelected && iSelected.hasComponent<scene::component::RaycastDoor>()) {
 		const auto& door = iSelected.getComponent<scene::component::RaycastDoor>();
 		using OD = scene::component::RaycastDoor::OpeningDirection;
@@ -202,18 +202,7 @@ void drawDoorOverlay(const shared<scene::Scene>& iScene, const scene::Entity& iS
 		const math::Transform wt = iScene->getWorldTransform(iSelected);
 		const math::vec3 origin{wt.translation().x(), wt.translation().y(), wt.translation().z() + 0.03f};
 		const math::vec3 dest{origin.x() + dx, origin.y() + dy, origin.z()};
-		appRenderer().get2D().drawLine({.point1 = origin,
-										.point2 = dest,
-										.color = kDestinationLine,
-										.entityId = static_cast<int>(static_cast<uint32_t>(iSelected))});
-		math::Transform circleTr;
-		circleTr.translation() = dest;
-		circleTr.scale() = math::vec3{0.2f, 0.2f, 1.f};
-		appRenderer().get2D().drawCircle({.transform = circleTr,
-										  .color = kDestinationLine,
-										  .thickness = 0.5f,
-										  .fade = 0.01f,
-										  .entityId = static_cast<int>(static_cast<uint32_t>(iSelected))});
+		drawDestinationGuide(origin, dest, iSelected);
 	}
 }
 

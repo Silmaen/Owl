@@ -7,9 +7,11 @@
  */
 
 #include "PcgGraphDocument.h"
+#include "DocumentWindow.h"
 
 #include "../SnapshotCommand.h"
 #include "../commands/CommandRegistry.h"
+#include "../commands/CommandText.h"
 #include "../commands/DocumentCommands.h"
 
 #include "AppContext.h"
@@ -57,6 +59,9 @@ namespace owl::nest {
 
 namespace {
 
+using commands::idText;
+using commands::parseFloat;
+
 OWL_DIAG_PUSH
 OWL_DIAG_DISABLE_CLANG("-Wweak-vtables")
 // The documents a command of a graph without an editor reaches: that graph alone.
@@ -86,8 +91,6 @@ private:
 	commands::PcgGraphEditor& m_graph;
 };
 OWL_DIAG_POP
-
-auto idText(const core::UUID iId) -> std::string { return std::format("{}", static_cast<uint64_t>(iId)); }
 
 constexpr uint32_t g_fitFrames = 3;
 // Drag-and-drop payload of a node type dragged from the library onto the canvas.
@@ -141,12 +144,6 @@ auto toLabel(const std::string& iName) -> std::string {
 	if (!label.empty())
 		label.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(label.front())));
 	return label;
-}
-
-auto parseFloat(const std::string& iText) -> float {
-	float value = 0.f;
-	std::ignore = std::from_chars(iText.data(), iText.data() + iText.size(), value);
-	return value;
 }
 
 }// namespace
@@ -511,30 +508,8 @@ auto PcgGraphDocument::restoreRecoverySnapshot(const std::string& iSnapshot) -> 
 }
 
 void PcgGraphDocument::onImGuiRender() {
-	const auto winTitle = documentWindowTitle(DocumentType::NodeGraph, title(), static_cast<uint64_t>(id()));
-	ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar;
-	if (isDirty())
-		flags |= ImGuiWindowFlags_UnsavedDocument;
-	if (const auto dockspaceId = ImGui::GetID("OwlDockSpace");
-		const auto* centralNode = ImGui::DockBuilderGetCentralNode(dockspaceId))
-		ImGui::SetNextWindowDockID(centralNode->ID, ImGuiCond_FirstUseEver);
-	const bool wantFocus = consumeFocusRequest();
-	if (wantFocus)
-		ImGui::SetNextWindowFocus();
-	const bool open = ImGui::Begin(winTitle.c_str(), &m_pOpen, flags);
-	if (mp_editorLayer != nullptr)
-		mp_editorLayer->renderDocumentTabMenu(*this);
-	if (wantFocus) {
-		ImGui::SetWindowFocus();
-		if (mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
-	}
-	if (open) {
-		const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-		if (focused && mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
-		if (focused && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
-			std::ignore = save();
+	const auto win = beginDocumentWindow(*this, mp_editorLayer, m_pOpen, {.flags = ImGuiWindowFlags_NoScrollbar});
+	if (win.visible) {
 		renderToolbar();
 		if (m_viewMode == PcgViewMode::Output) {
 			renderPreview(true);
@@ -568,11 +543,11 @@ void PcgGraphDocument::onImGuiRender() {
 			m_moving = false;
 			sendLayout();
 		}
-		if (const auto selection = m_canvas.selection(); focused && !m_linkDeleted && !selection.empty() &&
+		if (const auto selection = m_canvas.selection(); win.focused && !m_linkDeleted && !selection.empty() &&
 														 !ImGui::GetIO().WantTextInput &&
 														 ImGui::IsKeyPressed(ImGuiKey_Delete, false))
 			deleteNodes(selection);
-		if (focused && ImGui::IsKeyPressed(ImGuiKey_Home, false))
+		if (win.focused && ImGui::IsKeyPressed(ImGuiKey_Home, false))
 			m_canvas.requestFitToContent();
 		renderGraphMenu();
 		if (m_viewMode == PcgViewMode::Split) {

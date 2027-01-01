@@ -366,8 +366,6 @@ auto assetDirectoryOf(const std::filesystem::path& iFile) -> std::filesystem::pa
 	return directories.front().assetsPath;
 }
 
-auto idText(const core::UUID iId) -> std::string { return std::format("{}", static_cast<uint64_t>(iId)); }
-
 auto idList(const std::span<const core::UUID> iIds) -> std::string {
 	std::string text;
 	for (const auto id: iIds) text += (text.empty() ? "" : ",") + idText(id);

@@ -7,6 +7,7 @@
  */
 
 #include "DialogueDocument.h"
+#include "DocumentWindow.h"
 
 #include "../SnapshotCommand.h"
 
@@ -514,31 +515,9 @@ void DialogueDocument::choosePreview(const size_t iOffered) {
 void DialogueDocument::onImGuiRender() {
 	if (m_rebuild)
 		rebuildCanvas();
-	const auto winTitle = documentWindowTitle(DocumentType::Dialogue, title(), static_cast<uint64_t>(id()));
-	ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar;
-	if (isDirty())
-		flags |= ImGuiWindowFlags_UnsavedDocument;
-	if (const auto dockspaceId = ImGui::GetID("OwlDockSpace");
-		const auto* centralNode = ImGui::DockBuilderGetCentralNode(dockspaceId))
-		ImGui::SetNextWindowDockID(centralNode->ID, ImGuiCond_FirstUseEver);
-	const bool wantFocus = consumeFocusRequest();
-	if (wantFocus)
-		ImGui::SetNextWindowFocus();
-	const bool open = ImGui::Begin(winTitle.c_str(), &m_pOpen, flags);
-	if (mp_editorLayer != nullptr)
-		mp_editorLayer->renderDocumentTabMenu(*this);
-	if (wantFocus) {
-		ImGui::SetWindowFocus();
-		if (mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
-	}
-	if (open) {
-		const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-		if (focused && mp_editorLayer != nullptr)
-			mp_editorLayer->getDocumentManager().setActive(this);
+	const auto win = beginDocumentWindow(*this, mp_editorLayer, m_pOpen, {.flags = ImGuiWindowFlags_NoScrollbar});
+	if (win.visible) {
 		const auto& io = ImGui::GetIO();
-		if (focused && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
-			std::ignore = save();
 		renderToolbar();
 		if (m_previewShown) {
 			const float width = std::max(ImGui::GetContentRegionAvail().x * 0.65f, 200.f);
@@ -556,7 +535,7 @@ void DialogueDocument::onImGuiRender() {
 			m_moving = false;
 			commitMoves();
 		}
-		if (focused && !m_linkEdited && !io.WantTextInput) {
+		if (win.focused && !m_linkEdited && !io.WantTextInput) {
 			if (ImGui::IsKeyPressed(ImGuiKey_Delete, false))
 				deleteSelection();
 			if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false))

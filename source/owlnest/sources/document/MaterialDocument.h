@@ -658,8 +658,6 @@ private:
 	int m_lastEditFrame{-2};
 	/// Tracks the ImGui "Open" state of the tab.
 	bool m_pOpen{true};
-	/// Whether the tab was focused last frame.
-	bool m_wasFocused{false};
 	/// Graph compiled as it is.
 	renderer::MaterialProgram m_program;
 	/// Shared copy of the graph drawn by the previews, null without a graph.

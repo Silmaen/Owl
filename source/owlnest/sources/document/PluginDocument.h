@@ -178,8 +178,6 @@ private:
 	EditorLayer* mp_editorLayer = nullptr;
 	/// Whether the tab is open.
 	bool m_open = true;
-	/// Whether the window had the focus on the previous frame.
-	bool m_wasFocused = false;
 };
 
 }// namespace owl::nest

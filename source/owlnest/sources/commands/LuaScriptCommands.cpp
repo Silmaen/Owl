@@ -9,6 +9,7 @@
 #include "BuiltinCommands.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 
 #include <platform/AtomicFile.h>
 #include <platform/FileUtils.h>
@@ -27,10 +28,6 @@ namespace {
 
 constexpr auto g_newScript = "-- Called once when the entity starts.\nfunction on_create()\nend\n\n"
 							 "-- Called every frame with the elapsed seconds.\nfunction on_update(dt)\nend\n";
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
 
 auto isLuaPath(const std::filesystem::path& iPath) -> bool { return iPath.extension() == ".lua"; }
 

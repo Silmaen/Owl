@@ -10,6 +10,7 @@
 
 #include "../EntitySnapshot.h"
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "ComponentCommands.h"
 #include "PrefabCommands.h"
 
@@ -73,10 +74,6 @@ namespace {
 
 using Prepared = expected<PreparedCommand, CommandFailure>;
 using WalkArea = scene::component::WalkArea;
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
 
 auto areaEntity(const scene::Scene& iScene, const CommandArgs& iArgs) -> expected<scene::Entity, CommandFailure> {
 	const auto& values = iArgs.getValues();

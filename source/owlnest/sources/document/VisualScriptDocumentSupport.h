@@ -10,6 +10,7 @@
 
 #include "VisualScriptCanvas.h"
 
+#include "../commands/CommandText.h"
 #include "../commands/VisualScriptEdits.h"
 
 #include <script/ScriptTypeChecker.h>
@@ -100,7 +101,7 @@ auto parseBound(const std::string& iText) -> std::optional<float>;
 auto assetDirectoryOf(const std::filesystem::path& iFile) -> std::filesystem::path;
 
 // A node or group identifier as the `vs.*` commands take it, and a list of them separated by commas.
-auto idText(core::UUID iId) -> std::string;
+using commands::idText;
 
 auto idList(std::span<const core::UUID> iIds) -> std::string;
 

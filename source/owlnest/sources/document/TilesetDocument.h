@@ -515,8 +515,6 @@ private:
 
 	/// Tracks the ImGui "Open" state of the document tab.
 	bool m_pOpen{true};
-	/// Whether the document window was focused last frame (used to detect focus transitions).
-	bool m_wasFocused{false};
 
 	/// Placeholder unused — `Document::undoManager()` requires returning a `SceneUndoManager&`.
 	SceneUndoManager m_emptySceneUndo;

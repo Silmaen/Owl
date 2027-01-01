@@ -9,6 +9,7 @@
 #include "HudThemeCommands.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "DocumentCommands.h"
 
 #include <cstddef>
@@ -27,12 +28,6 @@ namespace {
 
 using scene::HudStyle;
 using scene::HudTheme;
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
-
-auto unchanged() -> unexpected<CommandFailure> { return fail(CommandError::NotApplicable, "nothing changes"); }
 
 // The theme after the edit, and the name of the step.
 struct ThemeEdit {

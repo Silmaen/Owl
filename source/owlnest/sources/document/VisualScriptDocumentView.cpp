@@ -6,6 +6,7 @@
  * All modification must get authorization from the author.
  */
 
+#include "DocumentWindow.h"
 #include "VisualScriptDocument.h"
 #include "VisualScriptDocumentSupport.h"
 
@@ -77,25 +78,8 @@ using vsdetail::resultNode;
 
 void VisualScriptDocument::onImGuiRender() {
 	compileIfStale();
-	const auto winTitle = documentWindowTitle(DocumentType::NodeGraph, title(), static_cast<uint64_t>(id()));
-	ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar;
-	if (isDirty())
-		flags |= ImGuiWindowFlags_UnsavedDocument;
-	if (const auto dockspaceId = ImGui::GetID("OwlDockSpace");
-		const auto* centralNode = ImGui::DockBuilderGetCentralNode(dockspaceId))
-		ImGui::SetNextWindowDockID(centralNode->ID, ImGuiCond_FirstUseEver);
-	const bool wantFocus = consumeFocusRequest();
-	if (wantFocus)
-		ImGui::SetNextWindowFocus();
-	const bool open = ImGui::Begin(winTitle.c_str(), &m_pOpen, flags);
-	if (mp_editorLayer != nullptr)
-		mp_editorLayer->renderDocumentTabMenu(*this);
-	if (wantFocus)
-		ImGui::SetWindowFocus();
-	if (open) {
-		const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-		if (focused && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
-			std::ignore = save();
+	const auto win = beginDocumentWindow(*this, mp_editorLayer, m_pOpen, {.flags = ImGuiWindowFlags_NoScrollbar});
+	if (win.visible) {
 		renderToolbar();
 		if (m_viewMode == VisualScriptViewMode::Code) {
 			renderLua();
@@ -134,7 +118,7 @@ void VisualScriptDocument::onImGuiRender() {
 			m_paletteFilter.clear();
 			m_openContextMenu = true;
 		}
-		if (focused && !ImGui::GetIO().WantTextInput)
+		if (win.focused && !ImGui::GetIO().WantTextInput)
 			handleShortcuts(result.deleteUsed);
 		renderContextMenu();
 	}

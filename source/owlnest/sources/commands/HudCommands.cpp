@@ -11,6 +11,7 @@
 #include "../UndoManager.h"
 #include "AppContext.h"
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "EntityCommands.h"
 
 #include <app/Application.h>
@@ -44,10 +45,6 @@ namespace {
 
 using scene::component::UiRect;
 using Prepared = expected<PreparedCommand, CommandFailure>;
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
 
 auto sameVec(const math::vec2& iA, const math::vec2& iB) -> bool { return iA == iB; }
 

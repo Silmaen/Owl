@@ -9,10 +9,10 @@
 #include "BehaviourTreeCommands.h"
 
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "DocumentCommands.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -32,12 +32,6 @@ BehaviourTreeEditor::~BehaviourTreeEditor() = default;
 namespace {
 
 using scene::ai::BehaviourTree;
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
-
-auto unchanged() -> unexpected<CommandFailure> { return fail(CommandError::NotApplicable, "nothing changes"); }
 
 // What a command does to the tree: the description of its undo entry, or why it cannot.
 struct Edit {
@@ -74,16 +68,6 @@ auto treeRunner(TreeEdit iEdit) -> CommandSpec::Runner {
 		done->data.emplace("path", path.generic_string());
 		return CommandResult{.entity = core::UUID{0}, .description = done->description, .data = std::move(done->data)};
 	};
-}
-
-auto parseId(std::string_view iText) -> std::optional<core::UUID> {
-	while (!iText.empty() && iText.front() == ' ') iText.remove_prefix(1);
-	while (!iText.empty() && iText.back() == ' ') iText.remove_suffix(1);
-	uint64_t value = 0;
-	if (const auto [end, error] = std::from_chars(iText.data(), iText.data() + iText.size(), value);
-		error != std::errc{} || end != iText.data() + iText.size() || iText.empty())
-		return std::nullopt;
-	return core::UUID{value};
 }
 
 auto nodeArg(const BehaviourTree& iTree, const CommandArgs& iArgs, const std::string& iName)

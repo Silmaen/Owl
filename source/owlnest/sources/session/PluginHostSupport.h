@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "../commands/CommandText.h"
 #include "EditorModule.h"
 #include "PluginHost.h"
 
@@ -33,7 +34,7 @@ inline constexpr std::array<std::string_view, 5> g_hostCommands{"plugin.list", "
 
 auto refuse(std::string iMessage) -> script::HostResult;
 
-auto fail(commands::CommandError iError, std::string iMessage) -> unexpected<commands::CommandFailure>;
+using commands::fail;
 
 auto textOf(const Fields& iArgs, const std::string& iName, std::string iDefault = {}) -> std::string;
 

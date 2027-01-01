@@ -10,6 +10,7 @@
 
 #include "AppContext.h"
 #include "CommandRegistry.h"
+#include "CommandText.h"
 #include "core/Log.h"
 
 #include <app/Application.h>
@@ -43,10 +44,6 @@ namespace {
 using data::assets::AssetMeta;
 using data::assets::Importer;
 using data::assets::TextureCompression;
-
-auto fail(const CommandError iError, std::string iMessage) -> unexpected<CommandFailure> {
-	return unexpected<CommandFailure>{CommandFailure{.error = iError, .message = std::move(iMessage)}};
-}
 
 auto getRegistry() -> data::assets::AssetRegistry& { return app::Application::get().getAssetRegistry(); }
 
