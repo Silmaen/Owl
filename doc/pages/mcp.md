@@ -7,15 +7,16 @@
 Owl Nest embeds a [Model Context Protocol](https://modelcontextprotocol.io) server: a local AI agent (Claude Code, or
 any MCP client) lists the scene, edits it through the editor commands, runs Play for a number of frames and gets the
 viewport back as an image. Everything it changes goes through the undo history, so one `Ctrl+Z` in the editor
-cancels it. The design and the security model are in [MCP server](design/mcp-server.md).
+cancels it. The security model is in [Owl Nest internals](editor_internals.md#editor-mcp-server).
 
 ## Enable the server
 
 The server is **off by default**: no socket is open until you ask for it.
 
 1. Open **Settings**, tab **MCP Server**.
-2. Tick **Enabled**. The status bar shows `MCP listening` and the settings tab shows the endpoint
-   (`http://127.0.0.1:47800/mcp` by default) and the token file. **Port** moves it (1024 to 65535).
+2. Tick **Enabled**. The status bar shows `MCP listening`, then `MCP client active` while a client is connected; the
+   settings tab shows the endpoint (`http://127.0.0.1:47800/mcp` by default) and the token file. **Port** moves it
+   (1024 to 65535).
 3. Leave Owl Nest running: the server lives and dies with the editor, and the token changes at every editor run.
 
 The server only listens on `127.0.0.1`. Every request must carry the bearer token written by the editor:
@@ -35,7 +36,7 @@ GPU: the first scene of the project (or `--scene`, relative to the project) on t
 tools are the same; `scene.new` and `scene.open` move to another scene or HUD, `play.run` plays on the Null renderer. The `sequence.*`, `vs.*`, `tilemap.*`, `tileset.*` (but the atlas images), `script.*`, `actions.*`, `table.*` and `pcg.*`
 commands write their file at each change; the other document commands (sounds, dialogues,
 behaviour trees, HUD themes, materials) need the editor window; `project.create` opens the first scene of the project.
-It runs until the process is stopped.
+Its `play.run` capture is a blank image of the right size (no GPU). It runs until the process is stopped.
 
 ## Connect a client
 
@@ -70,9 +71,11 @@ The token changes every time the editor starts: run the `export` again (or re-ru
 
 ### Any other client
 
-Send JSON-RPC 2.0 messages with `POST` to the endpoint, with `Content-Type: application/json` and
-`Authorization: Bearer <token>`. The protocol revisions 2025-11-25 and 2026-07-28 are accepted. There is no event
-stream: `GET` and `DELETE` answer 405. A quick check:
+Send JSON-RPC 2.0 messages with `POST` to the endpoint, with `Content-Type: application/json` and `Authorization: Bearer
+<token>`. The protocol revisions 2025-11-25 and 2026-07-28 are echoed at `initialize`, any other one gets 2025-11-25.
+Notifications get no answer, and JSON-RPC batches are refused. Every success carries `Mcp-Session-Id` (128 random bits,
+new at every start); another id gets 404, and an unsupported `MCP-Protocol-Version` gets 400. There is no event stream:
+`GET` and `DELETE` answer 405. A quick check:
 
 ```bash
 curl -s http://127.0.0.1:47800/mcp \
@@ -94,6 +97,10 @@ default, choices) in its input schema. Entities are named by their UUID or their
 - A file argument (`prefab.instantiate`, `mesh.create`, `scene.save`, `macro.run`) is resolved inside the open project
   and refused outside it. No tool evaluates Lua or runs a shell command.
 - A failure is a tool result with `isError: true` and a `structuredContent.error` name, not a protocol error.
+- Argument types in the schema: `Entity` an integer or a string (UUID or tag), `Vec2` to `Vec4` arrays of 2 to 4
+  numbers, `Color` an array of 3 or 4 numbers or a `#rrggbb` / `#rrggbbaa` string, `Enum` a string from the choices.
+- `structuredContent` is the data of the command plus its `description`; entity ids are the unsigned UUIDs of the scene
+  files. A command that edits live (an inspector field, a gizmo) is recorded once, when the gesture ends.
 
 ![Four tools called over MCP, as the editor's Console journal shows them](../images/nest/console.png)
 
@@ -141,7 +148,7 @@ reported as interrupted. Only the editor viewport is captured: the image is what
 |---------------------------|-----------------------------------------------------------------------|
 | `owl://scene`             | Open scene: path, playing, entity count, entity tree.                 |
 | `owl://scene/entity/{id}` | One entity and its components, as YAML (same text as the scene file). |
-| `owl://assets`            | Files of the asset directories.                                       |
+| `owl://assets`            | Files of the asset directories, 2000 at most.                         |
 | `owl://prefabs`           | The `.owlprefab` files of the asset directories.                      |
 | `owl://statistics`        | Frame times, draw calls, entity count, last phase timings.            |
 | `owl://help/{page}`       | A page of the editor help.                                            |
@@ -157,9 +164,19 @@ reported as interrupted. Only the editor viewport is captured: the image is what
 | Body over 1 MiB                                           | 413    |
 | 4 messages already waiting for the editor                 | 503    |
 
-A message is checked and queued by the server threads, then run by the editor's main loop, which waits while a gizmo
-drag, an inspector edit, a menu or a dialogue is in progress; after 30 seconds unrun the client gets the JSON-RPC
-error `-32001` and the message is dropped.
+A message is checked and queued by the server threads, then run by the editor's main loop, up to 8 per frame, which
+waits while a gizmo drag, an inspector edit, a menu or a dialogue is in progress; after 30 seconds unrun the client
+gets the JSON-RPC error `-32001` and the message is dropped. Stopping the server answers the queued messages with 503.
+
+| Case                                                                            | Answer                                                 |
+|---------------------------------------------------------------------------------|--------------------------------------------------------|
+| Not JSON                                                                        | `-32700` Parse error                                   |
+| Not a JSON-RPC 2.0 object, or a batch                                           | `-32600` Invalid Request                               |
+| Unknown method                                                                  | `-32601` Method not found                              |
+| Missing or wrong fields of the request, unknown tool, `arguments` not an object | `-32602` Invalid params                                |
+| Unknown resource                                                                | `-32002` Resource not found, `data.uri`                |
+| Exception inside a method                                                       | `-32603` Internal error                                |
+| Undeclared, missing or wrong argument, or a command error (`UnknownEntity`...)  | tool result `isError: true`, `structuredContent.error` |
 
 ```mermaid
 sequenceDiagram
@@ -178,5 +195,4 @@ sequenceDiagram
 
 ## See also
 
-[Owl Nest internals](editor_internals.md#editor-mcp-server) for the implementation notes, and [MCP server](design/mcp-server.md) for the
-design.
+[Owl Nest internals](editor_internals.md#editor-mcp-server) for the implementation notes.

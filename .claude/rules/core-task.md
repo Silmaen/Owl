@@ -14,8 +14,10 @@ paths:
   the main thread during `poll()`.
 - Task results cross the boundary through a `std::promise` / `std::future` bridge, not `tf::Future`; an exception of
   the action travels in the promise and makes the task `Failed` (failure callback, never the termination).
-- No parallel-for helper: write `tf::Taskflow::for_each` at the call site the day a hot loop needs one (GCC quirk:
-  it needs a `std::function`, not a raw lambda, when called from a non-inline context).
+- `Scheduler::parallelFor(count, minChunk, body)` runs a body over `[0, count)` in chunks on the pool and on the calling
+  thread, and waits for the end; the body must not throw and writes only its own range. Call `tf::Taskflow::for_each`
+  directly only for a need the helper does not cover (GCC quirk: it needs a `std::function`, not a raw lambda, when
+  called from a non-inline context).
 - Third-party headers go through a wrapper in `private/core/external/` (`taskflow.h`, `lua.h`, `slang.h`,
   `ryml.h`, `imgui.h`, `glfw3.h`, …) that suppresses their warnings; add one for any new noisy header.
 - An application that needs Taskflow directly links it in its own `CMakeLists.txt`.

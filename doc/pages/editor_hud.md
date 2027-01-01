@@ -59,12 +59,12 @@ The inspector edits each widget:
   reference pixels or, with the unit selector, a ratio of the parent or of the screen (changing the unit keeps the
   widget in place). Its **Follow** section pins the widget in Play to an entity of the world (picked by name) or to a
   world point: the local or world point, a screen offset, hide behind the camera or off screen, clamp to the screen
-  edge with a margin ([UiRect follow](scene.md#uirect-follow)); the preview keeps the anchored place.
+  edge with a margin ([UiRect follow](hud-components.md#uirect-follow)); the preview keeps the anchored place.
 - **UI Text / Image / Panel / Button / Slider / Progress Bar**: their content, colours and the Lua handler a button
   or a slider calls.
 - **UI Line**: its points (add, remove, reverse, clear), in pixels or fractions of the rectangle, width, colour,
   closed, dashes, arrow heads, and its two ends attached to another widget (picked by name, a point of its rectangle)
-  or to an entity of the world ([UiLine](scene.md#uiline)).
+  or to an entity of the world ([UiLine](hud-components.md#uiline)).
 - **UI Window / Layout / Tooltip / Tool Cursor**: a draggable closable window, a row, column or grid, a hover
   tooltip, a sprite that follows the mouse.
 - **UI Focus**: focusable, initial, its neighbours by name, its callback and the colour of its frame, for pads and
@@ -77,7 +77,7 @@ The widgets, their fields and their Lua side: [Scene and components](scene.md#co
 
 A HUD theme (`.owlhudtheme`) gives the widgets of every HUD and menu of a project one look: named styles of colours
 per state, rounded corners, a gradient, a border, a soft shadow, a nine-slice texture, a font, a font size and an
-outline ([Scene > HUD themes](scene.md#scene-hud-themes)).
+outline ([Scene > HUD themes](hud-components.md#scene-hud-themes)).
 
 - **New HUD Theme** in the Content Browser folder menu writes a theme holding a starting set of styles (panel, button,
   title, text, slider, bar, list, table, window) and opens it; a double-click opens an existing one.

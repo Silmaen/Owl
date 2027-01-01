@@ -440,7 +440,7 @@ Window, the frame rate limit of the application, the player's volume of the mixe
 language via
 `SettingsManager::applyBuiltins()`, which also gives `reduced_motion` to the screen transition. The accessibility keys
 (`color_blind_mode`, `reduced_motion`, `subtitles`, ...) are read every frame through `scene::Accessibility`
-([Accessibility](design/accessibility.md)). Custom keys (e.g., `player_speed`)
+([Accessibility](scripting.md#scripting-accessibility)). Custom keys (e.g., `player_speed`)
 are stored and accessible from Lua but not automatically applied.
 
 See [Lua Scripting > settings](scripting.md) for the Lua API.

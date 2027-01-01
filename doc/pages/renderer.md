@@ -408,6 +408,8 @@ The 3D layers (`RendererMesh`, `RendererVoxel`) are lit by the `Light` component
   surface find the blockers, the penumbra `lightSize (receiver - blocker) / blocker` (half diagonal or radius, at
   most 16 texels) sets the width of the 16 filtering taps.
 
+Bounced light (a lit surface tinting its neighbours) is not computed, and an emissive surface lights nothing else.
+
 ### Reflection probes {#renderer-probes}
 
 A `ReflectionProbe` ([Scene > ReflectionProbe](scene.md#reflectionprobe-component)) gives a place its own reflections.
@@ -441,9 +443,10 @@ flowchart LR
   = 64) and the sprites flagged `castShadows` (`Occluder2D`) into a `Lighting2D` given to `Renderer2D::setLighting`;
   `clearLighting` ends it and `isLightingEnabled` tells whether it is on. `lightAt2D` is the CPU reference of the
   shader sum.
-- **Shading.** `engine_assets/shaders/common/light2d.slangh`: ambient plus, per light, `colour × intensity ×
-  (1 - d / radius)^falloff`, times the spot cone between `innerAngle` and `outerAngle`. A sprite with a `normalMap` also
-  gets the Lambert term of the light direction, raised by the light `height`; `Quad2DData::lit` false skips it.
+- **Shading.** `engine_assets/shaders/common/light2d.slangh`: ambient plus, per light, `colour × intensity × (1 - d /
+  radius)^falloff`, times the spot cone between `innerAngle` and `outerAngle`. A sprite with a `normalMap` also gets the
+  Lambert term of the light direction (tangent space, OpenGL green-up), raised by the light `height`; `Quad2DData::lit`
+  false skips it.
 - **Shadows.** A light with `castShadows` has a polar shadow map of `g_shadow2DBins` (512) angular bins, built on the CPU by
   `buildShadowRow2D` from the occluder quads (`Quad2DData::shadowCaster`) and uploaded as one row per light; the
   shader compares the distance of the pixel with the row at its angle, with a penumbra of `shadowSoftness` bins.
@@ -544,7 +547,7 @@ flowchart LR
   subtrees on the task scheduler, then gives the slots in the serial order (parents first), so the matrices are the
   ones of the serial pass; an entity the walk of `childrenIds` misses takes the serial walk. While no entity comes or
   goes and no parent changes, the slot order of the last frame is kept. `updateSpatialIndex` computes the moved world
-  boxes in parallel and files them in the octree serially. A scene without scheduler, or smaller, stays serial
+  boxes in parallel and files them in the octree serially (loose cells of half size 8 at least). A scene without scheduler, or smaller, stays serial
   (`Scene::setTaskScheduler`, `setParallelMinEntities`).
 - `Scene` keeps the world matrices in a persistent per-entity cache, so the CPU consumers (raycast DDA, physics sync,
   `EntityLink`, the inspector and gizmo) read them without a read-back nor recomposition.
@@ -556,6 +559,21 @@ by instance id, the CPU does no per-vertex transform. New renderers build on it.
 ([Chunked tilemaps](#chunked-tilemaps)). Validate a change on a real GL or Vulkan backend (the Null backend runs no
 GPU work) with the frame bench or `OWL_PROFILE_SCOPE`, on a 5 000-quad scene, a deep hierarchy and `raycast_demo`,
 recording the GPU model: the path is bandwidth-bound, and CI checks correctness, not GPU timing.
+
+## Colour vision correction {#renderer-colour-vision}
+
+With the player setting `color_blind_mode` (`protanopia`, `deuteranopia` or `tritanopia`) the whole frame is corrected,
+HUD included, at the strength `color_blind_strength` (0 to 1). Without a filter the graph is unchanged.
+
+- The encode, the outlines, the overlays and the HUD draw into a display target, then the colour vision pass
+  (`renderer::ColorVision`, `color_encode/color_vision.slang`) draws it through one 3×3 matrix on linear RGB, and copies
+  the entity ids and the depth: picking still works.
+- `ColorVisionFilter::getMatrix` simulates the dichromat of Machado, Oliveira and Fernandes (2009) at full severity, and
+  the correction adds back the contrast the simulation loses, moved to the channels still seen: red to green and blue
+  for protanopia and deuteranopia, blue to red and green for tritanopia. The strength blends the matrix with the
+  identity. Greys stay grey in every mode.
+- Edit mode shows the scene as authored. **Show > Colour vision preview** in the viewport simulates the filter in Edit
+  and in Play, so a designer sees what a colour-blind player sees.
 
 ## Chunked tilemaps {#chunked-tilemaps}
 
@@ -594,8 +612,8 @@ flowchart LR
 
 `RendererIsometricLayer` (factory key `RendererIsometric`, `renderer/RendererIsometricLayer.h`) draws the entities
 routed to it in a 2:1 dimetric view, from its own `onRender`: it is the first layer whose `drawsOwnEntities()` is true,
-so `SceneRenderer::renderWithStack` skips the generic 2D pass for it. It composes with the other layers of the stack (a 2D sky
-behind, a `Space: Screen` HUD on top) and shares the depth attachment of the frame.
+so `SceneRenderer::renderWithStack` skips the generic 2D pass for it. It composes with the other layers of the stack (a
+2D sky behind, a `Space: Screen` HUD on top) and shares the depth attachment of the frame.
 
 ```yaml
 RendererStack:
@@ -611,9 +629,9 @@ RendererStack:
 - **Camera.** `IsometricCamera` is a real view times a `CameraOrtho` projection in pixels: yaw 45°, pitch
   `asin(TileHeight / TileWidth)`, world Z scaled by `ZStep`, world Y mirrored so the grid keeps the usual layout
   (`x` to the lower right, `y` to the lower left). It matches `worldToScreen` / `screenToWorld`
-  (`screen.x = (x − y) · tileW / 2`, `screen.y = (x + y) · tileH / 2 − z · zStep`), takes the Vulkan Y flip and reversed-Z depth
-  of `CameraOrtho::makeProjection`, and keeps a usable depth (`IsometricCamera::depthRange` view pixels around
-  the target). In Play the target is the scene camera's position (Z dropped) and the zoom the layer's `Zoom`; the
+  (`screen.x = (x − y) · tileW / 2`, `screen.y = (x + y) · tileH / 2 − z · zStep`), takes the Vulkan Y flip and
+  reversed-Z depth of `CameraOrtho::makeProjection`, and keeps a usable depth (`IsometricCamera::depthRange` view pixels
+  around the target). In Play the target is the scene camera's position (Z dropped) and the zoom the layer's `Zoom`; the
   editor hands its own `IsometricCamera`, used as is.
 - **Billboards.** Every sprite is an `IsometricBillboard` anchored at its world foot point: only the foot point goes
   through the view, the sprite keeps its pixels (scaled by the zoom). Each corner gets the depth of a plane through the
@@ -628,22 +646,45 @@ RendererStack:
   screen pixels.
 - **Objects.** An `IsometricObject` entity draws a building of an object sheet (`IsometricObjectSet`, the
   `buildings.json` of `tools/iso_atlas`) as one sprite per footprint tile through `RendererIsometric::drawObject`
-  ([Objects](design/isometric.md)); an unresolved sheet or an unknown building draws nothing.
-- **Depth and cutout.** Opaque and cut-out billboards (texels under one half alpha are discarded) draw unsorted,
-  depth tested and written; a tint alpha below 1 makes a billboard translucent: those draw afterwards, sorted back to
-  front on the CPU (`getBackToFrontOrder`), depth tested, not written. Tilemap layers sit `tilemapLayerBias` apart,
-  upright sprites `spriteBias` above the ground they stand on.
-- **Tilemaps.** A tilemap routed to the layer (tileset `kind: Isometric`) is chunked like the 2D ones
-  ([Chunked tilemaps](#chunked-tilemaps)): one buffer per layer and 32 × 32 chunk (`tile.slang`, 32 bytes per
-  non-empty cell and overlay), rebuilt by `RendererIsometric::prepareTilemap` when the cell generation, the
-  corner-height generation or the tileset changed, one instanced call per chunk in view. Cell `(cx, cy)` covers the
-  world square from the entity translation plus `(cx, cy)` to `(cx + 1, cy + 1)`, its sprite bottom centre on the
-  front corner. `pickIsometricCell` finds the tile under a viewport pixel on flat maps
-  (`scene::terrain::pickTerrain` handles slopes).
+  ([IsometricObject](scene.md#isometricobject), [art generator](#renderer-isometric-art)); an unresolved sheet or an
+  unknown building draws nothing. Each slice writes the depth of its own plane, so a vehicle drives between the slices
+  of a station and a tree stands behind or in front of a tower per pixel. A slice stands on the front corner of its
+  tile.
+- **Depth and cutout.** Opaque and cut-out billboards (texels under one half alpha are discarded) draw unsorted, depth
+  tested and written; a tint alpha below 1 makes a billboard translucent: those draw afterwards, sorted back to front on
+  the CPU (`getBackToFrontOrder`), depth tested, not written. Tilemap layers sit `tilemapLayerBias` (a sixteenth of a
+  view pixel) apart, upright sprites `spriteBias` above the ground they stand on.
+- **Tilemaps.** A tilemap routed to the layer (tileset `kind: Isometric`) is chunked like the 2D ones ([Chunked
+  tilemaps](#chunked-tilemaps)): one buffer per layer and 32 × 32 chunk (`tile.slang`, 32 bytes per non-empty cell and
+  overlay), rebuilt by `RendererIsometric::prepareTilemap` when the cell generation, the corner-height generation or the
+  tileset changed, one instanced call per chunk in view; a frame with no change uploads nothing, a one-cell edit
+  rebuilds one chunk, and a map drawn without that prepare is built at draw time and counted as a late build. Cell `(cx,
+  cy)` covers the world square from the entity translation plus `(cx, cy)` to `(cx + 1, cy + 1)`, its sprite bottom
+  centre on the front corner. `pickIsometricCell` finds the tile under a viewport pixel on flat maps
+  (`scene::terrain::pickTerrain` handles slopes: a CPU walk of the cells under the ray, each split along the diagonal of
+  its closest corners).
 - **Shader.** `engine_assets/shaders/isometric/billboard.slang`: one instanced draw per pass from a storage
   buffer of 96-byte instances (foot, size, depth slope, UVs, tint, texture slot, entity id), 20 000 per batch;
   `sprite.slang` draws the 64-byte sprite instances, 40 000 per batch, between the opaque and the translucent pass, and
   `tile.slang` the tilemap chunks (per-instance vertex attributes) before the opaque billboards.
+- **Limits.** The raycast and voxel cameras are first-person, the isometric one is orthographic: the Engine Demo's
+  isometric town mixes the isometric layer with 2D and HUD layers only.
+
+### Art generator {#renderer-isometric-art}
+
+`tools/iso_atlas` generates the isometric art: a seeded, deterministic Python script whose output is committed
+(`./docker_run.sh poetry run python -m tools.iso_atlas [--project engine_demo] [--seed 1] [--levels 1x,2x,half]`, `1x`
+by default). It writes `textures/iso/` and the tilesets and tilemaps of the project: `tiles.png` (64×48 tiles: flat
+terrains, slopes, foundations), `buildings.png` and `buildings.json` (one 64×128 slice per footprint tile, with its 3D
+box), whole sprites (`cottage`, `tower`, `oak`, `pine`...), `vehicles.png`, `smoke.png`, and `*_normal.png` and
+`*_depth.png` on the same grid (normals in world space, depth as the height above the sprite's ground). `--levels`
+adds the `@2x` and `@0.5x` atlases and their tilesets. The same seed gives the same pixels.
+
+- The vehicle sheet is 8 × 2 cells of 64 × 64, one frame every 45° from +x towards +y; +x runs to the lower right and
+  +y to the lower left, so the right hand of a heading `(dx, dy)` is `(-dy, dx)`.
+- The road overlay has 16 shapes, one per neighbour mask (bits N = −y, E = +x, S = +y, W = −x): E+W, N+S, the single
+  cell, dead ends N, E, S, W, corners NE, ES, SW, WN, T shapes missing W, N, E, S, and the cross. Every shape exists on
+  every slope: it is drawn in world coordinates.
 
 ## Raycaster {#renderer-raycaster}
 
@@ -868,8 +909,9 @@ flowchart LR
 - **Occlusion culling**: with `OcclusionCulling` on, `Scene` records two frame-graph passes before the world: the
   occluder depth (mesh and voxel layers drawn in shadow mode with the render camera) and a farthest-depth Hi-Z pyramid
   built by compute shaders (each texel keeps the smallest depth, the farthest with reversed-Z). The occluders are drawn
-  on their own: the culling of a frame runs before its draws, so the depth of the frame does not exist yet. `mesh_culling` then drops
-  the instances whose projected box lies behind the farthest occluder depth of the texels it covers; boxes crossing the camera plane are kept.
+  on their own: the culling of a frame runs before its draws, so the depth of the frame does not exist yet.
+  `mesh_culling` then drops the instances whose projected box lies behind the farthest occluder depth of the texels it
+  covers, at most 2 × 2 at the level picked for its size; boxes crossing the camera plane are kept.
 - **Spatial indexes**: `Scene` keeps two `data::geometry::LooseOctree`s (`getMeshSpatialIndex` for `MeshRenderer`
   entities, `getSpriteSpatialIndex` for `SpriteRenderer` and `AnimatedSpriteRenderer`), refiled when the world matrix
   or the mesh changes; the mesh pass and the 2D sprite loop skip entities outside the frustum of the current
@@ -940,8 +982,7 @@ The `RendererMesh` layer reads these keys (editable in the Owl Nest Scene Settin
 
 ## Materials {#renderer-materials}
 
-A material is a `renderer::Material`: resolved `MaterialParameters` plus one texture per `MaterialMap`. Decisions and
-rationale: [3D core](design/3d-core.md#materials).
+A material is a `renderer::Material`: resolved `MaterialParameters` plus one texture per `MaterialMap`.
 
 ### Asset format
 
@@ -996,6 +1037,9 @@ Material:
   Lua `entity.set_material_param(id, slot, name, value)` sets either by name (`emissive`, `emissiveLuminance`, a graph
   parameter): a part glowing with its heat, charred or tinted by damage without a material per part.
 - **Fields.** `MaterialField` gives one bit per overridable field (`g_allMaterialFields`).
+- **Graph surface.** A graph material replaces the material block of `common/mesh_surface.slangh` (`evaluateSurface`,
+  `evaluateVertexOffset`) with its compiled Slang: one variant of `mesh3d` or `skinned3d` per program, baked by the
+  export and built on its first draw otherwise. `DrawData::setShaderVariant` switches the mesh to it.
 
 ### Shading models
 
@@ -1312,45 +1356,8 @@ A backend keeps at most `g_maxPendingTimings` (1024) timings for `popGpuFrameTim
 `renderer::PostProcessSettings` sits on `renderer::Camera` (`getPostProcess` / `setPostProcess`), saved by the Camera
 component under `camera.postProcess`.
 
-| Field                          | Default     | Description                                                                                                |
-|--------------------------------|-------------|------------------------------------------------------------------------------------------------------------|
-| `ev100`                        | `15`        | Exposure value at ISO 100: 15 sunny, 12 overcast, 8 bright interior, 5 dim room, 3 candle light            |
-| `autoExposure`                 | `false`     | Follow the average brightness of the frame instead of `ev100`                                              |
-| `autoExposureMin`              | `-2`        | Lowest EV100 the automatic exposure may pick                                                               |
-| `autoExposureMax`              | `16`        | Highest EV100 the automatic exposure may pick                                                              |
-| `autoExposureSpeed`            | `2`         | Adaptation speed, in EV per second                                                                         |
-| `exposure`                     | `0`         | Compensation in EV on top of `ev100` or the automatic exposure: the brightness is multiplied by 2^exposure |
-| `bloom`                        | `false`     | Glow of the bright parts                                                                                   |
-| `bloomThreshold`               | `1`         | Displayed brightness (after exposure) above which the colour blooms                                        |
-| `bloomKnee`                    | `0.5`       | Softness of the threshold, 0 to 1                                                                          |
-| `bloomIntensity`               | `0.1`       | Strength of the bloom added to the scene                                                                   |
-| `bloomScatter`                 | `0.7`       | Weight of the upsampled level, 0 tight to 1 wide                                                           |
-| `vignette`                     | `false`     | Darkened edges                                                                                             |
-| `vignetteIntensity`            | `0.3`       | Strength of the vignette                                                                                   |
-| `vignetteSmoothness`           | `0.4`       | Softness of its edge                                                                                       |
-| `vignetteColor`                | `{0, 0, 0}` | sRGB colour the edges fade to                                                                              |
-| `lut`                          | empty       | Asset path of a `.cube` colour-grading LUT                                                                 |
-| `lutContribution`              | `1`         | Weight of the LUT, 0 to 1                                                                                  |
-| `chromaticAberration`          | `false`     | Red and blue channels split towards the edges, like a simple lens                                          |
-| `chromaticAberrationIntensity` | `0.3`       | Strength of the split: 1 puts the channels 1 % of the frame width apart at the corners                     |
-| `filmGrain`                    | `false`     | A grain over the image, a new one each frame, strongest in the mid-tones                                   |
-| `filmGrainIntensity`           | `0.15`      | Strength of the grain, 0 to 1                                                                              |
-| `filmGrainSize`                | `1.5`       | Size of a grain, in pixels, 1 to 4                                                                         |
-| `depthOfField`                 | `false`     | Blur of what is away from `focusDistance`, by the depth of the 3D layers                                   |
-| `focusDistance`                | `5`         | Distance from the camera that stays sharp, in world units                                                  |
-| `focusRange`                   | `5`         | Distance from the focus over which the blur grows to `bokehRadius`                                         |
-| `bokehRadius`                  | `8`         | Largest blur radius, in pixels of a frame 1080 pixels high (at most 32)                                    |
-| `motionBlur`                   | `false`     | Blur along the motion of the camera since the previous frame, in Play only                                 |
-| `motionBlurIntensity`          | `0.5`       | Fraction of the frame the shutter stays open, 0 to 1                                                       |
-| `lensFlare`                    | `false`     | Flares of the lights with a `flare` strength, hidden ones excepted                                         |
-| `lensFlareIntensity`           | `1`         | Strength of every flare                                                                                    |
-| `lensFlareGhosts`              | `4`         | Ghosts per light, 0 to 8                                                                                   |
-| `lensFlareSpacing`             | `0.45`      | Distance between two ghosts, a fraction of the line centre to light                                        |
-| `lensFlareHalo`                | `0.6`       | Radius of the halo around the centre, a fraction of the image height                                       |
-| `lensFlareSize`                | `0.12`      | Size of the glow at a light, a fraction of the image height                                                |
-| `antiAliasing`                 | `false`     | Smooth the edges of the image (FXAA), before the overlays and the HUD                                      |
-| `antiAliasingThreshold`        | `0.125`     | Contrast, relative to the brightest pixel around, under which a pixel is not an edge                       |
-| `antiAliasingSubpixel`         | `0.75`      | Smoothing of the details thinner than a pixel, 0 to 1                                                      |
+The fields, their defaults and what each one does are listed in the [Camera component](scene.md#camera-component)
+table (`postProcess`); this section explains the passes that render them.
 
 - **Exposure.** The exposure is `1 / (1.2 · 2^EV100)` (`exposureOf`, default `g_defaultEv100` = 15), applied to every
   physical light value before shading ([Lights and shadows](#renderer-lights)); `exposure` then adds an EV
@@ -1769,6 +1776,9 @@ primitives of one type and depth become *runs*, sorted at `flush()` by depth, ty
 vector reserved at `init`, no allocation); runs of one type that touch in their instance buffer merge into a single
 draw. A batch holds at most 4 096 runs. The key is per batch: `nextBatch`, a scissor change and the tilemaps (drawn
 first) are never reordered across.
+
+`Scene` feeds the world z of sprites, circles and text to the sort key, and the HUD pass the window rank: z is the only
+way to order a scene, since the components have no authored layer.
 
 Callers give the key as they need it: `Scene` uses the world z of sprites, animated sprites, circles and text (equal z
 keeps the order sprites, animated sprites, circles, text); the HUD pass uses the rank of the window of a widget and, in a

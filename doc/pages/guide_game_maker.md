@@ -29,6 +29,7 @@ flowchart LR
 | [Tutorial: An Isometric Map](tutorial-isometric.md)        | Painted and raised tiles with sprites, walked by a flag              |
 | [The Owl Nest window](editor.md)                           | The editor, then one page per part: viewport, inspector, documents   |
 | [Scene and Components](scene.md)                           | Entities, hierarchy, every component, HUD, triggers, serialization   |
+| [HUD Components](hud-components.md)                        | Widgets of the HUD, the `.owlhud` asset and the themes               |
 | [Scripting Games in Lua](scripting.md)                     | Scripts on entities, lifecycle, properties, sandbox                  |
 | [Lua API Reference](lua-api.md)                            | Every Lua table and function, one page per theme (generated)         |
 | [Sample Games](samples.md)                                 | Six complete games to read, what each shows and where                |

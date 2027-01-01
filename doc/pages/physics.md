@@ -8,10 +8,14 @@ This page describes the Owl Engine physics system: rigid bodies, the scene lifec
 
 ## Overview
 
-Owl Engine provides 2D rigid-body physics with [Jolt Physics](https://github.com/jrouwe/JoltPhysics), through the `PhysicCommand` static
-facade and the `PhysicBody` component. Each scene owns its Jolt world, so several scenes simulate side by side. The
-simulation works in **world space**, independent of the hierarchy ([Physics and Hierarchy](#hierarchy)), and only in
-**Play mode**.
+Owl Engine provides 2D and 3D rigid-body physics with [Jolt Physics](https://github.com/jrouwe/JoltPhysics) (MIT),
+through the `PhysicCommand` static facade and the `PhysicBody` component. Jolt is the only engine: it is cross-platform
+deterministic, builds with MinGW, Android and WASM, and offers mutable compound shapes, constraints and state save. 2D
+bodies are Jolt bodies locked to the XY plane, so they collide with 3D bodies in the same world. Jolt runs in single
+precision (no double-precision build): large worlds go through the floating origin. Each scene owns its Jolt world, so
+several scenes simulate side by side. The Lua `physics` table serves 2D and 3D alike: the dimension follows the vector
+type. The simulation works in **world space**, independent of the hierarchy ([Physics and Hierarchy](#hierarchy)), and
+only in **Play mode**.
 
 ## Architecture
 
@@ -245,10 +249,11 @@ Jolt runs its collision and solver jobs on a Taskflow executor (`SolverTaskPool`
   for a worker releases them instead of waiting.
 - **Reproducibility.** The result does not depend on the worker count: Jolt is built cross-platform deterministic
   (no FMA, `-ffp-contract=off`), so a scene gives the same bits on x86_64 and arm64, on every run and for every
-  `workerCount`. Contact events are sorted by body, so their order is the same too.
-- **CPU level.** On x86_64 Jolt is built with SSE4.2 and POPCNT, one fixed level with no runtime dispatch (only
-  the files that include Jolt are compiled with `-msse4.2 -mpopcnt`); arm64 uses NEON. On an x86_64 CPU without
-  them, `PhysicCommand::init` logs a warning (`Physics: Jolt is built with SSE4.2, which this CPU lacks; physics
+  `workerCount`. Contact events are sorted by body, so their order is the same too. A test freezes the world hash of a
+  Jolt scene, the same on x86_64 and arm64.
+- **CPU level.** On x86_64 Jolt is built with SSE4.2 and POPCNT, one fixed level with no runtime dispatch (only the
+  files that include Jolt are compiled with `-msse4.2 -mpopcnt`); arm64 uses NEON, the Web SIMD128. On an x86_64 CPU
+  without them, `PhysicCommand::init` logs a warning (`Physics: Jolt is built with SSE4.2, which this CPU lacks; physics
   disabled.`) and leaves the world uninitialised, so the game runs without physics.
 
 - **Cost.** One step of 1 000 falling 2D boxes costs 1.27 ms on one thread (`owl_bench`, one P-core of an
@@ -491,13 +496,13 @@ apart at the next step (undocking). `physics.get_joint_load(id)` reads the force
 the joint held in the last step, the values its break thresholds are compared with (`PhysicCommand::getJointLoad`). Joints are part of `saveState` / `restoreState`. Owl Nest draws the selected joint in the viewport: anchor
 cross, line to the connected body, axis.
 
-A joint with a break force or a break torque breaks when the load it held in a step goes beyond it: the force and the
-torque the solver applied in the last collision step, the motor left out. The joint is removed, its `jointId` goes back
-to 0 and both entities get `on_joint_break(other_id)` (`other_id` is 0 for the world), then the scene, HUD and mod
-scripts get `on_joint_break(a, b)` (the entity of the joint, then the other one); in C++,
-`PhysicCommand::takeJointBreaks(scene)` lists the breaks with the load they held. A broken joint is built again only
-when Play starts again. A long chain of joints sags under its own weight at the default solver iterations: raise
-`velocitySteps` (and `solverSubSteps`) in the scene settings.
+A joint with a break force or a break torque breaks when the load it held in a step goes beyond it (the joints are
+checked in order, so it is deterministic): the force and the torque the solver applied in the last collision step, the
+motor left out. The joint is removed, its `jointId` goes back to 0 and both entities get `on_joint_break(other_id)`
+(`other_id` is 0 for the world), then the scene, HUD and mod scripts get `on_joint_break(a, b)` (the entity of the
+joint, then the other one); in C++, `PhysicCommand::takeJointBreaks(scene)` lists the breaks with the load they held. A
+broken joint is built again only when Play starts again. A long chain of joints sags under its own weight at the default
+solver iterations: raise `velocitySteps` (and `solverSubSteps`) in the scene settings.
 
 ### Bodies that leave the finite numbers {#physics-invalid-bodies}
 
@@ -723,8 +728,8 @@ A `GravitySource` ([Scene](scene.md#gravity-source-component)) is centred on its
 Several sources add up. `range` bounds the reach of a source (0: the whole scene). With the scene's **gravity model**
 (`PhysicsSettings::gravityModel`, *Gravity Model* in *Scene Settings*) set to `Patched` instead of `Sum`, a body feels
 the uniform fields and only the source whose sphere of influence holds it ([Time warp](#time-warp)): the solver and the
-predictions then follow the same conics as the time warp, and an orbit no longer jumps when the warp starts or ends. A body opts out of the fields with
-`gravityFields` off (it keeps the world gravity), and out of every gravity with `gravityScale` 0.
+predictions then follow the same conics as the time warp, and an orbit does not jump when the warp starts or ends. A
+body opts out of the fields with `gravityFields` off (it keeps the world gravity), and out of every gravity with `gravityScale` 0.
 
 ```c++
 const auto g = physics::PhysicCommand::getGravityAt(scene, {0.f, 120.f, 0.f}); // acceleration at a point
@@ -803,7 +808,7 @@ time, the state relative to the reference and the world position and velocity in
 added, a moon around a moving planet included); `removeRailsOrbit` forgets it. The records and the rails clock are
 saved with the scene (`RailsOrbits:` in the scene file) and copied with it.
 
-`saveToRails(entity, id)` keeps the orbit a body follows now (`getOrbit`); the caller then destroys or holds the body.
+`saveToRails(entity, id)` keeps the orbit a body follows (`getOrbit`); the caller then destroys or holds the body.
 `spawnFromRails(entity, id)` hands the record back: the root entity is placed where the orbit is, a running body takes
 the position and velocity, and the record is forgotten.
 
@@ -916,15 +921,8 @@ component.
 ## Player Integration
 
 Each frame the primary `Player` entity runs `ScenePlayer::parseInputs()`: the `move` (horizontal) and `jump`
-actions of the [action map](event_input.md#actions) become `PhysicCommand` impulses:
-
-| Field         | Type    | Default | Description                           |
-|---------------|---------|---------|---------------------------------------|
-| linearImpulse | `float` | `0.1`   | Horizontal impulse scaled by `move.x` |
-| jumpImpulse   | `float` | `0.2`   | Vertical impulse applied on Space     |
-| canJump       | `bool`  | `true`  | Whether jumping is allowed            |
-
-A jump applies only when the vertical velocity is near zero (on the ground); `Player` needs a `PhysicBody`.
+actions of the [action map](event_input.md#actions) become `PhysicCommand` impulses, whose strength and jump switch are
+the fields of the [Player component](scene.md#player-component).
 
 ## Trigger Collision
 

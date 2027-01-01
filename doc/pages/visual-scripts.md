@@ -10,6 +10,9 @@ exposed variables are script properties, shown in the inspector and saved with t
 state of the script. The Lua side is described in
 [Scripting](scripting.md).
 
+Generic graphs wire events (`on_create`, `on_update`, triggers, collisions, UI callbacks). State machines, behaviour
+trees, dialogues, sequences and PCG have their own graphs, and algorithms stay in Lua.
+
 ## Create and open
 
 - In the Content Browser, right-click a folder and choose **New Visual Script**. The new graph holds an `On Create`
@@ -183,6 +186,13 @@ Every node with its pins and their defaults: [Visual script nodes](nodes-visual-
 
 Every edit is undoable (**Ctrl+Z**, **Ctrl+Y**); consecutive value edits merge into one step.
 
+### Link waypoints
+
+Right-click a link to insert a waypoint at the cursor, on the segment closest to it. Drag a waypoint to move it, and
+Delete to remove it. The waypoints of a link follow its two nodes when both move together. They are saved with the
+link (`waypoints:` in the file), and each edit is one undo step. Visual scripts, PCG graphs and the other node graphs
+share this behaviour.
+
 ### Commands {#visual-scripts-commands}
 
 Every edit of the graph is a command of the registry: the canvas, the panels and the menus run them, so the console,
@@ -313,7 +323,9 @@ return M
 The **Lua** view shows what the graph compiles to. Locals take the names of the pins, a value read once is written
 where it is read, and the two paths of a `Branch` meet again after its `if`, where every path of both runs the same
 node. A node several events reach, or paths that meet nowhere else, becomes one Lua function the paths call
-(`__join1`). A value one event writes and another reads goes through the table `__vs` of the script.
+(`__join1`); inside a graph function the paths are written out instead, as a join cannot see the parameters. A branch
+with an empty side is written `if` or `if not`, and a statement declares its locals in a `do ... end` block only when
+it has some. A value one event writes and another reads goes through the table `__vs` of the script.
 
 A pure node is computed again in each statement that reads it, so a value read across several statements (a draw of
 `Random`, a slow search) belongs in a variable set once. A trailing optional input left empty is left out of the call
@@ -335,7 +347,7 @@ The handler rows of the inspector have an **Edit in Graph** button. When the sce
 
 - **Wire values**: during Play, each wire of the open graph shows the last value that crossed it; hovering the value of
   a table lists its entries, a matrix as a 4×4 grid. A graph is compiled
-  with probes for that purpose, which the exported game never contains.
+  with probes for that purpose (every value kept in `__vs`), which the exported game never contains.
 - **Breakpoints**: select a node and press **F9**, or right-click it and choose **Add Breakpoint**; the node shows a
   red dot, **F9** or **Remove Breakpoint** clears it. A breakpoint does not stop the script in the middle of its
   call: the call finishes, then the game pauses.

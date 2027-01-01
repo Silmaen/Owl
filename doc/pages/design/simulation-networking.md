@@ -30,7 +30,7 @@ every target.
 | FMA contraction      | `-ffp-contract=off` on every Owl target (Clang fuses `a*b+c` on arm64, GCC in GNU mode)                                                                                 |
 | Maths library        | `math::sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log`, `pow` (`math/elementaryFunctions.h`), never the system libm, in `math` and `scene`            |
 | Fast maths           | `-fno-fast-math` on every Owl target; denormals kept (no flush to zero)                                                                                                 |
-| Physics              | Jolt with `JPH_CROSS_PLATFORM_DETERMINISTIC`, no FMA, SSE4.2 on every x86_64 build, NEON on arm64, for 2D and 3D and every worker count ([Physics API](physics-api.md)) |
+| Physics              | Jolt with `JPH_CROSS_PLATFORM_DETERMINISTIC`, no FMA, SSE4.2 on every x86_64 build, NEON on arm64, for 2D and 3D and every worker count ([Physics](../physics.md)) |
 | Lua                  | Fixed string hash seed; `math.sin`… `math.pow` bound to the engine maths (the `^` operator keeps the libm)                                                              |
 | Lua iteration        | `table.sorted_keys(t)`: booleans, numbers, strings in a fixed order whatever the insertion history                                                                      |
 | Tests                | Bit fingerprints of the engine maths on every target (`ElementaryFunctions` tests); frozen world hash of a Jolt and Lua scene (`WorldHashGoldenTest`)                   |

@@ -182,17 +182,7 @@ Play runs the scene in the editor with its scripts; when you stop it, the scene 
 
 ## 7. Export the game
 
-Packing turns the project into a folder that runs without Owl Nest: the game executable plus one archive holding
-every asset.
-
-1. Press `Ctrl+S` on every tab you changed.
-2. Choose **Home > Project > Pack Game**. Owl Nest lists the missing references, if any (fix them, or pack anyway).
-3. Choose the **Output folder** (**Browse...**).
-4. Open `<output>/MyGame/`. It holds the game executable, the shared libraries, `MyGame.owlpack` with every asset and
-   `launch.sh` on Linux.
-5. Run the game from there. Copy the whole folder to give it away.
-
-The folder is described in [Projects and export](editor_projects.md#exporting-a-game).
+Pack the game as described in [Projects and export](editor_projects.md#exporting-a-game), then run it from its folder.
 
 ## Where next
 

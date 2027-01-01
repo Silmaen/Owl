@@ -98,7 +98,7 @@ freezes ([Changelog](changelog.md)). Critical path: the debt, the freezes, the S
   builds against each with the NDK and Emscripten; the Android archive slimmed down
   ([Stable release](design/stable-release.md))
 - ![Done][done] Crash reporter: a local report to attach to a GitHub issue, nothing sent
-  ([Crash reporter](design/crash-reporter.md))
+  ([Crash reporter](editor_projects.md#editor-projects-crash-reports))
 - ![Done][done] Linux, Windows, Android and the Web flawless, each exported from every Owl Nest host
   ([Game export](design/game-export.md#game-export-smoke-tests))
 - ![Done][done] CI green everywhere: every configuration and the smoke test of every exported target

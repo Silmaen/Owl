@@ -55,6 +55,11 @@ section of the Scene Hierarchy column sets it, previews it on the canvas and wri
 - An isometric tileset adds **Slopes**: one folded row per terrain or overlay (with the name of its flat tile); open
   it for the tile of each of the 19 slopes (`-1` uses the flat tile) and, under **Foundations**, its foundations.
   **Delete Terrain** sits in the row and in its context menu.
+- The 19 slopes are the heights of the back, right, front and left corners above the lowest one: flat `0000`; one
+  corner up `1000`, `0100`, `0010`, `0001`; three up `0111`, `1011`, `1101`, `1110`; an edge up `1100`, `0110`, `0011`,
+  `1001`; saddles `1010`, `0101`; steep `2101`, `1210`, `0121`, `1012`. Corner heights are steps of 0.5 world unit.
+  A sloped tile is drawn on the lowest corner of its cell, so it may be taller than the diamond (64×48 px in the demo).
+  A foundation is drawn under a building on a slope: a cell whose flag bit 0 (`foundationFlag`) is set draws it.
 
 ### Composing the atlas
 

@@ -391,7 +391,7 @@ is out of view; it needs no canvas.
 - Engine Demo: the `ExitElevator` of `scenes/raycast_demo.owl` holds a disabled marker "Exit" with distance; the
   `objective` action (**F** / gamepad Back) shows it for `objective_time` seconds
   (`scripts/raycast/raycast_level.lua`); scenario `test/unit/scenarios/raycast_exit_marker.owltest`.
-  See [Scene > HudMarker](../scene.md#hudmarker).
+  See [Scene > HudMarker](../hud-components.md#hudmarker).
 
 ## Themes and widget looks {#hud-themes}
 

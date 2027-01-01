@@ -133,15 +133,7 @@ panel names any other problem.
 
 ## 7. Export the game
 
-Packing copies the scene and every asset it references into one folder, so the game runs without Owl Nest.
-
-1. Press `Ctrl+S` on every tab you changed.
-2. Choose **Home > Project > Pack Game**.
-3. Fix or accept the missing references it lists.
-4. Choose the **Output folder**.
-5. Open `<output>/MyGame/` and run the game from there. Copy the whole folder to give it away.
-
-The folder is described in [Projects and export](editor_projects.md#exporting-a-game).
+Pack the game as described in [Projects and export](editor_projects.md#exporting-a-game), then run it from its folder.
 
 ## Where next
 

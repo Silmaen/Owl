@@ -198,7 +198,7 @@ Design of the export for the five targets; the platforms themselves are in
   `--appimage-version` answer as the reference runtime does. A Flatpak waits past 1.0: it needs the Flatpak toolchain
   and downloaded runtimes on the host, against the no-external-tool rule of the export.
 - Release runners only, no debug runner: diagnostics come from the `runner.yml` log level and console, the crash
-  reporter ([Crash reporter](crash-reporter.md)) and Play in the Nest.
+  reporter ([Crash reporter](../editor_projects.md#editor-projects-crash-reports)) and Play in the Nest.
 - A Windows game carries its project icon in its executable: the export rewrites the resources of the PE in C++ on
   any host (`data::assets::pack::setExecutableIcon`), the first icon group replaced by 16 to 256-pixel images of the
   project icon (bitmaps, PNG for 256), the version information and the manifest kept; a patch that fails leaves the

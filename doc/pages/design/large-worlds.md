@@ -4,8 +4,8 @@
 
 Design of the capabilities that let a game span any scale and any time span, from a room to a star system. Each brick
 also serves smaller games: splines carry isometric roads, data tables carry management games, the floating origin
-carries open worlds. The articulated bodies are in [Physics API](physics-api.md), the sockets in
-[Skeletal animation](skeletal-animation.md).
+carries open worlds. The articulated bodies are in [Physics](../physics.md), the sockets in
+[Skinned meshes](../skinned_meshes.md#sockets).
 
 ## Precision
 

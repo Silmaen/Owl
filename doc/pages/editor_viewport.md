@@ -22,7 +22,7 @@ volume, brighter selected), the trigger icons, the camera preview, the HUD (Edit
 Play always draws it) and, in the isometric mode, the navigation graph (Shift-click tests a path); its **Editor ambient** slider (0 to 2) adds a grey light to
 the lit 3D surfaces in Edit only, never in Play. **Colour vision preview** shows the whole frame, HUD included, as a
 player with protanopia, deuteranopia or tritanopia sees it, in Edit and in Play, for this session
-([Accessibility](design/accessibility.md#accessibility-colour-vision)).
+([Colour vision](renderer.md#renderer-colour-vision)).
 
 During a networked Play a network chip sits at the bottom left: role, players, round trip, bytes per second,
 replicated entities and, in red, the tick of a lockstep desync. **Show > Network stats** turns it on or off

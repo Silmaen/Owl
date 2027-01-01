@@ -2,7 +2,7 @@
 
 [TOC]
 
-Design of scripting Owl Nest itself. It builds on the editor command API of the [MCP server](mcp-server.md): the
+Design of scripting Owl Nest itself. It builds on the editor command API of the [MCP server](../mcp.md): the
 console, the journal, the MCP tools and the editor scripts are four clients of the same command registry.
 
 ## Goal

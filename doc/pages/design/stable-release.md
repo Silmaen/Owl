@@ -27,8 +27,9 @@ Criteria of the 1.0.0 release: it ships when every one holds, each verified by C
     - An exported Windows game carries its project icon in its executable (resource rewritten at export)
     - Settings, logs and caches stay in the application folder on every OS (nothing scattered in the user
       profile); a new version can import the settings of a previous one
-- Crash reporter in Owl Nest and exported games ([Crash reporter](crash-reporter.md))
-- Localisation ([Localisation](localisation.md)) and accessibility ([Accessibility](accessibility.md))
+- Crash reporter in Owl Nest and exported games ([Crash reporter](../editor_projects.md#editor-projects-crash-reports))
+- Localisation ([Localisation](localisation.md)) and accessibility
+  ([Accessibility](../scripting.md#scripting-accessibility))
 - Zero known crash: no open crash or data-loss bug; fuzzers on every file loader run in CI
 - Performance budgets verified in CI on Linux: the benchmarks run on one reference machine, the other targets are
   not measured

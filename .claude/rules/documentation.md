@@ -98,7 +98,7 @@ If an SVG already exists, keep it alongside the mermaid version for Doxygen comp
 
 ### Design pages (`doc/pages/design/*.md`)
 
-- One page per subsystem or work item (e.g. `owl-rhi.md`, `isometric.md`), anchor `{#page-design-<name>}`,
+- One page per subsystem or work item (e.g. `owl-rhi.md`, `hud-system.md`), anchor `{#page-design-<name>}`,
   `[TOC]`, relative `.md` links (`../roadmap.md`)
 - They hold the specification of every roadmap item that needs more than its line; once the item is done, the page
   keeps only what still describes the code

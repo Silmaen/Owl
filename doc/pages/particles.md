@@ -43,7 +43,12 @@ the end of the stack. In Edit mode the viewport draws a sparkle at every emitter
 ## ParticleEmitter
 
 The particles are simulated on the GPU by a compute shader, on OpenGL as on Vulkan; on the Null backend the same
-simulation runs on the CPU. An emitter keeps at most `maxParticles` particles: past it the oldest one is replaced.
+simulation runs on the CPU, with the same random numbers (a hash of the seed, the spawn number and a channel). Colour
+and size over life are read as 16 samples; the compute pass runs before the frame's render passes and never splits one,
+and on Vulkan the particle buffers stay on the device.
+
+An emitter keeps at most `maxParticles` particles: past it the oldest one is replaced. The CPU counts the emission
+and hands the GPU a range of slots of a ring, with no atomics.
 
 | Group    | Fields                                                                                                                    |
 |----------|---------------------------------------------------------------------------------------------------------------------------|
@@ -76,8 +81,10 @@ simulation runs on the CPU. An emitter keeps at most `maxParticles` particles: p
 - An emitter that does not emit, has no burst asked and whose particles all died is idle: neither simulated nor drawn.
   A burst (`entity.particles_emit`) wakes it, even one that never played, and spawns where the emitter is then.
 - Particles and trails follow a shift of the floating origin.
+- Particles do not collide with the geometry; there are no vector fields nor sub-emitters.
 
 Presets: `Fire`, `Smoke`, `Sparks`, `Magic`, `Snow` (`renderer::makeParticlePreset`, Owl Nest **Create > Effects**).
+A preset is a `ParticlePreset` value; an emitter has no asset of its own, it is an entity saved like any other.
 
 ## Trail
 
@@ -97,12 +104,12 @@ in a candle-lit room (EV100 4), tens of thousands under the sun (EV100 15).
 A camera with **Lens flares** (post process) shows the flares of the lights whose **Lens Flare** strength (`flare`) is
 above 0, the sun included: a glow with streaks at the light, a halo around the centre of the image and ghosts along the
 line from the light through the centre. A light flares with the pre-exposed illuminance it gives at the camera, times
-its strength, the brightest 8 at once. The disc of each light (the sun, a disc, sphere or
-rectangle light; a few pixels for a point or a spot) is tested against the depth of the meshes and voxel worlds: hidden
-it does not flare, half hidden it flares half. In Play the change is eased over about a tenth of a second, so a craft
-that crosses the sun dims its glare without a blink. A directional light also flares with the share of its disc the planets
-with `eclipses` leave to the eye, as it lights the scene: behind a moon, the sun does not flare. Lua sets the `flare`
-of a light and these camera fields with `entity.set_field(id, "Light", "flare", value)` and
+its strength, the brightest 8 at once. The disc of each light (the sun, a disc, sphere or rectangle light; a few pixels
+for a point or a spot) is tested, with 16 depth samples around it, against the depth of the meshes and voxel worlds:
+hidden it does not flare, half hidden it flares half. In Play the change is eased over about a tenth of a second, so a
+craft that crosses the sun dims its glare without a blink. A directional light also flares with the share of its disc
+the planets with `eclipses` leave to the eye, as it lights the scene: behind a moon, the sun does not flare. Lua sets
+the `flare` of a light and these camera fields with `entity.set_field(id, "Light", "flare", value)` and
 `entity.set_field(id, "Camera", "lensFlareIntensity", value)` ([reference](lua-api-entities.md)), so a game shrinks the
 flare of a sun seen from far away.
 

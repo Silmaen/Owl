@@ -660,16 +660,16 @@ An optional `generator` map in the header holds the procedural generation of the
 
 The payload holds only the non-empty chunks, **little-endian whatever the host**:
 
-| Field            | Type                             | Content                                                         |
-|------------------|----------------------------------|-----------------------------------------------------------------|
-| magic            | 8 bytes                          | `OWLTCHNK`                                                      |
-| chunk side       | `u32`                            | 32                                                              |
-| layer count      | `u32`                            | the number of layers of the header                              |
-| per layer: count | `u32`                            | its stored chunks                                               |
-| per chunk: x, y  | `u32`, `u32`                     | chunk coordinates, inside the layer's chunk grid                |
-| per chunk: cells | 1 024 × (`u16`, `u16`, `u8`)     | terrain ids, then overlay ids (`0xFFFF` = none), then flags     |
-| corner heights   | `u8`, then `u8` × (w + 1)(h + 1) | `0` for a flat map, else `1` and the corner heights, row by row |
-| checksum         | `u32`                            | FNV-1a 32 of every payload byte before it                       |
+| Field            | Type                             | Content                                                                                    |
+|------------------|----------------------------------|--------------------------------------------------------------------------------------------|
+| magic            | 8 bytes                          | `OWLTCHNK`                                                                                 |
+| chunk side       | `u32`                            | 32                                                                                         |
+| layer count      | `u32`                            | the number of layers of the header                                                         |
+| per layer: count | `u32`                            | its stored chunks                                                                          |
+| per chunk: x, y  | `u32`, `u32`                     | chunk coordinates, inside the layer's chunk grid                                           |
+| per chunk: cells | 1 024 × (`u16`, `u16`, `u8`)     | terrain ids, then overlay ids (`0xFFFF` = none), then flags                                |
+| corner heights   | `u8`, then `u8` × (w + 1)(h + 1) | `0` for a flat map, else `1` and the corner heights in steps of 0.5 world unit, row by row |
+| checksum         | `u32`                            | FNV-1a 32 of every payload byte before it                                                  |
 
 A payload missing, shorter or longer than `payloadBytes`, a wrong magic, chunk side or layer count, a chunk outside
 its layer or given twice, or a checksum mismatch is refused with a log, and the asset keeps its content. Format 1
@@ -686,7 +686,7 @@ most one step, which gives every cell one of the 19 slopes of `scene/TilemapTerr
 along, a loaded grid that breaks it is repaired with a warning, and `resize` copies the border corners into the new
 ones. Bit 0 of a cell's flags (`foundationFlag`) asks the isometric renderer for the foundation of the terrain
 tile. `.owltileset` files of `kind: Isometric` may hold a `slopes` list (`id`, `tiles` and optional `foundations`, 19
-tile indices each, `-1` for none) read by `Tileset::resolveTile`. See [Isometric renderer](design/isometric.md).
+tile indices each, `-1` for none) read by `Tileset::resolveTile`. See [Isometric layer](renderer.md#renderer-isometric).
 
 #### IsometricObject
 
@@ -698,7 +698,8 @@ tile indices each, `-1` for none) read by `Tileset::resolveTile`. See [Isometric
 
 YAML key: `IsometricObject`. A building of the sheet drawn by the isometric layer as one depth-correct slice per
 footprint tile; the translation is the back corner of the footprint, rotation and scale are ignored. The sheet is
-resolved lazily like a tilemap, from the open pack first, then the asset directories ([Objects](design/isometric.md)).
+resolved lazily like a tilemap, from the open pack first, then the asset directories ([Isometric
+layer](renderer.md#renderer-isometric)).
 
 #### BackgroundTexture
 
@@ -766,45 +767,45 @@ YAML key: `Camera`. See [Renderer > Camera System](renderer.md). A disabled main
 cleared and the HUD drawn over it, for a full-screen map or menu that covers the scene. A disabled `RenderTarget`
 camera keeps its last image.
 
-| Field                          | Type    | Default     | Description                                                                                      |
-|--------------------------------|---------|-------------|--------------------------------------------------------------------------------------------------|
-| `ev100`                        | `float` | `15`        | Exposure value at ISO 100 (15 sunny, 12 overcast, 8 bright interior, 5 dim room, 3 candle light) |
-| `autoExposure`                 | `bool`  | `false`     | Exposure follows the average brightness of the frame                                             |
-| `autoExposureMin`              | `float` | `-2`        | Lowest EV100 of the automatic exposure                                                           |
-| `autoExposureMax`              | `float` | `16`        | Highest EV100 of the automatic exposure                                                          |
-| `autoExposureSpeed`            | `float` | `2`         | Adaptation speed, in EV per second                                                               |
-| `exposure`                     | `float` | `0`         | Exposure compensation in EV, on top of `ev100` or the automatic exposure                         |
-| `bloom`                        | `bool`  | `false`     | Glow of the bright parts                                                                         |
-| `bloomThreshold`               | `float` | `1`         | Luminance above which the colour blooms                                                          |
-| `bloomKnee`                    | `float` | `0.5`       | Softness of the threshold                                                                        |
-| `bloomIntensity`               | `float` | `0.1`       | Strength of the glow                                                                             |
-| `bloomScatter`                 | `float` | `0.7`       | Spread of the glow                                                                               |
-| `vignette`                     | `bool`  | `false`     | Darkened edges                                                                                   |
-| `vignetteIntensity`            | `float` | `0.3`       | Strength of the vignette                                                                         |
-| `vignetteSmoothness`           | `float` | `0.4`       | Softness of its edge                                                                             |
-| `vignetteColor`                | `vec3`  | `{0, 0, 0}` | Colour the edges fade to (sRGB)                                                                  |
-| `lut`                          | path    | empty       | Asset path of a `.cube` colour-grading LUT                                                       |
-| `lutContribution`              | `float` | `1`         | Weight of the LUT, 0 to 1                                                                        |
-| `chromaticAberration`          | `bool`  | `false`     | Red and blue split towards the edges                                                             |
-| `chromaticAberrationIntensity` | `float` | `0.3`       | Strength of the split, 0 to 1                                                                    |
-| `filmGrain`                    | `bool`  | `false`     | Grain over the image, new each frame                                                             |
-| `filmGrainIntensity`           | `float` | `0.15`      | Strength of the grain, 0 to 1                                                                    |
-| `filmGrainSize`                | `float` | `1.5`       | Size of a grain in pixels, 1 to 4                                                                |
-| `depthOfField`                 | `bool`  | `false`     | Blur away from the focus distance                                                                |
-| `focusDistance`                | `float` | `5`         | Distance that stays sharp                                                                        |
-| `focusRange`                   | `float` | `5`         | Distance from the focus to the largest blur                                                      |
-| `bokehRadius`                  | `float` | `8`         | Largest blur radius, pixels of a 1080-pixel-high frame                                           |
-| `motionBlur`                   | `bool`  | `false`     | Blur along the motion of the camera, in Play                                                     |
-| `motionBlurIntensity`          | `float` | `0.5`       | Fraction of the frame the shutter stays open                                                     |
-| `lensFlare`                    | `bool`  | `false`     | Flares of the lights with a `flare` strength, hidden ones excepted                               |
-| `lensFlareIntensity`           | `float` | `1`         | Strength of every flare                                                                          |
-| `lensFlareGhosts`              | `uint`  | `4`         | Ghosts per light, 0 to 8                                                                         |
-| `lensFlareSpacing`             | `float` | `0.45`      | Distance between two ghosts, a fraction of the line centre to light                              |
-| `lensFlareHalo`                | `float` | `0.6`       | Radius of the halo around the centre, a fraction of the image height                             |
-| `lensFlareSize`                | `float` | `0.12`      | Size of the glow at a light, a fraction of the image height                                      |
-| `antiAliasing`                 | `bool`  | `false`     | Smooth the edges of the image (FXAA), before the overlays and the HUD                            |
-| `antiAliasingThreshold`        | `float` | `0.125`     | Contrast under which a pixel is not an edge, 0.063 to 0.333                                      |
-| `antiAliasingSubpixel`         | `float` | `0.75`      | Smoothing of the details thinner than a pixel, 0 to 1                                            |
+| Field                          | Type    | Default     | Description                                                                                                          |
+|--------------------------------|---------|-------------|----------------------------------------------------------------------------------------------------------------------|
+| `ev100`                        | `float` | `15`        | Exposure value at ISO 100 (15 sunny, 12 overcast, 8 bright interior, 5 dim room, 3 candle light)                     |
+| `autoExposure`                 | `bool`  | `false`     | Exposure follows the average brightness of the frame instead of `ev100`                                              |
+| `autoExposureMin`              | `float` | `-2`        | Lowest EV100 the automatic exposure may pick                                                                         |
+| `autoExposureMax`              | `float` | `16`        | Highest EV100 the automatic exposure may pick                                                                        |
+| `autoExposureSpeed`            | `float` | `2`         | Adaptation speed, in EV per second                                                                                   |
+| `exposure`                     | `float` | `0`         | Exposure compensation in EV, on top of `ev100` or the automatic exposure: the brightness is multiplied by 2^exposure |
+| `bloom`                        | `bool`  | `false`     | Glow of the bright parts                                                                                             |
+| `bloomThreshold`               | `float` | `1`         | Displayed brightness (after exposure) above which the colour blooms                                                  |
+| `bloomKnee`                    | `float` | `0.5`       | Softness of the threshold, 0 to 1                                                                                    |
+| `bloomIntensity`               | `float` | `0.1`       | Strength of the bloom added to the scene                                                                             |
+| `bloomScatter`                 | `float` | `0.7`       | Spread of the glow: weight of the upsampled level, 0 tight to 1 wide                                                 |
+| `vignette`                     | `bool`  | `false`     | Darkened edges                                                                                                       |
+| `vignetteIntensity`            | `float` | `0.3`       | Strength of the vignette                                                                                             |
+| `vignetteSmoothness`           | `float` | `0.4`       | Softness of its edge                                                                                                 |
+| `vignetteColor`                | `vec3`  | `{0, 0, 0}` | Colour the edges fade to (sRGB)                                                                                      |
+| `lut`                          | path    | empty       | Asset path of a `.cube` colour-grading LUT                                                                           |
+| `lutContribution`              | `float` | `1`         | Weight of the LUT, 0 to 1                                                                                            |
+| `chromaticAberration`          | `bool`  | `false`     | Red and blue channels split towards the edges, like a simple lens                                                    |
+| `chromaticAberrationIntensity` | `float` | `0.3`       | Strength of the split, 0 to 1: 1 puts the channels 1 % of the frame width apart at the corners                       |
+| `filmGrain`                    | `bool`  | `false`     | Grain over the image, new each frame, strongest in the mid-tones                                                     |
+| `filmGrainIntensity`           | `float` | `0.15`      | Strength of the grain, 0 to 1                                                                                        |
+| `filmGrainSize`                | `float` | `1.5`       | Size of a grain in pixels, 1 to 4                                                                                    |
+| `depthOfField`                 | `bool`  | `false`     | Blur away from `focusDistance`, by the depth of the 3D layers                                                        |
+| `focusDistance`                | `float` | `5`         | Distance from the camera that stays sharp, in world units                                                            |
+| `focusRange`                   | `float` | `5`         | Distance from the focus over which the blur grows to `bokehRadius`                                                   |
+| `bokehRadius`                  | `float` | `8`         | Largest blur radius, in pixels of a 1080-pixel-high frame (at most 32)                                               |
+| `motionBlur`                   | `bool`  | `false`     | Blur along the motion of the camera since the previous frame, in Play only                                           |
+| `motionBlurIntensity`          | `float` | `0.5`       | Fraction of the frame the shutter stays open, 0 to 1                                                                 |
+| `lensFlare`                    | `bool`  | `false`     | Flares of the lights with a `flare` strength, hidden ones excepted                                                   |
+| `lensFlareIntensity`           | `float` | `1`         | Strength of every flare                                                                                              |
+| `lensFlareGhosts`              | `uint`  | `4`         | Ghosts per light, 0 to 8                                                                                             |
+| `lensFlareSpacing`             | `float` | `0.45`      | Distance between two ghosts, a fraction of the line centre to light                                                  |
+| `lensFlareHalo`                | `float` | `0.6`       | Radius of the halo around the centre, a fraction of the image height                                                 |
+| `lensFlareSize`                | `float` | `0.12`      | Size of the glow at a light, a fraction of the image height                                                          |
+| `antiAliasing`                 | `bool`  | `false`     | Smooth the edges of the image (FXAA), before the overlays and the HUD                                                |
+| `antiAliasingThreshold`        | `float` | `0.125`     | Contrast, relative to the brightest pixel around, under which a pixel is not an edge, 0.063 to 0.333                 |
+| `antiAliasingSubpixel`         | `float` | `0.75`      | Smoothing of the details thinner than a pixel, 0 to 1                                                                |
 
 `postProcess` sits inside the `camera` map next to `toneMapping`; every key is optional. The passes and their order are in
 [Renderer > Post-process](renderer.md#renderer-post-process).
@@ -887,16 +888,18 @@ in **Add Component > Rendering**, with every field in its inspector.
 
 ### Gameplay Components
 
-#### Player
+#### Player {#player-component}
 
-| Field           | Type    | Default | Description                |
-|-----------------|---------|---------|----------------------------|
-| `primary`       | `bool`  | `true`  | Active player              |
-| `linearImpulse` | `float` | `0.1`   | Horizontal movement force  |
-| `jumpImpulse`   | `float` | `0.2`   | Vertical jump force        |
-| `canJump`       | `bool`  | `true`  | Whether jumping is allowed |
+| Field           | Type    | Default | Description                                   |
+|-----------------|---------|---------|-----------------------------------------------|
+| `primary`       | `bool`  | `true`  | Active player                                 |
+| `linearImpulse` | `float` | `0.1`   | Horizontal movement force, scaled by `move.x` |
+| `jumpImpulse`   | `float` | `0.2`   | Vertical jump force, applied on Space         |
+| `canJump`       | `bool`  | `true`  | Whether jumping is allowed                    |
 
-YAML key: `Player`. Input is read each frame from the `move` and `jump` actions via `parseInputs()`.
+YAML key: `Player`. Each frame the primary `Player` entity runs `ScenePlayer::parseInputs()`: the `move` (horizontal) and `jump`
+actions of the [action map](event_input.md#actions) become `PhysicCommand` impulses. A jump applies only when the vertical
+velocity is near zero (on the ground); `Player` needs a `PhysicBody`.
 
 #### FirstPersonController {#firstpersoncontroller-component}
 
@@ -1617,633 +1620,7 @@ See [Networking](networking.md#networking-replication). Ignored outside a networ
 
 ### UI Components
 
-UI elements are drawn by the **HUD pass**, the implicit last pass of the frame, in pixels over every render layer
-(`RendererTag` does not route them). A HUD is a tree under a `Canvas` entity; each `UiRect` lives in its parent's
-rectangle (nearest ancestor with a `UiRect`, or the screen), in Y-down pixels from the top left. `HudLayout`
-(`Scene::getHudLayout`) lays it out once per frame and `UiInputSystem` hit-tests that same layout:
-
-```mermaid
-flowchart LR
-    S["scene canvases"] --> L["HudLayout<br/>once per frame"]
-    H[".owlhud of the scene<br/>HudLibrary, shared"] --> L
-    L --> D["HudPass: draw<br/>scene canvases, then the HUD"]
-    L --> I["UiInputSystem: hit-test<br/>the HUD first"]
-```
-
-Design: [HUD system](design/hud-system.md).
-
-#### HUD asset (`.owlhud`) {#hud-asset}
-
-A HUD can live in its own file instead of in each scene: `.owlhud` holds the same entities as a scene under a root
-`Hud:` key with its own `FormatVersion`. A scene names it with `Hud: huds/gameplay.owlhud` (nothing: the project's
-`DefaultHud`; an empty value: no HUD). `app::EngineContext::getHudLibrary()` loads each file once into a scene shared by
-every scene asking for it, so its widget values survive a scene transition; `Scene::onStartRuntime` loads it before the
-scripts start, so no `on_create` pays for its fonts against its time quota. The HUD is drawn after, and clicked before,
-the scene's own canvases; Lua `ui.find(name)` searches it first and `scene.find_entity` falls back to it. Saves keep
-its widget values. Design: [HUD system](design/hud-system.md).
-
-#### HUD themes and widget boxes {#scene-hud-themes}
-
-The box of a `UiPanel`, `UiButton`, `UiSlider`, `UiCheckbox`, `UiDropdown`, `UiProgressBar`, `UiList` (its rows) and
-`UiWindow` is a `UiBox`, written under a `Box:` map of the widget only when it is not a flat rectangle:
-
-| Field          | Type      | Description                                                                           |
-|----------------|-----------|---------------------------------------------------------------------------------------|
-| `cornerRadius` | `float`   | Radius of the rounded corners, in reference pixels (0: square)                        |
-| `bottomTint`   | `vec4`    | Multiplied with the fill colour at the bottom edge: a vertical gradient (white: flat) |
-| `borderWidth`  | `float`   | Border drawn inside the edge, in reference pixels (0: none)                           |
-| `borderColor`  | `vec4`    | Colour of the border                                                                  |
-| `shadowColor`  | `vec4`    | Soft shadow outside the box (alpha 0: none)                                           |
-| `shadowOffset` | `vec2`    | Offset of the shadow, right and down                                                  |
-| `shadowBlur`   | `float`   | Softness of the shadow edge                                                           |
-| `texture`      | `texture` | Nine-slice background tinted by the fill colour                                       |
-| `sliceInsets`  | `vec4`    | Borders of the texture kept unstretched, in texture pixels: left, top, right, bottom  |
-
-A plain box is drawn as a flat quad; any of these fields draws it through the rounded-box shader
-(`Renderer2D::drawBox`, `renderer2D/box.slang`). A fill (slider, bar) and a window title bar lie inside the border.
-
-A HUD theme (`.owlhudtheme`, `scene::HudTheme`) holds named styles. Every widget above and `UiText` carry a `style`
-(and `styleOverrides`, a list of property names); each frame the HUD pass writes the properties the style defines into
-the widget (`scene::applyHudTheme`). **Precedence**: a property listed in `styleOverrides` keeps the widget's value;
-else the style's value wins when the style defines it; else the widget's own value stays. A scene or a `.owlhud` names
-its theme with a root `HudTheme:` key (nothing: the project's `DefaultHudTheme`; an empty value: none), read once by
-`app::EngineContext::getHudThemeLibrary()`. Without a theme, or for a widget naming no style, nothing changes.
-
-| Style key                         | Property       | Sets                                                                                        |
-|-----------------------------------|----------------|---------------------------------------------------------------------------------------------|
-| `background`                      | `Background`   | Panel background, button normal colour, slider track, bar background, list row, window body |
-| `hover`, `pressed`, `disabled`    | same           | Button states; `hover` also the hovered list row                                            |
-| `accent`                          | `Accent`       | Slider and bar fill, selected list row, window title bar                                    |
-| `secondary`                       | `Secondary`    | Slider handle, alternate list row                                                           |
-| `textColor`, `font`, `fontSize`   | same           | `UiText` (also list rows and window titles, but `font`)                                     |
-| `outlineColor`, `outlineWidth`    | `Outline`      | Outline of a `UiText`                                                                       |
-| `padding`                         | `Padding`      | `UiLayout` padding of a styled panel                                                        |
-| `cornerRadius`, `bottomTint`, ... | box properties | The `UiBox` fields above (`CornerRadius`, `Gradient`, `Border`, `Shadow`, `NineSlice`)      |
-
-```yaml
-HudTheme: Engine Demo
-FormatVersion: 1
-Styles:
-  - name: button
-    background: [0.82, 0.56, 0.27, 1]
-    hover: [0.98, 0.74, 0.38, 1]
-    cornerRadius: 10
-    texture: gid:9bb9af1accef8dc0:textures/ui/skin_button.png
-    sliceInsets: [16, 16, 16, 16]
-```
-
-Lua `ui.set_style(id, name)` makes every widget of an entity follow a style. Lua `ui.set_color(id, r, g, b, [a])` sets
-the main colour of every widget of an entity, with or without a theme (`UiText` colour, `UiPanel` background,
-`UiProgressBar` fill, `UiImage` tint): the property joins the overrides of the widget, so a style keeps it. Owl Nest edits a theme in its own tab
-([HUD editor > Themes](editor_hud.md#editor-hud-themes)). Design: [HUD system](design/hud-system.md#hud-themes).
-
-#### Canvas
-
-| Field                 | Type   | YAML Key              | Description                                                       |
-|-----------------------|--------|-----------------------|-------------------------------------------------------------------|
-| `space`               | `enum` | `space`               | `ScreenOverlay`                                                   |
-| `sortOrder`           | `int`  | `sortOrder`           | Canvases draw in ascending order, the last one on top             |
-| `referenceResolution` | `vec2` | `referenceResolution` | Resolution the widgets are authored at (1280×720 by default)      |
-| `scaleMode`           | `enum` | `scaleMode`           | `ConstantPixels`, `ScaleWithHeight` (default), `MatchSmallerSide` |
-| `wrapFocus`           | `bool` | `wrapFocus`           | Keyboard and gamepad focus wraps at the ends of the menu (off)    |
-
-#### UiRect
-
-| Field          | Type    | YAML Key    | Description                                                                       |
-|----------------|---------|-------------|-----------------------------------------------------------------------------------|
-| `anchorMin`    | `vec2`  | `anchorMin` | Anchor of the top-left corner in the parent, (0, 0) top-left, (1, 1) bottom-right |
-| `anchorMax`    | `vec2`  | `anchorMax` | Anchor of the bottom-right corner; distinct from `anchorMin`, the rect stretches  |
-| `pivot`        | `vec2`  | `pivot`     | Point of the rect placed at the anchors plus the offset, (0, 0) top-left          |
-| `size`         | `vec2`  | `size`      | Reference pixels, added to the span of the anchors                                |
-| `anchorOffset` | `vec2`  | `offset`    | Offset of the pivot from its anchor, positive Y down                              |
-| `rotation`     | `float` | `rotation`  | Turn about the pivot in radians, counter-clockwise; written when not 0            |
-
-A turned widget (`rotation`, Lua `ui.set_rotation`, **Rotation** in degrees in the inspector) draws its image, panel,
-button, bar, text and sprite turned about its pivot, and its children turn with it about the same point: a compass
-needle, a dial, a tilted label. A click reaches it where it shows. Windows, lists, scroll views, sliders, plots and
-tables are drawn upright, and a clip rectangle stays upright. The layout itself does not change: the anchors and the
-size of the children are those of the unturned widget.
-
-The 9 presets (`UiRect::Anchor`, `setAnchor`, `getAnchor`) put both anchors on one point of the parent. Older files
-migrate without moving a widget ([Format versions](#format-versions-and-migrations)).
-
-##### Following a world entity or point {#uirect-follow}
-
-In Play, a `UiRect` with a `follow` puts its pivot where the frame draws an entity of the world, or a world point, plus
-a screen offset: a label over a craft, a window pinned to a part of a vessel. The point is projected in the HUD pass,
-through the camera of the frame and the layer of the entity, from the poses the frame draws (interpolated physics,
-the floating origin, a child composed in double from its root), so the widget never shakes against what it follows.
-Its children move with it. The HUD editor shows the anchored place. The entity is looked up in the scene drawn under
-the HUD, so a widget of an `.owlhud` follows an entity of the scene playing it (`ui.follow` sets it from a script).
-
-| Field           | Type     | YAML Key        | Description                                                               |
-|-----------------|----------|-----------------|---------------------------------------------------------------------------|
-| `target`        | `enum`   | `target`        | `None`, `Entity` or `Point`                                               |
-| `entity`        | `UUID`   | `entity`        | Entity followed (`Entity`)                                                |
-| `offset`        | `vec3`   | `offset`        | Point in the frame of the entity (its rotation and scale apply), or world |
-| `screenOffset`  | `vec2`   | `screenOffset`  | From the projected point to the pivot, in reference pixels, Y down        |
-| `hideBehind`    | `bool`   | `hideBehind`    | Hide the widget while the point is behind the camera (on by default)      |
-| `hideOffscreen` | `bool`   | `hideOffscreen` | Hide the widget while the point is outside the viewport                   |
-| `clampToEdge`   | `bool`   | `clampToEdge`   | Keep the widget on the screen edge towards the point when out of view     |
-| `edgeMargin`    | `float`  | `edgeMargin`    | Distance between a clamped widget and the border, in reference pixels     |
-
-The `follow` map is written only when `target` is not `None`. The same projection is public:
-`Scene::worldToViewport` (a point of the scene, an optional camera entity and an entity routing it to a layer) and
-`Scene::entityToViewport` (a point in the frame of an entity) give viewport pixels, the depth along the view axis and
-whether the point is ahead. Outside the frame they use the primary camera (or the one given) at its pose of now; a camera
-with a `RenderTarget` projects into its target, relative to its eye when it is far from the floating origin. Lua:
-`scene.world_to_viewport`, `scene.entity_to_viewport`, `scene.points_to_viewport` and `scene.entities_to_viewport`
-(batches) take points in scene coordinates, relative to the floating origin; `scene.world_position_to_viewport` and
-`scene.world_positions_to_viewport` (`Scene::worldPositionToViewport`) take world positions in double, as
-`transform.get_world_position` gives them. A camera carried by a parent, on the ground of a turning planet, is composed
-in double too: what it looks at does not shake. Also `ui.follow`, `ui.follow_point`, `ui.unfollow`.
-
-```yaml
-UiRect:
-  pivot: [0.5, 1]
-  size: [150, 28]
-  follow:
-    target: Entity
-    entity: 4500000000000000060
-    offset: [0, 0, 0]
-    screenOffset: [0, -24]
-    hideBehind: true
-    hideOffscreen: false
-    clampToEdge: false
-    edgeMargin: 8
-```
-
-#### UiText
-
-| Field                 | Type     | Description                                                         |
-|-----------------------|----------|---------------------------------------------------------------------|
-| `text`                | `string` | Display text (UTF-8)                                                |
-| `font`                | `string` | Font name (default font when absent)                                |
-| `fontSize`            | `float`  | Ascender-to-descender height, in pixels                             |
-| `color`               | `vec4`   | Text colour (RGBA)                                                  |
-| `horizontalAlignment` | `enum`   | `Left` (default), `Center`, `Right` in the `UiRect`                 |
-| `verticalAlignment`   | `enum`   | `Top`, `Middle` (default), `Bottom`, `Baseline` (first one centred) |
-| `wrap`                | `bool`   | Break the lines on spaces within the rectangle width                |
-| `fit`                 | `enum`   | `Overflow` (default), `Clip` at the rectangle, `Shrink` the font    |
-| `minFontSize`         | `float`  | Smallest size `Shrink` reaches (8 by default)                       |
-| `kerning`             | `float`  | Extra advance between glyphs, in ems (0.08: 8 % of the size)        |
-| `lineSpacing`         | `float`  | Extra space between lines, in ems (fractions of the size)           |
-| `outlineWidth`        | `float`  | Outline reach in reference pixels; absent or `0`: none              |
-| `outlineColor`        | `vec4`   | Outline colour (black by default), written with the width           |
-| `backgroundColor`     | `vec4`   | Box behind the text block; absent or alpha `0`: none                |
-| `backgroundPadding`   | `float`  | Margin of the box around the text block, in pixels (4 by default)   |
-| `markup`              | `bool`   | Read the markup of the text: styles, icons, links (below)           |
-
-With `markup`, tags in angle brackets style the text: `<b>…</b>` bold, `<i>…</i>` italic, `<color=#rrggbb>…</color>`
-(also `#rrggbbaa` or `r,g,b[,a]` from 0 to 1, nested), `<icon=textures/coin.png>` an inline image about one em wide, and
-`<link=key>…</link>` a link: a click on it calls `on_text_link(id, key)` in the text's script, the HUD script, the scene
-script or a mod script. `<<` writes one `<`; an unknown tag stays as text.
-
-Glyphs keep the font aspect; the rectangle drives wrap, alignment and fit. `fontSize` is the ascender-to-descender
-height of the font (before format 3 it filled the ink height of the string, so older texts draw smaller).
-
-#### UiImage
-
-| Field                        | Type     | Description                                                                                                 |
-|------------------------------|----------|-------------------------------------------------------------------------------------------------------------|
-| `imageAsset`                 | `string` | Texture file path                                                                                           |
-| `tint`                       | `vec4`   | Tint colour multiplier                                                                                      |
-| `renderTarget`               | `string` | Name of a [`RenderTarget`](#rendertarget) of the scene shown in place of the texture; empty for the texture |
-| `previewSource`              | `string` | Mesh (`.glb`, `.gltf`, `.obj`) or prefab (`.owlprefab`) shown as a thumbnail ([preview](#preview))          |
-| `previewSize`                | `vec2`   | Size of the thumbnail, in pixels                                                                            |
-| `previewPitch`, `previewYaw` | `float`  | Rotation of the object, in radians                                                                          |
-| `columns`                    | `uint`   | Columns of the sprite sheet grid of the texture (1, the default, shows the whole texture)                   |
-| `rows`                       | `uint`   | Rows of the sprite sheet grid                                                                               |
-| `frame`                      | `uint`   | Frame of the grid shown, row-major from the top left (Lua `ui.set_image_frame`)                             |
-
-##### Preview {#preview}
-
-A `UiImage` that names a `previewSource` shows that mesh or prefab as a thumbnail (an item, a unit, a building). When the
-scene starts to play, the engine builds a small rig far from the world (a pivot turning the object, a camera framing it
-to fill the image, a light), whose camera carries a `RenderTarget` named `preview_<entity uuid>` that the image shows. The
-scene needs the renderer layer that draws meshes. Its camera draws `OnRequest`: the picture is redrawn when the preview
-turns, and each frame only when the source moves by itself (a prefab with an `Animator`, an `AnimatedSpriteRenderer`,
-a `ParticleEmitter`, a script, a spin or a trail). The rigs sit side by side, each in the first free place.
-`scene::renderPreview` does the same from C++ and `scene.render_preview` or `ui.set_image_preview` from Lua; calling them
-again with the same source only turns the object.
-
-#### UiPanel
-
-| Field             | Type   | Description                                      |
-|-------------------|--------|--------------------------------------------------|
-| `backgroundColor` | `vec4` | Background colour                                |
-| `clipChildren`    | `bool` | Cut the descendants at the panel edges (scissor) |
-| `Box`             | `map`  | Corners, gradient, border, shadow, nine-slice    |
-| `style`           | `str`  | Style of the HUD theme the panel follows         |
-
-#### UiButton
-
-| Field         | Type     | Description                                |
-|---------------|----------|--------------------------------------------|
-| `label`       | `string` | Button text                                |
-| `normalColor` | `vec4`   | Default background colour                  |
-| `hoverColor`  | `vec4`   | Colour when hovered                        |
-| `pressColor`  | `vec4`   | Colour when pressed                        |
-| `action`      | `string` | Lua callback on click                      |
-| `clickSound`  | `string` | Sound or cue played on click (empty: none) |
-
-#### UiSlider
-
-| Field        | Type     | Description                                                                                 |
-|--------------|----------|---------------------------------------------------------------------------------------------|
-| `value`      | `float`  | Current value                                                                               |
-| `minValue`   | `float`  | Minimum value                                                                               |
-| `maxValue`   | `float`  | Maximum value                                                                               |
-| `step`       | `float`  | Change per `ui_left` / `ui_right` press when focused (0: a twentieth of the range)          |
-| `clickSound` | `string` | Sound or cue played at each step of the value (a drag: once per notch crossed; empty: none) |
-
-#### UiCheckbox {#uicheckbox-component}
-
-A box with a label, checked or unchecked by a click or by `ui_accept` while it is focused. With a `group` it is a radio
-button: checking it unchecks the other check boxes of the same group in the scene, and clicking a checked radio button
-leaves it checked. The callback runs when the player changes the state; `ui.set_checked` does not run it. A disabled box
-takes no click and no focus ([HUD system](design/hud-system.md#focus-navigation)). Lua: `ui.set_text` sets the label,
-`ui.set_checked(id, checked)` and `ui.is_checked(id)` read and write the state.
-
-| Field              | Type         | Description                                                                       |
-|--------------------|--------------|-----------------------------------------------------------------------------------|
-| `label`            | `string`     | Text shown right of the box                                                       |
-| `checked`          | `bool`       | Whether the box is checked                                                        |
-| `enabled`          | `bool`       | Whether the box takes clicks and the focus                                        |
-| `group`            | `string`     | Radio group name (empty: an independent check box)                                |
-| `boxSize`          | `float`      | Side of the box, in reference pixels                                              |
-| `spacing`          | `float`      | Gap between the box and the label, in reference pixels                            |
-| `fontSize`         | `float`      | Font size of the label, in reference pixels                                       |
-| `boxColor`         | `vec4`       | Colour of the box when unchecked                                                  |
-| `hoverColor`       | `vec4`       | Colour of the unchecked box under the mouse                                       |
-| `checkedColor`     | `vec4`       | Colour of the checked box                                                         |
-| `markColor`        | `vec4`       | Colour of the mark inside a checked box                                           |
-| `textColor`        | `vec4`       | Colour of the label                                                               |
-| `disabledTint`     | `vec4`       | Multiplier of the box and label colours while disabled                            |
-| `box`              | `UiBox`      | Look of the box (see [HUD themes and widget boxes](#scene-hud-themes))            |
-| `style`            | `UiStyleRef` | Style of the HUD theme the widget follows                                         |
-| `onChangeCallback` | `string`     | Lua function run when the state changes (`_checkbox_entity`, `_checkbox_checked`) |
-
-#### UiDropdown {#uidropdown-component}
-
-A box showing the selected option, or the placeholder, with a mark pointing down. A click or `ui_accept` on the focused
-box opens its list under it, or above it when there is no room, with the selected option highlighted. Choosing a row
-selects it and runs the callback; choosing the selected row runs nothing. A click outside the list or `ui_cancel` closes
-it without a choice. The list is the popup shared with `ui.open_menu`
-([HUD system](design/hud-system.md#focus-navigation)), as wide as its rows or the width of its menu row (see
-[Scripting](scripting.md)). The selection is 0-based in the component and 1-based in Lua.
-Lua: `ui.get_dropdown_index(id)` and `ui.set_dropdown_index(id, index)` (1-based, 0 for none; the callback does not
-run), `ui.set_dropdown_options(id, options)` replaces the options and drops a selection past the end, and
-`ui.is_dropdown_open([id])` tells whether a list is open (that drop-down's, or any drop-down's without an id).
-
-| Field              | Type         | Description                                                                                     |
-|--------------------|--------------|-------------------------------------------------------------------------------------------------|
-| `options`          | `list`       | Texts of the options, in order                                                                  |
-| `selectedIndex`    | `int`        | Selected option, 0-based (-1 for none)                                                          |
-| `placeholder`      | `string`     | Text shown when no option is selected                                                           |
-| `enabled`          | `bool`       | Whether the drop-down takes clicks and the focus                                                |
-| `maxVisible`       | `int`        | Options shown at once; the list scrolls past them                                               |
-| `fontSize`         | `float`      | Font size of the texts, in reference pixels                                                     |
-| `backgroundColor`  | `vec4`       | Colour of the box                                                                               |
-| `hoverColor`       | `vec4`       | Colour of the box under the mouse                                                               |
-| `textColor`        | `vec4`       | Colour of the selected text and of the mark                                                     |
-| `listColor`        | `vec4`       | Background of the list                                                                          |
-| `listHoverColor`   | `vec4`       | Colour of the row under the mouse or the keyboard                                               |
-| `disabledTint`     | `vec4`       | Multiplier of the box and text colours while disabled                                           |
-| `box`              | `UiBox`      | Look of the box (see [HUD themes and widget boxes](#scene-hud-themes))                          |
-| `style`            | `UiStyleRef` | Style of the HUD theme the widget follows                                                       |
-| `onChangeCallback` | `string`     | Lua function run when a row is chosen (`_dropdown_entity`, `_dropdown_index`, `_dropdown_text`) |
-
-#### UiProgressBar
-
-| Field             | Type    | Description         |
-|-------------------|---------|---------------------|
-| `value`           | `float` | Current value (0–1) |
-| `backgroundColor` | `vec4`  | Track colour        |
-| `fillColor`       | `vec4`  | Fill bar colour     |
-| `shape`           | `Bar`, `Radial` | A bar filled from a side, or an arc of the largest circle in the rectangle (no box) |
-| `direction`       | `Right`, `Left`, `Up`, `Down` | The way a bar fills |
-| `startAngle`      | `float` | Angle of an empty radial gauge, in degrees clockwise from the top |
-| `endAngle`        | `float` | Angle of a full one; below `startAngle` it fills anticlockwise, 360 degrees apart make a ring |
-| `innerRadius`     | `float` | Radius of the hole of a radial gauge, as a share of its radius (0: a pie) |
-
-#### UiWindow
-
-A panel with a title bar, drawn as a batch of its own over the windows before it. Its `UiRect` includes the bar; the
-children are laid out in the area under it and clipped to it. A window stays inside the screen, blocks the mouse for
-the widgets and the world under it, comes to the front when clicked (it becomes the last child of its parent), moves
-with its title bar and hides itself with the close button (`Visibility`; `ui.set_visible` shows it again). A modal
-window is a dialog: while it is shown, the focus stays in it and the mouse reaches nothing outside it, the other
-windows included.
-
-| Field                | Type        | Description                                                                                    |
-|----------------------|-------------|------------------------------------------------------------------------------------------------|
-| `title`              | `string`    | Text of the title bar                                                                          |
-| `titleBarHeight`     | `float`     | Height of the bar, in reference pixels                                                         |
-| `titleFontSize`      | `float`     | Font size of the title                                                                         |
-| `bodyColor`          | `vec4`      | Colour of the body                                                                             |
-| `titleColor`         | `vec4`      | Colour of the title bar                                                                        |
-| `titleTextColor`     | `vec4`      | Colour of the title and of the close mark                                                      |
-| `closeColor`         | `vec4`      | Colour behind the close mark; transparent for the mark alone                                   |
-| `closeHoverColor`    | `vec4`      | Colour behind the close mark while the mouse is over it                                        |
-| `closeIcon`          | `Texture2D` | Texture drawn on the close button in `titleTextColor`; empty for a cross                       |
-| `foldColor`          | `vec4`      | Colour behind the fold mark; transparent for the mark alone                                    |
-| `foldHoverColor`     | `vec4`      | Colour behind the fold mark while the mouse is over it                                         |
-| `foldIcon`           | `Texture2D` | Texture drawn on the fold button of an open window in `titleTextColor`; empty for a minus sign |
-| `unfoldIcon`         | `Texture2D` | Texture drawn on the fold button of a folded window in `titleTextColor`; empty for a plus sign |
-| `draggable`          | `bool`      | The title bar drags the window                                                                 |
-| `closable`           | `bool`      | Show the close button                                                                          |
-| `resizable`          | `bool`      | A grip in the bottom-right corner resizes the window, its top-left corner in place             |
-| `minSize`            | `vec2`      | Smallest size the grip gives, in reference pixels                                              |
-| `collapsible`        | `bool`      | Show the button folding the window to its bar                                                  |
-| `collapsed`          | `bool`      | Folded: only the bar shows (the editor shows the window open)                                  |
-| `modal`              | `bool`      | While shown, keep the focus and the mouse in it                                                |
-| `onCloseCallback`    | `string`    | Lua function called when the close button is hit                                               |
-| `onMoveCallback`     | `string`    | Lua function called when a drag of the bar ends                                                |
-| `onResizeCallback`   | `string`    | Lua function called when a drag of the grip ends                                               |
-| `onCollapseCallback` | `string`    | Lua function called when the fold button is hit                                                |
-
-The move, resize and collapse callbacks read `_window_entity`, `_window_x`, `_window_y`, `_window_width`,
-`_window_height` (as `ui.set_offset` and `ui.set_size` take them, so a script saves them and puts the window back) and
-`_window_collapsed`. `ui.set_window_collapsed` folds a window from a script.
-
-#### UiLayout
-
-Arranges the children that carry a `UiRect` in hierarchy order, inside the content area of the widget (under the
-title bar for a `UiWindow`) minus `padding`. Each child keeps the `size` of its own `UiRect`; its anchors and offset
-do not apply, and a hidden child takes no room.
-
-| Field         | Type    | Description                                                              |
-|---------------|---------|--------------------------------------------------------------------------|
-| `arrangement` | `enum`  | `Row`, `Column` or `Grid`                                                |
-| `crossAlign`  | `enum`  | `Start`, `Center` or `End` across the direction (in the cell for a grid) |
-| `spacing`     | `float` | Space between two children, in reference pixels                          |
-| `padding`     | `float` | Space between the content area and the children                          |
-| `columns`     | `uint`  | Cells per line of a grid                                                 |
-| `cellSize`    | `vec2`  | Size of a grid cell; 0 on an axis takes the largest child                |
-
-#### UiTooltip
-
-Shown near the mouse once the widget, or a descendant without a tooltip of its own, has been hovered for `delay`
-seconds; hidden while the button is pressed. Sized to its text, kept inside the screen, drawn over every window.
-
-| Field             | Type     | Description                            |
-|-------------------|----------|----------------------------------------|
-| `text`            | `string` | Text (line feeds allowed)              |
-| `delay`           | `float`  | Hover time before it shows, in seconds |
-| `fontSize`        | `float`  | Font size, in reference pixels         |
-| `padding`         | `float`  | Space between the text and the border  |
-| `offset`          | `vec2`   | Offset of the box from the mouse       |
-| `backgroundColor` | `vec4`   | Colour of the box                      |
-| `textColor`       | `vec4`   | Colour of the text                     |
-
-#### UiToolCursor
-
-A sprite following the mouse over the HUD while a construction tool is active, pairing with the tile highlight of the
-isometric layer, or the object in hand of an adventure game. It needs no `UiRect`; the first active one is drawn last,
-in play only. Lua `ui.set_tool_cursor`; `input.set_cursor_visible(false)` hides the system cursor under it
-(`window::CursorMode::Hidden`, `Scene::wantsCursorHidden`), in Owl Nest only while the mouse is over the game viewport,
-shown again when the play stops.
-
-| Field     | Type      | Description                                                           |
-|-----------|-----------|-----------------------------------------------------------------------|
-| `texture` | `texture` | Sprite                                                                |
-| `tint`    | `vec4`    | Colour multiplied with the texture                                    |
-| `size`    | `vec2`    | Size in reference pixels                                              |
-| `hotspot` | `vec2`    | Point of the sprite on the mouse ((0,0) top-left, (1,1) bottom-right) |
-| `active`  | `bool`    | Whether it is drawn                                                   |
-
-#### UiFocus
-
-Optional: a `UiButton` (not disabled), a `UiSlider`, an enabled `UiCheckbox`, an enabled `UiDropdown` or a `UiList` (so
-a `UiTable` or a `UiTree`) already takes part in the keyboard and gamepad navigation
-([HUD system](design/hud-system.md#focus-navigation)); this component tunes it. A neighbour is the UUID of another
-widget among the focusable widgets of the scene and its HUD (remapped to the copies when a subtree is duplicated or a
-prefab instantiated).
-
-| Field                | Type     | Description                                                             |
-|----------------------|----------|-------------------------------------------------------------------------|
-| `focusable`          | `bool`   | Whether the widget can take the focus                                   |
-| `initial`            | `bool`   | Takes the focus, shown, as soon as the scene plays                      |
-| `up`                 | `uuid`   | Widget `ui_up` goes to (0: the nearest one above)                       |
-| `down`               | `uuid`   | Widget `ui_down` goes to (0: the nearest one below)                     |
-| `left`               | `uuid`   | Widget `ui_left` goes to (0: the nearest one on the left)               |
-| `right`              | `uuid`   | Widget `ui_right` goes to (0: the nearest one on the right)             |
-| `onFocusCallback`    | `string` | Lua function called when the widget takes the focus (`_focused_entity`) |
-| `highlightColor`     | `vec4`   | Colour of the frame drawn around the focused widget                     |
-| `highlightThickness` | `float`  | Thickness of the frame, in reference pixels                             |
-
-#### UiScrollView
-
-Shows a window of a content larger than the widget: the children are laid out in the viewport (the rectangle minus the
-bars), shifted by `scrollOffset` and clipped to it. The content is `contentSize`, or, on an axis at 0, the extent of the
-children a `UiLayout` of the same widget places, else the viewport. The offset is kept inside the content when the HUD
-is laid out. Wheel, bars, `ui_scroll` and the focus scroll it, Lua `ui.scroll_get` / `ui.scroll_set`
-([HUD system](design/hud-system.md#scroll-views-and-virtualised-lists)).
-
-| Field            | Type    | Description                                                                   |
-|------------------|---------|-------------------------------------------------------------------------------|
-| `vertical`       | `bool`  | Scrolls up and down                                                           |
-| `horizontal`     | `bool`  | Scrolls left and right                                                        |
-| `contentSize`    | `vec2`  | Size of the content in reference pixels; 0 on an axis takes the layout extent |
-| `scrollOffset`   | `vec2`  | Distance scrolled, in reference pixels                                        |
-| `wheelStep`      | `float` | Scroll distance of a wheel notch, in reference pixels                         |
-| `showScrollBar`  | `bool`  | Draw the bars (they take room) when the content overflows                     |
-| `scrollBarWidth` | `float` | Thickness of a bar, in reference pixels                                       |
-| `trackColor`     | `vec4`  | Colour of the bar track                                                       |
-| `thumbColor`     | `vec4`  | Colour of the bar thumb                                                       |
-
-#### UiList
-
-A virtualised vertical list: a model of `itemCount` rows of which only those in view are drawn and bound, whatever the
-count. A script gives the count (`ui.list_set_count`) and fills the rows in view in `onBindCallback`
-(`ui.list_set_row(list, _row_index, text, detail, icon, icon_frame, icon_color)`); a row not filled shows `Item N`. The
-icons are cut from the sprite sheet grid of the list, `iconColumns` by `iconRows` (1 by 1 for the whole texture): the
-frame of a row picks a cell (0-based, row-major from the top left) and its colour tints it. A click or `ui_up` /
-`ui_down` on the focused list selects a row and runs `onSelectCallback`. Rows and indices are 1-based in Lua, 0-based
-in the file.
-
-| Field               | Type     | Description                                                                        |
-|---------------------|----------|------------------------------------------------------------------------------------|
-| `itemCount`         | `uint`   | Number of rows of the model                                                        |
-| `rowHeight`         | `float`  | Height of a row, in reference pixels                                               |
-| `rowSpacing`        | `float`  | Space between two rows                                                             |
-| `selectedIndex`     | `int`    | Selected row (-1 for none)                                                         |
-| `scrollOffset`      | `float`  | Distance scrolled, in reference pixels                                             |
-| `wheelStep`         | `float`  | Scroll distance of a wheel notch                                                   |
-| `fontSize`          | `float`  | Font size of the row texts                                                         |
-| `rowColor`          | `vec4`   | Colour of the rows                                                                 |
-| `rowAltColor`       | `vec4`   | Colour of every other row                                                          |
-| `hoverColor`        | `vec4`   | Colour of the row under the mouse                                                  |
-| `selectedColor`     | `vec4`   | Colour of the selected row                                                         |
-| `textColor`         | `vec4`   | Colour of the texts                                                                |
-| `iconColumns`       | `uint`   | Columns of the sprite sheet grid the row icons are cut from (1: the whole texture) |
-| `iconRows`          | `uint`   | Rows of the sprite sheet grid the row icons are cut from (1: the whole texture)    |
-| `showScrollBar`     | `bool`   | Draw the bar (it takes room) when the rows overflow                                |
-| `scrollBarWidth`    | `float`  | Thickness of the bar, in reference pixels                                          |
-| `trackColor`        | `vec4`   | Colour of the bar track                                                            |
-| `thumbColor`        | `vec4`   | Colour of the bar thumb                                                            |
-| `onSelectCallback`  | `string` | Lua function called when the selection changes (`_selected_index`)                 |
-| `onBindCallback`    | `string` | Lua function called once for a row in view not filled (`_row_index`)               |
-| `reorderable`       | `bool`   | A row dragged onto another row of the list moves there                             |
-| `onReorderCallback` | `string` | Lua function called after a row moved (`_from_index`, `_to_index`)                 |
-
-#### UiTable
-
-A table over a `UiList` of the same entity (adding a `UiTable` adds the list, which carries the rows: height, spacing,
-scrolling, colours, bar and selection). A header of columns sits above the rows; a click on a header sorts by its
-column (ascending, then descending), a click on a row selects it. The table holds the cells: a script fills them
-(`ui.table_set_rows`) and a scene may ship some. Numbers sort as numbers, any other text without regard to case. A
-column is `{title, weight, alignment, sortable}`; its `weight` is its share of the width. Rows, columns and indices are
-1-based in Lua, 0-based in the file.
-
-| Field              | Type     | Description                                                                 |
-|--------------------|----------|-----------------------------------------------------------------------------|
-| `columns`          | `list`   | `{title, weight, alignment (Left, Center, Right), sortable}` of each column |
-| `headerHeight`     | `float`  | Height of the header, in reference pixels                                   |
-| `headerColor`      | `vec4`   | Colour of the header                                                        |
-| `headerTextColor`  | `vec4`   | Colour of the header texts                                                  |
-| `gridColor`        | `vec4`   | Colour of the lines between the columns                                     |
-| `sortColumn`       | `int`    | Column the rows are sorted by (-1 keeps the order of the data)              |
-| `sortAscending`    | `bool`   | Direction of the sort                                                       |
-| `onSortCallback`   | `string` | Lua function run after a header click (`_sort_column`, `_sort_ascending`)   |
-| `onSelectCallback` | `string` | Lua function run when the selection changes (`_selected_row`)               |
-| `rows`             | `list`   | The cells, one list of texts per row, in the order of the data              |
-
-#### UiTree {#uitree-component}
-
-A tree drawn as a list. The entity holds a `UiList` next to the `UiTree` (added with it): the list draws the rows,
-scrolls, selects and takes the focus. The nodes are flat, in display order; the parent of a node is the closest previous
-node of lower depth. A node with children shows an arrow: a click on it folds or unfolds the node. Rows are the shown
-nodes only, the descendants of a folded node are skipped. On the focused tree, `ui_right` unfolds a folded node or, when
-it is unfolded, selects its first child; `ui_left` folds an unfolded node or, when it has no children to fold, selects
-its parent ([HUD system](design/hud-system.md#focus-navigation)). A selection hidden by a fold moves to its nearest
-shown ancestor. Each row shows the text of its node, an optional right-aligned `detail`, an optional `icon` at its left
-and an optional `color` for its text (the list's text colour when none); `rebuild` writes them into the rows, so they
-follow their node through a fold. The icon is a cell of the sprite sheet grid of the list (`iconFrame`, 0-based), tinted
-by `iconColor` (white when none). Lua: `ui.set_tree(id, nodes)` takes `{text, depth, expanded, detail, icon, icon_frame, icon_color, color}`
-tables (`color` is `{r, g, b[, a]}`) and keeps the selected node number (1-based index in the list given), or its
-closest shown ancestor when that node is folded away; `ui.set_tree_node(id, node, fields)` changes the `text`,
-`detail`, `icon`, `icon_frame`, `icon_color` or `color` of one node and only them, and its row in place; `ui.set_tree_expanded`,
-`ui.is_tree_expanded`, `ui.get_tree_selected` and `ui.set_tree_selected` (1-based, 0 for none) complete it. The
-callbacks do not run on a script change.
-
-| Field              | Type     | Description                                                                                                                |
-|--------------------|----------|----------------------------------------------------------------------------------------------------------------------------|
-| `nodes`            | `list`   | The nodes in display order, each `{text, depth, expanded, detail, icon, iconFrame, iconColor, color}` (depth 0 for a root) |
-| `indent`           | `float`  | Indentation of one level, in reference pixels                                                                              |
-| `arrowColor`       | `vec4`   | Colour of the arrow of a node with children                                                                                |
-| `onToggleCallback` | `string` | Lua function run when an arrow folds or unfolds a node (`_tree_entity`, `_tree_node`, `_tree_expanded`)                    |
-
-#### UiDragDrop
-
-Drag and drop between HUD elements: a widget the mouse picks up (`dragSource`), one that receives what is dropped on
-it (`dropTarget`), or both. A press on a source followed by a move of a few pixels starts a drag, and the HUD draws the
-`payload` at the mouse until the button goes up. Released over a target that `accepts` the payload, the target's
-`onDropCallback` runs and reads `_drop_source`, `_drop_target`, `_drop_payload`, `_drag_row` (the row of the source list
-picked up, 1-based, 0 without one) and `_drop_row` (the row of the target list under the mouse, 0 without one). A
-`UiList` with `reorderable` set moves a row dragged onto another row of the same list (a `UiTable` moves its data when
-it is not sorted) and runs `onReorderCallback` (`_list_entity`, `_from_index`, `_to_index`); the list may also be a
-drag source, to drag its rows onto other widgets.
-
-| Field            | Type     | Description                                                                      |
-|------------------|----------|----------------------------------------------------------------------------------|
-| `dragSource`     | `bool`   | The mouse can pick the widget up (the row under the mouse for a list)            |
-| `dropTarget`     | `bool`   | Something dragged can be dropped on the widget                                   |
-| `payload`        | `string` | Text a drag from the widget carries and draws at the mouse (its name when empty) |
-| `accepts`        | `string` | Payload a target takes (empty takes every payload)                               |
-| `onDropCallback` | `string` | Lua function called on a target after a drop (`_drop_*`, `_drag_row`)            |
-| `ghostColor`     | `vec4`   | Colour of the box drawn at the mouse during a drag                               |
-
-#### UiPlot
-
-Line series over axes: a background, a grid and tick labels on both axes, the lines (clipped to the axes, so a fixed
-range may cut them) and a legend. A script fills it (`ui.plot_add_series`, `ui.plot_set_points`, `ui.plot_add_point`),
-a scene may ship some series. With `maxPoints` a value added each frame draws a scrolling curve. A degenerate or empty
-range is widened so the axes always have a length.
-
-| Field                    | Type     | Description                                                                          |
-|--------------------------|----------|--------------------------------------------------------------------------------------|
-| `series`                 | `list`   | `{name, color, width, points}` of each line, the points a flat list `x1, y1, x2, y2` |
-| `autoRange`              | `bool`   | The axes follow the points; off, `xRange` and `yRange` frame the plot                |
-| `xRange`, `yRange`       | `vec2`   | Range of each axis when `autoRange` is off                                           |
-| `xTicks`, `yTicks`       | `uint`   | Labelled intervals of each axis                                                      |
-| `xLabel`, `yLabel`       | `string` | Titles of the axes (empty for none)                                                  |
-| `fontSize`               | `float`  | Font size of the labels, in reference pixels                                         |
-| `showGrid`, `showLegend` | `bool`   | Draw the grid lines and the legend of the lines                                      |
-| `maxPoints`              | `uint`   | Points kept per line, the oldest dropped first (0 keeps them all)                    |
-| `backgroundColor`        | `vec4`   | Colour of the background                                                             |
-| `axisColor`, `gridColor` | `vec4`   | Colour of the axes and of the grid lines                                             |
-| `textColor`              | `vec4`   | Colour of the labels and of the legend                                               |
-
-#### UiLine {#uiline}
-
-A polyline drawn by the HUD pass: links and arrows between widgets, a leader line from a window to a part of a vessel.
-Its points are in reference pixels from the top-left corner of its `UiRect` (fractions of its size with `normalized`),
-so the line moves, scales and turns with its widget. A solid line has square caps; a dashed one runs its pattern on
-across the corners. Either end may attach to another widget of the same HUD (a point of its laid out rectangle) or to
-an entity of the world (a point of its frame, projected as a [UiRect follow](#uirect-follow)): it replaces the first or
-the last point, or is added when the line has fewer than two, and follows its target every frame without a script. A
-line whose attached end cannot be placed (a hidden widget, an entity behind the camera) is not drawn.
-
-| Field                      | Type     | Description                                                                   |
-|----------------------------|----------|-------------------------------------------------------------------------------|
-| `points`                   | `list`   | Flat list `x1, y1, x2, y2, ...`                                               |
-| `normalized`               | `bool`   | The points are fractions of the size of the rectangle                         |
-| `width`                    | `float`  | Thickness, in reference pixels                                                |
-| `color`                    | `vec4`   | Colour of the line and of its arrow heads (the accent of a HUD theme style)   |
-| `closed`                   | `bool`   | The last point joins the first                                                |
-| `dashLength`, `gapLength`  | `float`  | Dash and gap, in reference pixels; a dash of 0 draws a solid line             |
-| `startArrow`, `endArrow`   | `bool`   | Arrow heads at the first and the last point                                   |
-| `arrowSize`                | `float`  | Length of an arrow head, in reference pixels                                  |
-| `start`, `end`             | `map`    | `attach` (`Widget`, `Entity`), `target` (UUID), `anchor` (widget) or `offset` |
-
-Lua: `ui.set_points`, `ui.get_points`, `ui.line_attach`, `ui.line_detach`, `ui.get_line_path` (the drawn points),
-`ui.set_color`.
-
-```yaml
-UiLine:
-  points: []
-  width: 2
-  dashLength: 8
-  gapLength: 5
-  endArrow: true
-  start: {attach: Widget, target: 4500000000000000022, anchor: [1, 0.5]}
-  end: {attach: Entity, target: 4500000000000000060, offset: [0, 0, 0]}
-```
-
-#### HudMarker {#hudmarker}
-
-An icon and a label drawn over a world entity by the HUD pass, with an arrow on the screen edge when the entity is out
-of view (see [HUD system](design/hud-system.md#world-markers)). It goes on a world entity, not in a canvas.
-
-| Field                | Type      | Description                                                         |
-|----------------------|-----------|---------------------------------------------------------------------|
-| `enabled`            | `bool`    | Whether the marker is drawn                                         |
-| `icon`               | `texture` | Icon; a diamond of `color` when absent                              |
-| `color`              | `vec4`    | Colour multiplied with the icon, also the colour of the edge arrow  |
-| `size`               | `vec2`    | Size of the icon, in reference pixels                               |
-| `offset`             | `vec3`    | Anchor relative to the entity origin, in world units                |
-| `label`              | `string`  | Text under the icon                                                 |
-| `labelColor`         | `vec4`    | Colour of the label                                                 |
-| `fontSize`           | `float`   | Font size of the label, in reference pixels                         |
-| `showDistance`       | `bool`    | Append the distance to the player (else the camera), e.g. `12m`    |
-| `maxDistance`        | `float`   | Hide the marker farther than this distance; 0 never hides it        |
-| `offscreenIndicator` | `bool`    | Keep the marker on the screen edge with an arrow when out of view   |
-| `edgeMargin`         | `float`   | Distance between an edge marker and the border, in reference pixels |
-| `arrow`              | `texture` | Edge arrow sprite pointing right; a chevron of `color` when absent  |
-
-```yaml
-HudMarker:
-  enabled: false
-  color: [1, 0.8, 0.2, 1]
-  size: [24, 24]
-  offset: [0, 0, 1]
-  label: Exit
-  showDistance: true
-  offscreenIndicator: true
-  edgeMargin: 32
-```
+The HUD widgets (`Canvas`, `UiRect`, `UiText`, ...), the `.owlhud` asset and the HUD themes are described in [HUD Components](hud-components.md).
 
 ### Prefab Components
 

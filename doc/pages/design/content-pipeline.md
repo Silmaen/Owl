@@ -2,10 +2,10 @@
 
 [TOC]
 
-Design of the asset pipeline: GUIDs, the cook and its cache, the binary scene format. Animation is in
-[Skeletal animation](skeletal-animation.md), effects in [Effects](gpu-effects.md), the world-authoring bricks (double
-positions, splines, data tables) in [Large worlds](large-worlds.md); visual scripting has its
-own page: [Visual scripting](visual-scripting.md); procedural graphs are in [PCG graphs](../pcg_graphs.md).
+Design of the asset pipeline: GUIDs, the cook and its cache, the binary scene format. Animation is in [Skinned
+meshes](../skinned_meshes.md), effects in [Particles and effects](../particles.md), the world-authoring bricks (double
+positions, splines, data tables) in [Large worlds](large-worlds.md); visual scripting has its own page: [Visual
+scripts](../visual-scripts.md); procedural graphs are in [PCG graphs](../pcg_graphs.md).
 
 ## Offline asset pipeline (cooking) {#content-pipeline-cook}
 
@@ -44,7 +44,8 @@ flowchart LR
 - At load the KTX2 is transcoded to BC7, else ASTC 4x4, else RGBA8, following `RenderAPI::supportsFormat`. glTF and
   OBJ images that are cooked keep their KTX2 bytes in `MeshImage::cooked`.
 - Scenes, prefabs and HUDs are upgraded to the current `FormatVersion` and stored as a binary tree (next section).
-- The cook builds the levels of detail of a mesh whose sidecar asks for some ([Skeletal animation](skeletal-animation.md)).
+- The cook builds the levels of detail of a mesh whose sidecar asks for some ([Skinned
+  meshes](../skinned_meshes.md#skinned-levels-of-detail)).
 - The pack holds `asset_index.yml` (GUID to path, `Nearest`), read by the runner. `ExportSettings::cookCacheDirectory`
   (`--cook-cache`) moves the cache; the report counts `cookedAssets` and `cacheHits`; `ExportError::CookFailed`
   reports a failed cook.
@@ -67,4 +68,4 @@ after 1.0: game code built as a shared library, swapped while the editor runs, s
 ## Environment
 
 Weather and environment effects (rain, snow, fog) are built by a project on particles and post-processing, not an
-engine system; the day-night cycle is an engine component ([3D core](3d-core.md#procedural-sky-and-day-night-cycle)).
+engine system; the day-night cycle is an engine component ([Scene](../scene.md#proceduralsky-component)).

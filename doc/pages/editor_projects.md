@@ -102,6 +102,12 @@ A crash of Owl Nest, or of a game run from it or exported, leaves a report folde
 settings: `report.txt` (the application, the engine version, the system, the renderer and the GPU, what crashed, the
 call stack as module and offset) and a copy of the log. Nothing leaves the computer by itself.
 
+The handlers catch fatal signals on Linux and Android (on an alternate stack, chaining the previous handlers), the
+unhandled exception filter and `SIGABRT` on Windows, and `std::terminate`; the Web build has none. The details are
+formatted before the crash into a double buffer, and the handler writes only fixed buffers. The API is in
+`debug/CrashReporter.h`: `installCrashReporter`, `setCrashDetail`, `writeCrashReport`, `pendingCrashReports`,
+`acknowledgeCrashReport`, `pruneCrashReports` and `crashIssueUrl`.
+
 At its next start, Owl Nest shows **Owl Nest Crashed** with the reports not seen yet, newest first. **Open Folder**
 shows the selected report in the file manager; **Report on GitHub** opens a new issue of Owl in the browser, its title
 and body filled from the report: zip the folder and attach it before sending. **Close** marks the reports as seen; the
@@ -134,9 +140,16 @@ the `asset.upgrade_references` command does.
 
 ## Exporting a game
 
-**Home > Project > Pack Game** (or **Package the game** in the File screen) first lists the missing references
-(textures, sounds, scripts, scenes): cancel to fix them, or pack anyway. It then writes `<output>/<GameName>/` behind
-a progress dialog (spaces and reserved characters of the name become `_`):
+Packing copies the scene and every asset it references into one folder, so the game runs without Owl Nest:
+
+1. Press `Ctrl+S` on every tab you changed.
+2. Choose **Home > Project > Pack Game** (or **Package the game** in the File screen). Owl Nest lists the missing
+   references (textures, sounds, scripts, scenes): cancel to fix them, or pack anyway.
+3. Choose the **Output folder** (**Browse...**). Owl Nest writes `<output>/<GameName>/` behind a progress dialog;
+   spaces and reserved characters of the name become `_`.
+4. Open that folder and run the game from there. Copy the whole folder to give it away.
+
+The folder holds:
 
 | File                                 | Content                                                                                                                                                                           |
 |--------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

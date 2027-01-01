@@ -96,11 +96,10 @@ open button of a mesh slot.
 
 ### Material graphs
 
-A material graph writes the surface of a root material as nodes (design: [Material graphs](design/material-graphs.md);
-every node: [Material graph nodes](nodes-materials.md)).
-**New Material Graph** in the Content Browser creates one; **Convert to Graph** in the toolbar of a parameter material
-turns it into the graph of its parameter surface (*Parameter Surface* linked to *Surface*, drawn the same), and
-**Convert to Parameters** drops the graph. Both are undoable.
+A material graph writes the surface of a root material as nodes (every node: [Material graph
+nodes](nodes-materials.md)). **New Material Graph** in the Content Browser creates one; **Convert to Graph** in the
+toolbar of a parameter material turns it into the graph of its parameter surface (*Parameter Surface* linked to
+*Surface*, drawn the same), and **Convert to Parameters** drops the graph. Both are undoable.
 
 - **Canvas**: the nodes of the graph, or of the function shown in the scope list of the toolbar (**←** goes back to
   the graph). Right-click the background for the palette, drag from an output pin to an input pin to link (an input
@@ -120,6 +119,14 @@ turns it into the graph of its parameter surface (*Parameter Surface* linked to 
   edit), **Node Previews** in the toolbar hides them.
 - **Settings** (under the preview): shading model, alpha mode and cutoff, double sided, IOR, clearcoat IOR, toon
   bands and rim; the surface itself comes from the graph.
+- **Asset**: the graph is the `graph` section of the `.owlmat`; a child material takes the graph of its parent and
+  sets the values of its parameters in `graphValues`. A graph exposes 8 number parameters and 6 texture parameters.
+- **Renderers**: the graph drives the static, skinned and instanced meshes. The voxel, planet and particle layers do
+  not read its surface.
+- **Limits**: Triplanar, Parallax and the parameter surface sample with derivatives, so they run in the fragment stage
+  only; a graph refuses them in the world position offset, where the texture sample reads mip 0. A texture parameter
+  takes the map slots from the base colour on, and the maps of the material keep the slots after them. The Time input
+  wraps every hour (3600 seconds).
 
 | Category | Nodes                                                                                                                                    |
 |----------|------------------------------------------------------------------------------------------------------------------------------------------|

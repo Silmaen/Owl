@@ -16,6 +16,7 @@ Doxygen documentation of `source/owl/public/`.
 | [API Stability](api_stability.md)        | What 1.x keeps compatible, deprecation                          |
 | [Renderer](renderer.md)                  | Renderer stack, batches, cameras, shaders, textures, text        |
 | [Scene and Components](scene.md)         | The ECS on EnTT: components, hierarchy, serialization            |
+| [HUD Components](hud-components.md)      | HUD widgets, `.owlhud` asset, themes                             |
 
 ## Renderers
 

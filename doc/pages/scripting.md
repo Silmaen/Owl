@@ -10,11 +10,11 @@ the same Lua: see [Visual scripts](visual-scripts.md).
 
 ## Overview
 
-Owl Engine embeds [Luau](https://luau.org), the typed dialect of Lua, as its gameplay scripting language. Scripts are
-attached to entities
-via the `LuaScript` component, which provides lifecycle callbacks (`on_create`,
-`on_update`, `on_destroy`, `on_collision`) and a property system for exposing
-configurable values in the editor inspector.
+Owl Engine embeds [Luau](https://luau.org), the typed dialect of Lua, as its gameplay scripting language. Luau brings
+gradual types, a sandbox built for untrusted code (an interrupt callback, memory per category, for the mods) and a
+faster interpreter. Scripts are attached to entities via the `LuaScript` component, which provides lifecycle callbacks
+(`on_create`, `on_update`, `on_destroy`, `on_collision`) and a property system for exposing configurable values in the
+editor inspector.
 
 Luau follows Lua 5.1 with additions (`+=`, `continue`, `if` expressions, string interpolation, optional types). A
 number is a double: whole numbers stay exact up to 2^53, there are no bitwise operators (`bit32.band`, `bit32.bor`…
@@ -342,7 +342,7 @@ end
 ### `scene`
 
 `scene.find_entity` scans every entity: call it once (in `on_create`) and keep the id. It looks in the scene, then in the
-scene's HUD asset (`Hud:` key, see [Scene](scene.md#hud-asset)). `scene.find_entities(tag)` returns every entity of
+scene's HUD asset (`Hud:` key, see [Scene](hud-components.md#hud-asset)). `scene.find_entities(tag)` returns every entity of
 the scene with the tag as an array (the iso town indexes its trees by cell with it).
 
 `scene.spawn_prefab(path, [x, y, z])` instantiates a `.owlprefab` asset (read from the open pack, then the asset
@@ -851,11 +851,24 @@ project assets) overlaid with user overrides (`settings.yml` in user directory).
 | `sound_max_voices`            | int    | Most sounds through a real source, the others virtual ([Voice budget](sound.md#sound-voices)) |
 | `gamma`                       | float  | Gamma of the world, 0.5 to 3: above 1 brightens the mid tones                                 |
 
-The accessibility keys (`ui_scale`, `color_blind_mode`, `color_blind_strength`, `reduced_motion`, `subtitles`,
-`subtitle_scale`, `subtitle_background`) apply at the next frame without `settings.apply()`, but for the transition
-wipes of `reduced_motion`; a script with a camera shake of its own reads `settings.get("reduced_motion")`
-([Accessibility](design/accessibility.md)). `ui.show_subtitle(text, seconds)` shows a subtitle, `ui.clear_subtitles()`
-removes them.
+### Accessibility {#scripting-accessibility}
+
+The player's accessibility keys are known to `settings.get` and `settings.reset` from the start. They apply at the next
+frame, except the transition wipes of `reduced_motion`, which need `settings.apply()`.
+
+| Key                    | Type   | Default | Effect                                                                                                                     |
+|------------------------|--------|---------|----------------------------------------------------------------------------------------------------------------------------|
+| `ui_scale`             | float  | 1       | Scales the HUD, the HUD markers and the subtitles, 0.5 to 3                                                                |
+| `color_blind_mode`     | string | `none`  | `protanopia`, `deuteranopia` or `tritanopia`: the frame is corrected ([Colour vision](renderer.md#renderer-colour-vision)) |
+| `color_blind_strength` | float  | 1       | Strength of the correction, 0 to 1                                                                                         |
+| `reduced_motion`       | bool   | false   | No camera motion blur, one still film grain, wipes drawn as fades on the same timeline                                     |
+| `subtitles`            | bool   | true    | Draws the subtitles of the sounds and of `ui.show_subtitle`                                                                |
+| `subtitle_scale`       | float  | 1       | Size of the subtitles, 0.5 to 3                                                                                            |
+| `subtitle_background`  | float  | 0.6     | Opacity of the band behind the subtitles, 0 to 1                                                                           |
+
+A script with a camera shake of its own reads `settings.get("reduced_motion")` to calm it. `ui.show_subtitle(text,
+seconds)` shows a subtitle, `ui.clear_subtitles()` removes them ([Sound](sound.md#sound-subtitles)).
+
 
 The window keys (`resolution_*`, `fullscreen`, `resizable`, `vsync`, `frame_rate_limit`) apply to the game's own window
 (the runner, an exported game), not to the window of Owl Nest, and only when they changed since the last

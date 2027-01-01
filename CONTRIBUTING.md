@@ -18,5 +18,7 @@ tests, dependencies and the checks to run before a pull request. In short:
 
 How the project is developed (one maintainer, Claude Code under supervision, the same strict CI for every change)
 is in the same guide.
+Every change keeps the quality bar (render-style mixing, code, tests, performance, documentation, editor coverage,
+demo): [Ongoing quality](doc/pages/design/ongoing-quality.md).
 
 Security issues follow `SECURITY.md`. Contributions are licensed under the [MIT License](LICENSE).

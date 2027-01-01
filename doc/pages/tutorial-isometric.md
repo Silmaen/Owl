@@ -115,12 +115,7 @@ and drawn in front of or behind the walkers.
 
 ## 7. Export the game
 
-1. Press `Ctrl+S` on every tab you changed.
-2. Choose **Home > Project > Pack Game**.
-3. Fix or accept the missing references it lists, then choose the **Output folder**.
-4. Open `<output>/MyGame/` and run the game from there. Copy the whole folder to give it away.
-
-The folder is described in [Projects and export](editor_projects.md#exporting-a-game).
+Pack the game as described in [Projects and export](editor_projects.md#exporting-a-game), then run it from its folder.
 
 ## Where next
 

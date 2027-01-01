@@ -172,8 +172,7 @@ crossed it.
 
 The graph is packed with the game as an asset and compiled when it loads, exactly as in Play.
 
-1. Press `Ctrl+S` on every tab.
-2. Choose **Home > Project > Pack Game**. See [Projects and export](editor_projects.md#exporting-a-game).
+Pack the game as described in [Projects and export](editor_projects.md#exporting-a-game), then run it from its folder.
 
 ## Where next
 

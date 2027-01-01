@@ -39,6 +39,7 @@ PAGE_MAP = {
     "renderer": "page-renderer",
     "roadmap": "page-roadmap",
     "scene": "page-scene",
+    "hud-components": "page-hud-components",
     "scripting": "page-scripting",
     "lua-api": "page-lua-api",
     "sound": "page-sound",

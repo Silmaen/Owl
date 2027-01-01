@@ -87,7 +87,7 @@ The internal `runtimeHandle` (not saved) holds the active `SoundHandle` during p
 
 A `subtitle` (a localisation key or the text itself) is drawn at the bottom of the screen while the sound plays within
 hearing of the primary listener, when the player keeps the `subtitles` setting on
-([Accessibility](design/accessibility.md#accessibility-subtitles)).
+([Subtitles](#sound-subtitles)).
 
 ## SoundListener Component
 
@@ -98,6 +98,15 @@ hearing of the primary listener, when the player keeps the `subtitles` setting o
 | primary | bool | true    | Whether this is the active listener |
 
 Keep one primary listener, on the camera or the player; it follows the entity's world transform every frame.
+
+## Subtitles {#sound-subtitles}
+
+A sound with a `subtitle` shows its line while it plays within hearing of the primary listener: a non-spatial sound, a
+spatial one nearer than its `maxDistance`, or any sound when no listener exists. The line lingers 1.5 seconds after the
+sound stops or leaves hearing. Scripts show their own lines with `ui.show_subtitle(text, seconds)`. At most three lines
+show, the newest lowest, centred at the bottom of the screen in Play, wrapped at 80 % of the width; a line already
+shown is renewed rather than repeated. The `subtitle_scale` and `subtitle_background` settings size the lines and their
+band ([Scripting](scripting.md#scripting-accessibility)).
 
 ## Mixer {#sound-mixer}
 

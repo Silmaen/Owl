@@ -100,14 +100,20 @@ timings, entity count and the optional capture.
 
 `mcp::McpServer` (`sources/mcp/`) serves the editor session over MCP Streamable HTTP at
 `http://127.0.0.1:<port>/mcp`. Every tool is an editor command, journaled with the MCP source and undoable. Client
-setup and tools: [MCP server](mcp.md); design: [MCP server design](design/mcp-server.md).
+setup and tools: [MCP server](mcp.md).
 
 - **Main thread only.** Server threads check and queue (`McpHttpServer`); the editor loop runs up to 8 queued
   messages per frame, before the scene updates, unless a gesture, popup or modal is in progress; after 30 s unrun the
   client gets `-32001`. Stopping answers the queued messages with 503.
-- **Token.** 256 bits from the system generator, drawn at the first start, in a `0600` file
-  (`$XDG_RUNTIME_DIR/owlnest/mcp_token`, else `~/.config/owlnest/`, `%LOCALAPPDATA%\OwlNest` on Windows), removed
+- **Token.** 256 bits from the system generator, compared in constant time, drawn at the first start, in a `0600`
+  file (`$XDG_RUNTIME_DIR/owlnest/mcp_token`, else `~/.config/owlnest/`, `%LOCALAPPDATA%\OwlNest` on Windows), removed
   when the server stops, never logged.
+- **Socket.** Bound to `127.0.0.1` with `SO_REUSEADDR` (`SO_EXCLUSIVEADDRUSE` on Windows), not `SO_REUSEPORT`, so no
+  other process shares the port. `Host` and `Origin` are checked against loopback (DNS rebinding), and
+  `Content-Type: application/json` is required (no browser simple POST). `cpp-httplib` is built without TLS nor
+  `getaddrinfo_a`: its helper threads crash ThreadSanitizer.
+- **Tests.** `McpHttp_test.cpp` runs a whole session over HTTP, `McpPlay_test.cpp` the arguments and the deferred play;
+  both run under `linux-sanitizer-thread`.
 - **Refusals** are checked before the body is read: another `Mcp-Session-Id` gets 404, an unsupported
   `MCP-Protocol-Version` 400, `GET` and `DELETE` 405. A file argument (`ArgSpec::projectPath`) is resolved in the
   project, links followed, refused outside it.
@@ -117,13 +123,14 @@ setup and tools: [MCP server](mcp.md); design: [MCP server design](design/mcp-se
 ## Scripted headless runs (`--scenario`) {#scripted-headless-runs}
 
 `OwlRunner --scenario <file.owltest>` loads a scene straight from a source project (its game settings, input map and
-string tables; Null window, renderer, sound and input) and plays steps that inject inputs and check the world, at a fixed time step. Asynchronous work is finished
-before every frame, so a scenario counts frames, not seconds, and gives the same result on any machine. It exits
-with 0 when every expectation holds and no error was logged, 1 otherwise, 2 on a file it cannot read. A watchdog
-ends a run that plays no frame for 120 s (times `OWL_SCRIPT_TIME_SCALE`) with code 7 and the phase, step and frame
-where it stalled, and a run that does not exit 15 s (times the same factor) after its verdict with that verdict and
-the last message logged, or the destruction of the static objects after `main`. In `test/unit/scenarios/`, a first line `# slow`
-labels the scenario `slow`: it runs in the nightly suite only.
+string tables; Null window, renderer, sound and input) and plays steps that inject inputs and check the world, at a
+fixed time step. Asynchronous work is finished before every frame, so a scenario counts frames, not seconds, and gives
+the same result on any machine. It exits with 0 when every expectation holds and no error was logged, 1 otherwise, 2 on
+a file it cannot read. A watchdog ends a run that plays no frame for 120 s (times `OWL_SCRIPT_TIME_SCALE`) with code 7
+and the phase, step and frame where it stalled, and a run that does not exit 15 s (times the same factor) after its
+verdict with that verdict and the last message logged, or the destruction of the static objects after `main`. In
+`test/unit/scenarios/`, a first line `# slow` labels the scenario `slow`: it runs in the nightly suite only. It keeps
+its own command registry and undo history, as it edits the playing scene on purpose.
 
 `--backend vulkan|opengl` plays the scenario in a window on a real renderer, which the `capture` steps need to write
 their picture; without it, or with `--backend null`, the run stays headless.
