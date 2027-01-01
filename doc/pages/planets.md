@@ -113,7 +113,8 @@ seconds at that side. The
 shader fades from the vertex normals to the map from the distance where a chunk may be coarser than a texel
 (`getPlanetReliefDistance`: `lodFactor × chunkResolution × texel`) to twice it, everywhere when even the deepest chunks
 are coarser; the slope rules of the layers read the same normal. A planet with neither a height map nor detail noise
-has no relief map.
+has no relief map. Planets sharing one surface share its map too, across scenes: it is baked and uploaded once, and
+freed with the last planet drawing it.
 
 The heights come from a height map sampled on the sphere by a triplanar blend, each projection bicubic (Catmull-Rom:
 through the values of the cells, the slope continuous, so the relief shows no facet at the size of a cell, for about a

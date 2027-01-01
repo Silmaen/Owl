@@ -366,6 +366,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The snapshot of a save shares the entities of a large scene between the threads (`SaveManager`), so an autosave holds the frame for less time; the file is the same.
 - `physics.read_exposed_areas` and `AeroSurface` measure a new direction faster: each triangle is prepared once and drawn only where it shows; the areas are the same.
+- Planets sharing one surface also share its relief map, across scenes too: it is baked and uploaded once, up to 134 MB of GPU memory saved for each other planet ([Planets](planets.md)).
 - The open sea of a planet over its seabed is drawn as instances of one shared grid, in one or two draws instead of one per terrain chunk.
 - Documentation: the HUD widgets have their own page with a default for every field ([HUD Components](hud-components.md)), and the design pages of finished work are folded into the user pages.
 - The scene load progress (`ScenePreload::getProgress`) grows evenly and never goes back: a level loaded before is timed by its last load, a first load takes fixed shares per stage ([Scene](scene.md)).

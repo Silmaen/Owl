@@ -13,6 +13,7 @@
 #include "renderer/AtlasMips.h"
 #include "renderer/ColorEncoder.h"
 #include "renderer/PlanetRelief.h"
+#include "renderer/PlanetReliefShare.h"
 #include "renderer/QualitySettings.h"
 #include "renderer/Renderer.h"
 #include "renderer/gpu/RenderDevice.h"
@@ -2066,6 +2067,7 @@ void PlanetTerrain::setSurface(const shared<const PlanetSurface>& iSurface) {
 	m_reliefRequested = false;
 	m_reliefFullSide = 0;
 	m_reliefBakeSide = 0;
+	m_reliefBake.reset();
 }
 
 void PlanetTerrain::collectBuilds() {
@@ -2079,6 +2081,7 @@ void PlanetTerrain::collectBuilds() {
 	if (relief) {
 		uploadRelief(*relief, m_reliefBakeSide);
 		m_reliefBakeSide = 0;
+		m_reliefBake.reset();
 	}
 	for (auto& mesh: done) {
 		const uint64_t packed = mesh.key.packed();
@@ -2316,13 +2319,25 @@ void PlanetTerrain::requestRelief(core::task::Scheduler* ioScheduler) {
 	const uint32_t wanted = m_far ? std::min(m_reliefFullSide, g_planetReliefFarSide) : m_reliefFullSide;
 	if (m_reliefBakeSide != 0 || m_reliefSide == wanted)
 		return;
+	auto& share = PlanetReliefShare::get();
+	const PlanetReliefShare::Key key{.device = &mp_renderer->getDevice(), .surface = m_surface, .side = wanted};
+	if (auto texture = share.find(key); texture) {
+		m_relief = std::move(texture);
+		m_reliefSide = wanted;
+		return;
+	}
+	// Another terrain bakes this map: the one drawn stays until its upload.
+	if (share.isBaking(key))
+		return;
 	m_reliefBakeSide = wanted;
+	m_reliefBake = share.startBake(key);
 	if (ioScheduler == nullptr) {
 		std::array<std::vector<uint8_t>, g_planetFaces> faces;
 		for (uint8_t face = 0; face < g_planetFaces; ++face)
 			faces[face] = buildPlanetReliefFace(*m_surface, face, wanted);
 		uploadRelief(makeReliefLevels(faces, wanted), wanted);
 		m_reliefBakeSide = 0;
+		m_reliefBake.reset();
 		return;
 	}
 	for (uint8_t face = 0; face < g_planetFaces; ++face) {
@@ -2360,6 +2375,8 @@ void PlanetTerrain::uploadRelief(const gpu::TextureLevels& iLevels, const uint32
 		return;
 	}
 	m_relief = texture;
+	PlanetReliefShare::get().publish({.device = &mp_renderer->getDevice(), .surface = m_surface, .side = iSide},
+									 texture);
 }
 
 auto PlanetTerrain::getMemory() const -> Memory {

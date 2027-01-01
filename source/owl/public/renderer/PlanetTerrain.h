@@ -1976,6 +1976,8 @@ private:
 	uint32_t m_reliefFullSide = 0;
 	/// Texels along a face of the relief map being baked, 0 when none is.
 	uint32_t m_reliefBakeSide = 0;
+	/// Token of the relief bake this terrain started, released at its upload; the registry only watches it.
+	shared<void> m_reliefBake;
 	/// Whether the terrain keeps only what a far drawing needs.
 	bool m_far = false;
 	/// Number of updates.
