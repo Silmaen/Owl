@@ -159,10 +159,13 @@ public:
 	}
 
 	OwlNest(const app::AppParams& iParam, const nest::runner::FrameBenchOptions& iBench) : Application(iParam) {
-		if (getState() == State::Running)
-			pushLayer(mkShared<nest::runner::RunnerLayer>(iBench));
-		else
+		if (getState() != State::Running) {
 			setExitCode(4);
+			return;
+		}
+		nest::runner::ReplayOptions replay;
+		replay.replay = iBench.replay;
+		pushRunner(mkShared<nest::runner::RunnerLayer>(iBench), replay);
 	}
 
 private:
@@ -188,7 +191,7 @@ auto createFrameBenchApplication(const int iArgc, char** iArgv, const std::files
 				"[--backend vulkan|opengl|null] [--out results.json] [--project <dir>] [--assets <dir>] [--mods <dir>] "
 				"[--size WxH] "
 				"[--timestep-ms T] [--vsync] [--validation] [--hot-reload] [--capture frame.png [--pick X,Y]...] "
-				"[--user-dir <dir>]\n",
+				"[--replay <file>] [--user-dir <dir>]\n",
 				stderr);
 		std::exit(2);
 	}

@@ -283,6 +283,19 @@ struct OWL_API PackScriptTime {
 
 /**
  * @brief
+ *  The CPU time of one callback of one script file in the last frame of Play (`Scene::getLastScriptCallbackTimes`).
+ */
+struct OWL_API ScriptCallbackTime {
+	/// Path of the script file, as the entity refers to it.
+	std::string script;
+	/// Name of the callback, a function the host calls by name (`on_update`, `on_tick`...).
+	std::string callback;
+	/// Time in milliseconds, without the calls into other callbacks nested in it.
+	double ms{0.0};
+};
+
+/**
+ * @brief
  *  Class describing a scene.
  */
 class OWL_API Scene final {
@@ -2410,6 +2423,24 @@ public:
 
 	/**
 	 * @brief
+	 *  The sink the calls into the scripts of a file add their time to, by callback name, created on first use.
+	 * @param[in] iScriptPath Path of the script file.
+	 * @return The sink, shared by the instances of the file.
+	 */
+	[[nodiscard]] auto getScriptCallbackSink(const std::string& iScriptPath) -> shared<script::ScriptCallbackSink>;
+
+	/**
+	 * @brief
+	 *  The CPU time of each callback of each script file that ran in the last frame of Play, when the runtime
+	 *  timings are on; empty otherwise.
+	 * @return One entry per callback with time, in the order the sinks were created.
+	 */
+	[[nodiscard]] auto getLastScriptCallbackTimes() const -> const std::vector<ScriptCallbackTime>& {
+		return m_callbackTimes;
+	}
+
+	/**
+	 * @brief
 	 *  Path of the HUD asset the scene draws: its own `Hud:` key, else the project's `DefaultHud`.
 	 * @return The asset path, empty when the scene has no HUD.
 	 */
@@ -2612,6 +2643,25 @@ private:
 	shared<script::EventBus> m_events = mkShared<script::EventBus>();
 	/// Time sinks of the scripts of each extension pack, with the time of the last frame (runtime only).
 	std::vector<PackScriptTime> m_packTimes;
+	/// A script file and the sink of the calls into it, by callback name.
+	struct CallbackSource {
+		/// Path of the script file.
+		std::string path;
+		/// Time of its callbacks, enabled while the runtime timings are on.
+		shared<script::ScriptCallbackSink> sink;
+	};
+	/// Callback time sinks of the script files (runtime only).
+	std::vector<CallbackSource> m_callbackSinks;
+	/// Callback times of the last frame, filled while the runtime timings are on.
+	std::vector<ScriptCallbackTime> m_callbackTimes;
+	/// Whether the callback sinks are enabled, as set by `setCallbackTimed`.
+	bool m_callbackTimed = false;
+	/**
+	 * @brief
+	 *  Enable or disable the callback sinks of every script file, the files created later included.
+	 * @param[in] iTimed True to time the callbacks.
+	 */
+	void setCallbackTimed(bool iTimed);
 	/**
 	 * @brief
 	 *  Call a function without argument in every script of the scene: its own, the HUD's, the mods', the entities'.

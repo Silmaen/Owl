@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 namespace owl::nest::runner {
@@ -52,5 +53,46 @@ struct SeriesSummary {
  * @return The order statistics, all zero for an empty series.
  */
 [[nodiscard]] auto summarize(std::vector<double> iSamples) -> SeriesSummary;
+
+/**
+ * @brief
+ *  One cost of one frame: a render pass, or a script callback.
+ */
+struct CostEntry {
+	/// Name of the cost: the pass, or the script file of the callback.
+	std::string name;
+	/// Detail of the cost: empty for a pass, the callback name for a script.
+	std::string detail;
+	/// CPU time in milliseconds.
+	double ms{0.0};
+	/// Draw calls (zero for a callback).
+	double draws{0.0};
+};
+
+/**
+ * @brief
+ *  A cost averaged over the measured frames.
+ */
+struct CostLine {
+	/// Name of the cost, as in `CostEntry::name`.
+	std::string name;
+	/// Detail of the cost, as in `CostEntry::detail`.
+	std::string detail;
+	/// Mean CPU time per frame, in milliseconds.
+	double meanMs{0.0};
+	/// Mean draw calls per frame.
+	double meanDraws{0.0};
+};
+
+/**
+ * @brief
+ *  Sum the costs by name and detail, average them over the frames and rank them by time.
+ * @param[in] iEntries The costs of every frame, in any order; a cost absent from a frame counts as zero there.
+ * @param[in] iFrames The number of measured frames the entries come from.
+ * @param[in] iLimit The most lines returned.
+ * @return The costliest lines first, ties in name order; empty for no entry.
+ */
+[[nodiscard]] auto rankCosts(const std::vector<CostEntry>& iEntries, size_t iFrames, size_t iLimit)
+		-> std::vector<CostLine>;
 
 }// namespace owl::nest::runner

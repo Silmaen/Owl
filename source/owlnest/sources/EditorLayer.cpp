@@ -259,6 +259,7 @@ void EditorLayer::syncActiveDocumentPanels() {
 	}
 	m_sceneSettings.setProject(m_project);
 	m_sceneSettings.setCommandRegistry(&m_commands);
+	m_sceneSettings.setSelectCallback([this](const scene::Entity& iEntity) -> void { setSelectedEntity(iEntity); });
 	m_mixerPanel.setCommandRegistry(&m_commands);
 	m_extensionPanel.setCommandRegistry(&m_commands);
 	m_extensionPanel.setPlugins(&m_plugins);

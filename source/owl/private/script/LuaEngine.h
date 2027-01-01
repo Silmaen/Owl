@@ -267,6 +267,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Add the time of every host call into this state, by callback name, to a sink.
+	 * @param[in] iSink The sink, shared by the states of one file; null to stop timing.
+	 */
+	void setCallbackSink(const shared<ScriptCallbackSink>& iSink) const;
+
+	/**
+	 * @brief
 	 *  Register C functions as a global table, each wrapped in the exception trampoline.
 	 *
 	 * The trampoline raises any other C++ exception thrown by the function as a Lua error (`C++ exception: ...`),

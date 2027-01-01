@@ -123,23 +123,12 @@ auto freeRigSlot(Scene& iScene) -> int64_t {
 }
 
 // Whether something under the model changes by itself each frame, so its image cannot stay still.
-template<typename Component>
-auto isAnimatedIn(Scene& iScene, const Entity& iRoot) -> bool {
-	const auto view = iScene.view<Component>();
-	return std::ranges::any_of(view, [&iScene, &iRoot](const entt::entity iHandle) -> bool {
-		return iScene.isInSubtree(iHandle, static_cast<entt::entity>(iRoot));
-	});
-}
-
 auto movesByItself(Scene& iScene, const Entity& iRoot) -> bool {
-	return isAnimatedIn<component::Animator>(iScene, iRoot) ||
-		   isAnimatedIn<component::AnimatedSpriteRenderer>(iScene, iRoot) ||
-		   isAnimatedIn<component::ParticleEmitter>(iScene, iRoot) ||
-		   isAnimatedIn<component::LuaScript>(iScene, iRoot) || isAnimatedIn<component::NativeScript>(iScene, iRoot) ||
-		   isAnimatedIn<component::Spin>(iScene, iRoot) || isAnimatedIn<component::Oscillator>(iScene, iRoot) ||
-		   isAnimatedIn<component::Orbit>(iScene, iRoot) || isAnimatedIn<component::Drift>(iScene, iRoot) ||
-		   isAnimatedIn<component::LightFlicker>(iScene, iRoot) ||
-		   isAnimatedIn<component::SequencePlayer>(iScene, iRoot) || isAnimatedIn<component::Trail>(iScene, iRoot);
+	return std::ranges::any_of(iScene.view<component::Transform>(),
+							   [&iScene, &iRoot](const entt::entity iHandle) -> bool {
+								   return iScene.isInSubtree(iHandle, static_cast<entt::entity>(iRoot)) &&
+										  changesByItself(Entity{iHandle, &iScene});
+							   });
 }
 
 // Put the untagged meshes of a model on the first mesh layer: the default layer of a 2D game draws no mesh.
@@ -171,6 +160,15 @@ void destroyRig(Scene& ioScene, const std::string& iTargetName) {
 }
 
 }// namespace
+
+auto changesByItself(const Entity& iEntity) -> bool {
+	return iEntity.hasComponent<component::Animator>() || iEntity.hasComponent<component::AnimatedSpriteRenderer>() ||
+		   iEntity.hasComponent<component::ParticleEmitter>() || iEntity.hasComponent<component::LuaScript>() ||
+		   iEntity.hasComponent<component::NativeScript>() || iEntity.hasComponent<component::Spin>() ||
+		   iEntity.hasComponent<component::Oscillator>() || iEntity.hasComponent<component::Orbit>() ||
+		   iEntity.hasComponent<component::Drift>() || iEntity.hasComponent<component::LightFlicker>() ||
+		   iEntity.hasComponent<component::SequencePlayer>() || iEntity.hasComponent<component::Trail>();
+}
 
 auto hasPreview(Scene& ioScene, const std::string& iTargetName) -> bool {
 	return static_cast<bool>(findByTag(ioScene, rigTag(iTargetName)));

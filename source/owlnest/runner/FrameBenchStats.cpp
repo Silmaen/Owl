@@ -10,7 +10,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numeric>
+#include <utility>
 
 namespace owl::nest::runner {
 
@@ -38,6 +40,31 @@ auto summarize(std::vector<double> iSamples) -> SeriesSummary {
 	summary.min = iSamples.front();
 	summary.max = iSamples.back();
 	return summary;
+}
+
+auto rankCosts(const std::vector<CostEntry>& iEntries, const size_t iFrames, const size_t iLimit)
+		-> std::vector<CostLine> {
+	std::map<std::pair<std::string, std::string>, CostLine> sums;
+	for (const auto& entry: iEntries) {
+		auto& line = sums[{entry.name, entry.detail}];
+		line.name = entry.name;
+		line.detail = entry.detail;
+		line.meanMs += entry.ms;
+		line.meanDraws += entry.draws;
+	}
+	const auto frames = static_cast<double>(std::max<size_t>(iFrames, 1));
+	std::vector<CostLine> lines;
+	lines.reserve(sums.size());
+	for (auto& [key, line]: sums) {
+		line.meanMs /= frames;
+		line.meanDraws /= frames;
+		lines.push_back(std::move(line));
+	}
+	std::ranges::stable_sort(lines,
+							 [](const CostLine& iA, const CostLine& iB) -> bool { return iA.meanMs > iB.meanMs; });
+	if (lines.size() > iLimit)
+		lines.resize(iLimit);
+	return lines;
 }
 
 }// namespace owl::nest::runner

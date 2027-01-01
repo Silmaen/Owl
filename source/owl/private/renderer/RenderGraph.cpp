@@ -15,8 +15,11 @@
 #include "renderer/gpu/RenderDevice.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace owl::renderer {
@@ -301,6 +304,26 @@ void RenderGraph::runPass(const uint32_t iPosition, const math::vec2ui& iSize, c
 		release(target.framebuffer);
 }
 
+void RenderGraph::setTimingEnabled(const bool iEnabled) {
+	m_timingEnabled = iEnabled;
+	if (!iEnabled)
+		m_timings.clear();
+}
+
+auto RenderGraph::takePassTimings() -> std::vector<PassTiming> {
+	std::vector<PassTiming> taken;
+	taken.swap(m_timings);
+	return taken;
+}
+
+void RenderGraph::addPassTiming(const std::string_view iName, const double iMs, const uint64_t iDraws) {
+	auto found = std::ranges::find(m_timings, iName, &PassTiming::name);
+	if (found == m_timings.end())
+		found = m_timings.insert(m_timings.end(), PassTiming{.name = std::string{iName}, .cpuMs = 0.0, .drawCalls = 0});
+	found->cpuMs += iMs;
+	found->drawCalls += iDraws;
+}
+
 void RenderGraph::execute(const math::vec2ui& iSize) {
 	OWL_PROFILE_FUNCTION()
 
@@ -321,7 +344,18 @@ void RenderGraph::execute(const math::vec2ui& iSize) {
 	}
 	gpu::Framebuffer* bound = imported;
 	const PassContext context{*this};
-	for (uint32_t position = 0; position < m_order.size(); ++position) runPass(position, iSize, context, bound);
+	for (uint32_t position = 0; position < m_order.size(); ++position) {
+		if (!m_timingEnabled) {
+			runPass(position, iSize, context, bound);
+			continue;
+		}
+		const auto start = std::chrono::steady_clock::now();
+		const uint64_t drawsBefore = mp_device->getRenderCounters().drawCalls;
+		runPass(position, iSize, context, bound);
+		const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start);
+		addPassTiming(m_passes[m_order[position]].name, elapsed.count(),
+					  mp_device->getRenderCounters().drawCalls - drawsBefore);
+	}
 	if (bound != imported) {
 		if (bound != nullptr)
 			bound->unbind();

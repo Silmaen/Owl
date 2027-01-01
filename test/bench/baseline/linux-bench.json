@@ -3093,11 +3093,11 @@
       "items": 1,
       "batch": 1,
       "samples": 15,
-      "median_ns": 104765.0,
-      "p25_ns": 104555.0,
-      "p75_ns": 105044.0,
-      "min_ns": 104415.0,
-      "max_ns": 113076.0
+      "median_ns": 141292.0,
+      "p25_ns": 140978.0,
+      "p75_ns": 141328.0,
+      "min_ns": 140594.0,
+      "max_ns": 150162.0
     },
     {
       "name": "sample/editor_update/subspaces",
@@ -3362,6 +3362,226 @@
       "p75_ns": 638728.3,
       "min_ns": 636685.4,
       "max_ns": 640464.7
+    },
+    {
+      "name": "serialize/save_async/1000",
+      "items": 1000,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 8160742.0,
+      "p25_ns": 8153513.5,
+      "p75_ns": 8164374.0,
+      "min_ns": 8141885.0,
+      "max_ns": 8172895.0
+    },
+    {
+      "name": "serialize/save_async/10000",
+      "items": 10000,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 130539889.0,
+      "p25_ns": 130499868.0,
+      "p75_ns": 130593598.0,
+      "min_ns": 130404323.0,
+      "max_ns": 130795653.0
+    },
+    {
+      "name": "script/bound_field/engine_plain",
+      "items": 1,
+      "batch": 12448,
+      "samples": 15,
+      "median_ns": 929.6,
+      "p25_ns": 926.1,
+      "p75_ns": 933.5,
+      "min_ns": 918.0,
+      "max_ns": 945.0
+    },
+    {
+      "name": "script/bound_field/engine_bound",
+      "items": 1,
+      "batch": 23305,
+      "samples": 15,
+      "median_ns": 514.4,
+      "p25_ns": 514.3,
+      "p75_ns": 515.7,
+      "min_ns": 513.8,
+      "max_ns": 516.5
+    },
+    {
+      "name": "script/bound_field/yaml_plain",
+      "items": 1,
+      "batch": 214,
+      "samples": 15,
+      "median_ns": 55666.2,
+      "p25_ns": 55619.5,
+      "p75_ns": 55683.2,
+      "min_ns": 55580.4,
+      "max_ns": 55772.0
+    },
+    {
+      "name": "script/bound_field/yaml_bound",
+      "items": 1,
+      "batch": 216,
+      "samples": 15,
+      "median_ns": 55237.1,
+      "p25_ns": 55217.9,
+      "p75_ns": 55296.0,
+      "min_ns": 55176.7,
+      "max_ns": 55372.9
+    },
+    {
+      "name": "script/host_array/list_10000",
+      "items": 10000,
+      "batch": 44,
+      "samples": 15,
+      "median_ns": 264527.4,
+      "p25_ns": 264467.1,
+      "p75_ns": 264556.8,
+      "min_ns": 264373.4,
+      "max_ns": 264683.0
+    },
+    {
+      "name": "script/host_array/buffer_10000",
+      "items": 10000,
+      "batch": 3169,
+      "samples": 15,
+      "median_ns": 3798.2,
+      "p25_ns": 3797.3,
+      "p75_ns": 3800.8,
+      "min_ns": 3795.5,
+      "max_ns": 3809.2
+    },
+    {
+      "name": "planet/scatter/matrices_impostors",
+      "items": 1,
+      "batch": 2,
+      "samples": 15,
+      "median_ns": 7873687.5,
+      "p25_ns": 7872046.0,
+      "p75_ns": 7874944.8,
+      "min_ns": 7869531.5,
+      "max_ns": 7876376.0
+    },
+    {
+      "name": "planet/scatter/gpu_cells",
+      "items": 1,
+      "batch": 810,
+      "samples": 15,
+      "median_ns": 14711.0,
+      "p25_ns": 14704.5,
+      "p75_ns": 14720.5,
+      "min_ns": 14695.8,
+      "max_ns": 14729.6
+    },
+    {
+      "name": "planet/sea/patches",
+      "items": 1048,
+      "batch": 844,
+      "samples": 15,
+      "median_ns": 13757.8,
+      "p25_ns": 13752.3,
+      "p75_ns": 13760.4,
+      "min_ns": 13747.3,
+      "max_ns": 13768.2
+    },
+    {
+      "name": "assembly/exposure/500_parts_new_direction",
+      "items": 500,
+      "batch": 1,
+      "samples": 15,
+      "median_ns": 13427119.0,
+      "p25_ns": 13320817.5,
+      "p75_ns": 13577735.0,
+      "min_ns": 12438699.0,
+      "max_ns": 13773680.0
+    },
+    {
+      "name": "assembly/exposure/500_parts_kept",
+      "items": 500,
+      "batch": 568,
+      "samples": 15,
+      "median_ns": 20825.9,
+      "p25_ns": 20824.5,
+      "p75_ns": 20832.5,
+      "min_ns": 20808.7,
+      "max_ns": 20858.2
+    },
+    {
+      "name": "assembly/loads/500_parts_unread",
+      "items": 500,
+      "batch": 7140,
+      "samples": 15,
+      "median_ns": 1679.1,
+      "p25_ns": 1677.4,
+      "p75_ns": 1681.4,
+      "min_ns": 1676.9,
+      "max_ns": 1684.7
+    },
+    {
+      "name": "assembly/loads/500_parts_read",
+      "items": 500,
+      "batch": 58,
+      "samples": 15,
+      "median_ns": 193517.1,
+      "p25_ns": 191212.8,
+      "p75_ns": 195200.5,
+      "min_ns": 188888.2,
+      "max_ns": 196661.2
+    },
+    {
+      "name": "assembly/heat/500_parts",
+      "items": 500,
+      "batch": 424,
+      "samples": 15,
+      "median_ns": 28234.7,
+      "p25_ns": 28230.4,
+      "p75_ns": 28241.3,
+      "min_ns": 28219.6,
+      "max_ns": 28344.8
+    },
+    {
+      "name": "assembly/bend/500_parts",
+      "items": 500,
+      "batch": 254,
+      "samples": 15,
+      "median_ns": 46720.9,
+      "p25_ns": 46714.4,
+      "p75_ns": 46723.4,
+      "min_ns": 46700.8,
+      "max_ns": 46844.1
+    },
+    {
+      "name": "assembly/frame/500_parts_200_heated",
+      "items": 200,
+      "batch": 88,
+      "samples": 15,
+      "median_ns": 133733.6,
+      "p25_ns": 133700.6,
+      "p75_ns": 133819.3,
+      "min_ns": 133550.2,
+      "max_ns": 134631.2
+    },
+    {
+      "name": "assembly/frame/500_parts_pushed_rigid",
+      "items": 500,
+      "batch": 43,
+      "samples": 15,
+      "median_ns": 262681.4,
+      "p25_ns": 255739.3,
+      "p75_ns": 264861.1,
+      "min_ns": 250475.1,
+      "max_ns": 275019.2
+    },
+    {
+      "name": "assembly/frame/500_parts_pushed_bending",
+      "items": 500,
+      "batch": 24,
+      "samples": 15,
+      "median_ns": 464753.2,
+      "p25_ns": 463161.4,
+      "p75_ns": 467280.6,
+      "min_ns": 456130.5,
+      "max_ns": 481317.6
     }
   ],
   "metrics": [

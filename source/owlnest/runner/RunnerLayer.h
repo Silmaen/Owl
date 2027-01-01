@@ -210,6 +210,13 @@ private:
 
 	/**
 	 * @brief
+	 *  Check whether the replay of the frame bench is over: its last frame played, or the scene that played it left.
+	 * @return True when the frame bench must stop on the replay.
+	 */
+	[[nodiscard]] auto isReplayOver() const -> bool;
+
+	/**
+	 * @brief
 	 *  Write the recorded session, once, before the recorded scene stops.
 	 */
 	void saveRecording();
@@ -395,6 +402,10 @@ private:
 	shared<const scene::Replay> mp_replay;
 	/// Whether the first scene already started (the replay options are spent).
 	bool m_replayArmed = false;
+	/// Scene the replay plays, as long as it is the active one.
+	weak<scene::Scene> m_replayScene;
+	/// Replay frames played, as of the last frame of the scene that replayed.
+	uint64_t m_replayTicks{0};
 	/// File of the running scene (empty when it came from a pack), reloaded by the hot reload.
 	std::filesystem::path m_scenePath;
 	/// Id of the hot reload listener.

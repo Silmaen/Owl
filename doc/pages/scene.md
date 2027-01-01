@@ -1112,7 +1112,7 @@ body.
 | `dragByMach`  | `Curve` | empty       | Factor of `drag` by Mach number; empty for 1                             |
 | `liftByMach`  | `Curve` | empty       | Factor of `lift` by Mach number; empty for 1                             |
 
-YAML key: `AeroSurface`; see [Physics](physics.md).
+YAML key: `AeroSurface`; see [Physics](physics.md#aero-surfaces).
 
 #### ThermalPart {#thermal-part-component}
 
@@ -1134,7 +1134,7 @@ a time warp included.
 | `airTransfer`     | `float`  | `0.01`   | Share of the heat of the air against the exposed area that reaches the part |
 | `power`           | `float`  | `0`      | Heat given to the part, in watts; a script writes it                        |
 
-YAML key: `ThermalPart`; see [Physics](physics.md).
+YAML key: `ThermalPart`; see [Physics](physics.md#heat).
 
 #### CharacterController
 

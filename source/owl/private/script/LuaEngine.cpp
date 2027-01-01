@@ -105,6 +105,8 @@ struct LuaEngine::Quota {
 	std::function<void(std::string_view, LuaStatus)> quotaListener;
 	// Sink of the time of the calls into the state (the scripts of a pack), null when not timed.
 	shared<ScriptTime> timeSink;
+	// Sink of the time of the calls by callback name (the scripts of one file), null when not timed.
+	shared<ScriptCallbackSink> callSink;
 };
 
 auto fixHint(const LuaStatus iStatus) -> std::string_view {
@@ -589,13 +591,15 @@ auto luaErrorType() -> const std::type_info& {
 thread_local int64_t t_nestedNanoseconds = 0;
 thread_local uint32_t t_timedDepth = 0;
 
-// Adds the time of a call to the sink of its state, without the calls into other states nested in it.
+// Adds the time of a call to the pack and callback sinks of its state, without the calls nested in it.
 class CallTimer final {
 public:
-	explicit CallTimer(ScriptTime* iSink) : m_sink{iSink}, m_active{iSink != nullptr || t_timedDepth > 0} {
+	CallTimer(ScriptTime* iSink, ScriptTime* iCallSink)
+		: m_sink{iSink}, m_callSink{iCallSink}, m_counted{iSink != nullptr || iCallSink != nullptr},
+		  m_active{m_counted || t_timedDepth > 0} {
 		if (!m_active)
 			return;
-		if (m_sink != nullptr)
+		if (m_counted)
 			++t_timedDepth;
 		m_outerNested = std::exchange(t_nestedNanoseconds, 0);
 		m_start = std::chrono::steady_clock::now();
@@ -610,15 +614,19 @@ public:
 		const auto elapsed =
 				std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - m_start)
 						.count();
-		if (m_sink != nullptr) {
+		if (m_sink != nullptr)
 			m_sink->nanoseconds += elapsed - t_nestedNanoseconds;
+		if (m_callSink != nullptr)
+			m_callSink->nanoseconds += elapsed - t_nestedNanoseconds;
+		if (m_counted)
 			--t_timedDepth;
-		}
 		t_nestedNanoseconds = m_outerNested + elapsed;
 	}
 
 private:
 	ScriptTime* m_sink;
+	ScriptTime* m_callSink;
+	bool m_counted;
 	bool m_active;
 	std::chrono::steady_clock::time_point m_start;
 	int64_t m_outerNested{0};
@@ -940,6 +948,8 @@ void LuaEngine::setQuotaListener(const std::function<void(std::string_view, LuaS
 
 void LuaEngine::setTimeSink(const shared<ScriptTime>& iSink) const { mp_quota->timeSink = iSink; }
 
+void LuaEngine::setCallbackSink(const shared<ScriptCallbackSink>& iSink) const { mp_quota->callSink = iSink; }
+
 void LuaEngine::setQuotas(const ScriptQuotas& iQuotas) const {
 	mp_quota->memoryLimit = iQuotas.memoryBytes;
 	mp_quota->timeBudgetMs = iQuotas.timePerCallMs;
@@ -1050,7 +1060,14 @@ auto LuaEngine::protectedCall(const int iHandler, const int iArgCount, const std
 	slot.sequence.store(slot.sequence.load(std::memory_order_relaxed) + 1, std::memory_order_release);
 	const bool outerEnforced = mp_quota->enforced;
 	mp_quota->enforced = true;
-	const CallTimer timer{mp_quota->timeSink.get()};
+	ScriptTime* callTime = nullptr;
+	if (const auto& callSink = mp_quota->callSink; callSink && callSink->enabled) {
+		auto found = callSink->calls.find(iWhat);
+		if (found == callSink->calls.end())
+			found = callSink->calls.emplace(std::string{iWhat}, ScriptTime{}).first;
+		callTime = &found->second;
+	}
+	const CallTimer timer{mp_quota->timeSink.get(), callTime};
 	const int result = lua_pcall(mp_state, iArgCount, oResult == nullptr ? 0 : LUA_MULTRET, iHandler);
 	mp_quota->enforced = outerEnforced;
 	slot.state.store(outerState);

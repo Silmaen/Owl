@@ -22,6 +22,7 @@
 #include <data/assets/pack/ExtensionRegistry.h>
 #include <renderer/RendererVoxel.h>
 #include <renderer/gpu/RenderDevice.h>
+#include <scene/Replay.h>
 #include <scene/SettingsManager.h>
 
 #include <algorithm>
@@ -38,6 +39,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace owl::nest::runner {
 
@@ -179,6 +181,37 @@ auto jsonNumber(const std::optional<double>& iValue) -> std::string {
 	return std::format("{:.4f}", *iValue);
 }
 
+// Scene name a replay records: the scene path relative to its project, its file name without a project.
+auto replaySceneName(const std::filesystem::path& iScene, const std::filesystem::path& iProject) -> std::string {
+	if (iProject.empty())
+		return iScene.filename().generic_string();
+	std::error_code ec;
+	const auto name = relative(iScene, iProject, ec);
+	return ec ? iScene.filename().generic_string() : name.generic_string();
+}
+
+// Costliest lines of each detail section of the report.
+constexpr size_t g_detailLines = 20;
+
+// CPU time and draw calls of the render passes, averaged over the frames.
+auto passCosts(const std::vector<FrameSample>& iSamples) -> std::vector<CostLine> {
+	std::vector<CostEntry> entries;
+	for (const auto& sample: iSamples)
+		for (const auto& pass: sample.passes)
+			entries.push_back(
+					{.name = pass.name, .detail = {}, .ms = pass.cpuMs, .draws = static_cast<double>(pass.drawCalls)});
+	return rankCosts(entries, iSamples.size(), g_detailLines);
+}
+
+// CPU time of the script callbacks, averaged over the frames; the name is the script file.
+auto callbackCosts(const std::vector<FrameSample>& iSamples) -> std::vector<CostLine> {
+	std::vector<CostEntry> entries;
+	for (const auto& sample: iSamples)
+		for (const auto& call: sample.callbacks)
+			entries.push_back({.name = call.script, .detail = call.callback, .ms = call.ms, .draws = 0.0});
+	return rankCosts(entries, iSamples.size(), g_detailLines);
+}
+
 }// namespace
 
 auto parseBackend(const std::string_view iName) -> std::optional<renderer::gpu::RenderAPI::Type> {
@@ -202,6 +235,7 @@ auto hasFrameBenchFlag(const int iArgc, char** iArgv) -> bool {
 auto parseFrameBenchOptions(const int iArgc, char** iArgv, const std::filesystem::path& iCallerDir)
 		-> expected<FrameBenchOptions, std::string> {
 	FrameBenchOptions options;
+	bool framesGiven = false;
 	const std::span args(iArgv, static_cast<size_t>(std::max(iArgc, 0)));
 	const auto resolve = [&iCallerDir](const std::string_view iPath) -> std::filesystem::path {
 		const std::filesystem::path path{iPath};
@@ -254,6 +288,9 @@ auto parseFrameBenchOptions(const int iArgc, char** iArgv, const std::filesystem
 		} else if (arg == "--frames") {
 			if (!parseUnsigned(value, options.frames) || options.frames == 0)
 				return badValue();
+			framesGiven = true;
+		} else if (arg == "--replay") {
+			options.replay = resolve(value);
 		} else if (arg == "--warmup") {
 			if (!parseUnsigned(value, options.warmup))
 				return badValue();
@@ -278,6 +315,22 @@ auto parseFrameBenchOptions(const int iArgc, char** iArgv, const std::filesystem
 		return unexpected<std::string>{std::format("scene file {} not found", options.scene.string())};
 	if (options.project.empty())
 		options.project = session::findProjectDirectory(options.scene);
+	if (!options.replay.empty()) {
+		if (!exists(options.replay))
+			return unexpected<std::string>{std::format("replay file {} not found", options.replay.string())};
+		auto replay = scene::Replay::loadFile(options.replay);
+		if (!replay)
+			return unexpected<std::string>{
+					std::format("cannot read the replay {} ({})", options.replay.string(), replay.error())};
+		const auto sceneName = replaySceneName(options.scene, options.project);
+		// OwlRunner records the path it loaded, Owl Nest and the scenarios the path in the project.
+		if (replay->scene != sceneName && !replay->scene.ends_with("/" + sceneName))
+			return unexpected<std::string>{std::format("replay {} records scene '{}', not '{}'",
+													   options.replay.string(), replay->scene, sceneName)};
+		// Without --frames the measure is bounded by the replay alone.
+		if (!framesGiven)
+			options.frames = 0;
+	}
 	return options;
 }
 
@@ -316,6 +369,7 @@ void FrameBench::start() {
 	auto& app = app::Application::get();
 	app.setFrameTimingsEnabled(true);
 	appRenderer().getDevice().setGpuTimestampsEnabled(true);
+	appRenderer().getRenderGraph().setTimingEnabled(true);
 	m_gpuTimed = appRenderer().getDevice().hasGpuTimestamps();
 	m_device = appRenderer().getDevice().getDeviceName();
 	// The backend that runs, which differs from the requested one after a fallback (Vulkan to OpenGL).
@@ -332,18 +386,26 @@ void FrameBench::start() {
 		meshing.async = false;
 		appRenderer().getVoxel().setMeshingConfig(voxelCache, meshing);
 	}
-	OWL_INFO("FrameBench: '{}' on {} ({}, present {}), {} warm-up and {} measured frames.",
-			 m_options.scene.filename().string(), backendName(m_options.backend), m_device, m_presentMode,
-			 m_options.warmup, m_options.frames)
+	if (m_options.frames == 0)
+		OWL_INFO("FrameBench: '{}' on {} ({}, present {}), {} warm-up frames, then the replay '{}'.",
+				 m_options.scene.filename().string(), backendName(m_options.backend), m_device, m_presentMode,
+				 m_options.warmup, m_options.replay.filename().string())
+	else
+		OWL_INFO("FrameBench: '{}' on {} ({}, present {}), {} warm-up and {} measured frames.",
+				 m_options.scene.filename().string(), backendName(m_options.backend), m_device, m_presentMode,
+				 m_options.warmup, m_options.frames)
 }
 
-void FrameBench::onFrameStart() {
+void FrameBench::onFrameStart(const bool iReplayOver, const uint64_t iReplayTicks) {
 	const auto now = core::Timestep::clock::now();
 	if (m_calls == 0 && m_options.processStart != core::Timestep::time_point{})
 		m_startupFirstFrameMs = std::chrono::duration<double, std::milli>(now - m_options.processStart).count();
 	const auto counters = appRenderer().getDevice().getRenderCounters();
+	// The passes run since the last frame start, the warm-up ones included, are dropped when not measured.
+	auto passes = appRenderer().getRenderGraph().takePassTimings();
 	if (m_current.has_value()) {
 		auto& sample = m_samples[*m_current];
+		sample.passes = std::move(passes);
 		sample.cpuTotalMs = std::chrono::duration<double, std::milli>(now - m_frameStart).count();
 		sample.app = app::Application::get().getLastFrameTimings();
 		sample.renderScale = static_cast<double>(appRenderer().getQuality().renderScale);
@@ -357,18 +419,21 @@ void FrameBench::onFrameStart() {
 	}
 	m_frameStart = now;
 	m_counters = counters;
+	m_replayTicks = iReplayTicks;
 	collectGpuTimings();
 	m_step.forceUpdate(m_stepDuration);
 
 	const uint64_t index = m_calls++;
-	if (index >= m_options.warmup && index < static_cast<uint64_t>(m_options.warmup) + m_options.frames) {
+	const bool countReached =
+			m_options.frames != 0 && index >= static_cast<uint64_t>(m_options.warmup) + m_options.frames;
+	if (!iReplayOver && index >= m_options.warmup && !countReached) {
 		FrameSample sample;
 		sample.gpuFrameId = appRenderer().getDevice().getGpuFrameId();
 		m_samples.push_back(sample);
 		m_current = m_samples.size() - 1;
 		return;
 	}
-	if (index < m_options.warmup)
+	if (!iReplayOver && index < m_options.warmup)
 		return;
 	const bool gpuMissing = m_gpuTimed && std::ranges::any_of(m_samples, [](const FrameSample& iSample) -> bool {
 								return !iSample.gpu.has_value();
@@ -377,9 +442,12 @@ void FrameBench::onFrameStart() {
 		m_done = true;
 }
 
-void FrameBench::onSceneUpdated(const scene::RuntimeTimings& iTimings) {
-	if (m_current.has_value())
-		m_samples[*m_current].scene = iTimings;
+void FrameBench::onSceneUpdated(const scene::RuntimeTimings& iTimings,
+								const std::vector<scene::ScriptCallbackTime>& iCallbacks) {
+	if (!m_current.has_value())
+		return;
+	m_samples[*m_current].scene = iTimings;
+	m_samples[*m_current].callbacks = iCallbacks;
 }
 
 void FrameBench::collectGpuTimings() {
@@ -407,8 +475,11 @@ auto FrameBench::finish(const bool iInterrupted) -> int {
 		m_samples.pop_back();
 		m_current.reset();
 	}
+	if (m_samples.empty() && !m_options.replay.empty())
+		OWL_WARN("FrameBench: The replay ended within the {} warm-up frames, nothing is measured.", m_options.warmup)
 	app::Application::get().setFrameTimingsEnabled(false);
 	appRenderer().getDevice().setGpuTimestampsEnabled(false);
+	appRenderer().getRenderGraph().setTimingEnabled(false);
 	// Not std::println: on MinGW its console path lives in libstdc++exp, which nothing links.
 	std::fputs(std::format("{}\n", toText()).c_str(), stdout);
 	int code = iInterrupted ? 3 : 0;
@@ -450,6 +521,10 @@ auto FrameBench::toJson() const -> std::string {
 	json += std::format("  \"frames_requested\": {},\n", m_options.frames);
 	json += std::format("  \"frames_measured\": {},\n", m_samples.size());
 	json += std::format("  \"interrupted\": {},\n", m_interrupted);
+	if (!m_options.replay.empty()) {
+		json += std::format("  \"replay\": \"{}\",\n", escapeJson(m_options.replay.filename().generic_string()));
+		json += std::format("  \"replay_ticks\": {},\n", m_replayTicks);
+	}
 	json += std::format("  \"startup_ms\": {{\"engine_ready\": {}, \"first_frame\": {}}},\n",
 						jsonNumber(m_startupEngineMs), jsonNumber(m_startupFirstFrameMs));
 	const auto series = makeSeries();
@@ -462,6 +537,20 @@ auto FrameBench::toJson() const -> std::string {
 							stat.max, s + 1 < series.size() ? "," : "");
 	}
 	json += "  },\n";
+	json += "  \"passes\": [\n";
+	const auto passes = passCosts(m_samples);
+	for (size_t i = 0; i < passes.size(); ++i)
+		json += std::format("    {{\"name\": \"{}\", \"cpu_ms_mean\": {:.4f}, \"draw_calls_mean\": {:.4f}}}{}\n",
+							escapeJson(passes[i].name), passes[i].meanMs, passes[i].meanDraws,
+							i + 1 < passes.size() ? "," : "");
+	json += "  ],\n";
+	json += "  \"script_callbacks\": [\n";
+	const auto callbacks = callbackCosts(m_samples);
+	for (size_t i = 0; i < callbacks.size(); ++i)
+		json += std::format("    {{\"script\": \"{}\", \"callback\": \"{}\", \"cpu_ms_mean\": {:.4f}}}{}\n",
+							escapeJson(callbacks[i].name), escapeJson(callbacks[i].detail), callbacks[i].meanMs,
+							i + 1 < callbacks.size() ? "," : "");
+	json += "  ],\n";
 	json += "  \"samples\": [\n";
 	for (size_t i = 0; i < m_samples.size(); ++i) {
 		json += "    {";
@@ -488,6 +577,14 @@ auto FrameBench::toText() const -> std::string {
 		text += std::format("{:<22} {:>6} {:>10.4f} {:>10.4f} {:>10.4f} {:>10.4f} {:>10.4f}\n", series.name, stat.count,
 							stat.median, stat.p95, stat.p99, stat.iqr, stat.max);
 	}
+	text += "\nrender passes (mean per frame, costliest first)\n";
+	text += std::format("{:<48} {:>12} {:>12}\n", "pass", "cpu_ms", "draws");
+	for (const auto& line: passCosts(m_samples))
+		text += std::format("{:<48} {:>12.4f} {:>12.2f}\n", line.name, line.meanMs, line.meanDraws);
+	text += "\nscript callbacks (mean per frame, costliest first)\n";
+	text += std::format("{:<56} {:<24} {:>12}\n", "script", "callback", "cpu_ms");
+	for (const auto& line: callbackCosts(m_samples))
+		text += std::format("{:<56} {:<24} {:>12.4f}\n", line.name, line.detail, line.meanMs);
 	return text;
 }
 

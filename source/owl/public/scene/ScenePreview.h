@@ -58,6 +58,16 @@ OWL_API auto renderPreview(Scene& ioScene, const PreviewSettings& iSettings) -> 
 
 /**
  * @brief
+ *  Whether an entity changes by itself each frame: an animator, a sprite animation, a particle emitter, a script, a
+ *  spin, an oscillation, an orbit, a drift, a flicker, a sequence or a trail. A preview of such an entity is drawn
+ *  each frame.
+ * @param[in] iEntity The entity, its own components only.
+ * @return True when one of those components is on it.
+ */
+OWL_API auto changesByItself(const Entity& iEntity) -> bool;
+
+/**
+ * @brief
  *  Remove the rig of a preview and its image.
  * @param[in,out] ioScene The scene holding the rig.
  * @param[in] iTargetName Name given to `renderPreview`.

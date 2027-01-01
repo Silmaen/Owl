@@ -239,3 +239,26 @@ TEST_F(RenderGraphTest, aKeptTargetNothingReadsDropsItsWriter) {
 	ASSERT_TRUE(graph.compile());
 	EXPECT_EQ(graph.getCompiledPasses(), (std::vector<std::string>{"hud"}));
 }
+
+TEST_F(RenderGraphTest, timesEachPassOnlyWhileTheTimingIsOn) {
+	Graph graph(rend().getDevice());
+	const auto target = graph.importTarget("target");
+	const auto scene = graph.createTarget("scene", Graph::TargetFormat::Linear);
+	graph.addPass("world", writes(scene), {});
+	graph.addPass("encode", copies(scene, target), {});
+	ASSERT_TRUE(graph.compile());
+	graph.execute({16, 16});
+	EXPECT_TRUE(graph.takePassTimings().empty());
+	graph.setTimingEnabled(true);
+	graph.execute({16, 16});
+	graph.execute({16, 16});
+	const auto timings = graph.takePassTimings();
+	ASSERT_EQ(timings.size(), 2u);
+	EXPECT_EQ(timings[0].name, "world");
+	EXPECT_EQ(timings[1].name, "encode");
+	EXPECT_GE(timings[0].cpuMs, 0.0);
+	EXPECT_TRUE(graph.takePassTimings().empty());
+	graph.setTimingEnabled(false);
+	graph.execute({16, 16});
+	EXPECT_TRUE(graph.takePassTimings().empty());
+}

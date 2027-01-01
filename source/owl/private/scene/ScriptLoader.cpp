@@ -55,6 +55,7 @@ auto loadScriptInstance(Scene& ioScene, const component::LuaScript& iScript, con
 	auto instance = mkUniq<script::ScriptInstance>();
 	instance->setEntityName(iEntityName);
 	instance->setScene(&ioScene);
+	instance->setCallbackSink(ioScene.getScriptCallbackSink(iScript.scriptPath));
 	instance->setModuleReader(readModule);
 	// A script a pack serves adds its time to the pack's (`mods.get(i).time_ms`), its top-level chunk included.
 	if (app::Application::instanced())

@@ -662,7 +662,9 @@ all of them in one call rather than one call per part and per value:
 `read_parts` returns flat arrays indexed like `get_parts`: `count`, `part`, `x` `y` `z`, `qx` `qy` `qz` `qw`, `vx` `vy`
 `vz`, and with `air` also `density`, `wind_x` `wind_y` `wind_z`; the values are those of `transform.get_world_position`,
 `physics.get_velocity`, `physics.get_atmosphere` and `physics.get_wind` at each part. Passing back the table of the last
-call as `out` refills its arrays in place, so a script reading every frame allocates nothing. `add_part_forces` takes
+call as `out` refills its arrays in place, so a script reading every frame allocates nothing. The velocity of the root,
+the first entry of `vx` `vy` `vz`, is that of the centre of mass; `root_vx` `root_vy` `root_vz` give the velocity at the
+place of the root (`PartState::placeVelocity` in C++, for every part). `add_part_forces` takes
 arrays `fx` `fy` `fz` (and `tx` `ty` `tz`) in the same order, a missing entry being zero: the assembly moves exactly as
 with `physics.add_force` on each part.
 

@@ -447,9 +447,9 @@ so CTest balances them over its jobs. `owlnest_tests` links the editor sources t
 
 ## Measuring frames on the GPU
 
-`OwlRunner --frame-bench <scene.owl>` loads a scene, plays a warm-up then a fixed number of frames without vsync,
-with a fixed time step and no user input, and reports the CPU time per phase and the GPU time from timestamp queries
-(Vulkan and OpenGL), plus the queue drains per frame:
+`OwlRunner --frame-bench <scene.owl>` loads a scene, plays a warm-up then a fixed number of frames without vsync, with
+a fixed time step and no user input (unless `--replay`), and reports the CPU time per phase and the GPU time from
+timestamp queries (Vulkan and OpenGL), plus the queue drains per frame:
 
 ```bash
 ./docker_run.sh --gui output/build/linux-clang-release/bin/OwlRunner \
@@ -457,6 +457,16 @@ with a fixed time step and no user input, and reports the CPU time per phase and
 ```
 
 Options, output format, device selection and the measurement protocol: `test/bench/README.md`.
+
+After the totals, the report lists the 20 costliest render passes (CPU time and draw calls per frame) and the 20
+costliest script callbacks (CPU time per script file and callback name), by mean time per frame. A world or editor
+layer of the render stack is a pass named after the layer; the GPU time stays per frame. The details are off outside
+the bench.
+
+With `--replay <file>`, the bench plays a recorded session of the scene (an `.owlreplay`) from the first warm-up frame,
+so it measures an ascent or a landing rather than a still view. Without `--frames` the measure stops at the end of the
+replay; with it, at the first of the two. The recorded frame durations set the scene step while the replay plays, so
+`--timestep-ms` does not apply to it.
 
 A headless run (`--frame-bench`, `--scenario`, `--headless`, `--smoke-test`) writes each log line and each Lua `print`
 at once, so a run killed by a timeout keeps its last lines. `--user-dir <dir>` puts its saves and settings in a folder

@@ -174,6 +174,13 @@ public:
 
 	/**
 	 * @brief
+	 *  Add the time of every host call into the script, by callback name, to a sink of its file.
+	 * @param[in] iSink The sink, shared by the instances of one file; null to stop timing.
+	 */
+	void setCallbackSink(const shared<ScriptCallbackSink>& iSink) const;
+
+	/**
+	 * @brief
 	 *  Call the script's `on_create` callback.
 	 */
 	void onCreate() const;

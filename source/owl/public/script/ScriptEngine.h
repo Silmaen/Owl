@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -162,6 +163,18 @@ struct OWL_API ScriptGcSettings {
 struct OWL_API ScriptTime {
 	/// Nanoseconds summed since the sink was last reset.
 	int64_t nanoseconds{0};
+};
+
+/**
+ * @brief
+ *  The time of the host calls into one script file, by callback name: the calls of a file add to its entry of the
+ *  callback they make, while `enabled` is set.
+ */
+struct OWL_API ScriptCallbackSink {
+	/// Whether the calls add their time; off, a call reads no clock.
+	bool enabled{false};
+	/// Time of each callback called by name. Entries keep their address while the sink lives.
+	std::map<std::string, ScriptTime, std::less<>> calls;
 };
 
 /**

@@ -30,6 +30,19 @@ namespace owl::renderer {
 
 /**
  * @brief
+ *  CPU time and draw calls of one render pass, summed over the runs of the graph since it was last taken.
+ */
+struct OWL_API PassTiming {
+	/// Name of the pass, as declared.
+	std::string name;
+	/// CPU time of the pass in milliseconds: its target binding, its clear and its body.
+	double cpuMs{0.0};
+	/// Draw calls the pass issued.
+	uint64_t drawCalls{0};
+};
+
+/**
+ * @brief
  *  Frame graph of render passes: each pass declares the targets it reads and writes, the graph derives the order,
  *  drops the passes nothing uses, allocates the transient targets and binds the right framebuffer around each pass.
  *
@@ -298,6 +311,20 @@ public:
 
 	/**
 	 * @brief
+	 *  Time each pass of the runs that follow, until `takePassTimings` takes them.
+	 * @param[in] iEnabled True to time the passes; false stops it and drops the timings not taken.
+	 */
+	void setTimingEnabled(bool iEnabled);
+
+	/**
+	 * @brief
+	 *  Take the timings of the passes run since the last call, one entry per pass name, in run order.
+	 * @return The timings; empty while the timing is off.
+	 */
+	[[nodiscard]] auto takePassTimings() -> std::vector<PassTiming>;
+
+	/**
+	 * @brief
 	 *  Number of transient framebuffers held by the pool.
 	 * @return The count.
 	 */
@@ -426,6 +453,15 @@ private:
 	void runPass(uint32_t iPosition, const math::vec2ui& iSize, const PassContext& iContext,
 				 gpu::Framebuffer*& ioBound);
 
+	/**
+	 * @brief
+	 *  Add one run of a pass to the timings, merged with the runs of the same name.
+	 * @param[in] iName Name of the pass.
+	 * @param[in] iMs CPU time of the run in milliseconds.
+	 * @param[in] iDraws Draw calls of the run.
+	 */
+	void addPassTiming(std::string_view iName, double iMs, uint64_t iDraws);
+
 	/// Targets, the first `m_targetCount` belong to the frame.
 	std::vector<Target> m_targets;
 	/// Number of targets of the frame.
@@ -464,6 +500,10 @@ private:
 	CompileScratch m_scratch;
 	/// The device the passes record on.
 	gpu::RenderDevice* mp_device = nullptr;
+	/// Whether `runPass` times the passes.
+	bool m_timingEnabled = false;
+	/// Timings of the passes since the last `takePassTimings`, merged by name.
+	std::vector<PassTiming> m_timings;
 };
 
 }// namespace owl::renderer

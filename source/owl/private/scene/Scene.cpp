@@ -584,6 +584,8 @@ void Scene::onEndRuntime() {
 	m_modScripts.clear();
 	m_events->clear();
 	m_packTimes.clear();
+	m_callbackSinks.clear();
+	m_callbackTimes.clear();
 
 	physics::PhysicCommand::destroy(*this);
 	status = Status::Editing;
@@ -658,6 +660,12 @@ void Scene::onUpdateRuntime(const core::Timestep& iTimeStep, const bool iRender)
 	};
 	const auto tStart = now();
 	m_lastRuntimeTimings = {};
+	m_callbackTimes.clear();
+	if (timed != m_callbackTimed)
+		setCallbackTimed(timed);
+	if (timed)
+		for (auto& source: m_callbackSinks)
+			for (auto& entry: source.sink->calls) entry.second.nanoseconds = 0;
 	for (auto& pack: m_packTimes)
 		pack.lastFrameMs = static_cast<double>(std::exchange(pack.sink->nanoseconds, 0)) / 1'000'000.0;
 	input::InputState frameInput;
@@ -726,6 +734,12 @@ void Scene::onUpdateRuntime(const core::Timestep& iTimeStep, const bool iRender)
 								.physicsMs = elapsedMs(tPhysics, tPhysicsEnd),
 								.renderMs = elapsedMs(tRender, tEnd),
 								.totalMs = elapsedMs(tStart, tEnd)};
+		for (const auto& source: m_callbackSinks)
+			for (const auto& [callback, time]: source.sink->calls)
+				if (time.nanoseconds != 0)
+					m_callbackTimes.push_back({.script = source.path,
+											   .callback = callback,
+											   .ms = static_cast<double>(time.nanoseconds) / 1'000'000.0});
 	}
 	flushPendingDestructions();
 	endReplayFrame();
@@ -806,6 +820,21 @@ auto Scene::getPackTimeSink(const std::string& iPackId) -> shared<script::Script
 		return found->sink;
 	m_packTimes.push_back({.packId = iPackId, .sink = mkShared<script::ScriptTime>(), .lastFrameMs = 0.0});
 	return m_packTimes.back().sink;
+}
+
+auto Scene::getScriptCallbackSink(const std::string& iScriptPath) -> shared<script::ScriptCallbackSink> {
+	if (const auto found = std::ranges::find(m_callbackSinks, iScriptPath, &CallbackSource::path);
+		found != m_callbackSinks.end())
+		return found->sink;
+	auto sink = mkShared<script::ScriptCallbackSink>();
+	sink->enabled = m_callbackTimed;
+	m_callbackSinks.push_back({.path = iScriptPath, .sink = sink});
+	return sink;
+}
+
+void Scene::setCallbackTimed(const bool iTimed) {
+	m_callbackTimed = iTimed;
+	for (const auto& source: m_callbackSinks) source.sink->enabled = iTimed;
 }
 
 void Scene::notifyModScripts(const std::string& iEvent, const core::UUID iEntity) const {

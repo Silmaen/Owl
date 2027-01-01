@@ -1019,6 +1019,30 @@ void SceneSettings::renderHudThemeChoice() {
 	ImGui::TextDisabled("Styles the widgets naming a style; the project's default theme when none is chosen.");
 }
 
+void SceneSettings::renderCostSection() {
+	if (m_scene->status != scene::Scene::Status::Editing)
+		return;
+	constexpr double period = 1.0;
+	if (const double now = ImGui::GetTime(); now >= m_nextCostCheck || m_costScene.lock() != m_scene) {
+		m_costs = findSceneCosts(*m_scene);
+		m_costScene = m_scene;
+		m_nextCostCheck = now + period;
+	}
+	if (m_costs.empty() || !gui::widgets::sectionHeader("Cost", gui::icon::triangleAlert, false).open)
+		return;
+	for (size_t index = 0; index < m_costs.size(); ++index) {
+		const auto& [entity, message] = m_costs[index];
+		ImGui::PushID(static_cast<int>(index));
+		if (gui::widgets::iconButton("##select", {.glyph = gui::icon::locate, .tooltip = "Select the entity"}))
+			if (const auto found = m_scene->findEntityByUUID(entity); found && m_select)
+				m_select(found);
+		ImGui::SameLine();
+		ImGui::TextWrapped("%s", message.c_str());
+		ImGui::PopID();
+	}
+	gui::widgets::endSection();
+}
+
 void SceneSettings::onImGuiRender() {
 	if (!m_visible)
 		return;
@@ -1052,6 +1076,7 @@ void SceneSettings::onImGuiRender() {
 	}
 	ImGui::Separator();
 
+	renderCostSection();
 	renderPhysicsSection();
 	renderSimulationSection();
 	renderWorldOriginSection();

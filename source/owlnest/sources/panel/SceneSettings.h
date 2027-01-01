@@ -12,12 +12,15 @@
 #include <owlgui.h>
 
 #include "../Project.h"
+#include "../SceneCost.h"
 #include "../UndoManager.h"
 #include "../commands/CommandRegistry.h"
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace owl::nest::panel {
@@ -90,6 +93,13 @@ public:
 	 * document is active).
 	 */
 	void setUndoManager(SceneUndoManager* iUndoManager) { mp_undoManager = iUndoManager; }
+
+	/**
+	 * @brief
+	 *  Set what a click on a warning of the Cost section does with its entity.
+	 * @param[in] iSelect Selects the entity in the editor.
+	 */
+	void setSelectCallback(std::function<void(const scene::Entity&)> iSelect) { m_select = std::move(iSelect); }
 
 	/**
 	 * @brief
@@ -197,6 +207,13 @@ private:
 	 */
 	void renderScriptSection();
 
+	/**
+	 * @brief
+	 *  Render the Cost section of an edited scene: one line per `findSceneCosts` warning, looked for once a second, a
+	 *  click selecting its entity. Not drawn for a scene without warning.
+	 */
+	void renderCostSection();
+
 	/// Active project (non-owning).
 	const Project* mp_project = nullptr;
 	/// Command registry (non-owning).
@@ -223,6 +240,14 @@ private:
 	std::array<int32_t, 3> m_cellOffset{1, 0, 0};
 	/// Active scene (shared_ptr — same lifetime as `SceneDocument`).
 	shared<scene::Scene> m_scene;
+	/// Warnings of the Cost section.
+	std::vector<SceneCostWarning> m_costs;
+	/// Scene the warnings were looked for in.
+	weak<scene::Scene> m_costScene;
+	/// Time of the next look for the warnings, in seconds of the interface.
+	double m_nextCostCheck = 0.0;
+	/// Selects the entity of a warning.
+	std::function<void(const scene::Entity&)> m_select;
 	/// Undo manager for the active scene (non-owning).
 	SceneUndoManager* mp_undoManager = nullptr;
 	/// Whether the panel window is visible.

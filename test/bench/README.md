@@ -177,28 +177,38 @@ and end is printed: a loaded machine makes the numbers unreliable.
     --out output/frame-bench/raycast_demo.vulkan.json
 ```
 
-| Option              | Default  | Meaning                                                                       |
-|---------------------|----------|-------------------------------------------------------------------------------|
-| `--frame-bench <f>` | required | Scene to load; relative paths are resolved from the caller's directory.       |
-| `--frames <n>`      | 1000     | Measured frames.                                                              |
-| `--warmup <n>`      | 120      | Frames run before the measure (shader cache, streaming, first uploads).       |
-| `--backend <b>`     | vulkan   | `vulkan`, `opengl` or `null` (headless: null window, no GUI).                 |
-| `--out <file>`      | (none)   | JSON report: options, device, summary and one record per frame.               |
-| `--project <dir>`   | (auto)   | Project with `owl_project.yml`; found by walking up from the scene otherwise. |
-| `--assets <dir>`    | (none)   | Extra asset directory searched after the project, repeatable (fixtures).      |
-| `--mods <dir>`      | (none)   | Extension packs mounted after those the project enables, repeatable.          |
-| `--size <WxH>`      | 1280x720 | Window size.                                                                  |
-| `--timestep-ms <t>` | 16.667   | Fixed simulation step fed to the scene, whatever the real frame time.         |
-| `--vsync`           | off      | Keep vertical synchronisation (the present mode is reported either way).      |
-| `--validation`      | off      | Vulkan validation layers.                                                     |
-| `--capture <png>`   | (none)   | Render offscreen and write the last frame as a PNG (image tests).             |
+| Option                | Default    | Meaning                                                                          |
+|-----------------------|------------|----------------------------------------------------------------------------------|
+| `--frame-bench <f>`   | required   | Scene to load; relative paths are resolved from the caller's directory.          |
+| `--frames <n>`        | 1000       | Measured frames; with `--replay` and no `--frames`, up to the end of the replay. |
+| `--warmup <n>`        | 120        | Frames run before the measure (shader cache, streaming, first uploads).          |
+| `--backend <b>`       | vulkan     | `vulkan`, `opengl` or `null` (headless: null window, no GUI).                    |
+| `--out <file>`        | (none)     | JSON report: options, device, summary and one record per frame.                  |
+| `--project <dir>`     | (auto)     | Project with `owl_project.yml`; found by walking up from the scene otherwise.    |
+| `--assets <dir>`      | (none)     | Extra asset directory searched after the project, repeatable (fixtures).         |
+| `--mods <dir>`        | (none)     | Extension packs mounted after those the project enables, repeatable.             |
+| `--size <WxH>`        | 1280x720   | Window size.                                                                     |
+| `--timestep-ms <t>`   | 16.667     | Fixed step fed to the scene; a replay plays its recorded durations instead.      |
+| `--vsync`             | off        | Keep vertical synchronisation (the present mode is reported either way).         |
+| `--validation`        | off        | Vulkan validation layers.                                                        |
+| `--replay <file>`     | (none)     | Replay played from the first warm-up frame (see below); same scene only.         |
+| `--capture <png>`     | (none)     | Render offscreen and write the last frame as a PNG (image tests).                |
 
-The run is deterministic: fixed time step, null input backend (no keyboard, mouse or cursor capture), the scene's
-own primary camera, null sound, no `config.yml` and no user `settings.yml`; the extension packs of the project's
-`extensions/` folder are mounted, but its `disabledExtensions`. With `--capture`, asynchronous loads are
-finished before every frame so the image does not depend on timing. It exits with 0 on success, 2 on a bad option or
-scene, 3 when the scene quits early, 4 when the renderer cannot start, 5 when the report cannot be written, 6 when the
-capture cannot be read back or written.
+Without `--replay` the run is deterministic: fixed time step, null input backend (no keyboard, mouse or cursor
+capture), the scene's own primary camera, null sound, no `config.yml` and no user `settings.yml`; the extension packs
+of the project's `extensions/` folder are mounted, but its `disabledExtensions`. With `--capture`, asynchronous loads
+are finished before every frame so the image does not depend on timing. It exits with 0 on success, 2 on a bad option
+or scene, 3 when the scene quits early, 4 when the renderer cannot start, 5 when the report cannot be written, 6 when
+the capture cannot be read back or written.
+
+With `--replay <file>` (an `.owlreplay` recorded on the same scene), the recorded inputs drive the scene from the first
+warm-up frame, as in the session that was recorded; the measure covers the frames after the warm-up, as without it. The
+measure ends at the first of `--frames` and the end of the replay, or at the end of the replay alone when `--frames` is
+not given. The JSON report adds `replay` (the file name) and `replay_ticks` (the replay frames played, one per runtime
+frame of the recording); its `frames_requested` is 0 when the replay bounds the measure. The recorded frame durations
+are the step of the scene while the replay plays, so `--timestep-ms` does not apply to it; the replay also sets the
+tick rate and the tick bound of the simulation. A replay that cannot be read, or that records another scene, stops the
+run with exit code 2. A replay shorter than the warm-up measures no frame.
 
 Per frame it records the wall time between two frame starts and its phases (`beginFrame`, scene update, scripts,
 physics, render preparation, GUI, submission, present), the draw calls, the queue submissions, the

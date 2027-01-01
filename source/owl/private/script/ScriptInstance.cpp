@@ -261,6 +261,11 @@ void ScriptInstance::setTimeSink(const shared<ScriptTime>& iSink) const {
 		mp_impl->engine.setTimeSink(iSink);
 }
 
+void ScriptInstance::setCallbackSink(const shared<ScriptCallbackSink>& iSink) const {
+	if (mp_impl)
+		mp_impl->engine.setCallbackSink(iSink);
+}
+
 auto ScriptInstance::getQuotas() const -> ScriptQuotas {
 	return mp_impl ? mp_impl->engine.getQuotas() : ScriptEngine::getDefaultQuotas();
 }

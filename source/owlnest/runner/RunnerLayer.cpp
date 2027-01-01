@@ -758,7 +758,9 @@ auto RunnerLayer::stepScenario() -> bool {
 auto RunnerLayer::stepFrameBench() -> bool {
 	if (!m_frameBench)
 		return true;
-	m_frameBench->onFrameStart();
+	if (m_replayArmed && m_activeScene && m_replayScene.lock() == m_activeScene)
+		m_replayTicks = m_activeScene->getReplayProgress().frame;
+	m_frameBench->onFrameStart(isReplayOver(), m_replayTicks);
 	if (m_frameBench->isDone()) {
 		const bool captured = m_frameBench->getOptions().capture.empty() || writeCapture();
 		finishFrameBench(/*iInterrupted=*/false);
@@ -779,7 +781,8 @@ void RunnerLayer::updateSceneRuntime(const core::Timestep& iTimeStep) {
 		updateCursorCapture(m_cursorCapture, m_activeScene->wantsCursorCapture(), m_activeScene->wantsCursorHidden());
 	m_activeScene->onUpdateRuntime(iTimeStep);
 	if (m_frameBench)
-		m_frameBench->onSceneUpdated(m_activeScene->getLastRuntimeTimings());
+		m_frameBench->onSceneUpdated(m_activeScene->getLastRuntimeTimings(),
+									 m_activeScene->getLastScriptCallbackTimes());
 	else if (!m_scenario && m_activeScene->getActions().isJustPressed(scene::g_screenshotAction))
 		std::ignore =
 				scene::captureScreenshot(*m_activeScene, m_viewportSize,
@@ -818,12 +821,21 @@ void RunnerLayer::armReplay() {
 	if (m_scenario && m_scenario->getReplay())
 		mp_replay = m_scenario->getReplay();
 	if (mp_replay) {
+		m_replayScene = m_activeScene;
 		std::ignore = m_activeScene->setPlaybackReplay(mp_replay);
 		OWL_INFO("Runner: Replaying {} frames ({:.1f} s) of '{}'.", mp_replay->frames.size(), mp_replay->getSeconds(),
 				 mp_replay->scene)
 	}
 	if (!m_recordFile.empty())
 		std::ignore = m_activeScene->setRecordingReplay(true);
+}
+
+auto RunnerLayer::isReplayOver() const -> bool {
+	if (!mp_replay || !m_replayArmed)
+		return false;
+	if (!m_activeScene || m_replayScene.lock() != m_activeScene)
+		return true;
+	return m_activeScene->getReplayProgress().finished;
 }
 
 void RunnerLayer::saveRecording() {

@@ -10,6 +10,7 @@
 
 #include <core/expected.h>
 #include <owl.h>
+#include <renderer/RenderGraph.h>
 #include <scene/Scene.h>
 
 #include <cstddef>
@@ -42,8 +43,10 @@ struct FrameBenchOptions {
 	std::filesystem::path capture;
 	/// Pixels (from the top left of the capture) whose entity, read from the picking attachment, is logged with it.
 	std::vector<math::vec2ui> picks;
-	/// Measured frames.
+	/// Measured frames; 0 measures until the replay ends (`--replay` without `--frames`).
 	uint32_t frames{1000};
+	/// Replay file played from the first warm-up frame, empty for none.
+	std::filesystem::path replay;
 	/// Warm-up frames run before the measure.
 	uint32_t warmup{120};
 	/// Render backend.
@@ -130,6 +133,10 @@ struct FrameSample {
 	double renderScale{1.0};
 	/// GPU timing of the frame, when read back.
 	std::optional<renderer::gpu::GpuFrameTiming> gpu;
+	/// CPU time and draw calls of each render pass of the frame.
+	std::vector<renderer::PassTiming> passes;
+	/// CPU time of each script callback of the frame.
+	std::vector<scene::ScriptCallbackTime> callbacks;
 };
 
 /**
@@ -181,15 +188,19 @@ public:
 	/**
 	 * @brief
 	 *  Close the previous frame and open the next one.
+	 * @param[in] iReplayOver True once the replay has played its last frame, or the scene left it.
+	 * @param[in] iReplayTicks Replay frames played so far.
 	 */
-	void onFrameStart();
+	void onFrameStart(bool iReplayOver, uint64_t iReplayTicks);
 
 	/**
 	 * @brief
-	 *  Store the scene phase timings of the current frame.
+	 *  Store the scene phase timings and the script callback times of the current frame.
 	 * @param[in] iTimings The timings from `Scene::getLastRuntimeTimings`.
+	 * @param[in] iCallbacks The callback times from `Scene::getLastScriptCallbackTimes`.
 	 */
-	void onSceneUpdated(const scene::RuntimeTimings& iTimings);
+	void onSceneUpdated(const scene::RuntimeTimings& iTimings,
+						const std::vector<scene::ScriptCallbackTime>& iCallbacks);
 
 	/**
 	 * @brief
@@ -259,6 +270,8 @@ private:
 	std::optional<size_t> m_current;
 	/// GPU timings not matched to a frame yet, by backend frame number.
 	std::unordered_map<uint64_t, renderer::gpu::GpuFrameTiming> m_gpuPending;
+	/// Replay frames played so far, as of the last frame start.
+	uint64_t m_replayTicks{0};
 	/// Frames run after the last measured one, waiting for the late GPU timings.
 	uint32_t m_cooldown{0};
 	/// True when the backend times the GPU.

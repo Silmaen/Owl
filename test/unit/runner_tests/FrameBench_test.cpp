@@ -12,14 +12,17 @@
 #include "FrameBenchStats.h"
 
 #include <core/YamlEmitter.h>
+#include <scene/Replay.h>
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -45,6 +48,28 @@ TEST(FrameBenchStats, SummarizeUnsortedSeries) {
 	EXPECT_DOUBLE_EQ(summary.max, 5.0);
 	EXPECT_DOUBLE_EQ(summary.p95, 4.8);
 	EXPECT_EQ(summarize({}).count, 0u);
+}
+
+TEST(FrameBenchStats, RankCostsAveragesOverFramesAndSortsByTime) {
+	// Two frames: "scene" is absent from the second one, which counts as zero there.
+	const std::vector<CostEntry> entries{
+			{.name = "scene", .detail = {}, .ms = 2.0, .draws = 4.0},
+			{.name = "gui", .detail = {}, .ms = 1.0, .draws = 1.0},
+			{.name = "scene", .detail = {}, .ms = 4.0, .draws = 8.0},
+			{.name = "game.lua", .detail = "on_update", .ms = 3.0, .draws = 0.0},
+	};
+	const auto lines = rankCosts(entries, 2, 20);
+	ASSERT_EQ(lines.size(), 3u);
+	EXPECT_EQ(lines[0].name, "scene");
+	EXPECT_DOUBLE_EQ(lines[0].meanMs, 3.0);
+	EXPECT_DOUBLE_EQ(lines[0].meanDraws, 6.0);
+	EXPECT_EQ(lines[1].name, "game.lua");
+	EXPECT_EQ(lines[1].detail, "on_update");
+	EXPECT_DOUBLE_EQ(lines[1].meanMs, 1.5);
+	EXPECT_EQ(lines[2].name, "gui");
+	EXPECT_DOUBLE_EQ(lines[2].meanMs, 0.5);
+	EXPECT_EQ(rankCosts(entries, 2, 1).size(), 1u);
+	EXPECT_TRUE(rankCosts({}, 2, 20).empty());
 }
 
 TEST(FrameBenchOptions, ParseAndReject) {
@@ -100,6 +125,60 @@ TEST(FrameBenchOptions, ParseAndReject) {
 	EXPECT_FALSE(hasFrameBenchFlag(1, plainArgv.data()));
 }
 
+TEST(FrameBenchOptions, ParseReplay) {
+	const auto scene = owl::test::getRootPath() / "engine_demo" / "scenes" / "main_menu.owl";
+	const auto dir = std::filesystem::temp_directory_path() / "owl_frame_bench_replay_parse";
+	std::filesystem::create_directories(dir);
+	const auto replayFile = dir / "ascent.owlreplay";
+	owl::scene::Replay replay;
+	replay.scene = "scenes/main_menu.owl";
+	replay.frames.resize(3);
+	ASSERT_TRUE(replay.saveFile(replayFile));
+	const std::string sceneArg = scene.string();
+	const std::string replayArg = replayFile.string();
+	std::array<std::string, 7> storage{"OwlRunner", "--frame-bench", sceneArg, "--replay", replayArg, "--frames", "5"};
+	std::vector<char*> argv;
+	for (auto& arg: storage) argv.push_back(arg.data());
+	const auto withFrames = parseFrameBenchOptions(static_cast<int>(argv.size()), argv.data(), scene.parent_path());
+	ASSERT_TRUE(withFrames.has_value());
+	EXPECT_EQ(withFrames->replay, replayFile);
+	EXPECT_EQ(withFrames->frames, 5u);
+
+	std::array<std::string, 5> alone{"OwlRunner", "--frame-bench", sceneArg, "--replay", replayArg};
+	std::vector<char*> aloneArgv;
+	for (auto& arg: alone) aloneArgv.push_back(arg.data());
+	const auto withoutFrames =
+			parseFrameBenchOptions(static_cast<int>(aloneArgv.size()), aloneArgv.data(), scene.parent_path());
+	ASSERT_TRUE(withoutFrames.has_value());
+	EXPECT_EQ(withoutFrames->frames, 0u);
+
+	std::array<std::string, 4> missingValue{"OwlRunner", "--frame-bench", sceneArg, "--replay"};
+	std::vector<char*> missingArgv;
+	for (auto& arg: missingValue) missingArgv.push_back(arg.data());
+	EXPECT_FALSE(parseFrameBenchOptions(static_cast<int>(missingArgv.size()), missingArgv.data(), scene.parent_path())
+						 .has_value());
+
+	storage[4] = (dir / "no_such.owlreplay").string();
+	argv[4] = storage[4].data();
+	EXPECT_FALSE(parseFrameBenchOptions(static_cast<int>(argv.size()), argv.data(), scene.parent_path()).has_value());
+
+	replay.scene = "/games/demo/scenes/main_menu.owl";
+	const auto runnerFile = dir / "runner.owlreplay";
+	ASSERT_TRUE(replay.saveFile(runnerFile));
+	storage[4] = runnerFile.string();
+	argv[4] = storage[4].data();
+	EXPECT_TRUE(parseFrameBenchOptions(static_cast<int>(argv.size()), argv.data(), scene.parent_path()).has_value());
+
+	replay.scene = "scenes/platformer_house.owl";
+	const auto otherFile = dir / "other_scene.owlreplay";
+	ASSERT_TRUE(replay.saveFile(otherFile));
+	storage[4] = otherFile.string();
+	argv[4] = storage[4].data();
+	EXPECT_FALSE(parseFrameBenchOptions(static_cast<int>(argv.size()), argv.data(), scene.parent_path()).has_value());
+
+	std::filesystem::remove_all(dir);
+}
+
 TEST(FrameBenchRun, NullBackendWritesReport) {
 #ifndef OWL_RUNNER_EXECUTABLE
 	GTEST_SKIP() << "OwlRunner is not built (OWL_BUILD_NEST=OFF).";
@@ -132,11 +211,53 @@ TEST(FrameBenchRun, NullBackendWritesReport) {
 	EXPECT_EQ(summary["queue_wait_idle"]["max"].as<double>(), 0.0);
 	EXPECT_GT(summary["draw_calls"]["median"].as<double>(), 0.0);
 	EXPECT_DOUBLE_EQ(summary["render_scale"]["median"].as<double>(), 1.0);
+	EXPECT_TRUE(report["passes"].isSequence());
+	EXPECT_LE(report["passes"].size(), 20u);
+	EXPECT_TRUE(report["script_callbacks"].isSequence());
+	EXPECT_LE(report["script_callbacks"].size(), 20u);
 	const auto samples = report["samples"];
 	ASSERT_EQ(samples.size(), 8u);
 	EXPECT_TRUE(samples[0]["gpu_busy_ms"].isNull());
 	EXPECT_GE(samples[0]["cpu_total_ms"].as<double>(), samples[0]["cpu_render_prep_ms"].as<double>());
 	std::filesystem::remove(out);
+#endif
+}
+
+TEST(FrameBenchRun, NullBackendReplaysTheRecording) {
+#ifndef OWL_RUNNER_EXECUTABLE
+	GTEST_SKIP() << "OwlRunner is not built (OWL_BUILD_NEST=OFF).";
+#else
+	constexpr uint32_t replayFrames = 8;
+	const auto scene = owl::test::getRootPath() / "engine_demo" / "scenes" / "platformer_house.owl";
+	const auto dir = std::filesystem::temp_directory_path() / "owl_frame_bench_replay_run";
+	std::filesystem::create_directories(dir);
+	const auto replayFile = dir / "walk.owlreplay";
+	const auto out = dir / "replay_report.json";
+	owl::scene::Replay replay;
+	replay.scene = "scenes/platformer_house.owl";
+	replay.frames.assign(replayFrames,
+						 owl::scene::ReplayFrame{.duration = std::chrono::duration_cast<owl::core::Timestep::duration>(
+														 std::chrono::milliseconds{16}),
+												 .input = {},
+												 .cursorCaptured = false,
+												 .pointer = std::nullopt});
+	ASSERT_TRUE(replay.saveFile(replayFile));
+	auto command = std::format(R"("{}" --frame-bench "{}" --backend null --warmup 2 --replay "{}" --out "{}")",
+							   OWL_RUNNER_EXECUTABLE, scene.string(), replayFile.string(), out.string());
+#ifdef OWL_PLATFORM_WINDOWS
+	command = std::format(R"("{}")", command);
+#endif
+	// NOLINTNEXTLINE(bugprone-command-processor) The bench is the runner process itself.
+	ASSERT_EQ(std::system(command.c_str()), 0);
+	ASSERT_TRUE(exists(out));
+	const auto reportDocument = owl::core::YamlDocument::fromFile(out);
+	const auto report = reportDocument->getRoot();
+	EXPECT_EQ(report["replay"].as<std::string>(), "walk.owlreplay");
+	EXPECT_EQ(report["replay_ticks"].as<uint32_t>(), replayFrames);
+	EXPECT_EQ(report["frames_requested"].as<uint32_t>(), 0u);
+	// The replay starts with the second frame of the bench: one of its frames falls in the warm-up.
+	EXPECT_EQ(report["frames_measured"].as<uint32_t>(), replayFrames - 1);
+	std::filesystem::remove_all(dir);
 #endif
 }
 
