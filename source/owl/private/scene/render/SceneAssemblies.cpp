@@ -145,6 +145,7 @@ void SceneRenderer::requestMerge(const entt::entity iRoot, MergedAssembly& ioSta
 	ioState.parts.clear();
 	std::vector<renderer::MeshMergePiece> pieces;
 	std::vector<shared<renderer::MeshResource>> meshes;
+	std::vector<float> areas;
 	const auto batchOf = [&ioState](const shared<const renderer::Material>& iMaterial,
 									const math::vec4& iTint) -> uint32_t {
 		for (size_t index = 0; index < ioState.batches.size(); ++index)
@@ -168,8 +169,10 @@ void SceneRenderer::requestMerge(const entt::entity iRoot, MergedAssembly& ioSta
 		meshes.push_back(meshRenderer.mesh);
 		const auto part = static_cast<uint32_t>(ioState.parts.size());
 		ioState.parts.push_back(member.handle);
+		const auto& geometry = meshRenderer.mesh->getGeometry();
+		areas.push_back(boundingArea(geometry.boundsMin, geometry.boundsMax, transform));
 		for (size_t index = 0; index < std::min(submeshes.size(), meshRenderer.materials.size()); ++index)
-			pieces.push_back({.geometry = &meshRenderer.mesh->getGeometry(),
+			pieces.push_back({.geometry = &geometry,
 							  .firstIndex = submeshes[index].firstIndex,
 							  .indexCount = submeshes[index].indexCount,
 							  .transform = transform,
@@ -177,6 +180,7 @@ void SceneRenderer::requestMerge(const entt::entity iRoot, MergedAssembly& ioSta
 							  .batch = batchOf(meshRenderer.materials[index].resolved, meshRenderer.color),
 							  .part = part});
 	}
+	ioState.cardLook.setAreas(std::move(areas));
 	const auto batchCount = static_cast<uint32_t>(ioState.batches.size());
 	// Hash of what the merge draws: identical assemblies share it, and their impostor atlas.
 	size_t design = pieces.size() + 1;

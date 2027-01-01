@@ -419,7 +419,8 @@ Part Look*. The glow is as bright by day as by night, whatever the exposure; it 
 `Light` for that. The component acts on the mesh of its own entity, not on those of its children. Lua
 `physics.set_part_looks` writes every part of an assembly at once ([Physics](physics.md#part-looks)), and the parts stay
 merged ([Renderer > Static meshes](renderer.md#renderer-meshes)). Skinned and blended meshes and material graphs take
-it too; the cards of `impostor` do not show it.
+it too. Far away, the card of `impostor` has one look over the whole assembly: the mean of those of its parts weighed by
+their size, its glow as bright as all of theirs.
 
 #### PlasmaGlow {#plasma-glow-component}
 

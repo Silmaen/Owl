@@ -38,6 +38,7 @@
 #include "scene/Accessibility.h"
 #include "scene/component/DebrisField.h"
 #include "scene/render/AssemblyFlex.h"
+#include "scene/render/ImpostorLook.h"
 #include "scene/render/ScatterModels.h"
 
 #include <entt/entt.hpp>
@@ -1947,6 +1948,8 @@ private:
 		shared<renderer::gpu::StorageBuffer> lookBuffer;
 		/// Whether a part has a look this frame.
 		bool looksShown = false;
+		/// Look of its card when it is drawn as an impostor.
+		ImpostorLook cardLook;
 		/// Bend of each part this frame, in the frame of the root.
 		std::vector<renderer::PartBend> bends;
 		/// Bends `bendBuffer` holds.
@@ -2020,6 +2023,8 @@ private:
 			int32_t tile = 0;
 			/// Entity id of the root, for picking.
 			int32_t entityId = -1;
+			/// Mean look of the parts (`packPartLook`), 0 for none.
+			uint32_t look = 0;
 		};
 		/// The pictures of the merge, null until it is built.
 		uniq<renderer::utils::ImpostorAtlas> atlas;

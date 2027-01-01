@@ -132,6 +132,22 @@ TEST_F(AssemblyImpostorTest, FarIdenticalAssembliesShareOneImpostorDraw) {
 	sc->onEndRuntime();
 }
 
+TEST_F(AssemblyImpostorTest, CardsWithDifferentLooksShareOneDraw) {
+	const auto sc = makeScene(4);
+	float glow = 0.f;
+	for (const auto entity: sc->view<scene::component::AssemblyDrawing>()) {
+		const auto part = scene::Entity{entity, sc.get()}.getComponent<scene::component::Hierarchy>().childrenIds[0];
+		sc->findEntityByUUID(part).addComponent<scene::component::PartLook>().glow = glow;
+		glow += 0.2f;
+	}
+	sc->onStartRuntime();
+	for (int frame = 0; frame < 4; ++frame) runFrame(*sc);
+	EXPECT_EQ(sc->getCullingStatistics().impostors, 4u);
+	// The merge of the near assembly and the cards.
+	EXPECT_EQ(engineRenderer().getMesh().getStatistics().instancedBatchCount, 2u);
+	sc->onEndRuntime();
+}
+
 TEST_F(AssemblyImpostorTest, EachLayerDrawsItsOwnImpostors) {
 	renderer::RendererStackConfig config;
 	config.entries.push_back({.typeKey = "RendererMesh", .name = "mesh_world", .defaultConfig = {}});

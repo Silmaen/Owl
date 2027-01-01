@@ -1,0 +1,988 @@
+Scene: RenderTestAssemblyImpostorLooks
+EnabledRenderers:
+- {Name: world, Enabled: false}
+- {Name: mesh_world, Enabled: true}
+- {Name: ui, Enabled: false}
+Entities:
+- Entity: 3520000000000000001
+  Tag: {tag: ImpostorCamera}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Camera:
+    camera: {projectionType: Perspective, perspectiveFOV: 0.4, perspectiveNear: 0.100000001, perspectiveFar: 5000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: true
+    fixedAspectRatio: false
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+- Entity: 3520000000000000010
+  Tag: {tag: MergedBare}
+  Transform:
+    translation: [-18, 7, -85]
+    rotation: [0, 0.785398185, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true}
+- Entity: 3520000000000000011
+  Tag: {tag: MergedBarePart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000010}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000012
+  Tag: {tag: MergedBarePart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000010}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000013
+  Tag: {tag: MergedBarePart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000010}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000014
+  Tag: {tag: MergedBarePart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000010}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000020
+  Tag: {tag: MergedOneHot}
+  Transform:
+    translation: [-9, 7, -85]
+    rotation: [0, 0.785398185, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true}
+- Entity: 3520000000000000021
+  Tag: {tag: MergedOneHotPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000020}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 1}
+- Entity: 3520000000000000022
+  Tag: {tag: MergedOneHotPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000020}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000023
+  Tag: {tag: MergedOneHotPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000020}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000024
+  Tag: {tag: MergedOneHotPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000020}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000030
+  Tag: {tag: MergedGlowing}
+  Transform:
+    translation: [0, 7, -85]
+    rotation: [0, 0.785398185, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true}
+- Entity: 3520000000000000031
+  Tag: {tag: MergedGlowingPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000030}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000032
+  Tag: {tag: MergedGlowingPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000030}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000033
+  Tag: {tag: MergedGlowingPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000030}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000034
+  Tag: {tag: MergedGlowingPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000030}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000040
+  Tag: {tag: MergedSooty}
+  Transform:
+    translation: [9, 7, -85]
+    rotation: [0, 0.785398185, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true}
+- Entity: 3520000000000000041
+  Tag: {tag: MergedSootyPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000040}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000042
+  Tag: {tag: MergedSootyPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000040}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000043
+  Tag: {tag: MergedSootyPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000040}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000044
+  Tag: {tag: MergedSootyPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000040}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000050
+  Tag: {tag: MergedFrosted}
+  Transform:
+    translation: [18, 7, -85]
+    rotation: [0, 0.785398185, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true}
+- Entity: 3520000000000000051
+  Tag: {tag: MergedFrostedPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000050}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000052
+  Tag: {tag: MergedFrostedPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000050}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000053
+  Tag: {tag: MergedFrostedPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000050}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000054
+  Tag: {tag: MergedFrostedPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000050}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000060
+  Tag: {tag: CardBare}
+  Transform:
+    translation: [-18, 0, -85]
+    rotation: [0, 0.785398185, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000061
+  Tag: {tag: CardBarePart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000060}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000062
+  Tag: {tag: CardBarePart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000060}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000063
+  Tag: {tag: CardBarePart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000060}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000064
+  Tag: {tag: CardBarePart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000060}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000070
+  Tag: {tag: CardOneHot}
+  Transform:
+    translation: [-9, 0, -85]
+    rotation: [0, 0.785398185, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000071
+  Tag: {tag: CardOneHotPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000070}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 1}
+- Entity: 3520000000000000072
+  Tag: {tag: CardOneHotPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000070}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000073
+  Tag: {tag: CardOneHotPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000070}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000074
+  Tag: {tag: CardOneHotPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000070}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000080
+  Tag: {tag: CardGlowing}
+  Transform:
+    translation: [0, 0, -85]
+    rotation: [0, 0.785398185, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000081
+  Tag: {tag: CardGlowingPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000080}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000082
+  Tag: {tag: CardGlowingPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000080}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000083
+  Tag: {tag: CardGlowingPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000080}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000084
+  Tag: {tag: CardGlowingPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000080}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000090
+  Tag: {tag: CardSooty}
+  Transform:
+    translation: [9, 0, -85]
+    rotation: [0, 0.785398185, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000091
+  Tag: {tag: CardSootyPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000090}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000092
+  Tag: {tag: CardSootyPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000090}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000093
+  Tag: {tag: CardSootyPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000090}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000094
+  Tag: {tag: CardSootyPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000090}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000100
+  Tag: {tag: CardFrosted}
+  Transform:
+    translation: [18, 0, -85]
+    rotation: [0, 0.785398185, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000101
+  Tag: {tag: CardFrostedPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000100}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000102
+  Tag: {tag: CardFrostedPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000100}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000103
+  Tag: {tag: CardFrostedPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000100}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000104
+  Tag: {tag: CardFrostedPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000100}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000110
+  Tag: {tag: TurnedCardBare}
+  Transform:
+    translation: [-18, -7, -85]
+    rotation: [0.3, 0.2, 0.1]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000111
+  Tag: {tag: TurnedCardBarePart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000110}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000112
+  Tag: {tag: TurnedCardBarePart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000110}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000113
+  Tag: {tag: TurnedCardBarePart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000110}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000114
+  Tag: {tag: TurnedCardBarePart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000110}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000120
+  Tag: {tag: TurnedCardOneHot}
+  Transform:
+    translation: [-9, -7, -85]
+    rotation: [0.3, 0.2, 0.1]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000121
+  Tag: {tag: TurnedCardOneHotPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000120}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 1}
+- Entity: 3520000000000000122
+  Tag: {tag: TurnedCardOneHotPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000120}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000123
+  Tag: {tag: TurnedCardOneHotPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000120}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000124
+  Tag: {tag: TurnedCardOneHotPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000120}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+- Entity: 3520000000000000130
+  Tag: {tag: TurnedCardGlowing}
+  Transform:
+    translation: [0, -7, -85]
+    rotation: [0.3, 0.2, 0.1]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000131
+  Tag: {tag: TurnedCardGlowingPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000130}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000132
+  Tag: {tag: TurnedCardGlowingPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000130}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000133
+  Tag: {tag: TurnedCardGlowingPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000130}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000134
+  Tag: {tag: TurnedCardGlowingPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000130}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {glow: 0.6}
+- Entity: 3520000000000000140
+  Tag: {tag: TurnedCardSooty}
+  Transform:
+    translation: [9, -7, -85]
+    rotation: [0.3, 0.2, 0.1]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000141
+  Tag: {tag: TurnedCardSootyPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000140}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000142
+  Tag: {tag: TurnedCardSootyPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000140}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000143
+  Tag: {tag: TurnedCardSootyPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000140}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000144
+  Tag: {tag: TurnedCardSootyPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000140}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {soot: 0.9}
+- Entity: 3520000000000000150
+  Tag: {tag: TurnedCardFrosted}
+  Transform:
+    translation: [18, -7, -85]
+    rotation: [0.3, 0.2, 0.1]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  RendererTag: {Name: mesh_world}
+  AssemblyDrawing: {merge: true, impostor: true}
+- Entity: 3520000000000000151
+  Tag: {tag: TurnedCardFrostedPart0}
+  Transform:
+    translation: [-0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000150}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000152
+  Tag: {tag: TurnedCardFrostedPart1}
+  Transform:
+    translation: [0.55, -0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000150}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000153
+  Tag: {tag: TurnedCardFrostedPart2}
+  Transform:
+    translation: [-0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000150}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}
+- Entity: 3520000000000000154
+  Tag: {tag: TurnedCardFrostedPart3}
+  Transform:
+    translation: [0.55, 0.55, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 3520000000000000150}
+  RendererTag: {Name: mesh_world}
+  MeshRenderer:
+    mesh: meshes/textured_cube.glb
+    color: [1, 1, 1, 1]
+    transparent: false
+  PartLook: {frost: 0.9}

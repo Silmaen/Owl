@@ -127,9 +127,12 @@ void SceneRenderer::chooseImpostors(const renderer::Camera& iCamera) {
 		++impostors;
 		const math::vec4 local = inverse(model) * eye;
 		const auto cell = ImpostorAtlas::getCell(math::vec3{local.x(), local.y(), local.z()} - middle);
+		if (state.looksShown)
+			state.cardLook.update(state.looks);
 		group.cards.push_back({.model = atlas.getCardModel(model, cell),
 							   .tile = ImpostorAtlas::getTile(cell),
-							   .entityId = static_cast<int32_t>(handle)});
+							   .entityId = static_cast<int32_t>(handle),
+							   .look = state.looksShown ? state.cardLook.getLook() : 0U});
 		for (const auto& member: state.members) {
 			const auto slot = static_cast<size_t>(entt::to_entity(member.handle));
 			if (slot >= m_mergedParts.size())
@@ -170,9 +173,11 @@ void SceneRenderer::renderImpostors() {
 		const auto& atlas = *impostors.atlas;
 		// The mesh renderer draws the instances of one mesh and material together.
 		for (const auto& card: impostors.cards)
-			rendering().getMesh().drawSubmesh(
-					*atlas.getCardMesh(), 0, 0, card.model,
-					{.entityId = card.entityId, .material = atlas.getMaterial().get(), .atlasTile = card.tile});
+			rendering().getMesh().drawSubmesh(*atlas.getCardMesh(), 0, 0, card.model,
+											  {.entityId = card.entityId,
+											   .material = atlas.getMaterial().get(),
+											   .atlasTile = card.tile,
+											   .partLook = card.look});
 		++draws;
 	}
 	m_scene.m_cullingStats.impostorDraws = draws;

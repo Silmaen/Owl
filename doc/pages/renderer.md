@@ -978,7 +978,9 @@ flowchart LR
   its root and is laid in that cell's plane, turned with the root; the cards of an atlas are instances of one quad drawn
   with an alpha-masked material sampling the atlas, lit by the lights of the scene as a rounded volume (the emissive
   parts do not glow at that distance), one draw for all of them, each instance carrying its cell
-  (`MeshDrawParams::atlasTile`, `MeshInstance::ids.w`) and the entity id of its root for picking. The atlas
+  (`MeshDrawParams::atlasTile`, `MeshInstance::ids.w`), the entity id of its root for picking and one look
+  (`MeshDrawParams::partLook`): the mean of the looks of its parts weighed by the area of their bounding boxes, the glow
+  by the light it gives, computed again only when one changes (`scene::render::ImpostorLook`). The atlas
   (`renderer::utils::ImpostorAtlas`) also serves the scattered objects, in cells of 64 x 64 texels, one atlas per mesh
   (`Scene::getCullingStatistics`, `scatterAtlases`). The parts of an impostor are not drawn, in shadow passes neither. `Scene::getCullingStatistics`
   reports `impostors` and `impostorDraws`. 200 identical assemblies of ten parts 2 km away (`owl_bench`
