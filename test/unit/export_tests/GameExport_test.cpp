@@ -48,10 +48,10 @@
 
 #ifdef OWL_PLATFORM_LINUX
 #include <sys/wait.h>
+#endif
 
 using owl::test::readText;
 using owl::test::writeText;
-#endif
 
 using namespace owl;
 using namespace owl::data::assets::pack;

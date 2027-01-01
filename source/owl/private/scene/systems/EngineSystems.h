@@ -12,16 +12,9 @@
 #include "math/vectors.h"
 #include "scene/Entity.h"
 #include "scene/SystemSchedule.h"
+#include "scene/component/Animator.h"
 
 #include <entt/entity/entity.hpp>
-
-namespace owl::scene {
-
-namespace component {
-struct OWL_API Animator;
-}// namespace component
-
-}// namespace owl::scene
 
 /**
  * @brief
