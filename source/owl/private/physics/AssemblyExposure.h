@@ -89,11 +89,45 @@ public:
 				 std::vector<PartArea>& oAreas);
 
 private:
-	// Draws the rows of one band and counts its pixels.
-	void drawBand(size_t iBand, std::span<const ExposureTriangle> iTriangles, size_t iPartCount);
+	/// A triangle that covers at least one pixel centre, ready to draw.
+	struct Record {
+		/// Vertices in pixels and depth, ordered so that the area is positive.
+		std::array<math::vec3d, 3> corners;
+		/// Doubled area of the triangle in pixels, positive.
+		double area = 0.0;
+		/// Index of the part it belongs to.
+		uint32_t part = 0;
+		/// First row of the raster it covers.
+		int32_t row0 = 0;
+		/// Last row of the raster it covers.
+		int32_t row1 = 0;
+		/// First column of the raster it covers.
+		int32_t column0 = 0;
+		/// Last column of the raster it covers.
+		int32_t column1 = 0;
+	};
+
+	/**
+	 * @brief
+	 *  Build the records of the triangles and list them by band.
+	 * @param[in] iTriangles The triangles, in their order.
+	 */
+	void prepare(std::span<const ExposureTriangle> iTriangles);
+
+	/**
+	 * @brief
+	 *  Draw the records of one band and count its pixels.
+	 * @param[in] iBand Index of the band.
+	 * @param[in] iPartCount Number of parts.
+	 */
+	void drawBand(size_t iBand, size_t iPartCount);
 
 	/// Vertices in pixels, with their depth along the direction.
 	std::vector<math::vec3d> m_projected;
+	/// Triangles that cover at least one pixel centre, in their order.
+	std::vector<Record> m_records;
+	/// Indices into `m_records` of the records of each band, in increasing order.
+	std::vector<std::vector<uint32_t>> m_bands;
 	/// Depth of the nearest part at each pixel.
 	std::vector<double> m_depth;
 	/// Nearest part at each pixel.

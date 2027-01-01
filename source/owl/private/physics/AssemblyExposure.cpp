@@ -156,8 +156,9 @@ void ExposureRaster::measure(const std::span<const math::vec3f> iVertices,
 	m_owner.assign(size_t{resolution} * resolution, g_NoPart);
 	m_stamp.assign(size_t{resolution} * resolution, g_NoPart);
 	m_counts.assign(g_Bands * iPartCount, {0, 0});
+	prepare(iTriangles);
 	const auto draw = [&](const size_t iBegin, const size_t iEnd) -> void {
-		for (size_t band = iBegin; band < iEnd; ++band) drawBand(band, iTriangles, iPartCount);
+		for (size_t band = iBegin; band < iEnd; ++band) drawBand(band, iPartCount);
 	};
 	if (ioScheduler != nullptr && iTriangles.size() >= workerTriangles)
 		ioScheduler->parallelFor(g_Bands, 1, draw);
@@ -176,24 +177,27 @@ void ExposureRaster::measure(const std::span<const math::vec3f> iVertices,
 	}
 }
 
-void ExposureRaster::drawBand(const size_t iBand, const std::span<const ExposureTriangle> iTriangles,
-							  const size_t iPartCount) {
-	const auto counts = std::span{m_counts}.subspan(iBand * iPartCount, iPartCount);
-	const auto firstRow = static_cast<int32_t>(iBand * g_BandRows);
-	const int32_t lastRow = firstRow + static_cast<int32_t>(g_BandRows) - 1;
+void ExposureRaster::prepare(const std::span<const ExposureTriangle> iTriangles) {
+	constexpr int32_t lastRow = static_cast<int32_t>(resolution) - 1;
 	constexpr int32_t lastColumn = static_cast<int32_t>(resolution) - 1;
+	constexpr auto bandRows = static_cast<int32_t>(g_BandRows);
+	m_records.clear();
+	m_bands.resize(g_Bands);
+	for (auto& band: m_bands) band.clear();
 	for (const auto& triangle: iTriangles) {
 		const auto& a = m_projected[triangle.vertices[0]];
 		auto b = m_projected[triangle.vertices[1]];
 		auto c = m_projected[triangle.vertices[2]];
 		// A pixel belongs to a triangle when its centre does: the first and last centres between the bounds.
-		const int32_t row0 = std::max(static_cast<int32_t>(std::ceil(std::min({a.y(), b.y(), c.y()}) - 0.5)), firstRow);
+		const int32_t row0 = std::max(static_cast<int32_t>(std::ceil(std::min({a.y(), b.y(), c.y()}) - 0.5)), 0);
 		const int32_t row1 = std::min(static_cast<int32_t>(std::floor(std::max({a.y(), b.y(), c.y()}) - 0.5)), lastRow);
 		if (row0 > row1)
 			continue;
 		const int32_t column0 = std::max(static_cast<int32_t>(std::ceil(std::min({a.x(), b.x(), c.x()}) - 0.5)), 0);
 		const int32_t column1 =
 				std::min(static_cast<int32_t>(std::floor(std::max({a.x(), b.x(), c.x()}) - 0.5)), lastColumn);
+		if (column0 > column1)
+			continue;
 		double area = (b.x() - a.x()) * (c.y() - a.y()) - (b.y() - a.y()) * (c.x() - a.x());
 		if (std::abs(area) < g_MinArea)
 			continue;
@@ -201,25 +205,63 @@ void ExposureRaster::drawBand(const size_t iBand, const std::span<const Exposure
 			std::swap(b, c);
 			area = -area;
 		}
-		for (int32_t row = row0; row <= row1; ++row) {
+		m_records.push_back({.corners = {a, b, c},
+							 .area = area,
+							 .part = triangle.part,
+							 .row0 = row0,
+							 .row1 = row1,
+							 .column0 = column0,
+							 .column1 = column1});
+		const auto record = static_cast<uint32_t>(m_records.size() - 1);
+		for (int32_t band = row0 / bandRows; band <= row1 / bandRows; ++band)
+			m_bands[static_cast<size_t>(band)].push_back(record);
+	}
+}
+
+void ExposureRaster::drawBand(const size_t iBand, const size_t iPartCount) {
+	const auto counts = std::span{m_counts}.subspan(iBand * iPartCount, iPartCount);
+	const auto firstRow = static_cast<int32_t>(iBand * g_BandRows);
+	const int32_t lastRow = firstRow + static_cast<int32_t>(g_BandRows) - 1;
+	for (const uint32_t index: m_bands[iBand]) {
+		const Record& record = m_records[index];
+		const auto& a = record.corners[0];
+		const auto& b = record.corners[1];
+		const auto& c = record.corners[2];
+		const double area = record.area;
+		const int32_t rowBegin = std::max(record.row0, firstRow);
+		const int32_t rowEnd = std::min(record.row1, lastRow);
+		for (int32_t row = rowBegin; row <= rowEnd; ++row) {
 			const double y = static_cast<double>(row) + 0.5;
-			for (int32_t column = column0; column <= column1; ++column) {
+			// Each weight is constant - slope * (x - vertex.x) along the row.
+			const double constantA = (c.x() - b.x()) * (y - b.y());
+			const double slopeA = c.y() - b.y();
+			const double constantB = (a.x() - c.x()) * (y - c.y());
+			const double slopeB = a.y() - c.y();
+			const double constantC = (b.x() - a.x()) * (y - a.y());
+			const double slopeC = b.y() - a.y();
+			// The weights are monotonic along the row, so the pixels inside a convex triangle are contiguous.
+			bool inside = false;
+			for (int32_t column = record.column0; column <= record.column1; ++column) {
 				const double x = static_cast<double>(column) + 0.5;
-				const double weightA = (c.x() - b.x()) * (y - b.y()) - (c.y() - b.y()) * (x - b.x());
-				const double weightB = (a.x() - c.x()) * (y - c.y()) - (a.y() - c.y()) * (x - c.x());
-				const double weightC = (b.x() - a.x()) * (y - a.y()) - (b.y() - a.y()) * (x - a.x());
-				if (weightA < -g_EdgeTolerance || weightB < -g_EdgeTolerance || weightC < -g_EdgeTolerance)
+				const double weightA = constantA - slopeA * (x - b.x());
+				const double weightB = constantB - slopeB * (x - c.x());
+				const double weightC = constantC - slopeC * (x - a.x());
+				if (weightA < -g_EdgeTolerance || weightB < -g_EdgeTolerance || weightC < -g_EdgeTolerance) {
+					if (inside)
+						break;
 					continue;
+				}
+				inside = true;
 				const size_t pixel = static_cast<size_t>(row) * resolution + static_cast<size_t>(column);
-				if (m_stamp[pixel] != triangle.part) {
-					m_stamp[pixel] = triangle.part;
-					++counts[triangle.part][1];
+				if (m_stamp[pixel] != record.part) {
+					m_stamp[pixel] = record.part;
+					++counts[record.part][1];
 				}
 				// At equal depth the first part keeps the pixel.
 				const double depth = (weightA * a.z() + weightB * b.z() + weightC * c.z()) / area;
 				if (depth < m_depth[pixel]) {
 					m_depth[pixel] = depth;
-					m_owner[pixel] = triangle.part;
+					m_owner[pixel] = record.part;
 				}
 			}
 		}
