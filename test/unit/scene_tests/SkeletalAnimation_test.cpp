@@ -28,6 +28,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 using namespace owl;
 
@@ -173,6 +174,34 @@ TEST_F(SkeletalSceneTest, runtimeFramesSkinTheMeshAndMoveTheAttachedItem) {
 	EXPECT_TRUE(sc->detachFromSocket(m_item));
 	EXPECT_FALSE(sc->detachFromSocket(m_item));
 	EXPECT_EQ(m_item.getComponent<scene::component::Hierarchy>().parentId, m_arm.getUUID());
+	sc->onEndRuntime();
+}
+
+TEST_F(SkeletalSceneTest, aCrowdIsPosedAsALoneAnimator) {
+	const auto sc = makeScene();
+	// Enough of them to be shared between the workers.
+	std::vector<scene::Entity> crowd;
+	for (int index = 0; index < 64; ++index) {
+		auto& arm = crowd.emplace_back(sc->createEntity("Crowd"));
+		arm.addComponent<scene::component::MeshRenderer>().setMeshPath(armPath());
+		arm.addComponent<scene::component::Animator>().machine = bendMachine();
+	}
+	sc->onStartRuntime();
+	sc->onUpdateRuntime(makeStep(16));
+	sc->onUpdateRuntime(makeStep(16));
+	for (int index = 0; index < 64; index += 2) {
+		auto& bent = crowd[static_cast<size_t>(index)].getComponent<scene::component::Animator>();
+		ASSERT_TRUE(bent.player.setParameter(bent.machine, "go", 1.f));
+	}
+	auto& lone = m_arm.getComponent<scene::component::Animator>();
+	ASSERT_TRUE(lone.player.setParameter(lone.machine, "go", 1.f));
+	for (int frame = 0; frame < 10; ++frame) sc->onUpdateRuntime(makeStep(16));
+	ASSERT_TRUE(lone.hasPose(2));
+	for (size_t index = 0; index < crowd.size(); ++index) {
+		const auto& animator = crowd[index].getComponent<scene::component::Animator>();
+		ASSERT_TRUE(animator.hasPose(2));
+		EXPECT_EQ(animator.boneMatrices == lone.boneMatrices, index % 2 == 0) << index;
+	}
 	sc->onEndRuntime();
 }
 

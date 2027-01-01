@@ -8,10 +8,22 @@
 
 #include "data/assets/pack/PackWriter.h"
 #include "core/Log.h"
+#include "core/task/Scheduler.h"
 
 #include <fstream>
+#include <optional>
+#include <utility>
 
 namespace owl::data::assets::pack {
+
+namespace {
+
+// Bytes compressed at once on the workers, bounding the memory the blocks take.
+constexpr size_t g_batchBytes = size_t{64} * 1024 * 1024;
+// Bytes of a pack under which its entries are compressed one by one.
+constexpr size_t g_parallelBytes = size_t{1024} * 1024;
+
+}// namespace
 
 auto PackWriter::addFile(const std::filesystem::path& iSourceFile, const std::string& iPackPath, const AssetType iType)
 		-> bool {
@@ -69,6 +81,26 @@ auto PackWriter::write(const std::filesystem::path& iOutputFile, const PackFlags
 	tocEntries.reserve(m_entries.size());
 
 	const auto totalEntries = static_cast<uint32_t>(m_entries.size());
+	size_t rawBytes = 0;
+	for (const auto& entry: m_entries) rawBytes += entry.rawData.size();
+	std::optional<core::task::Scheduler> workers;
+	if (compress && totalEntries > 1 && rawBytes >= g_parallelBytes)
+		workers.emplace();
+	// The blocks from `batchBegin` to `batchEnd`, compressed ahead of their writing.
+	std::vector<std::vector<uint8_t>> blocks;
+	size_t batchBegin = 0;
+	size_t batchEnd = 0;
+	const auto compressBatch = [&](const size_t iBegin) -> void {
+		batchBegin = iBegin;
+		size_t bytes = 0;
+		for (batchEnd = iBegin; batchEnd < m_entries.size() && (batchEnd == iBegin || bytes < g_batchBytes); ++batchEnd)
+			bytes += m_entries[batchEnd].rawData.size();
+		blocks.assign(batchEnd - batchBegin, {});
+		workers->parallelFor(blocks.size(), 1, [&](const size_t iFirst, const size_t iLast) -> void {
+			for (size_t index = iFirst; index < iLast; ++index)
+				blocks[index] = compressBuffer(m_entries[batchBegin + index].rawData);
+		});
+	};
 	for (uint32_t idx = 0; idx < totalEntries; ++idx) {
 		if (iCancelCheck && iCancelCheck())
 			return false;
@@ -84,7 +116,11 @@ auto PackWriter::write(const std::filesystem::path& iOutputFile, const PackFlags
 		tocEntry.assetType = entry.assetType;
 		tocEntry.dataOffset = static_cast<uint64_t>(file.tellp());
 
-		auto block = compress ? compressBuffer(entry.rawData) : entry.rawData;
+		if (workers && idx >= batchEnd)
+			compressBatch(idx);
+		auto block = workers    ? std::move(blocks[idx - batchBegin])
+					 : compress ? compressBuffer(entry.rawData)
+								: entry.rawData;
 		if (compress && block.empty() && !entry.rawData.empty()) {
 			OWL_CORE_ERROR("Pack: Compression failed on entry '{}' ({} bytes).", entry.packPath, entry.rawData.size())
 			return false;

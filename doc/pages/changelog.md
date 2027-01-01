@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `OwlRunner --frame-bench` with `--user-dir` follows the settings of the game in that folder, so a graphics quality key can be compared ([Building](building.md)).
 - Sharper large bodies from afar: the relief map side follows the size of the body up to 2048 texels a face, and `heightResolution` goes up to 4096, a map wider than 2048 cells held in 16 bits a cell (`PlanetHeightMap::packed`, 32 MB at 4096) ([Terrain](planets.md#planets-terrain)).
 - Planet chunks out of the view of a pass are not drawn: each chunk carries its bounding sphere (`PlanetChunkMesh::extent`), tested against the frustum of the camera and of each shadow cascade (`isPlanetChunkInView`, `RendererPlanet::Stats::culledChunks`); a ground view draws 451 of 1048 chunks (bench `planet/cull/ground_view`) ([Terrain](planets.md#planets-terrain)).
-- Planet surface objects are placed on the task workers, at most 16 cells a frame, and a rule out of reach of the highest ground selects no cell; a free shape takes each cell at its own base radius, so a small body costs no more than a sphere (`selectScatterCells` of a `PlanetSurface`, bench `planet/scatter/select_free_shape`) ([Surface objects](planets.md#planets-scatter)).
+- Planet surface objects are placed on the task workers, at most 64 cells a frame, and a rule out of reach of the highest ground selects no cell; a free shape takes each cell at its own base radius, so a small body costs no more than a sphere (`selectScatterCells` of a `PlanetSurface`, bench `planet/scatter/select_free_shape`) ([Surface objects](planets.md#planets-scatter)).
 - Planet `sea` (`PlanetSettings::hasSea`): a body without a sea (`sea: false`, or no ocean and no sea liquid) keeps its relief, its layers and its surface objects below the sea level, edited in Owl Nest ([Terrain](planets.md#planets-planet-component)).
 - `DebrisField` `ownClock` and `time`: the rows of a ring turn on a clock a script writes on each tick (`entity.set_field`), drawn between its last two values, edited in Owl Nest ([DebrisField](scene.md#debris-field-component)).
 - A body whose pose leaves the finite numbers after a step is frozen at its last finite pose, logged once and reported to Lua by `on_physics_invalid(id)` ([Physics](physics.md#physics-invalid-bodies)).
@@ -332,6 +332,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `PackWriter` compresses the entries of a pack on the workers and the animators of a crowd are posed on them, with the same pack and the same poses.
+- Planet surface objects cost less: their cells are brought up to date once a frame instead of once a pass, a rule without shadows is skipped by the shadow passes, and the matrices of a dense rule are computed on the workers, in the same order (bench `planet/scatter/matrices`).
 - CI: the runners share their compiled objects and GitLab caches through two optional servers ([CI Cache Servers](ci_cache_servers.md)), a Conan package built by a job being taken back from the Conan cache so its path is the same everywhere.
 - CI: the style gate runs its Python tools and clang-format batches at once, the fuzzers run one per processor, and the image tests keep their Mesa shader cache between jobs (`OWL_TEST_SHADER_CACHE`).
 - Build: the editor and the tests working on scenes get a precompiled header with the scene and its components, and compile up to twice as fast.

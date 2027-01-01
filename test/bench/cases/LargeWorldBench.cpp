@@ -8,6 +8,8 @@
 
 #include "cases/Cases.h"
 
+#include <app/Application.h>
+#include <core/task/Scheduler.h>
 #include <math/SplineCurve.h>
 #include <math/matrixCreation.h>
 #include <math/trigonometry.h>
@@ -21,6 +23,7 @@
 #include <scene/component/Planet.h>
 #include <scene/component/PlanetRiver.h>
 #include <scene/component/Spline.h>
+#include <scene/render/ScatterModels.h>
 
 #include <array>
 #include <cstddef>
@@ -104,6 +107,21 @@ void runFreeShapeBenches(Runner& ioRunner) {
 	ioRunner.measure("planet/scatter/objects_again", 1, [&]() -> void {
 		const auto objects = renderer::findScatterObjects(small, pebbles, ground, 30.0);
 		doNotOptimize(objects.size());
+	});
+	// The matrices of a dense rule in one pass: 64 cells of 1000 objects, alone then shared with the workers.
+	renderer::PlanetScatterCell cell;
+	for (int index = 0; index < 1000; ++index)
+		cell.instances.push_back({.offset = {static_cast<float>(index % 40), static_cast<float>(index / 40), 0.f}});
+	scene::render::ScatterModels models;
+	for (int index = 0; index < 64; ++index) models.addCell(cell, {0.f, 0.f, 0.f}, {0.f, 0.f, 0.f});
+	const scene::render::ScatterView view{.reach = 100.f, .fadeReach = 100.f};
+	ioRunner.measure("planet/scatter/matrices", 1, [&]() -> void {
+		models.compute(view, nullptr);
+		doNotOptimize(models.getModels().front().size());
+	});
+	ioRunner.measure("planet/scatter/matrices_workers", 1, [&]() -> void {
+		models.compute(view, &app::Application::get().getTaskScheduler());
+		doNotOptimize(models.getModels().front().size());
 	});
 	// The ground under a point of a lump with a crater landform, as `scene.get_planet_ground` reads it.
 	scene::component::Planet lump;

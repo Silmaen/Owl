@@ -7,6 +7,7 @@
  */
 #include "owlpch.h"
 
+#include "core/task/Scheduler.h"
 #include "renderer/MeshCache.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
@@ -42,6 +43,34 @@ auto findSocket(const Entity& iOwner, const std::string_view iSocket) -> std::op
 		}
 	}
 	return std::nullopt;
+}
+
+// Animators under which a chunk costs less than waking a worker.
+constexpr size_t g_parallelAnimators = 16;
+
+// Steps the state machine of an animator and computes the matrices of its bones.
+void updateAnimator(component::Animator& ioAnimator, const renderer::MeshResource* iMesh, const float iSeconds,
+					const bool iPreviewOnly) {
+	if (iMesh == nullptr || !iMesh->isSkinned()) {
+		if (ioAnimator.source != nullptr)
+			ioAnimator.invalidate();
+		return;
+	}
+	if (iPreviewOnly && !ioAnimator.preview)
+		return;
+	const auto& skeleton = *iMesh->getSkeleton();
+	const auto& clips = iMesh->getClips();
+	if (!ioAnimator.player.isReady() || ioAnimator.source != iMesh) {
+		ioAnimator.player.reset(ioAnimator.machine, clips);
+		ioAnimator.source = iMesh;
+	}
+	if (ioAnimator.playing)
+		ioAnimator.player.update(ioAnimator.machine, clips, iSeconds * ioAnimator.speed);
+	ioAnimator.player.evaluate(ioAnimator.machine, skeleton, clips, ioAnimator.pose);
+	ioAnimator.boneMatrices.resize(skeleton.getBoneCount());
+	ioAnimator.skinMatrices.resize(skeleton.getBoneCount());
+	skeleton.computeModelMatrices(ioAnimator.pose, ioAnimator.boneMatrices);
+	skeleton.computeSkinMatrices(ioAnimator.boneMatrices, ioAnimator.skinMatrices);
 }
 
 }// namespace
@@ -124,30 +153,18 @@ auto Scene::detachFromSocket(const Entity& iEntity) -> bool {
 void Scene::updateAnimators(const float iSeconds, const bool iPreviewOnly) {
 	OWL_PROFILE_FUNCTION()
 
-	for (const auto view = m_registry.view<component::Animator, component::MeshRenderer>(); const auto handle: view) {
-		auto& animator = view.get<component::Animator>(handle);
-		const auto& mesh = view.get<component::MeshRenderer>(handle).mesh;
-		if (!mesh || !mesh->isSkinned()) {
-			if (animator.source != nullptr)
-				animator.invalidate();
-			continue;
-		}
-		if (iPreviewOnly && !animator.preview)
-			continue;
-		const auto& skeleton = *mesh->getSkeleton();
-		const auto& clips = mesh->getClips();
-		if (!animator.player.isReady() || animator.source != mesh.get()) {
-			animator.player.reset(animator.machine, clips);
-			animator.source = mesh.get();
-		}
-		if (animator.playing)
-			animator.player.update(animator.machine, clips, iSeconds * animator.speed);
-		animator.player.evaluate(animator.machine, skeleton, clips, animator.pose);
-		animator.boneMatrices.resize(skeleton.getBoneCount());
-		animator.skinMatrices.resize(skeleton.getBoneCount());
-		skeleton.computeModelMatrices(animator.pose, animator.boneMatrices);
-		skeleton.computeSkinMatrices(animator.boneMatrices, animator.skinMatrices);
-	}
+	auto& animators = m_registry.storage<component::Animator>();
+	const auto& renderers = m_registry.storage<component::MeshRenderer>();
+	// Each animator writes its own component only; the meshes, their skeletons and clips are read.
+	const auto updateRange = [&](const size_t iBegin, const size_t iEnd) -> void {
+		for (size_t index = iBegin; index < iEnd; ++index)
+			if (const auto handle = animators.data()[index]; renderers.contains(handle))
+				updateAnimator(animators.get(handle), renderers.get(handle).mesh.get(), iSeconds, iPreviewOnly);
+	};
+	if (mp_taskScheduler != nullptr)
+		mp_taskScheduler->parallelFor(animators.size(), g_parallelAnimators, updateRange);
+	else
+		updateRange(0, animators.size());
 }
 
 void Scene::updateSocketAttachments() {

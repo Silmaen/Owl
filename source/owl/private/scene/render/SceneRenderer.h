@@ -34,6 +34,7 @@
 #include "renderer/TemporalAntiAliasing.h"
 #include "scene/Accessibility.h"
 #include "scene/component/DebrisField.h"
+#include "scene/render/ScatterModels.h"
 
 #include <entt/entt.hpp>
 
@@ -1356,6 +1357,8 @@ private:
 			std::vector<renderer::PlanetChunkKey> selected;
 			/// Eye the cells were selected around, in the planet frame; none before the first selection.
 			std::optional<math::vec3d> selectedEye;
+			/// Eye the cells were brought up to date with this frame; none before the first pass.
+			std::optional<math::vec3d> updatedEye;
 			/// The cells placed on the workers for this rule (a dropped rule drops what they place).
 			shared<Inbox> inbox = mkShared<Inbox>();
 		};
@@ -1416,15 +1419,15 @@ private:
 							const renderer::PlanetChunkKey& iKey, PlanetScatterState::Cell& ioCell) const;
 	/**
 	 * @brief
-	 *  Bring the cells of a rule up to date with the eye: take the placed ones, ask for the missing ones, drop the old.
+	 *  Bring the cells of a rule up to date with the eye, once a frame for the passes sharing it: take the placed ones,
+	 *  ask for the missing ones, drop the old.
 	 * @param[in] iPlanet The planet.
 	 * @param[in] iSurface Its surface.
 	 * @param[in,out] ioRule The rule.
 	 * @param[in] iEye The eye, in the planet frame.
-	 * @param[in,out] ioBudget Cells that may still be asked for this frame.
 	 */
 	void updateScatterRule(entt::entity iPlanet, const shared<const renderer::PlanetSurface>& iSurface,
-						   PlanetScatterState::Rule& ioRule, const math::vec3d& iEye, uint32_t& ioBudget);
+						   PlanetScatterState::Rule& ioRule, const math::vec3d& iEye);
 	/**
 	 * @brief
 	 *  Queue the objects of a rule in view on the mesh renderer.
@@ -1466,12 +1469,14 @@ private:
 	[[nodiscard]] auto getDebrisSeconds(entt::entity iEntity, DebrisState& ioState) const -> double;
 	/// Cells of the field being drawn (kept for its capacity).
 	std::vector<component::DebrisCellKey> m_debrisCells;
-	/// Matrices of the objects being drawn, by level of detail (kept for their capacity).
-	std::vector<std::vector<math::mat4>> m_scatterModels;
+	/// Matrices of the scattered objects being drawn (kept for their capacity).
+	ScatterModels m_scatterModels;
 	/// Frames the scatter of the planets was drawn in.
 	uint64_t m_scatterFrame = 0;
 	/// Most scatter cells asked for in a frame, over every planet and rule.
-	static constexpr uint32_t g_scatterBuildBudget = 16;
+	static constexpr uint32_t g_scatterBuildBudget = 64;
+	/// Scatter cells that may still be asked for this frame.
+	uint32_t m_scatterBudget = 0;
 	/// Scatter cells kept as arrived for the shadow caches; a view further behind draws every kept map again.
 	static constexpr size_t g_maxScatterArrivals = 512;
 	/// Frames the debris fields were drawn in, for the age of their cells.

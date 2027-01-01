@@ -420,3 +420,28 @@ TEST_F(PackWriterReaderTest, tryOpen_toc_size_mismatch) {
 	ASSERT_FALSE(result.has_value());
 	EXPECT_EQ(result.error(), PackOpenError::TocSizeMismatch);
 }
+
+TEST_F(PackWriterReaderTest, aLargePackCompressedOnTheWorkersKeepsItsOrder) {
+	// Over the size from which the entries are compressed ahead.
+	constexpr uint32_t count = 24;
+	PackWriter writer;
+	std::vector<std::vector<uint8_t>> contents;
+	for (uint32_t index = 0; index < count; ++index) {
+		auto& content = contents.emplace_back(size_t{64} * 1024);
+		for (size_t byte = 0; byte < content.size(); ++byte) content[byte] = static_cast<uint8_t>(byte / (index + 1));
+		writer.addData(content, std::format("data/{}.bin", index), AssetType::Other);
+	}
+	const auto packPath = m_tempDir / "large.owlpack";
+	std::vector<uint32_t> progress;
+	ASSERT_TRUE(writer.write(packPath, PackFlags::Default,
+							 [&progress](const uint32_t iDone, uint32_t) -> void { progress.push_back(iDone); }));
+	ASSERT_EQ(progress.size(), count);
+	EXPECT_EQ(progress.back(), count - 1);
+	PackReader reader;
+	ASSERT_TRUE(reader.open(packPath));
+	for (uint32_t index = 0; index < count; ++index) {
+		const auto entry = reader.readEntry(std::format("data/{}.bin", index));
+		ASSERT_TRUE(entry.has_value()) << index;
+		EXPECT_TRUE(*entry == contents[index]) << index;
+	}
+}
