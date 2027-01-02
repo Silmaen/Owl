@@ -11,19 +11,23 @@
 #include "renderer/TemporalAntiAliasing.h"
 
 #include "renderer/ClipSpace.h"
+#include "renderer/MotionTable.h"
 #include "renderer/Renderer.h"
 #include "renderer/gpu/DrawData.h"
 #include "renderer/gpu/Framebuffer.h"
 #include "renderer/gpu/RenderDevice.h"
 #include "renderer/gpu/RendererDescriptors.h"
+#include "renderer/gpu/StorageBuffer.h"
 #include "renderer/gpu/UniformBuffer.h"
 #include "renderer/utils/FullScreenPass.h"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <utility>
 
 namespace owl::renderer {
@@ -34,6 +38,9 @@ constexpr auto g_rendererKey = "temporal_aa";
 constexpr auto g_shaderFolder = "post_process";
 // Width of the colour box of the neighbourhood, in standard deviations.
 constexpr float g_boxWidth = 1.25f;
+constexpr uint32_t g_motionBinding = 2;
+// Words of the first buffer of the motions, doubled until a frame fits.
+constexpr uint32_t g_minMotionWords = 256;
 
 auto blockId() -> gpu::RendererId {
 	static const gpu::RendererId sId = gpu::RendererDescriptors::getId(g_rendererKey);
@@ -46,6 +53,9 @@ struct TemporalUbo {
 	math::vec4 frame{1.f, 1.f, 1.f, 1.f};
 	math::vec4 params{TemporalAntiAliasing::g_frameShare, 0.f, g_boxWidth, 0.f};
 	math::vec4 upscale{1.f, 1.f, 0.f, 0.f};
+	math::mat4 toRelative = math::identity<float, 4>();
+	math::mat4 previousClip = math::identity<float, 4>();
+	math::vec4i motion{0, 0, 0, 0};
 };
 
 // Forward axis of a view, in the world.
@@ -70,8 +80,15 @@ auto eyeFromAnchor(const TemporalAntiAliasing::View& iView) -> math::vec3 {
 }// namespace
 
 struct TemporalAntiAliasing::Data {
+	// Send the motions of the frame to the GPU, and their layout to `ubo`.
+	void uploadMotions(const gpu::RenderDevice& iDevice);
+
 	shared<gpu::DrawData> drawData;
 	shared<gpu::UniformBuffer> uniformBuffer;
+	// Words of the motion table of the frame.
+	shared<gpu::StorageBuffer> motionBuffer;
+	// Capacity of `motionBuffer`, in words.
+	uint32_t motionCapacity = 0;
 	// The two histories: the previous output is read while the other is written.
 	std::array<shared<gpu::Framebuffer>, 2> history;
 	// History the last resolve wrote.
@@ -84,11 +101,38 @@ struct TemporalAntiAliasing::Data {
 	uint64_t frame = 0;
 	// Parameters of the resolve of the frame, read by its pass.
 	TemporalUbo ubo;
+	// Motions of the resolve of the frame.
+	Motions motions;
 	// Reprojections of the resolve of the frame; it reads the history through them.
 	Reuse reuse;
 	// Move of the eye into `previous`, in metres.
 	math::vec3d lastMove{0.0, 0.0, 0.0};
 };
+
+void TemporalAntiAliasing::Data::uploadMotions(const gpu::RenderDevice& iDevice) {
+	ubo.motion = {0, 0, 0, motions.reduced.isValid() ? 1 : 0};
+	std::span<const math::vec4i> words;
+	if (motions.table != nullptr && (reuse.world || reuse.anchor))
+		words = motions.table->build();
+	const auto count = static_cast<uint32_t>(words.size());
+	if (!motionBuffer || motionCapacity < count) {
+		motionCapacity = std::bit_ceil(std::max(count, g_minMotionWords));
+		motionBuffer = gpu::StorageBuffer::create(iDevice, motionCapacity * static_cast<uint32_t>(sizeof(math::vec4i)),
+												  g_motionBinding, g_rendererKey);
+	}
+	if (!motionBuffer)
+		return;
+	if (words.empty()) {
+		// The content of the buffer is streamed again each frame: one empty word takes the place of the last motions.
+		const math::vec4i none{-1, -1, -1, -1};
+		motionBuffer->setData(&none, sizeof(none), 0);
+		return;
+	}
+	motionBuffer->setData(words.data(), count * static_cast<uint32_t>(sizeof(math::vec4i)), 0);
+	ubo.motion.x() = static_cast<int32_t>(motions.table->getHashShift());
+	ubo.motion.y() = static_cast<int32_t>(motions.table->getFirstMotionWord());
+	ubo.motion.z() = 1;
+}
 
 TemporalAntiAliasing::TemporalAntiAliasing(Renderer& ioRenderer) : m_renderer{ioRenderer} {}
 
@@ -102,7 +146,7 @@ void TemporalAntiAliasing::init() {
 		mp_data.reset();
 	}
 	mp_data = mkUniq<Data>();
-	const std::array<gpu::BindingDecl, 2> bindings{
+	const std::array<gpu::BindingDecl, 4> bindings{
 			gpu::BindingDecl{.binding = 0,
 							 .type = gpu::BindingType::UniformBuffer,
 							 .count = 1,
@@ -110,6 +154,14 @@ void TemporalAntiAliasing::init() {
 			gpu::BindingDecl{.binding = 1,
 							 .type = gpu::BindingType::CombinedImageSampler,
 							 .count = 3,
+							 .stages = gpu::ShaderStage::Fragment},
+			gpu::BindingDecl{.binding = g_motionBinding,
+							 .type = gpu::BindingType::StorageBuffer,
+							 .count = 1,
+							 .stages = gpu::ShaderStage::Fragment},
+			gpu::BindingDecl{.binding = 3,
+							 .type = gpu::BindingType::CombinedImageSamplerInteger,
+							 .count = 2,
 							 .stages = gpu::ShaderStage::Fragment},
 	};
 	gpu::RendererDescriptors::declare(m_renderer.getDevice(), g_rendererKey, bindings);
@@ -226,6 +278,12 @@ auto TemporalAntiAliasing::getFrameIndex() const -> uint64_t { return mp_data ? 
 auto TemporalAntiAliasing::recordResolve(RenderGraph& ioGraph, const RenderGraph::Resource iColor,
 										 const RenderGraph::Resource iDepth, const View& iView)
 		-> RenderGraph::Resource {
+	return recordResolve(ioGraph, iColor, iDepth, iView, Motions{});
+}
+
+auto TemporalAntiAliasing::recordResolve(RenderGraph& ioGraph, const RenderGraph::Resource iColor,
+										 const RenderGraph::Resource iDepth, const View& iView, const Motions& iMotions)
+		-> RenderGraph::Resource {
 	using Graph = RenderGraph;
 	if (!mp_data || iView.frameSize.x() == 0 || iView.frameSize.y() == 0)
 		return iColor;
@@ -257,6 +315,11 @@ auto TemporalAntiAliasing::recordResolve(RenderGraph& ioGraph, const RenderGraph
 		data.ubo.reprojection = getReprojection(data.previous, iView);
 	if (data.reuse.anchor)
 		data.ubo.anchorReprojection = getAnchorReprojection(data.previous, iView);
+	data.motions = iMotions;
+	if (readsHistory) {
+		data.ubo.toRelative = inverse(iView.projection * cameraRelativeView(iView.view));
+		data.ubo.previousClip = data.previous.projection * cameraRelativeView(data.previous.view);
+	}
 	data.ubo.frame = {static_cast<float>(iView.frameSize.x()), static_cast<float>(iView.frameSize.y()),
 					  1.f / static_cast<float>(iView.frameSize.x()), 1.f / static_cast<float>(iView.frameSize.y())};
 	data.ubo.params = {g_frameShare, data.reuse.world ? 1.f : 0.f, g_boxWidth, data.reuse.anchor ? 1.f : 0.f};
@@ -269,9 +332,10 @@ auto TemporalAntiAliasing::recordResolve(RenderGraph& ioGraph, const RenderGraph
 	const Graph::Resource resolved = ioGraph.importFramebuffer("temporal resolve", *data.history[written]);
 	ioGraph.addPass(
 			"temporal anti-aliasing",
-			[iColor, iDepth, previous, resolved](Graph::PassBuilder& ioBuilder) -> void {
+			[this, iColor, iDepth, previous, resolved](Graph::PassBuilder& ioBuilder) -> void {
 				ioBuilder.read(iColor);
 				ioBuilder.read(iDepth);
+				ioBuilder.read(mp_data->motions.reduced);
 				if (previous.isValid())
 					ioBuilder.read(previous);
 				ioBuilder.write(resolved);
@@ -283,11 +347,17 @@ auto TemporalAntiAliasing::recordResolve(RenderGraph& ioGraph, const RenderGraph
 				const auto depth = iContext.getTexture(iDepth);
 				// Without a history the colour fills its slot: a history never drawn is never sampled.
 				const auto history = previous.isValid() ? iContext.getTexture(previous) : color;
-				if (!color || !depth || !history)
+				const auto ids = iContext.getTexture(Graph::getEntityIds(iDepth));
+				const auto& reduced = mp_data->motions.reduced;
+				const auto reducedIds = reduced.isValid() ? iContext.getTexture(Graph::getEntityIds(reduced)) : ids;
+				if (!color || !depth || !history || !ids || !reducedIds)
 					return;
 				const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+				mp_data->uploadMotions(m_renderer.getDevice());
 				mp_data->uniformBuffer->setData(&mp_data->ubo, sizeof(TemporalUbo), 0);
-				const std::array textures{color, depth, history};
+				if (mp_data->motionBuffer)
+					mp_data->motionBuffer->bind(g_motionBinding);
+				const std::array textures{color, depth, history, ids, reducedIds};
 				m_renderer.getDevice().bindTextures(textures);
 				m_renderer.getDevice().drawData(mp_data->drawData, 6);
 			});

@@ -17,6 +17,8 @@
 
 #include <emscripten/emscripten.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <utility>
 #include <vector>
@@ -96,8 +98,20 @@ void RenderAPI::bindTextures(const std::span<const shared<renderer::gpu::Texture
 	auto& context = Context::get();
 	context.boundTextures.assign(iTextures.begin(), iTextures.end());
 	context.boundCubes.clear();
+	// The integer textures of the block go to bindings of their own: a float slot refuses their views.
+	const size_t integers = context.activeBlock != nullptr ? context.activeBlock->integerCount : 0;
+	const size_t firstInteger =
+			integers > 0 ? std::min<size_t>(context.activeBlock->firstInteger, iTextures.size()) : iTextures.size();
+	const auto floats = iTextures.first(firstInteger);
+	context.boundTextures.resize(floats.size());
+	context.integerViews.clear();
+	for (const auto& bound: iTextures.subspan(firstInteger)) {
+		const auto* texture = dynamic_cast<const Texture2D*>(bound.get());
+		context.integerViews.push_back(texture != nullptr && texture->getView() != nullptr ? texture->getView()
+																						   : context.zeroIntegerView);
+	}
 	for (uint32_t slot = 0; slot < g_textureSlots; ++slot) {
-		const auto* texture = slot < iTextures.size() ? dynamic_cast<const Texture2D*>(iTextures[slot].get()) : nullptr;
+		const auto* texture = slot < floats.size() ? dynamic_cast<const Texture2D*>(floats[slot].get()) : nullptr;
 		context.textureViews[slot] =
 				texture != nullptr && texture->getView() != nullptr ? texture->getView() : context.whiteView;
 		context.samplers[slot] =

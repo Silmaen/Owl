@@ -970,8 +970,8 @@ flowchart LR
   more in `MeshInstance::ids.z`), and the culling box grows by the farthest move (`bendReach`). A part drawn alone gets
   the same bend in its model matrix. The shadow passes, the picking ids, the outline mask and the depth a `PlasmaGlow`
   reads go through these two paths and follow; a bend that moves refreshes the kept shadow maps around its assembly. The
-  impostor cards stay straight, and the temporal anti-aliasing reprojects by the camera and its anchor alone: a swaying
-  tip is found again by its colours, as any moving part. An assembly at rest writes nothing, a rigid one has neither
+  impostor cards stay straight, and the temporal anti-aliasing follows the rigid motion of the assembly alone: the sway
+  of a tip is left to the colour box of its history. An assembly at rest writes nothing, a rigid one has neither
   loads measured nor a buffer.
 - **Impostors** (`AssemblyDrawing::impostor`): a merged assembly whose bounding sphere covers less than
   `QualitySettings::impostorScreenSize` of the screen height (after `lodBias`) is drawn as one card. Its merge is
@@ -1383,13 +1383,25 @@ Render targets, the editor viewport and an `IsometricCamera` keep their plain im
   then drawn with one sample: `msaaSamples` waits for the option to be off.
 - **Resolve.** `TemporalAntiAliasing::recordResolve` runs after the depth effects (depth of field, motion blur, lens
   flares), before the exposure, the bloom and the encode (`engine_assets/shaders/post_process/temporal_aa.slang`). Each pixel finds where its
-  surface was in the previous frame from the nearest depth around it and `getReprojection` (the camera offset between
+  surface was in the previous frame from the nearest depth around it, through the motion of its entity, else through
+  `getReprojection` for what stands still in the world (the camera offset between
   the two frames taken from the eyes in double, so a shift of the floating origin does not move the history), fetches
   the history there through a Catmull-Rom filter, clips it to the colour box of its 3x3 neighbourhood (mean and
   standard deviation in YCoCg) and blends one tenth of the new colour into it, both weighted by the inverse of their
   luminance; a history outside the frame keeps the new colour alone.
-- **Anchor.** A craft the camera follows moves by tens of metres a frame in the world and hardly at all on screen: a
-  second reprojection (`getAnchorReprojection`) takes the surface as still relative to an anchor, the drawn pose of a
+- **Moving entities.** `SceneRenderer` leaves in a `MotionTable` the pose of each entity it draws in the main view,
+  relative to the eye and in double: meshes, merged assemblies and their impostors, voxel worlds, local polylines, and
+  the planets as drawn (their centre and their axes, the scale of the scaled space included). An entity that moved in
+  the world since the previous frame gets the matrix from one pose to the other; one still, new, or not drawn in the
+  previous frame gets none. The resolve reads the entity id of the texel its depth comes from (attachment 1 of the scene
+  colour, `RenderGraph::getEntityIds`), finds it in the hash table of the motions (a storage buffer) and takes that
+  motion alone, so an edge keeps the motion of its front and a turning planet keeps one history for its ground, its sea
+  and its scattered objects. At a render scale the composite drops the ids: they are read in the reduced target of the
+  last run of 3D layers. The motion is rigid: a skinned or swaying mesh follows its root. A draw costs one comparison of
+  poses an entity, a moving entity 16 bytes or so of table and 48 of matrix.
+- **Anchor.** What has no motion of its own (debris fields, particles, a pixel-art layer, a surface seen through a
+  blended entity) may still move with the craft the camera follows, by tens of metres a frame in the world and hardly at
+  all on screen: a second reprojection (`getAnchorReprojection`) takes the surface as still relative to an anchor, the drawn pose of a
   body in both frames (`TemporalAntiAliasing::Anchor`, its position in double). `SceneRenderer` takes the nearest
   dynamic body above the camera in its hierarchy, else the root of that hierarchy, else the dynamic body or assembly
   root nearest to the eye. The resolve reads one texel of each history and filters the one nearest to the colour box;
@@ -1408,7 +1420,8 @@ Render targets, the editor viewport and an `IsometricCamera` keep their plain im
 
 The image test `temporal_aa` draws the scene of `antialiasing` with the option on (`OWL_TEMPORAL_AA=1`, which turns it
 on for a run under the settings of the player) after 60 frames, at full scale and at the render scale of `low`; the
-test `FollowedCraft` compares a craft followed at 2 km/s (`temporal_follow`) to the same craft at rest.
+test `FollowedCraft` compares a craft followed at 2 km/s (`temporal_follow`) to the same craft at rest, and
+`TurningPlanet` a planet turning under a still camera (`temporal_planet`) to the same planet held at that angle.
 
 ### Dynamic resolution {#renderer-dynamic-resolution}
 

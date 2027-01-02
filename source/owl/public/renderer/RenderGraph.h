@@ -260,6 +260,8 @@ public:
 	 */
 	auto createTarget(std::string_view iName, TargetFormat iFormat, const math::vec2ui& iSize = {0, 0}) -> Resource;
 
+	/// Index of the attachment of the entity ids in every target of the graph.
+	static constexpr uint32_t g_entityAttachment = 1;
 	/// Index of the depth attachment in every target of the graph (colour, entity ids, depth).
 	static constexpr uint32_t g_depthAttachment = 2;
 
@@ -272,6 +274,17 @@ public:
 	 */
 	[[nodiscard]] static auto getDepth(const Resource iTarget) -> Resource {
 		return {.index = iTarget.index, .attachment = g_depthAttachment};
+	}
+
+	/**
+	 * @brief
+	 *  The entity ids of a target, as a handle a pass reads and samples: a 32-bit signed integer texture, for the
+	 *  integer samplers of a block (`gpu::BindingType::CombinedImageSamplerInteger`).
+	 * @param[in] iTarget The target.
+	 * @return The handle of its ids, invalid for an invalid target.
+	 */
+	[[nodiscard]] static auto getEntityIds(const Resource iTarget) -> Resource {
+		return {.index = iTarget.index, .attachment = g_entityAttachment};
 	}
 
 	/**

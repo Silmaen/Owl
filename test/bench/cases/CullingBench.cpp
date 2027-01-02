@@ -15,6 +15,7 @@
 #include <math/trigonometry.h>
 #include <renderer/CameraOrtho.h>
 #include <renderer/MeshCache.h>
+#include <renderer/MotionTable.h>
 #include <renderer/Renderer.h>
 #include <renderer/RendererMesh.h>
 
@@ -81,6 +82,24 @@ void runOctree(Runner& ioRunner) {
 	}
 }
 
+// What the temporal anti-aliasing adds to a frame: the poses of the drawn entities, and the table of those that moved.
+void runMotionTable(Runner& ioRunner) {
+	constexpr uint32_t count = 10000;
+	for (const bool moving: {false, true}) {
+		renderer::MotionTable table;
+		double travel = 0.0;
+		ioRunner.measure(std::format("culling/motion_table/{}/{}", moving ? "moving" : "still", count), count,
+						 [&]() -> void {
+							 travel += moving ? 0.1 : 0.0;
+							 table.beginFrame({0.0, 0.0, 0.0});
+							 for (uint32_t index = 0; index < count; ++index)
+								 table.record(static_cast<int32_t>(index),
+											  {.position = {travel, static_cast<double>(index), -10.0}});
+							 doNotOptimize(table.build().size());
+						 });
+	}
+}
+
 void runMeshFlush(Runner& ioRunner) {
 	const auto file =
 			std::filesystem::path(OWL_BENCH_SOURCE_DIR) / "engine_demo" / "meshes" / "tavern" / "log_stack.glb";
@@ -114,6 +133,8 @@ void runMeshFlush(Runner& ioRunner) {
 void runCullingBenches(Runner& ioRunner) {
 	if (ioRunner.wants("culling/octree"))
 		runOctree(ioRunner);
+	if (ioRunner.wants("culling/motion_table"))
+		runMotionTable(ioRunner);
 	if (ioRunner.wants("culling/mesh_flush"))
 		runMeshFlush(ioRunner);
 }

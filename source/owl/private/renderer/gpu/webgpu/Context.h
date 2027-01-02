@@ -60,6 +60,8 @@ constexpr uint32_t g_textureSlots = 16;
 constexpr uint32_t g_cubeSlots = 8;
 /// First binding of the cubes in group 1.
 constexpr uint32_t g_firstCubeBinding = 32;
+/// First binding of the integer textures in group 1, after the twelve of `OWL_WEBGPU_TEXTURE_TABLE_12`.
+constexpr uint32_t g_firstIntegerBinding = 12;
 /// Binding of the sampler the cubes share in group 1.
 constexpr uint32_t g_cubeSamplerBinding = g_firstCubeBinding + g_cubeSlots;
 
@@ -68,6 +70,8 @@ constexpr uint32_t g_cubeSamplerBinding = g_firstCubeBinding + g_cubeSlots;
  *  The bindings a renderer declared (`RendererDescriptors::declare`): its buffers in bind group 0, at their binding
  *  numbers, and its textures in bind group 1, as its shaders declare them under `BACKEND_WEBGPU`:
  *  - a texture table: textures 0 to 15, samplers 16 to 31;
+ *  - a table with integer textures (`OWL_WEBGPU_TEXTURE_TABLE_12`): textures 0 to 11, samplers 16 to 27, integers
+ *    from 12;
  *  - cubes alone (`OWL_WEBGPU_CUBE_TABLE`): cubes 32 to 39, their sampler 40;
  *  - 2D textures and cubes, the 3D renderer: the layout of `PbrTextures`.
  */
@@ -88,6 +92,10 @@ struct Block {
 	};
 	/// What group 1 holds.
 	Textures textures = Textures::Table;
+	/// Slot of `RenderCommand::bindTextures` of the first integer texture.
+	uint32_t firstInteger = 0;
+	/// Integer textures of the block.
+	uint32_t integerCount = 0;
 	/// Layout of the pipelines of the renderer.
 	wgpu::PipelineLayout pipelineLayout;
 };
@@ -130,6 +138,8 @@ struct Context {
 	std::unordered_map<std::string, std::unordered_map<uint32_t, wgpu::Buffer>> buffers;
 	/// Texture views bound for the next draws, by slot.
 	std::vector<wgpu::TextureView> textureViews;
+	/// Integer views bound for the next draws, in the order of their bindings.
+	std::vector<wgpu::TextureView> integerViews;
 	/// Samplers of textureViews.
 	std::vector<wgpu::Sampler> samplers;
 	/// Buffer bound where a draw has none (zeros).
@@ -138,6 +148,10 @@ struct Context {
 	wgpu::Texture whiteTexture;
 	/// View of whiteTexture.
 	wgpu::TextureView whiteView;
+	/// Integer texture bound where a draw has none (zero).
+	wgpu::Texture zeroIntegerTexture;
+	/// View of zeroIntegerTexture.
+	wgpu::TextureView zeroIntegerView;
 	/// Sampler of whiteTexture.
 	wgpu::Sampler defaultSampler;
 	/// Cube views bound for the next draws, by slot.

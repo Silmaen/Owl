@@ -17,6 +17,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -344,6 +346,50 @@ TEST_P(SteadyOutline, standsStillUnderTheJitter) {
 											 result.maxDifference);
 #endif
 }
+
+// A planet turning under a still camera, a falling body the anchor: what stands on its ground goes past by about a pixel a
+// frame, and is as sharp as on the same planet held at the angle of the capture.
+namespace {
+class TurningPlanet : public testing::TestWithParam<std::string> {};
+}// namespace
+
+TEST_P(TurningPlanet, isAsSharpAsAStillOne) {
+#ifndef OWL_RUNNER_EXECUTABLE
+	GTEST_SKIP() << "OwlRunner is not built (OWL_BUILD_NEST=OFF).";
+#else
+	if (GetParam() == "vulkan" && !exists(getVulkanIcd()))
+		GTEST_SKIP() << "lavapipe not found (" << getVulkanIcd() << "); set OWL_RENDER_TESTS_VK_ICD.";
+	if (getEnv("DISPLAY").empty() && getEnv("WAYLAND_DISPLAY").empty())
+		GTEST_SKIP() << "No display: run the render tests under xvfb-run (ctest does it when xvfb-run exists).";
+	const auto text = readText(test::getTestAssetsPath("render_tests") / "scenes" / "temporal_planet.owl");
+	const auto folder = getOutputDir();
+	std::filesystem::create_directories(folder);
+	// The still planet waits at the angle the turning one is captured at, after 63 ticks of a turn in 120 s.
+	const auto capture = [&](const bool iTurning) -> renderer::DecodedImage {
+		auto scene = text;
+		const std::string spin = "period: 120, angle: 0";
+		const auto at = scene.find(spin);
+		EXPECT_NE(at, std::string::npos);
+		if (!iTurning && at != std::string::npos)
+			scene.replace(at, spin.size(), "period: 1e15, angle: 3.15");
+		const auto stem = std::format("temporal_planet_{}.{}", iTurning ? "turning" : "still", GetParam());
+		std::ofstream(folder / (stem + ".owl"), std::ios::binary) << scene;
+		return captureScene(folder / (stem + ".owl"), "OWL_TEMPORAL_AA=1 ", GetParam(), g_captureSize, 60,
+							folder / (stem + ".png"));
+	};
+	const auto turning = capture(true);
+	const auto still = capture(false);
+	ASSERT_TRUE(turning.valid && still.valid);
+	ASSERT_EQ(turning.pixels.size(), still.pixels.size());
+	// Twice as many pixels differ when the history does not follow the planet.
+	const auto result = compareImages(g_captureSize, turning.pixels, still.pixels, {.channel = 48, .ratio = 0.02});
+	EXPECT_TRUE(result.match) << std::format("{:.3f} % of the pixels differ, largest {}", result.ratio * 100.0,
+											 result.maxDifference);
+#endif
+}
+
+INSTANTIATE_TEST_SUITE_P(TemporalAntiAliasing, TurningPlanet, testing::Values("vulkan", "opengl"),
+						 [](const testing::TestParamInfo<std::string>& iInfo) -> std::string { return iInfo.param; });
 
 INSTANTIATE_TEST_SUITE_P(TemporalAntiAliasing, SteadyOutline, testing::Values("vulkan", "opengl"),
 						 [](const testing::TestParamInfo<std::string>& iInfo) -> std::string { return iInfo.param; });

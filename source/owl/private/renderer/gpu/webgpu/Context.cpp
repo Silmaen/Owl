@@ -58,6 +58,13 @@ void Context::initDefaults() {
 	defaultSampler = device.CreateSampler(&samplerDesc);
 	textureViews.assign(g_textureSlots, whiteView);
 	samplers.assign(g_textureSlots, defaultSampler);
+	// A texture never written holds zeros.
+	const wgpu::TextureDescriptor integerDesc{.label = "Zero integer",
+											  .usage = wgpu::TextureUsage::TextureBinding,
+											  .size = {.width = 1, .height = 1, .depthOrArrayLayers = 1},
+											  .format = wgpu::TextureFormat::R32Sint};
+	zeroIntegerTexture = device.CreateTexture(&integerDesc);
+	zeroIntegerView = zeroIntegerTexture.CreateView();
 	const wgpu::TextureDescriptor cubeDesc{.label = "White cube",
 										   .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
 										   .size = {.width = 1, .height = 1, .depthOrArrayLayers = 6},
@@ -108,11 +115,18 @@ void Context::declare(const std::string& iRenderer, const std::span<const Bindin
 	bool textures2D = false;
 	bool cubes = false;
 	for (const auto& binding: iBindings) {
+		if (binding.type == BindingType::CombinedImageSamplerInteger) {
+			textureStages |= binding.stages;
+			block.integerCount = binding.count;
+			continue;
+		}
 		if (binding.type == BindingType::CombinedImageSampler ||
 			binding.type == BindingType::CombinedImageSamplerCube) {
 			textureStages |= binding.stages;
 			textures2D = textures2D || binding.type == BindingType::CombinedImageSampler;
 			cubes = cubes || binding.type == BindingType::CombinedImageSamplerCube;
+			if (binding.type == BindingType::CombinedImageSampler)
+				block.firstInteger = binding.count;
 			continue;
 		}
 		block.buffers.push_back(binding);
@@ -141,12 +155,16 @@ void Context::declare(const std::string& iRenderer, const std::span<const Bindin
 		textureEntries.push_back(entry);
 	};
 	// The texture tables of the shaders: the textures, then their samplers.
-	const uint32_t tableSlots = block.textures == Block::Textures::Table ? g_textureSlots
+	const uint32_t tableSize = block.integerCount > 0 ? g_firstIntegerBinding : g_textureSlots;
+	const uint32_t tableSlots = block.textures == Block::Textures::Table ? tableSize
 								: block.textures == Block::Textures::Pbr ? PbrTextures::g_tableSlots
 																		 : 0;
 	for (uint32_t slot = 0; slot < tableSlots; ++slot)
 		addTexture(slot, wgpu::TextureSampleType::Float, wgpu::TextureViewDimension::e2D);
 	for (uint32_t slot = 0; slot < tableSlots; ++slot) addSampler(g_textureSlots + slot);
+	if (block.textures == Block::Textures::Table)
+		for (uint32_t index = 0; index < block.integerCount; ++index)
+			addTexture(g_firstIntegerBinding + index, wgpu::TextureSampleType::Sint, wgpu::TextureViewDimension::e2D);
 	if (block.textures == Block::Textures::Pbr) {
 		// The shadow maps are loaded texel by texel: no filtering, so no float32-filterable needed.
 		addTexture(PbrTextures::g_cascadeBinding, wgpu::TextureSampleType::UnfilterableFloat,
@@ -260,10 +278,15 @@ void Context::draw(const DrawData& iData, const uint32_t iIndexCount, const uint
 	std::vector<wgpu::BindGroupEntry> textureEntries;
 	textureEntries.reserve(size_t{2} * g_textureSlots + g_cubeSlots + 1);
 	if (block->textures == Block::Textures::Table) {
-		for (uint32_t slot = 0; slot < g_textureSlots; ++slot)
+		const uint32_t slots = block->integerCount > 0 ? g_firstIntegerBinding : g_textureSlots;
+		for (uint32_t slot = 0; slot < slots; ++slot)
 			textureEntries.push_back({.binding = slot, .textureView = textureViews[slot]});
-		for (uint32_t slot = 0; slot < g_textureSlots; ++slot)
+		for (uint32_t slot = 0; slot < slots; ++slot)
 			textureEntries.push_back({.binding = g_textureSlots + slot, .sampler = samplers[slot]});
+		for (uint32_t index = 0; index < block->integerCount; ++index)
+			textureEntries.push_back(
+					{.binding = g_firstIntegerBinding + index,
+					 .textureView = index < integerViews.size() ? integerViews[index] : zeroIntegerView});
 	}
 	if (block->textures == Block::Textures::Pbr)
 		pbr.appendEntries(boundTextures, boundCubes, frame, textureEntries);

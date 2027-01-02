@@ -460,6 +460,7 @@ void SceneRenderer::renderView(const renderer::Camera& iCamera) {
 	auto& temporal = rendering().getTemporalAntiAliasing();
 	if (!usesTemporalAntiAliasing(iCamera)) {
 		temporal.releaseHistory();
+		m_motions.clear();
 		renderWithStack(iCamera);
 		endShadowStatistics();
 		return;
@@ -482,6 +483,9 @@ void SceneRenderer::renderView(const renderer::Camera& iCamera) {
 	jittered.setTransform(inverse(iCamera.getView()));
 	jittered.setToneMapping(iCamera.getToneMapping());
 	jittered.setPostProcess(iCamera.getPostProcess());
+	const math::vec4 eye = inverse(iCamera.getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
+	m_motionEye = toDoubleVector(math::vec3{eye.x(), eye.y(), eye.z()});
+	m_motions.beginFrame(getViewOrigin() + m_motionEye);
 	mp_unjitteredCamera = &iCamera;
 	renderWithStack(jittered);
 	mp_unjitteredCamera = nullptr;
@@ -520,7 +524,20 @@ auto SceneRenderer::recordTemporalResolve(renderer::RenderGraph& ioGraph, const 
 			 .frameSize = iFrameSize,
 			 .drawnSize = m_drawnSize,
 			 .drawnJitter = m_drawnJitter,
-			 .anchor = getTemporalAnchor(eye)});
+			 .anchor = getTemporalAnchor(eye)},
+			{.table = &m_motions,
+			 .reduced = m_reducedRuns.empty() ? renderer::RenderGraph::Resource{} : m_reducedRuns.back().color});
+}
+
+auto SceneRenderer::recordsMotions() const -> bool {
+	return mp_unjitteredCamera != nullptr && !rendering().get3D().isShadowPass() && !m_flowPass &&
+		   m_meshFilterRoot == entt::null;
+}
+
+auto SceneRenderer::recordMotion(const entt::entity iEntity, const math::mat4& iModel, const bool iSeeThrough) -> bool {
+	static_assert(entt::to_entity(static_cast<entt::entity>(0xFFFFFFFFu)) == renderer::MotionTable::g_slotMask);
+	return recordsMotions() && m_motions.record(static_cast<int32_t>(iEntity),
+												renderer::MotionTable::toPose(iModel, m_motionEye), iSeeThrough);
 }
 
 auto SceneRenderer::getTemporalAnchor(const math::vec3d& iEye) const -> renderer::TemporalAntiAliasing::Anchor {
@@ -1388,6 +1405,11 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 										  .overlayTexture = nullptr,
 										  .layerAtlas = nullptr,
 										  .normalAtlas = nullptr};
+		if (recordsMotions())
+			m_motions.record(params.entityId, {.axisX = frame.axisX * placement.scale,
+											   .axisY = frame.axisY * placement.scale,
+											   .axisZ = frame.axisZ * placement.scale,
+											   .position = placement.center});
 		params.cloudSteps = rendering().getQuality().clamped().volumeSteps;
 		params.frameSize = m_scene.m_viewportSize;
 		if (const auto* air = m_scene.m_registry.try_get<component::Atmosphere>(handle); air != nullptr)
@@ -3042,6 +3064,11 @@ void SceneRenderer::renderMeshes(const bool iEditorMode) {
 		const bool flat = isFlatInDepth(entity);
 		const uint32_t partLook = getPartLook(entity);
 		const auto submeshCount = std::min(mesh.getSubmeshes().size(), meshRenderer.materials.size());
+		if (recordsMotions()) {
+			recordMotion(entity, model, std::ranges::any_of(meshRenderer.materials, [](const auto& iSlot) -> bool {
+							 return iSlot.resolved && iSlot.resolved->isBlended();
+						 }));
+		}
 		for (size_t index = 0; index < submeshCount; ++index) {
 			const auto& slot = meshRenderer.materials[index];
 			if (!slot.resolved)
@@ -3481,8 +3508,10 @@ void SceneRenderer::renderPolylines(const bool iEditorMode) {
 												.model = std::nullopt,
 												.origin = getViewOrigin(),
 												.entityId = static_cast<int32_t>(entity)};
-		if (line.space == component::Polyline::Space::Local)
+		if (line.space == component::Polyline::Space::Local) {
 			settings.model = drawnWorld(ent)();
+			recordMotion(entity, *settings.model, true);
+		}
 		rendering().getMesh().drawPolyline(line.points, settings);
 	}
 }
@@ -3501,6 +3530,7 @@ void SceneRenderer::renderVoxelWorlds(const bool iEditorMode) {
 			continue;
 		auto& voxelWorld = view.get<component::VoxelWorld>(entity);
 		const math::Transform worldTransform = drawnWorld(ent);
+		recordMotion(entity, worldTransform(), false);
 		rendering().getVoxel().drawVoxelWorld(m_scene.mp_engineContext->getVoxelMeshCache(), voxelWorld, worldTransform,
 											  static_cast<int>(entity));
 	}

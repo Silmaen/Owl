@@ -21,6 +21,7 @@
 #include "renderer/Lighting2D.h"
 #include "renderer/LocalShadows.h"
 #include "renderer/MeshMerge.h"
+#include "renderer/MotionTable.h"
 #include "renderer/PlanetScatter.h"
 #include "renderer/PlasmaPass.h"
 #include "renderer/ReflectionProbes.h"
@@ -1061,6 +1062,22 @@ private:
 			-> renderer::RenderGraph::Resource;
 	/**
 	 * @brief
+	 *  Tell whether what is drawn now is the main view of a frame with the temporal anti-aliasing, whose entities leave
+	 *  their drawn pose in `m_motions`.
+	 * @return True in the draws of that view, false in the shadow maps and the masks.
+	 */
+	[[nodiscard]] auto recordsMotions() const -> bool;
+	/**
+	 * @brief
+	 *  Leave the pose an entity is drawn with in `m_motions`; nothing outside the draws of `recordsMotions`.
+	 * @param[in] iEntity The entity whose id its pixels hold.
+	 * @param[in] iModel The matrix it is drawn with.
+	 * @param[in] iSeeThrough Whether the scene shows through it.
+	 * @return True when the entity moved since the previous frame.
+	 */
+	auto recordMotion(entt::entity iEntity, const math::mat4& iModel, bool iSeeThrough) -> bool;
+	/**
+	 * @brief
 	 *  Find the body the main camera follows: the nearest dynamic body above it in its hierarchy, else the root of
 	 *  that hierarchy, else the dynamic body or assembly root nearest to the eye.
 	 * @param[in] iEye World position of the eye.
@@ -1638,6 +1655,10 @@ private:
 	math::vec2ui m_drawnSize{0, 0};
 	/// Jitter of the frame in pixels of that target, along the texture coordinates.
 	math::vec2 m_drawnJitter{0.f, 0.f};
+	/// Motions of the entities the jittered frames draw, for the temporal resolve.
+	renderer::MotionTable m_motions;
+	/// Eye of the jittered frame in the space of the model matrices.
+	math::vec3d m_motionEye{0.0, 0.0, 0.0};
 	/// The copy of the scene before each mesh layer, by layer, when a material reads it.
 	std::vector<renderer::RenderGraph::Resource> m_sceneBehind;
 	/// Lights flaring in the frame being recorded, the brightest first.

@@ -355,6 +355,11 @@ void SceneRenderer::renderMergedAssemblies() {
 			continue;
 		const math::mat4 model = drawnWorld(root)();
 		const auto count = std::min(state.mesh->getSubmeshes().size(), state.batches.size());
+		if (recordMotion(handle, model, false)) {
+			for (const auto& member: state.members)
+				if (member.merged)
+					m_motions.share(static_cast<int32_t>(member.handle));
+		}
 		for (size_t index = 0; index < count; ++index)
 			rendering().getMesh().drawSubmesh(*state.mesh, index, 0, model,
 											  {.tint = state.batches[index].tint,

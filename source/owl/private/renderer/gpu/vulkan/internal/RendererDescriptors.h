@@ -64,6 +64,8 @@ public:
 		VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT;
 		/// True for the array of cube samplers (filled by `setCubeTextures`, padded with a black cube).
 		bool cube = false;
+		/// True for the array of integer samplers, filled by the textures past the count of the float array.
+		bool integer = false;
 	};
 
 	RendererDescriptors(const RendererDescriptors&) = delete;
@@ -337,6 +339,15 @@ private:
 	 * @return The buffer info, empty buffer on failure.
 	 */
 	[[nodiscard]] static auto resolveUniform(UboBinding& ioUbo) -> VkDescriptorBufferInfo;
+
+	/**
+	 * @brief
+	 *  The bound textures of a texture array.
+	 * @param[in] iCube True for the array of cube samplers.
+	 * @param[in] iInteger True for the array of integer samplers.
+	 * @return The texture ids; of the integer array, those past the count of the float one.
+	 */
+	[[nodiscard]] auto getBoundTextures(bool iCube, bool iInteger) const -> std::span<const uint32_t>;
 
 	/**
 	 * @brief

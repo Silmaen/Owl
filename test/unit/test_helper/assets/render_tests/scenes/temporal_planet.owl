@@ -1,0 +1,80 @@
+Scene: RenderTestTemporalPlanet
+FormatVersion: 7
+EnabledRenderers:
+- {Name: world, Enabled: false}
+- {Name: planet_world, Enabled: true}
+- {Name: mesh_world, Enabled: true}
+- {Name: ui, Enabled: false}
+Entities:
+- Entity: 3910000000000000001
+  Tag: {tag: Camera}
+  Transform:
+    translation: [0, 1090, 0]
+    rotation: [-0.5, 0.6, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Camera:
+    camera: {projectionType: Perspective, perspectiveFOV: 0.9, perspectiveNear: 0.5, perspectiveFar: 1000000,
+      orthographicSize: 8, orthographicNear: -1, orthographicFar: 10}
+    primary: true
+    fixedAspectRatio: false
+- Entity: 3910000000000000002
+  Tag: {tag: Sun}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [-0.8, 2.2, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Light:
+    type: Directional
+    intensity: 100000
+    castShadows: false
+- Entity: 3910000000000000003
+  Tag: {tag: Planet}
+  Transform:
+    translation: [0, 0, 0]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  Spin: {enabled: true, axis: [0, 0, 1], period: 120, angle: 0}
+  Planet:
+    graph: pcg/render_planet_heights.owlpcg
+    seed: 7
+    heightResolution: 128
+    radius: 1000
+    heightScale: 60
+    sea: false
+    detailAmplitude: 0.06
+    detailFrequency: 24
+    maxLevel: 9
+    lodFactor: 2.5
+    chunkResolution: 16
+    geomorphRange: 1
+    seaColor: [0.04, 0.14, 0.36]
+    lowColor: [0.3, 0.46, 0.18]
+    highColor: [0.46, 0.38, 0.28]
+    peakColor: [0.94, 0.94, 0.96]
+    atmosphere: false
+    scaledSpaceDistance: 0
+    scatter:
+      - {mesh: meshes/textured_cube.glb, density: 0.002, maxSlope: 1, distance: 500, minScale: 4, maxScale: 8, seed: 3}
+- Entity: 3910000000000000004
+  Tag: {tag: FallingBody}
+  Transform:
+    translation: [0, 1200, 60]
+    rotation: [0, 0, 0]
+    scale: [1, 1, 1]
+  Visibility: {gameVisible: true}
+  Hierarchy: {parentId: 0}
+  PhysicBody:
+    type: Dynamic
+    dimension: Space
+    shape: Sphere
+    fixedRotation: false
+    colliderSize: [1, 1, 1]
+    density: 1
+    restitution: 0
+    friction: 0.5

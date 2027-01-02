@@ -139,7 +139,7 @@ void RendererDescriptors::init(std::span<const BindingDecl> iBindings) {
 	m_textureArrayCount = 0;
 	m_cubeArrayBinding = std::numeric_limits<uint32_t>::max();
 	for (const auto& bd: std::views::reverse(m_bindings)) {
-		if (bd.type != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)
+		if (bd.type != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER || bd.integer)
 			continue;
 		if (bd.cube) {
 			m_cubeArrayBinding = bd.binding;
@@ -155,7 +155,7 @@ void RendererDescriptors::init(std::span<const BindingDecl> iBindings) {
 
 	std::vector<VkDescriptorSetLayoutBinding> layoutBindings;
 	layoutBindings.reserve(m_bindings.size());
-	for (const auto& [binding, type, count, stages, cube]: m_bindings) {
+	for (const auto& [binding, type, count, stages, cube, integer]: m_bindings) {
 		layoutBindings.push_back({.binding = binding,
 								  .descriptorType = type,
 								  .descriptorCount = count,
@@ -330,7 +330,7 @@ void RendererDescriptors::writeDescriptor(VkDescriptorSet iSet) {
 	m_imageInfos.clear();
 	m_writes.clear();
 	m_imageRanges.clear();
-	for (const auto& [binding, type, count, stages, cube]: m_bindings) {
+	for (const auto& [binding, type, count, stages, cube, integer]: m_bindings) {
 		VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
 								   .pNext = nullptr,
 								   .dstSet = iSet,
@@ -363,9 +363,9 @@ void RendererDescriptors::writeDescriptor(VkDescriptorSet iSet) {
 				continue;
 			write.pBufferInfo = &m_bufferInfos.emplace_back(info);
 		} else if (type == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER &&
-				   (binding == m_textureArrayBinding || binding == m_cubeArrayBinding)) {
-			const auto first = cube ? collectImageInfos(m_cubeBind, defaults.cube, count)
-									: collectImageInfos(m_textureBind, defaults.image, count);
+				   (integer || binding == m_textureArrayBinding || binding == m_cubeArrayBinding)) {
+			const auto first =
+					collectImageInfos(getBoundTextures(cube, integer), cube ? defaults.cube : defaults.image, count);
 			if (!first)
 				continue;
 			write.descriptorCount = count;
@@ -381,6 +381,13 @@ void RendererDescriptors::writeDescriptor(VkDescriptorSet iSet) {
 		vkUpdateDescriptorSets(core.getLogicalDevice(), static_cast<uint32_t>(m_writes.size()), m_writes.data(), 0,
 							   nullptr);
 	}
+}
+
+auto RendererDescriptors::getBoundTextures(const bool iCube, const bool iInteger) const -> std::span<const uint32_t> {
+	if (iCube)
+		return m_cubeBind;
+	const std::span<const uint32_t> textures = m_textureBind;
+	return iInteger ? textures.subspan(std::min<size_t>(m_textureArrayCount, textures.size())) : textures;
 }
 
 auto RendererDescriptors::collectImageInfos(const std::span<const uint32_t> iBind, const TextureData& iFallback,

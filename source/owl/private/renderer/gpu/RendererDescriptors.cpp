@@ -65,6 +65,7 @@ auto toVkDescriptorType(const BindingType iType) -> VkDescriptorType {
 			return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 		case BindingType::CombinedImageSampler:
 		case BindingType::CombinedImageSamplerCube:
+		case BindingType::CombinedImageSamplerInteger:
 			return VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 		case BindingType::StorageBuffer:
 			return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -109,7 +110,8 @@ void RendererDescriptors::declare(const RenderDevice& iDevice, const std::string
 							  .type = toVkDescriptorType(bd.type),
 							  .count = bd.count,
 							  .stages = toVkShaderStages(bd.stages),
-							  .cube = bd.type == BindingType::CombinedImageSamplerCube});
+							  .cube = bd.type == BindingType::CombinedImageSamplerCube,
+							  .integer = bd.type == BindingType::CombinedImageSamplerInteger});
 	}
 	auto block = mkUniq<vulkan::internal::RendererDescriptors>(iRenderer);
 	block->init(vkBindings);

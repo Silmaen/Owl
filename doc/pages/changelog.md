@@ -499,6 +499,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Identifiers drawn on several threads at once, as when assets are scanned, no longer share one random generator.
 - The watchdog of the scripts reads the cancel flag of a job only once it is fully written.
 - Outlines, highlights and the HUD elements placed over the world stand still under the temporal anti-aliasing.
+- The temporal anti-aliasing follows each moving entity by its own motion (`MotionTable`): the ground of a turning planet keeps its fine edges steady ([Renderer](renderer.md#renderer-temporal-aa)).
 - Setting a field of a `ParticleEmitter` from a script keeps its particles in flight, so smoke can follow the wind.
 - A mesh preview made after another was removed no longer lands on an existing one and shows in its picture.
 - Owl Nest: the wheel scrolls the HUD of a game played in the viewport, as in an exported game, and zooms the isometric view.

@@ -172,12 +172,16 @@ void SceneRenderer::renderImpostors() {
 			continue;
 		const auto& atlas = *impostors.atlas;
 		// The mesh renderer draws the instances of one mesh and material together.
-		for (const auto& card: impostors.cards)
+		for (const auto& card: impostors.cards) {
+			const auto handle = static_cast<entt::entity>(card.entityId);
+			if (recordsMotions())
+				recordMotion(handle, drawnWorld(Entity{handle, &m_scene})(), false);
 			rendering().getMesh().drawSubmesh(*atlas.getCardMesh(), 0, 0, card.model,
 											  {.entityId = card.entityId,
 											   .material = atlas.getMaterial().get(),
 											   .atlasTile = card.tile,
 											   .partLook = card.look});
+		}
 		++draws;
 	}
 	m_scene.m_cullingStats.impostorDraws = draws;

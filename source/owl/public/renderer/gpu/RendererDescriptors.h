@@ -30,6 +30,12 @@ enum struct BindingType : uint8_t {
 	StorageBuffer,
 	/// Array of cube image+samplers (`SamplerCube` in Slang), filled by `RenderCommand::bindTextures(..., cubes)`.
 	CombinedImageSamplerCube,
+	/**
+	 * @brief
+	 *  Array of integer image+samplers (`Sampler2D<int>` in Slang), after a `CombinedImageSampler` array: it takes the
+	 *  textures `RenderCommand::bindTextures` gives past the count of that one, each slot bound to an integer texture.
+	 */
+	CombinedImageSamplerInteger,
 };
 
 /**

@@ -17,6 +17,7 @@
 #include <cstdint>
 
 namespace owl::renderer {
+class MotionTable;
 class Renderer;
 
 /**
@@ -24,8 +25,9 @@ class Renderer;
  *  Temporal anti-aliasing of the main view: its projection is jittered by a sub-pixel offset each frame, and a resolve
  *  blends the linear scene colour with a history kept from frame to frame, reprojected by the depth. With a render
  *  scale below 1, the history at the frame size accumulates the jittered samples of the reduced layers: an upscaler.
- *  What moves with an anchor (a craft the camera follows) is found again through a second reprojection, static relative
- *  to that anchor; each pixel keeps the history closest to the colours of the frame around it.
+ *  An entity that moved (`MotionTable`) is found again through its own motion, by the entity id of the pixel. What has
+ *  none stands still in the world, or relative to an anchor (a craft the camera follows) through a second reprojection:
+ *  such a pixel keeps the history closest to the colours of the frame around it.
  */
 class OWL_API TemporalAntiAliasing final {
 public:
@@ -185,6 +187,30 @@ public:
 	 */
 	auto recordResolve(RenderGraph& ioGraph, RenderGraph::Resource iColor, RenderGraph::Resource iDepth,
 					   const View& iView) -> RenderGraph::Resource;
+
+	/**
+	 * @brief
+	 *  What finds again the entities that moved.
+	 */
+	struct Motions {
+		/// Motions of the entities of the frame, filled until the resolve runs; null without any.
+		MotionTable* table = nullptr;
+		/// Target of the 3D layers at a render scale, whose entity ids the composite drops; invalid without one.
+		RenderGraph::Resource reduced{};
+	};
+
+	/**
+	 * @brief
+	 *  Record the resolve of a frame whose moving entities are found again through their own motion.
+	 * @param[in,out] ioGraph The render graph of the frame.
+	 * @param[in] iColor The linear scene colour, jittered.
+	 * @param[in] iDepth The depth of the scene (`RenderGraph::getDepth`); the entity ids come from the same target.
+	 * @param[in] iView The view of the frame.
+	 * @param[in] iMotions The motions, read when the graph runs.
+	 * @return The resolved colour, at the frame size.
+	 */
+	auto recordResolve(RenderGraph& ioGraph, RenderGraph::Resource iColor, RenderGraph::Resource iDepth,
+					   const View& iView, const Motions& iMotions) -> RenderGraph::Resource;
 
 	/**
 	 * @brief
