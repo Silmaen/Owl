@@ -493,6 +493,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Closing a WebSocket transport while it still connects ends the connection instead of waiting for ever.
+- Identifiers drawn on several threads at once, as when assets are scanned, no longer share one random generator.
+- The watchdog of the scripts reads the cancel flag of a job only once it is fully written.
 - A mesh preview made after another was removed no longer lands on an existing one and shows in its picture.
 - Owl Nest: the wheel scrolls the HUD of a game played in the viewport, as in an exported game, and zooms the isometric view.
 - Lua `entity.get_field` / `set_field` read and write the fields held in double precision (`Spin` `angle` and `period`, `Planet` `radius`) without rounding them to a `float`, and give nil for the `Spin` of an entity without one ([Scripting](scripting.md)).

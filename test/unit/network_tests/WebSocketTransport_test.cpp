@@ -129,6 +129,21 @@ TEST(WebSocketTransport, FullServerClosesTheExtraPeer) {
 	EXPECT_EQ(server->getPeers().size(), 1u);
 }
 
+// The end asked before the connection is made must not be lost: the transport would wait for its reader for ever.
+TEST(WebSocketTransport, CloseWhileConnecting) {
+	auto server = makeWebSocket();
+	if (!server)
+		GTEST_SKIP() << "WebSocket server not built in";
+	ASSERT_TRUE(server->listen(0, 64));
+	for (int attempt = 0; attempt < 20; ++attempt) {
+		const auto client = makeWebSocket();
+		ASSERT_TRUE(client->connect("127.0.0.1", server->getPort()));
+		client->close();
+		EXPECT_FALSE(client->isOpen());
+		EXPECT_TRUE(client->getPeers().empty());
+	}
+}
+
 #ifdef OWL_PLATFORM_WEB
 TEST(WebSocketTransport, PageCannotListen) {
 	auto transport = Transport::create(Transport::Type::WebSocket);

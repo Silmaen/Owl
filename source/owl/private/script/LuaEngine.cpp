@@ -1056,7 +1056,8 @@ auto LuaEngine::protectedCall(const int iHandler, const int iArgCount, const std
 	slot.budgetMs.store(mp_quota->timeBudgetMs, std::memory_order_relaxed);
 	slot.running.store(nullptr, std::memory_order_relaxed);
 	slot.state.store(mp_state, std::memory_order_relaxed);
-	slot.cancelFlag.store(mp_quota->cancelFlag, std::memory_order_relaxed);
+	// Released: the watchdog reads the flag behind the pointer, made by this thread.
+	slot.cancelFlag.store(mp_quota->cancelFlag, std::memory_order_release);
 	slot.sequence.store(slot.sequence.load(std::memory_order_relaxed) + 1, std::memory_order_release);
 	const bool outerEnforced = mp_quota->enforced;
 	mp_quota->enforced = true;

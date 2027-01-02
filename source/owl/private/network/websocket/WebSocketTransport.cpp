@@ -112,6 +112,10 @@ struct WebSocketTransport::Link {
 	std::thread reader;
 	// Client side: whether the reader returned, so that the main thread joins it at once.
 	std::atomic<bool> readerDone{false};
+	// Client side: whether the client connected; until then only its reader touches it. Guarded by the mutex.
+	bool connected = false;
+	// Client side: whether the end was asked, maybe before the connection. Guarded by the mutex.
+	bool closing = false;
 	// Bytes sent.
 	uint64_t bytesSent = 0;
 	// Bytes received.
@@ -122,7 +126,7 @@ struct WebSocketTransport::Link {
 		const std::scoped_lock<std::mutex> lock{mutex};
 		if (server != nullptr)
 			return server->send(iFrame.data(), iFrame.size());
-		if (client != nullptr && client->is_open())
+		if (connected && client->is_open())
 			return client->send(iFrame.data(), iFrame.size());
 		return false;
 	}
@@ -130,10 +134,22 @@ struct WebSocketTransport::Link {
 	// Closes the connection; its reader then reports the end.
 	void close() {
 		const std::scoped_lock<std::mutex> lock{mutex};
+		closing = true;
 		if (server != nullptr)
 			server->close();
-		if (client != nullptr)
+		if (connected)
 			client->close();
+	}
+
+	// Connects the client; false when it failed.
+	auto open() -> bool {
+		const bool success = static_cast<bool>(client->connect());
+		const std::scoped_lock<std::mutex> lock{mutex};
+		connected = success;
+		// An end asked while connecting found no socket to close.
+		if (connected && closing)
+			client->close();
+		return success;
 	}
 };
 
@@ -146,6 +162,8 @@ struct WebSocketTransport::Listener {
 	uint32_t maxPeers = 0;
 	// Peers connected now.
 	std::atomic<uint32_t> peers{0};
+	// Set before the connections are closed: a peer tracked later closes itself.
+	std::atomic<bool> stopping{false};
 };
 
 namespace {
@@ -199,6 +217,8 @@ auto WebSocketTransport::listen([[maybe_unused]] const uint16_t iPort, [[maybe_u
 								   link->server = &ioSocket;
 								   const auto peer = track(link);
 								   push(connectedEvent(peer));
+								   if (raw->stopping)
+									   ioSocket.close();
 								   readFrames(*this, peer, ioSocket);
 								   {
 									   const std::scoped_lock<std::mutex> lock{link->mutex};
@@ -259,7 +279,7 @@ auto WebSocketTransport::connect(const std::string& iHost, const uint16_t iPort)
 	m_clients.push_back(link);
 	auto* raw = link.get();
 	link->reader = std::thread([this, raw, peer] -> void {
-		if (!raw->client->connect()) {
+		if (!raw->open()) {
 			drop(peer, DisconnectReason::Refused);
 		} else {
 			push(connectedEvent(peer));
@@ -290,6 +310,10 @@ void WebSocketTransport::disconnect(const PeerId iPeer) {
 }
 
 void WebSocketTransport::close() {
+#ifndef OWL_PLATFORM_WEB
+	if (m_listener != nullptr)
+		m_listener->stopping = true;
+#endif
 	std::vector<shared<Link>> links;
 	{
 		const std::scoped_lock<std::mutex> lock{m_mutex};

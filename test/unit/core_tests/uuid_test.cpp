@@ -10,8 +10,13 @@
 
 #include <core/UUID.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <thread>
+#include <unordered_set>
+#include <vector>
 
 using namespace owl::core;
 
@@ -25,4 +30,20 @@ TEST(UUID, uint64_test) {
 	const UUID uuid(id);
 	EXPECT_EQ(id, static_cast<uint64_t>(uuid));
 	EXPECT_EQ(std::hash<UUID>{}(uuid), std::hash<uint64_t>{}(id));
+}
+
+// Each thread draws from its own engine: no identifier is shared, whatever the threads.
+TEST(UUID, uniqueAcrossThreads) {
+	constexpr size_t perThread = 1000;
+	std::array<std::vector<uint64_t>, 4> drawn;
+	{
+		std::vector<std::jthread> threads;
+		for (auto& ids: drawn)
+			threads.emplace_back([&ids]() -> void {
+				for (size_t index = 0; index < perThread; ++index) ids.push_back(static_cast<uint64_t>(UUID{}));
+			});
+	}
+	std::unordered_set<uint64_t> unique;
+	for (const auto& ids: drawn) unique.insert(ids.begin(), ids.end());
+	EXPECT_EQ(unique.size(), drawn.size() * perThread);
 }
