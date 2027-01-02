@@ -3522,11 +3522,11 @@
       "items": 500,
       "batch": 1,
       "samples": 15,
-      "median_ns": 13427119.0,
-      "p25_ns": 13320817.5,
-      "p75_ns": 13577735.0,
-      "min_ns": 12438699.0,
-      "max_ns": 13773680.0
+      "median_ns": 9305473.0,
+      "p25_ns": 9187752.0,
+      "p75_ns": 9343118.0,
+      "min_ns": 8434180.0,
+      "max_ns": 9550692.0
     },
     {
       "name": "assembly/exposure/500_parts_kept",
@@ -3615,6 +3615,28 @@
       "p75_ns": 467280.6,
       "min_ns": 456130.5,
       "max_ns": 481317.6
+    },
+    {
+      "name": "culling/motion_table/still/10000",
+      "items": 10000,
+      "batch": 48,
+      "samples": 15,
+      "median_ns": 245689.0,
+      "p25_ns": 245666.5,
+      "p75_ns": 245707.9,
+      "min_ns": 245600.3,
+      "max_ns": 246610.1
+    },
+    {
+      "name": "culling/motion_table/moving/10000",
+      "items": 10000,
+      "batch": 14,
+      "samples": 15,
+      "median_ns": 815343.1,
+      "p25_ns": 814415.2,
+      "p75_ns": 815941.8,
+      "min_ns": 813497.3,
+      "max_ns": 819618.5
     }
   ],
   "metrics": [
