@@ -705,6 +705,13 @@ struct OWL_API PlanetSettings {
 	 *  the sky, so crossing `atmosphereHeight` does not change the look.
 	 */
 	bool atmosphereContinuous = false;
+	/**
+	 * @brief
+	 *  With `atmosphereContinuous`, the meshes get the same air as the ground at their place: the objects standing on
+	 *  the planet, its surface objects and the debris fade into its haze. Among several such planets, the one whose air
+	 *  the eye is in, or nearest to, veils the meshes of a view.
+	 */
+	bool atmosphereVeilObjects = false;
 	/// Altitude, in metres above the sea surface, where the sky of the `Environment` (the stars) starts to show.
 	float skyFadeStart = 0.f;
 	/// Altitude where the sky is whole; 0 keeps the sky as authored at every altitude.
@@ -913,6 +920,25 @@ constexpr uint32_t g_planetLiquidTexels = 7;
 constexpr uint32_t g_planetLiquidTableWidth = 2 + g_planetLiquidTexels * static_cast<uint32_t>(g_planetMaxLiquids);
 /// Texels of the layer table the terrain shader reads: those of `buildPlanetLayerTable`, the surface texels, the liquids.
 constexpr uint32_t g_planetLayerTableWidth = g_planetLiquidTableStart + g_planetLiquidTableWidth;
+
+/**
+ * @brief
+ *  The air of a planet in metres, as the shaders integrate it along a view ray.
+ */
+struct OWL_API PlanetAir {
+	/// Radius of the sea surface and of the atmosphere shell, scale heights of the Rayleigh and of the Mie density.
+	math::vec4 shape{1.f, 1.f, 1.f, 1.f};
+	/// Scattering coefficients per metre at the sea surface: Rayleigh per channel, Mie.
+	math::vec4 scattering{0.f, 0.f, 0.f, 0.f};
+};
+
+/**
+ * @brief
+ *  The air of the atmosphere of a planet.
+ * @param[in] iSettings The planet settings, clamped.
+ * @return The air.
+ */
+[[nodiscard]] OWL_API auto getPlanetAir(const PlanetSettings& iSettings) -> PlanetAir;
 
 /**
  * @brief

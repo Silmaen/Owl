@@ -57,7 +57,7 @@ YAML key `Planet`. The centre of the planet is the world position of the entity:
 | Colours    | `lowColor`, `highColor`, `peakColor` (sRGB), blended along the height above the sea                                                                                                                                                                                                                         |
 | Liquids    | `liquids` (the profiles), `seaLiquid` (the one of the sea), `ocean`, `waves`, `waveHeight`, `waveLength`, `foamDepth` (metres), `seabed`, `sea`; see [Liquids](#planets-liquids)                                                                                                                             |
 | Layers     | `layered` and the terrain layers below                                                                                                                                                                                                                                                                      |
-| Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `atmosphereContinuous`, `nightLights` (image) and `nightIntensity` (nits), `overlay`, `overlayBlend`, `overlayOpacity`, `overlayEmission` ([Overlay](#planets-overlay)) |
+| Atmosphere | `atmosphere`, `atmosphereHeight` in metres, `rayleighDepth` (per channel), `mieDepth`, `scatteringIntensity`, `skyFadeStart` / `skyFadeEnd` (altitudes in metres, the sky of the `Environment` fades in between them), `aerialDistance` in metres, 0 off, `atmosphereContinuous`, `atmosphereVeilObjects`, `nightLights` (image) and `nightIntensity` (nits), `overlay`, `overlayBlend`, `overlayOpacity`, `overlayEmission` ([Overlay](#planets-overlay)) |
 | Objects    | `scatter`, the rules of the surface objects below                                                                                                                                                                                                                                                           |
 | Far view   | `scaledSpaceDistance` in metres, 0 never                                                                                                                                                                                                                                                                    |
 | Collision  | `collision` (on by default), `collisionPatchSize` in metres (32), `collisionPatchResolution` (quads per patch side, 16)                                                                                                                                                                                     |
@@ -329,8 +329,16 @@ scattered light; the shell then draws only the rays that miss the sea sphere and
 tests the depth of the point where its ray leaves the shell, so ground that rises above the sea sphere, a volcano out of
 the air, hides it and keeps the air its own block drew, with no bright band across the slope. Crossing
 `atmosphereHeight` keeps the look, and the far mountains seen from the ground get their aerial perspective. It replaces
-`aerialDistance` and gives the sea its sky colour from the same air. The meshes (a craft, the surface objects) are not
-veiled.
+`aerialDistance` and gives the sea its sky colour from the same air.
+
+With `atmosphereVeilObjects` on too (off by default), the meshes standing in that air or seen through it get it as the
+ground does: each shaded pixel integrates the same scattering along its view ray, so a building and the ground at its
+foot fade alike, whatever the size of the mesh. It covers what the mesh layers draw, opaque and blended: crafts and
+merged assemblies, their impostor cards, the surface objects and the debris, in the game, the editor and the render
+targets. The particles, the voxel worlds and the reflection probes are not veiled, nor are the meshes of a Web export,
+where the ground has no such air. One planet veils the meshes of a view: the one whose atmosphere the camera is the
+deepest in, or else the nearest to; a planet drawn in scaled space veils none. A mesh close to the camera takes fewer
+samples (two at least) than the ground, since the density hardly varies over a short ray.
 
 An `Environment` above such a planet can draw its image filtered (`filterSky`) and a sun disc and stars at the
 resolution of the screen (`sunDisc`, `stars`, [Environment](scene.md#environment-component)), the disc toward the sun of

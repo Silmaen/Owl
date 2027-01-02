@@ -1,14 +1,18 @@
 # The far orbit, one landing for every edit of Cinder made in flight: L flies the ship down to the landing site while
-# the options of the planet are changed through the editor command, then undone: the atmosphere seen from both sides,
-# the eclipses, the geomorphing and the aerial distance, the night lights, the seabed, the only sun, the scatter
-# density, the impostors of its rocks (cards past 400 m, then past 100 m) and the ground cover past them, the ground layers (colour, normal map and
-# roughness of a layer, then the whole list replaced), the waves and the star field of the Environment. The probes then land as they do without the edits.
+# the options of the planet are changed through the editor command, then undone: the atmosphere seen from both sides
+# and its air over the rocks, the eclipses, the geomorphing and the aerial distance, the night lights, the seabed, the
+# only sun, the scatter density, the impostors of its rocks (cards past 400 m, then past 100 m) and the ground cover
+# past them, the ground layers (colour, normal map and roughness of a layer, then the whole list replaced), the waves
+# and the star field of the Environment. The probes then land as they do without the edits.
 scene: ../../../engine_demo/scenes/far_orbit.owl
 steps:
   - frames: 40
   - input: {key: L, frames: 1}
   - frames: 200
   - {command: component.set, args: {entity: Cinder, component: Planet, values: {atmosphereContinuous: false}}}
+  - frames: 10
+  - undo: 1
+  - {command: component.set, args: {entity: Cinder, component: Planet, values: {atmosphereVeilObjects: false}}}
   - frames: 10
   - undo: 1
   - {command: component.set, args: {entity: Cinder, component: Planet, values: {eclipses: false}}}

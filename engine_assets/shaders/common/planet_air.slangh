@@ -1,0 +1,83 @@
+// The air of a planet along a view ray: single scattering of its sun (Rayleigh and Mie, as planet_atmosphere.slang) and
+// transmittance, shared by the ground (planet_effects.slangh) and by the meshes standing on it (mesh_surface.slangh), so
+// that a mesh takes the veil of the ground at its foot. Everything is in metres, relative to the eye:
+//   shape: radius of the sea surface, of the shell, Rayleigh and Mie scale heights.
+//   beta: Rayleigh scattering per metre at the sea surface per channel, w the Mie one.
+
+// Samples of the ground along the view ray, and of both toward the sun.
+static const int PLANET_AIR_SAMPLES = 8;
+static const int PLANET_AIR_LIGHT_SAMPLES = 4;
+
+// Distances along a ray from the eye (the origin) to a sphere around a centre; x > y when there is no hit.
+float2 planetSphereHits(float3 direction, float3 centre, float radius) {
+	float b = -dot(centre, direction);
+	float c = dot(centre, centre) - radius * radius;
+	float discriminant = b * b - c;
+	if (discriminant < 0.0f)
+		return float2(1.0f, -1.0f);
+	float root = sqrt(discriminant);
+	return float2(-b - root, -b + root);
+}
+
+// Optical depths (Rayleigh, Mie) from a point toward the sun to the edge of the shell, in metres; -1 in the shadow of
+// the planet.
+float2 planetSunDepths(float3 at, float3 centre, float4 shape, float3 toSun) {
+	float3 offset = at - centre;
+	float b = dot(offset, toSun);
+	float seaC = dot(offset, offset) - shape.x * shape.x;
+	if (b < 0.0f && b * b - seaC > 0.0f)
+		return float2(-1.0f, -1.0f);
+	float shellC = dot(offset, offset) - shape.y * shape.y;
+	float reach = max(-b + sqrt(max(b * b - shellC, 0.0f)), 0.0f);
+	float stride = reach / float(PLANET_AIR_LIGHT_SAMPLES);
+	float2 depths = float2(0.0f, 0.0f);
+	for (int i = 0; i < PLANET_AIR_LIGHT_SAMPLES; ++i) {
+		float height = max(length(offset + toSun * (stride * (float(i) + 0.5f))) - shape.x, 0.0f);
+		depths += float2(exp(-height / shape.z), exp(-height / shape.w)) * stride;
+	}
+	return depths;
+}
+
+// The air from the eye to `target`, clipped to the shell, the eye inside or outside it, in `samples` steps: the share of
+// the light of the target that comes through and the light of the sun (`sunlight`, pre-exposed) the air adds. False when
+// the ray meets no air.
+bool planetAirAlongView(float3 target, float3 centre, float4 shape, float4 beta, float3 sunDirection, float3 sunlight,
+						int samples, out float3 transmittance, out float3 scattered) {
+	transmittance = float3(1.0f, 1.0f, 1.0f);
+	scattered = float3(0.0f, 0.0f, 0.0f);
+	float reach = length(target);
+	if (reach <= 0.0f)
+		return false;
+	float3 direction = target / reach;
+	float2 shell = planetSphereHits(direction, centre, shape.y);
+	float start = max(shell.x, 0.0f);
+	float end = min(shell.y, reach);
+	if (shell.x > shell.y || end <= start)
+		return false;
+	float3 toSun = normalize(sunDirection);
+	float stride = (end - start) / float(samples);
+	float2 viewDepths = float2(0.0f, 0.0f);
+	float3 sumR = float3(0.0f, 0.0f, 0.0f);
+	float3 sumM = float3(0.0f, 0.0f, 0.0f);
+	for (int i = 0; i < samples; ++i) {
+		float3 at = direction * (start + stride * (float(i) + 0.5f));
+		float height = max(length(at - centre) - shape.x, 0.0f);
+		float2 densities = float2(exp(-height / shape.z), exp(-height / shape.w)) * stride;
+		viewDepths += densities;
+		float2 light = planetSunDepths(at, centre, shape, toSun);
+		if (light.x < 0.0f)
+			continue;
+		float3 attenuation = exp(-(beta.xyz * (viewDepths.x + light.x) + beta.w * 1.1f * (viewDepths.y + light.y)));
+		sumR += attenuation * densities.x;
+		sumM += attenuation * densities.y;
+	}
+	float mu = dot(direction, toSun);
+	float phaseR = 3.0f / (16.0f * 3.14159265f) * (1.0f + mu * mu);
+	const float g = 0.76f;
+	float g2 = g * g;
+	float phaseM = 3.0f / (8.0f * 3.14159265f) * ((1.0f - g2) * (1.0f + mu * mu)) /
+				   ((2.0f + g2) * pow(max(1.0f + g2 - 2.0f * g * mu, 1e-4f), 1.5f));
+	transmittance = exp(-(beta.xyz * viewDepths.x + beta.w * 1.1f * viewDepths.y));
+	scattered = sunlight * (sumR * beta.xyz * phaseR + sumM * beta.w * phaseM);
+	return true;
+}

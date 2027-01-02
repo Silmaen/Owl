@@ -5,9 +5,11 @@
 // and `evaluateVertexOffset` (the world position offset of a vertex). Here they read the parameters of the material;
 // a material graph replaces the block with the functions it compiles to. A block defining `OWL_MATERIAL_VERTEX_MORPH`
 // also gives `evaluateVertexMorph`, called by mesh3d on the normal and uv of a vertex (the planet chunks); one defining
-// `OWL_MATERIAL_INSTANCE_VERTEX` gives `evaluateInstanceVertex`, called by mesh3d on the vertices of an instanced draw.
+// `OWL_MATERIAL_INSTANCE_VERTEX` gives `evaluateInstanceVertex`, called by mesh3d on the vertices of an instanced draw;
+// one defining `OWL_MATERIAL_OWN_AIR` draws the air before its surface itself (the ground of a planet).
 
 #include "pbr.slangh"
+#include "planet_air.slangh"
 
 struct FragmentInput {
 	[[vk::location(0)]] float3 normal : NORMAL;
@@ -151,6 +153,30 @@ void applyPartLook(uint look, inout MaterialSurface m, inout float3 albedo) {
 	m.emissive += hue * (PART_GLOW * glow * glow);
 }
 
+#ifndef OWL_MATERIAL_OWN_AIR
+// A shaded colour behind the air of the planet of the pass (`AirVeil`), the same as its ground takes there. A short ray
+// takes fewer samples than the ground: the density hardly varies along a part of the Mie scale height.
+float3 veilSurface(float3 color, float3 position) {
+	float4 centre = gLighting.air.centre;
+	float reach = length(position);
+	if (centre.w <= 0.0f || gScene.ids.y == 0 || reach <= 0.0f)
+		return color;
+	float4 shape = gLighting.air.shape;
+	float2 shell = planetSphereHits(position / reach, centre.xyz, shape.y);
+	// The shell drawn after the meshes covers those behind it.
+	if (centre.w > 1.5f && shell.y < reach)
+		return color;
+	float air = min(shell.y, reach) - max(shell.x, 0.0f);
+	int samples = clamp(int(ceil(4.0f * air / shape.w)), 2, PLANET_AIR_SAMPLES);
+	float3 transmittance;
+	float3 scattered;
+	if (!planetAirAlongView(position, centre.xyz, shape, gLighting.air.scattering, gLighting.air.toSun.xyz,
+							gLighting.air.sunlight.rgb, samples, transmittance, scattered))
+		return color;
+	return color * transmittance + scattered;
+}
+#endif
+
 FragmentOutput shadeMeshSurface(FragmentInput input, bool frontFace, float4 pixel) {
 	// An opaque surface casts its shadow without evaluating its material, whose samples cannot be skipped later.
 	if (gScene.ids.z != 0 && gMaterial.model.y == 0)
@@ -201,7 +227,11 @@ FragmentOutput shadeMeshSurface(FragmentInput input, bool frontFace, float4 pixe
 	s.sheenColor = m.sheenColor;
 	s.sheenRoughness = clamp(m.sheenRoughness, MIN_ROUGHNESS, 1.0f);
 	s.anisotropy = clamp(m.anisotropy, -1.0f, 1.0f);
-	output.color = float4(shadeSurface(s), base.a);
+	float3 color = shadeSurface(s);
+#ifndef OWL_MATERIAL_OWN_AIR
+	color = veilSurface(color, input.position);
+#endif
+	output.color = float4(color, base.a);
 	output.entityID = input.entityId;
 	return output;
 }

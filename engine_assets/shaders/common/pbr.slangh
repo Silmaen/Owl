@@ -71,6 +71,15 @@ struct ReflectionProbe {
 
 static const int MAX_REFLECTION_PROBES = 16;
 
+// The air of a planet over the meshes of the pass (planet_air.slangh), in metres.
+struct AirVeil {
+	float4 centre;    // xyz: planet centre from the eye; w: 0 no veil, 1 a veil, 2 one whose shell is drawn later.
+	float4 shape;     // radius of the sea surface, of the shell, Rayleigh and Mie scale heights.
+	float4 scattering;// Rayleigh scattering per metre at the sea surface per channel, w: the Mie one.
+	float4 toSun;     // xyz: unit direction toward the sun of the planet.
+	float4 sunlight;  // rgb: pre-exposed sunlight the air scatters.
+};
+
 struct Lighting {
 	int4 counts;          // x: light count (0: the sun of the layer), y: shadow cascades, z: index of the shadowed light, w: reflection probes.
 	float4 splitDepths;   // view depth where each cascade ends.
@@ -83,6 +92,7 @@ struct Lighting {
 	float4 skySun;        // xyz: direction towards the sun, w: angular radius of the sun and moon discs (0 none).
 	float4 skyBodies;     // pre-exposed radiance: x sun disc, y moon disc, z brightest stars; w flags: 1 filtered sky image, 2 bodies in every direction.
 	float4 cascadeDepths; // depth each cascade's light camera covers, in world units.
+	AirVeil air;
 	ReflectionProbe probes[MAX_REFLECTION_PROBES];
 	LocalShadow localShadows[MAX_LOCAL_SHADOWS];
 };

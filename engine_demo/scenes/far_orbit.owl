@@ -814,6 +814,7 @@ Entities:
       scatteringIntensity: 3
       aerialDistance: 25000
       atmosphereContinuous: true
+      atmosphereVeilObjects: true
       nightLights: gid:bcf2f52f576ddb5a:textures/fire/embers.png
       nightIntensity: 400
       scatter:

@@ -89,7 +89,8 @@ constexpr std::array g_refinedScenes{
 		std::string_view{"planet_liquids"},      std::string_view{"planet_liquid_matters"},
 		std::string_view{"planet_underwater"},   std::string_view{"planet_biomes"},
 		std::string_view{"planet_liquid_scene"}, std::string_view{"planet_scatter_impostors"},
-		std::string_view{"planet_open_sea"},     std::string_view{"planet_scatter_cover"}};
+		std::string_view{"planet_open_sea"},     std::string_view{"planet_scatter_cover"},
+		std::string_view{"planet_veil"}};
 
 auto getWarmupFrames(const std::string_view iScene) -> uint32_t {
 	if (std::ranges::contains(g_slowScenes, iScene))
@@ -811,13 +812,14 @@ INSTANTIATE_TEST_SUITE_P(
 // the layers and the sea of the ground view against the sun, each with its own roughness; the rock and the grass of the
 // layered view relieved by a normal map in a low sun; the orbit view under a filtered Environment image with a sun
 // disc and stars drawn at the resolution of the screen; the ground seen through a continuous atmosphere from just below
-// the top of the shell; the sea of the ground view with waves and foamy shores, a lava river glowing across the land;
-// the same ground under the sea of a seabed, the floor in relief fading into the fog of the water, the surface above;
-// the open sea over a seabed around an islet, its deep chunks drawn as patches beside those of the shore; a small body
-// of three joined spheres with airless ground layers; volumetric clouds over a hill that hides those behind it; two
-// planets in scaled space each lit from where a white star stands for it, a red star above adding its light to the
-// air; a planet seen from orbit with an image laid over its ground (an overlay); a ringed planet whose ring shadows its
-// ground and lies in its shadow.
+// the top of the shell; grey blocks, a long wall, a translucent cube and scattered cubes up to 10 km away on a grey
+// ground, fading into the air of the planet as the ground at their foot; the sea of the ground view with waves and
+// foamy shores, a lava river glowing across the land; the same ground under the sea of a seabed, the floor in relief
+// fading into the fog of the water, the surface above; the open sea over a seabed around an islet, its deep chunks
+// drawn as patches beside those of the shore; a small body of three joined spheres with airless ground layers;
+// volumetric clouds over a hill that hides those behind it; two planets in scaled space each lit from where a white
+// star stands for it, a red star above adding its light to the air; a planet seen from orbit with an image laid over
+// its ground (an overlay); a ringed planet whose ring shadows its ground and lies in its shadow.
 INSTANTIATE_TEST_SUITE_P(
 		Planets, RenderImage,
 		testing::Values(RenderCase{"planet_orbit", "vulkan"}, RenderCase{"planet_orbit", "opengl"},
@@ -850,7 +852,8 @@ INSTANTIATE_TEST_SUITE_P(
 						RenderCase{"planet_freeshape", "opengl"}, RenderCase{"planet_stars", "vulkan"},
 						RenderCase{"planet_stars", "opengl"}, RenderCase{"planet_open_sea", "vulkan"},
 						RenderCase{"planet_open_sea", "opengl"}, RenderCase{"planet_scatter_cover", "vulkan"},
-						RenderCase{"planet_scatter_cover", "opengl"}),
+						RenderCase{"planet_scatter_cover", "opengl"}, RenderCase{"planet_veil", "vulkan"},
+						RenderCase{"planet_veil", "opengl"}),
 		[](const testing::TestParamInfo<RenderCase>& iInfo) -> std::string {
 			return iInfo.param.scene + "_" + iInfo.param.backend;
 		});

@@ -1834,20 +1834,30 @@ auto buildPlanetLayerRules(const PlanetSettings& iSettings, const uint64_t iSeed
 	return table;
 }
 
+auto getPlanetAir(const PlanetSettings& iSettings) -> PlanetAir {
+	const auto height = static_cast<double>(std::max(iSettings.atmosphereHeight, 1e-3f));
+	const double rayleighHeight = height * g_planetRayleighScale;
+	const double mieHeight = height * g_planetMieScale;
+	const auto perMetre = [](const float iDepth, const double iHeight) -> float {
+		return static_cast<float>(static_cast<double>(iDepth) / iHeight);
+	};
+	return {.shape = {static_cast<float>(iSettings.radius), static_cast<float>(iSettings.radius + height),
+					  static_cast<float>(rayleighHeight), static_cast<float>(mieHeight)},
+			.scattering = {perMetre(iSettings.rayleighDepth.x(), rayleighHeight),
+						   perMetre(iSettings.rayleighDepth.y(), rayleighHeight),
+						   perMetre(iSettings.rayleighDepth.z(), rayleighHeight),
+						   perMetre(iSettings.mieDepth, mieHeight)}};
+}
+
 auto buildPlanetSurfaceTable(const PlanetSettings& iSettings) -> std::array<float, 20> {
 	const auto settings = iSettings.clamped();
 	std::array<float, 20> table{};
 	table[4] = settings.getSeaLiquid().roughness;
-	const auto height = static_cast<double>(std::max(settings.atmosphereHeight, 1e-3f));
-	const double rayleighHeight = height * g_planetRayleighScale;
-	const double mieHeight = height * g_planetMieScale;
-	table[12] = static_cast<float>(settings.radius);
-	table[13] = static_cast<float>(settings.radius + height);
-	table[14] = static_cast<float>(rayleighHeight);
-	table[15] = static_cast<float>(mieHeight);
-	for (size_t channel = 0; channel < 3; ++channel)
-		table[16 + channel] = static_cast<float>(static_cast<double>(settings.rayleighDepth[channel]) / rayleighHeight);
-	table[19] = static_cast<float>(static_cast<double>(settings.mieDepth) / mieHeight);
+	const auto air = getPlanetAir(settings);
+	for (size_t index = 0; index < 4; ++index) {
+		table[12 + index] = air.shape[index];
+		table[16 + index] = air.scattering[index];
+	}
 	return table;
 }
 

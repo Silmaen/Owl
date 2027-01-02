@@ -262,6 +262,12 @@ TEST(PlanetLayers, TheSurfaceTableHoldsTheAtmosphereInMetres) {
 	EXPECT_FLOAT_EQ(table[15], 60.f);
 	EXPECT_FLOAT_EQ(table[16], settings.rayleighDepth.x() / 400.f);
 	EXPECT_FLOAT_EQ(table[19], 0.03f / 60.f);
+	// The meshes get the same air.
+	const auto air = getPlanetAir(settings);
+	for (size_t index = 0; index < 4; ++index) {
+		EXPECT_FLOAT_EQ(air.shape[index], table[12 + index]);
+		EXPECT_FLOAT_EQ(air.scattering[index], table[16 + index]);
+	}
 }
 
 TEST(PlanetLayers, TheAtlasHasARowOfCellsPerTwoLayers) {

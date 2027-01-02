@@ -257,6 +257,26 @@ struct ReflectionProbeData {
 
 /**
  * @brief
+ *  The air of a planet laid over the meshes: each shaded point is dimmed by the transmittance of the air from the eye
+ *  to it and gets the sunlight that air scatters, as the ground of the planet does.
+ */
+struct AirVeil {
+	/// Centre of the planet from the eye, in metres along the world axes.
+	math::vec3 centre{0.f, 0.f, 0.f};
+	/// Radius of the sea surface and of the atmosphere shell, scale heights of the Rayleigh and of the Mie density.
+	math::vec4 shape{1.f, 1.f, 1.f, 1.f};
+	/// Scattering coefficients per metre at the sea surface: Rayleigh per channel, Mie.
+	math::vec4 scattering{0.f, 0.f, 0.f, 0.f};
+	/// Direction toward the sun of the planet.
+	math::vec3 toSun{0.f, 1.f, 0.f};
+	/// Illuminance of the sun times the scattering intensity of the planet, before the exposure.
+	math::vec3 sunlight{0.f, 0.f, 0.f};
+	/// Whether the shell of the planet is drawn after the meshes: it then covers those behind it itself.
+	bool shellAfter = false;
+};
+
+/**
+ * @brief
  *  Per-draw parameters of a mesh, written to the model uniform buffer next to the model matrix.
  */
 class Material;
@@ -555,6 +575,14 @@ public:
 	 * @param[in] iProbes The probes, the most important first.
 	 */
 	void setReflectionProbes(std::span<const ReflectionProbeData> iProbes);
+
+	/**
+	 * @brief
+	 *  Lay the air of a planet over the meshes drawn until the next `beginScene`, which takes it off. Does nothing in a
+	 *  shadow pass, nor on WebGPU, where the ground has no such air.
+	 * @param[in] iVeil The air, as seen from the eye of the scene.
+	 */
+	void setAirVeil(const AirVeil& iVeil);
 
 	/**
 	 * @brief

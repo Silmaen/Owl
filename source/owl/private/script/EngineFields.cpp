@@ -293,6 +293,7 @@ constexpr auto g_planetFields = std::to_array<Field<Planet>>({
 		setting<&PlanetSettings::mieDepth>("mieDepth"),
 		setting<&PlanetSettings::scatteringIntensity>("scatteringIntensity"),
 		setting<&PlanetSettings::atmosphereContinuous>("atmosphereContinuous"),
+		setting<&PlanetSettings::atmosphereVeilObjects>("atmosphereVeilObjects"),
 		setting<&PlanetSettings::skyFadeStart>("skyFadeStart"),
 		setting<&PlanetSettings::skyFadeEnd>("skyFadeEnd"),
 		setting<&PlanetSettings::aerialDistance>("aerialDistance"),

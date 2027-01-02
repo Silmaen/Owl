@@ -286,6 +286,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	planet.settings.microWavelength = 1.5f;
 	planet.settings.aerialDistance = 2500.f;
 	planet.settings.atmosphereContinuous = true;
+	planet.settings.atmosphereVeilObjects = true;
 	planet.settings.ocean = true;
 	planet.settings.liquids.front().shallowColor = {0.2f, 0.5f, 0.6f};
 	planet.settings.liquids.front().depth = 75.f;
@@ -352,6 +353,7 @@ TEST_F(PlanetTest, TheComponentRoundTripsThroughTheSceneFile) {
 	EXPECT_FLOAT_EQ(read.settings.microWavelength, 1.5f);
 	EXPECT_FLOAT_EQ(read.settings.aerialDistance, 2500.f);
 	EXPECT_TRUE(read.settings.atmosphereContinuous);
+	EXPECT_TRUE(read.settings.atmosphereVeilObjects);
 	EXPECT_TRUE(read.settings.ocean);
 	EXPECT_FLOAT_EQ(read.settings.liquids.front().depth, 75.f);
 	EXPECT_FLOAT_EQ(read.settings.liquids.front().roughness, 0.2f);

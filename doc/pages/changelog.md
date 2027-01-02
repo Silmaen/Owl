@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scripts bind a field once with `entity.bind_field`, then read and write it with `read_bound` and `write_bound` without looking its component and name up at each call ([Scripting](scripting.md)).
 - Planet surface objects are drawn as impostors past a distance of their rule (`impostorDistance`), one card each from an atlas shared by the rules of the mesh, so a far forest costs two triangles a tree ([Surface objects](planets.md#planets-scatter)).
 - The ground of a planet takes the colour and the roughness of its surface objects past their distance (`groundCover`, `groundColor`, `groundRoughness` of a scatter rule), so a forest goes on up to orbit, edited in Owl Nest ([Surface objects](planets.md#planets-scatter)).
+- The air of a planet with `atmosphereContinuous` veils the meshes as it does its ground (`atmosphereVeilObjects`, off by default), so far crafts, buildings and surface objects fade into the haze ([Atmosphere](planets.md)).
 - The impostor cards of far assemblies are instances of one quad, without a mesh rebuilt and uploaded each frame.
 - `OwlRunner --frame-bench` reports the CPU time and the draws of each render pass and the CPU time of each script callback, the twenty costliest after the totals ([Building](building.md)).
 - `physics.read_parts` and `PartState` also give the velocity at the place of the root, whose own entry is that of the centre of mass ([Assemblies](physics.md#assemblies)).

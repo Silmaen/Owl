@@ -95,6 +95,17 @@ struct ProbeUbo {
 	math::vec4 params{0.f, 0.f, 0.f, 0.f};
 };
 
+// The air of a planet over the meshes as the shaders read it (AirVeil in pbr.slangh).
+struct AirVeilUbo {
+	// xyz: centre of the planet from the eye, w: 0 no veil, 1 a veil, 2 with the shell drawn after the meshes.
+	math::vec4 centre{0.f, 0.f, 0.f, 0.f};
+	math::vec4 shape{1.f, 1.f, 1.f, 1.f};
+	math::vec4 scattering{0.f, 0.f, 0.f, 0.f};
+	math::vec4 toSun{0.f, 1.f, 0.f, 0.f};
+	// rgb: pre-exposed.
+	math::vec4 sunlight{0.f, 0.f, 0.f, 0.f};
+};
+
 static_assert(sizeof(SceneUbo) == 240, "SceneUbo must match the std140 layout of Scene3D in the renderer3D shaders.");
 
 struct LightingUbo {
@@ -115,6 +126,7 @@ struct LightingUbo {
 	math::vec4 skyBodies{0.f, 0.f, 0.f, 0.f};
 	// Depth each cascade's light camera covers, in world units.
 	math::vec4 cascadeDepths{0.f, 0.f, 0.f, 0.f};
+	AirVeilUbo air;
 	// Reflection probes, the table declared whole on every backend.
 	std::array<ProbeUbo, Renderer3D::g_maxReflectionProbes> probes{};
 	// Shadows of local lights; the OpenGL shaders declare the first entries of the table only.
@@ -123,7 +135,7 @@ struct LightingUbo {
 
 static_assert(Renderer3D::g_maxReflectionProbes == g_vulkanLocalShadowBudget.point,
 			  "Every point shadow cube slot has its reflection probe slot.");
-static_assert(sizeof(LightingUbo) == 544 + Renderer3D::g_maxReflectionProbes * 48 + g_maxLocalShadows * 96,
+static_assert(sizeof(LightingUbo) == 624 + Renderer3D::g_maxReflectionProbes * 48 + g_maxLocalShadows * 96,
 			  "LightingUbo must match the std140 layout of Lighting in the renderer3D shaders.");
 
 struct MaterialUbo {
@@ -652,6 +664,7 @@ void Renderer3D::beginScene(const Camera& iCamera) {
 				math::vec4{world.x() - origin.x(), world.y() - origin.y(), world.z() - origin.z(), world.w()};
 		data.lights[index].spotCosines.z() = data.lightShadowEntries[index];
 	}
+	data.lighting.air = {};
 	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
 	data.lightingUniformBuffer->setData(&data.lighting, sizeof(LightingUbo), 0);
 	const auto uploadCount = static_cast<uint32_t>(std::max<size_t>(lightCount, 1));
@@ -863,6 +876,23 @@ void Renderer3D::setReflectionProbes(const std::span<const ReflectionProbeData> 
 			probes.push_back(probe);
 	}
 	refreshLighting(*mp_data);
+}
+
+void Renderer3D::setAirVeil(const AirVeil& iVeil) {
+	// WebGPU draws the ground without its surface block, so without air: a veil would set the meshes apart from it.
+	if (!mp_data || mp_data->shadowPass || m_renderer.getDevice().getApi() == gpu::RenderAPI::Type::WebGpu)
+		return;
+	const float length = iVeil.toSun.norm();
+	const math::vec3 toSun = length > 0.f ? iVeil.toSun * (1.f / length) : math::vec3{0.f, 1.f, 0.f};
+	const math::vec3 sunlight = iVeil.sunlight * mp_data->exposure;
+	mp_data->lighting.air = {
+			.centre = {iVeil.centre.x(), iVeil.centre.y(), iVeil.centre.z(), iVeil.shellAfter ? 2.f : 1.f},
+			.shape = iVeil.shape,
+			.scattering = iVeil.scattering,
+			.toSun = {toSun.x(), toSun.y(), toSun.z(), 0.f},
+			.sunlight = {sunlight.x(), sunlight.y(), sunlight.z(), 0.f}};
+	const gpu::RendererDescriptors::ScopedActive scoped{m_renderer.getDevice(), blockId()};
+	mp_data->lightingUniformBuffer->setData(&mp_data->lighting, sizeof(LightingUbo), 0);
 }
 
 auto Renderer3D::getLocalShadowEntry(const uint32_t iLightIndex) -> int32_t {

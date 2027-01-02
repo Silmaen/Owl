@@ -417,6 +417,17 @@ auto toFloat(const math::vec3d& iVector) -> math::vec3 {
 	return {static_cast<float>(iVector.x()), static_cast<float>(iVector.y()), static_cast<float>(iVector.z())};
 }
 
+// The sun of a planet layer, for the planets of a scene without a directional light.
+auto getLayerSun(const renderer::RenderLayer* iLayer) -> renderer::PlanetSun {
+	renderer::PlanetSun sun;
+	if (const auto* layer = dynamic_cast<const renderer::RendererPlanetLayer*>(iLayer); layer != nullptr) {
+		const auto& config = layer->getConfig();
+		sun.toSun = config.sunDirection * -1.f;
+		sun.illuminance = math::vec3{1.f, 1.f, 1.f} * config.sunIlluminance;
+	}
+	return sun;
+}
+
 // Distance from the floating origin past which a render target draws relative to its own eye (float step: 1 mm).
 constexpr double g_farViewDistance = 1.e4;
 
@@ -1337,12 +1348,7 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 
 	if (mp_renderCamera == nullptr)
 		return;
-	renderer::PlanetSun fallback;
-	if (const auto* layer = dynamic_cast<const renderer::RendererPlanetLayer*>(mp_currentLayer); layer != nullptr) {
-		const auto& config = layer->getConfig();
-		fallback.toSun = config.sunDirection * -1.f;
-		fallback.illuminance = math::vec3{1.f, 1.f, 1.f} * config.sunIlluminance;
-	}
+	const renderer::PlanetSun fallback = getLayerSun(mp_currentLayer);
 	const math::vec4 eye4 = inverse(mp_renderCamera->getView()) * math::vec4{0.f, 0.f, 0.f, 1.f};
 	const math::vec3d eyeLocal = toDoubleVector(math::vec3{eye4.x(), eye4.y(), eye4.z()});
 	const math::vec3d eye = getViewOrigin() + eyeLocal;
@@ -1414,6 +1420,60 @@ void SceneRenderer::renderPlanets(const bool iEditorMode) {
 	}
 }
 
+void SceneRenderer::applyAirVeil(const bool iEditorMode) {
+	auto& renderer3D = rendering().get3D();
+	if (mp_renderCamera == nullptr || renderer3D.isShadowPass())
+		return;
+	const auto view = m_scene.m_registry.view<const component::Planet>();
+	if (view.empty())
+		return;
+	const math::vec3d eye = getViewOrigin() + toDoubleVector(renderer3D.getEyePosition());
+	const auto& layers = rendering().getRenderStack().getLayers();
+	entt::entity chosen = entt::null;
+	size_t chosenLayer = 0;
+	double lowest = std::numeric_limits<double>::max();
+	for (const auto [handle, planet]: view.each()) {
+		if (!planet.m_runtime.terrain || !planet.m_runtime.terrain->getSurface())
+			continue;
+		const auto& settings = planet.m_runtime.terrain->getSurface()->getSettings();
+		const Entity entity{handle, &m_scene};
+		if (!settings.atmosphereVeilObjects || !settings.atmosphereContinuous || !settings.atmosphere ||
+			settings.atmosphereHeight <= 0.f || !m_scene.isEffectivelyVisible(entity, iEditorMode))
+			continue;
+		const math::vec3d fromEye = component::getPlanetFrame(m_scene, entity).centre - eye;
+		// A body in scaled space stands elsewhere than where it is drawn, its shell too.
+		if (renderer::placePlanet(planet.settings, fromEye).scaledSpace)
+			continue;
+		const double above = fromEye.norm() - settings.radius - static_cast<double>(settings.atmosphereHeight);
+		if (above >= lowest)
+			continue;
+		const auto layer = std::ranges::find_if(layers, [this, &entity, iEditorMode](const auto& iLayer) -> bool {
+			return isPlanetOfLayer(rendering(), entity, iLayer->getName()) && !isLayerSkipped(*iLayer, iEditorMode);
+		});
+		if (layer == layers.end())
+			continue;
+		chosen = handle;
+		chosenLayer = static_cast<size_t>(std::distance(layers.begin(), layer));
+		lowest = above;
+	}
+	if (chosen == entt::null)
+		return;
+	const Entity entity{chosen, &m_scene};
+	const auto& settings = view.get<const component::Planet>(chosen).m_runtime.terrain->getSurface()->getSettings();
+	const math::vec3d centre = component::getPlanetFrame(m_scene, entity).centre;
+	const auto sun = getPlanetSuns(entity, centre, iEditorMode)[0].value_or(getLayerSun(layers[chosenLayer].get()));
+	const auto air = renderer::getPlanetAir(settings);
+	const auto current = std::ranges::find_if(
+			layers, [this](const auto& iLayer) -> bool { return iLayer.get() == mp_currentLayer; });
+	const bool shellAfter = std::distance(layers.begin(), current) < static_cast<std::ptrdiff_t>(chosenLayer);
+	renderer3D.setAirVeil({.centre = toFloat(centre - eye),
+						   .shape = air.shape,
+						   .scattering = air.scattering,
+						   .toSun = sun.toSun,
+						   .sunlight = sun.illuminance * settings.scatteringIntensity,
+						   .shellAfter = shellAfter});
+}
+
 void SceneRenderer::readWorldInputs(renderer::RenderGraph::PassBuilder& ioBuilder) const {
 	readShadowTargets(ioBuilder);
 	for (const auto& capture: m_probeCaptures) {
@@ -1475,8 +1535,10 @@ void SceneRenderer::recordEditorPasses(renderer::RenderGraph& ioGraph,
 						renderParticles(true);
 					else if (layerType == "RendererPlanet")
 						renderPlanets(true);
-					else
+					else {
+						applyAirVeil(true);
 						renderMeshes(true);
+					}
 					stackLayer->onEndFrame(rendering());
 					m_currentLayerName.clear();
 					m_currentLayerIsFirst = true;
@@ -2528,6 +2590,7 @@ void SceneRenderer::render() {
 			rendering().get2D().beginScene(*mp_renderCamera);
 			rendering().get2D().endScene();
 		}
+		applyAirVeil(editorMode);
 		renderMeshes(editorMode);
 		return;
 	}

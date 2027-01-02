@@ -495,6 +495,13 @@ private:
 	void renderPlanets(bool iEditorMode);
 	/**
 	 * @brief
+	 *  Lay the air of a planet with `atmosphereVeilObjects` over the meshes of the current layer: the planet drawn by
+	 *  the stack whose atmosphere the eye is the deepest in, or else the nearest to.
+	 * @param[in] iEditorMode True if the scene is being drawn for the editor view.
+	 */
+	void applyAirVeil(bool iEditorMode);
+	/**
+	 * @brief
 	 *  Update the terrain of every planet for the render camera (selection, background builds, uploads).
 	 *
 	 *  Called by `renderWithStack` before the first layer records a draw: the uploads would split a render pass.

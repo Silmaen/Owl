@@ -820,6 +820,10 @@ Convention:
   the shadow cascades, 20 onward the spot shadows (24 slots on OpenGL, 36 on Vulkan). Cubes (`gCubes`, binding 7 on
   Vulkan, the units after the 2D slots on OpenGL): the point shadows, then as many reflection probes
   ([Reflection probes](#renderer-probes)).
+- **Air veil** (`Renderer3D::setAirVeil`, `AirVeil`): the air of a planet over the meshes until the next `beginScene`,
+  in the lighting block. `common/mesh_surface.slangh` applies it to the shaded colour with the code of the ground
+  (`common/planet_air.slangh`), except for the ground of a planet, whose material block
+  draws its own air (`atmosphereVeilObjects`, [Planets](planets.md)).
 - **Per-draw parameters** (`renderer::MeshDrawParams`): the tint and the entity id travel in the scene UBO with the
   model matrix (`vec4 tint`, `ivec4 ids`, 192 bytes in all), so picking needs nothing in the vertices; `voxel.slang`
   shares the block and writes the id of its voxel world. The material of the draw (`MeshDrawParams::material`, null

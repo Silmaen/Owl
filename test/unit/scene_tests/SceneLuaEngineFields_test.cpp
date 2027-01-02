@@ -151,6 +151,7 @@ TEST_F(SceneLuaEngineFields, planetSizeAndColoursChangeWithoutANewHeightMap) {
 radius = entity.set_field({0}, "Planet", "radius", 2500)
 color = entity.set_field({0}, "Planet", "lowColor", {{r = 1, g = 0, b = 0, a = 1}})
 atmosphere = entity.set_field({0}, "Planet", "atmosphere", false)
+veil = entity.set_field({0}, "Planet", "atmosphereVeilObjects", true)
 read_radius = entity.get_field({0}, "Planet", "radius")
 read_red = entity.get_field({0}, "Planet", "lowColor").r
 read_graph = entity.get_field({0}, "Planet", "graph")
@@ -159,12 +160,14 @@ read_graph = entity.get_field({0}, "Planet", "graph")
 	EXPECT_TRUE(instance->getPropertyBool("radius").value_or(false));
 	EXPECT_TRUE(instance->getPropertyBool("color").value_or(false));
 	EXPECT_TRUE(instance->getPropertyBool("atmosphere").value_or(false));
+	EXPECT_TRUE(instance->getPropertyBool("veil").value_or(false));
 	EXPECT_NEAR(instance->getPropertyFloat("read_radius").value_or(0.f), 2500.f, 1e-3f);
 	EXPECT_NEAR(instance->getPropertyFloat("read_red").value_or(0.f), 1.f, 1e-6f);
 	EXPECT_EQ(instance->getPropertyString("read_graph").value_or("x"), "");
 	EXPECT_FALSE(planet.isSurfaceBuilding());
 	EXPECT_NEAR(planet.settings.radius, 2500.0, 1e-3);
 	EXPECT_FALSE(planet.settings.atmosphere);
+	EXPECT_TRUE(planet.settings.atmosphereVeilObjects);
 	const auto& after = planet.getSurface();
 	ASSERT_TRUE(after);
 	EXPECT_NEAR(after->getSettings().radius, 2500.0, 1e-3);

@@ -675,87 +675,23 @@ void planetNightLights(inout MaterialSurface ioSurface, float3 position) {
 	ioSurface.emissive += lights * (night.w * dusk);
 }
 
-static const int PLANET_AIR_SAMPLES = 8;
-static const int PLANET_AIR_LIGHT_SAMPLES = 4;
+// This block draws its own air: the mesh shader leaves it out of the veil it lays over the meshes (`veilSurface`).
+#define OWL_MATERIAL_OWN_AIR 1
 
-// Distances along a ray from the eye (the origin) to a sphere around a centre; x > y when there is no hit.
-float2 planetSphereHits(float3 direction, float3 centre, float radius) {
-	float b = -dot(centre, direction);
-	float c = dot(centre, centre) - radius * radius;
-	float discriminant = b * b - c;
-	if (discriminant < 0.0f)
-		return float2(1.0f, -1.0f);
-	float root = sqrt(discriminant);
-	return float2(-b - root, -b + root);
-}
-
-// Optical depths (Rayleigh, Mie) from a point toward the sun to the edge of the shell, in metres; -1 in the shadow of
-// the planet.
-float2 planetSunDepths(float3 at, float3 centre, float4 shape, float3 toSun) {
-	float3 offset = at - centre;
-	float b = dot(offset, toSun);
-	float seaC = dot(offset, offset) - shape.x * shape.x;
-	if (b < 0.0f && b * b - seaC > 0.0f)
-		return float2(-1.0f, -1.0f);
-	float shellC = dot(offset, offset) - shape.y * shape.y;
-	float reach = max(-b + sqrt(max(b * b - shellC, 0.0f)), 0.0f);
-	float stride = reach / float(PLANET_AIR_LIGHT_SAMPLES);
-	float2 depths = float2(0.0f, 0.0f);
-	for (int i = 0; i < PLANET_AIR_LIGHT_SAMPLES; ++i) {
-		float height = max(length(offset + toSun * (stride * (float(i) + 0.5f))) - shape.x, 0.0f);
-		depths += float2(exp(-height / shape.z), exp(-height / shape.w)) * stride;
-	}
-	return depths;
-}
-
-// A continuous atmosphere: the single scattering of the sun (Rayleigh and Mie, as planet_atmosphere.slang) and the
-// transmittance along the view ray from the eye to the point, clipped to the shell, the eye inside or outside it. The
-// lit colour is dimmed by the transmittance (the emission too), the scattered light added as emission.
+// A continuous atmosphere: the air from the eye to the point (common/planet_air.slangh, which mesh_surface.slangh
+// includes). The lit colour is dimmed by the transmittance (the emission too), the scattered light added as emission.
 void planetAtmosphereAlongView(inout MaterialSurface ioSurface, float3 position) {
 	float4 sun = gMaterial.graph[6];
 	if (sun.w >= 0.0f)
 		return;
-	float4 shape = planetTable(11);
-	float4 beta = planetTable(12);
 	float metres = gMaterial.graph[0].w;
-	float3 centre = planetCentreFromEye() * metres;
-	float3 target = position * metres;
-	float reach = length(target);
-	if (reach <= 0.0f)
+	float3 transmittance;
+	float3 scattered;
+	if (!planetAirAlongView(position * metres, planetCentreFromEye() * metres, planetTable(11), planetTable(12),
+							gMaterial.graph[7].xyz, sun.rgb, PLANET_AIR_SAMPLES, transmittance, scattered))
 		return;
-	float3 direction = target / reach;
-	float2 shell = planetSphereHits(direction, centre, shape.y);
-	float start = max(shell.x, 0.0f);
-	float end = min(shell.y, reach);
-	if (shell.x > shell.y || end <= start)
-		return;
-	float3 toSun = normalize(gMaterial.graph[7].xyz);
-	float stride = (end - start) / float(PLANET_AIR_SAMPLES);
-	float2 viewDepths = float2(0.0f, 0.0f);
-	float3 sumR = float3(0.0f, 0.0f, 0.0f);
-	float3 sumM = float3(0.0f, 0.0f, 0.0f);
-	for (int i = 0; i < PLANET_AIR_SAMPLES; ++i) {
-		float3 at = direction * (start + stride * (float(i) + 0.5f));
-		float height = max(length(at - centre) - shape.x, 0.0f);
-		float2 densities = float2(exp(-height / shape.z), exp(-height / shape.w)) * stride;
-		viewDepths += densities;
-		float2 light = planetSunDepths(at, centre, shape, toSun);
-		if (light.x < 0.0f)
-			continue;
-		float3 attenuation = exp(-(beta.xyz * (viewDepths.x + light.x) + beta.w * 1.1f * (viewDepths.y + light.y)));
-		sumR += attenuation * densities.x;
-		sumM += attenuation * densities.y;
-	}
-	float mu = dot(direction, toSun);
-	float phaseR = 3.0f / (16.0f * 3.14159265f) * (1.0f + mu * mu);
-	const float g = 0.76f;
-	float g2 = g * g;
-	float phaseM = 3.0f / (8.0f * 3.14159265f) * ((1.0f - g2) * (1.0f + mu * mu)) /
-				   ((2.0f + g2) * pow(max(1.0f + g2 - 2.0f * g * mu, 1e-4f), 1.5f));
-	float3 transmittance = exp(-(beta.xyz * viewDepths.x + beta.w * 1.1f * viewDepths.y));
 	ioSurface.base.rgb *= transmittance;
-	ioSurface.emissive = ioSurface.emissive * transmittance +
-						 sun.rgb * (sumR * beta.xyz * phaseR + sumM * beta.w * phaseM);
+	ioSurface.emissive = ioSurface.emissive * transmittance + scattered;
 }
 
 // The eye under the sea: everything fades into the fog of its liquid with the distance, lit by the sky.

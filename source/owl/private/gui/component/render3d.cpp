@@ -932,6 +932,11 @@ void renderPlanetLook(renderer::PlanetSettings& ioSettings) {
 	fieldTooltip("One atmosphere from both sides: the ground gets the light the air scatters and the light it absorbs "
 				 "along the view, from orbit as from the ground, so crossing the top of the atmosphere does not change "
 				 "the look. Replaces the aerial distance.");
+	resetCheckbox("Veil Objects", ioSettings.atmosphereVeilObjects, defaults.atmosphereVeilObjects);
+	fieldTooltip(
+			"With Continuous, the meshes (crafts, buildings, surface objects) get the same air as the ground at "
+			"their place, so the far ones fade into the haze. Where several planets have it, the one whose air the "
+			"camera is in, or nearest to, veils the meshes.");
 	resetFloat("Aerial Distance", ioSettings.aerialDistance, defaults.aerialDistance, 10.f, 0.f, 1e9f, "%.0f m");
 	fieldTooltip("Distance over which the ground fades two thirds of the way into the colour of the sky (aerial "
 				 "perspective), darker on the night side. 0 draws none.");
