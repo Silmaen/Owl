@@ -15,6 +15,7 @@
 #include "debug/Profiler.h"
 #include "scene/ComponentRegistry.h"
 #include "scene/component/UnknownComponents.h"
+#include "scene/component/componentsSerialization.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -30,15 +31,15 @@ namespace owl::scene {
 namespace {
 
 using Entities = std::span<const Entity>;
-using Descriptors = std::span<const ComponentDescriptor>;
+using Descriptors = std::span<const ComponentDescriptor* const>;
 
 // Small enough to balance the threads, large enough for the trees to grow a few times only.
 constexpr size_t g_chunkSize = 64;
 
 // Number of leading descriptors whose serialisers are the engine's: the others run on the calling thread.
 auto countPoolDescriptors(const Descriptors iAll) -> size_t {
-	const auto first = std::ranges::find_if(iAll, [](const ComponentDescriptor& iDesc) -> bool {
-		return !iDesc.builtin || iDesc.key == std::string_view{component::UnknownComponents::key()};
+	const auto first = std::ranges::find_if(iAll, [](const ComponentDescriptor* iDesc) -> bool {
+		return !iDesc->builtin || iDesc->key == std::string_view{component::UnknownComponents::key()};
 	});
 	return static_cast<size_t>(first - iAll.begin());
 }
@@ -47,12 +48,7 @@ auto serializeOnPool(const Entities iEntities, const Descriptors iDescriptors) -
 	auto out = mkUniq<core::Serializer>();
 	auto& emitter = out->getImpl()->emitter;
 	emitter << core::yaml::BeginSeq;
-	for (const auto& entity: iEntities) {
-		emitter << core::yaml::BeginMap;
-		emitter << core::yaml::Key << "Entity" << core::yaml::Value << static_cast<uint64_t>(entity.getUUID());
-		for (const auto& desc: iDescriptors) desc.serialize(entity, *out);
-		emitter << core::yaml::EndMap;
-	}
+	for (const auto& entity: iEntities) component::serializeEntity(entity, iDescriptors, *out);
 	emitter << core::yaml::EndSeq;
 	return out;
 }
@@ -63,7 +59,7 @@ auto serializeOnCaller(const Entities iEntities, const Descriptors iDescriptors,
 	for (size_t rank = 0; rank < iEntities.size(); ++rank) {
 		const auto& entity = iEntities[rank];
 		if (std::ranges::none_of(iDescriptors,
-								 [&entity](const ComponentDescriptor& iDesc) -> bool { return iDesc.has(entity); }))
+								 [&entity](const ComponentDescriptor* iDesc) -> bool { return iDesc->has(entity); }))
 			continue;
 		if (out == nullptr) {
 			out = mkUniq<core::Serializer>();
@@ -71,7 +67,7 @@ auto serializeOnCaller(const Entities iEntities, const Descriptors iDescriptors,
 		}
 		oRanks.push_back(rank);
 		out->getImpl()->emitter << core::yaml::BeginMap;
-		for (const auto& desc: iDescriptors) desc.serialize(entity, *out);
+		for (const auto* desc: iDescriptors) desc->serialize(entity, *out);
 		out->getImpl()->emitter << core::yaml::EndMap;
 	}
 	if (out != nullptr)
@@ -92,13 +88,16 @@ void EntityChunks::serialize(std::vector<Entity> iEntities, core::task::Schedule
 
 	std::erase_if(iEntities, [](const Entity& iEntity) -> bool { return !iEntity; });
 	m_chunks.clear();
+	if (iEntities.empty())
+		return;
 	m_chunks.resize((iEntities.size() + g_chunkSize - 1) / g_chunkSize);
 	const Entities entities{iEntities};
 	const auto entitiesOf = [entities](const size_t iChunk) -> Entities {
 		const size_t begin = iChunk * g_chunkSize;
 		return entities.subspan(begin, std::min(g_chunkSize, entities.size() - begin));
 	};
-	const Descriptors descriptors{ComponentRegistry::getAll()};
+	const auto components = component::getPresentComponents(*iEntities.front().getScene());
+	const Descriptors descriptors{components};
 	const size_t poolCount = countPoolDescriptors(descriptors);
 	ioScheduler.parallelFor(m_chunks.size(), 1, [&](const size_t iBegin, const size_t iEnd) -> void {
 		for (size_t index = iBegin; index < iEnd; ++index) {

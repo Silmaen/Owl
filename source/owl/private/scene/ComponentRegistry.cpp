@@ -32,6 +32,10 @@ void describeEngineComponents(std::vector<ComponentDescriptor>& oList, const std
 		if constexpr (traits.serializable) {
 			auto desc = ComponentRegistry::describe<Component>(traits.optional, traits.copiable);
 			desc.builtin = true;
+			desc.hasAny = [](const entt::registry& iRegistry) -> bool {
+				const auto* components = iRegistry.template storage<Component>();
+				return components != nullptr && !components->empty();
+			};
 			oList.push_back(std::move(desc));
 		}
 	};

@@ -13,15 +13,35 @@
 #include "core/YamlEmitter.h"
 #include "scene/ComponentRegistry.h"
 #include "scene/Entity.h"
+#include "scene/RegistryAccess.h"
+#include "scene/Scene.h"
 #include "scene/component/components.h"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace owl::scene::component {
+
+/**
+ * @brief
+ *  The registered components at least one entity of a scene has, in registry order: what a pass over many entities asks
+ *  each of them for.
+ * @param[in] iScene The scene.
+ * @return The descriptors, valid until the registry changes.
+ */
+inline auto getPresentComponents(const Scene& iScene) -> std::vector<const ComponentDescriptor*> {
+	const auto& registry = RegistryAccess::get(iScene);
+	std::vector<const ComponentDescriptor*> present;
+	for (const auto& desc: ComponentRegistry::getAll())
+		if (!desc.hasAny || desc.hasAny(registry))
+			present.push_back(&desc);
+	return present;
+}
 
 /**
  * @brief
@@ -31,6 +51,22 @@ namespace owl::scene::component {
  */
 inline void serializeComponents(const Entity& iEntity, const core::Serializer& iOut) {
 	for (const auto& desc: ComponentRegistry::getAll()) desc.serialize(iEntity, iOut);
+}
+
+/**
+ * @brief
+ *  Serialize an entity as a map: its id, then its components among some, in their order.
+ * @param[in] iEntity The Entity to serialize.
+ * @param[in] iComponents The components to ask for.
+ * @param[in] iOut The YAML context.
+ */
+inline void serializeEntity(const Entity& iEntity, const std::span<const ComponentDescriptor* const> iComponents,
+							const core::Serializer& iOut) {
+	auto& emitter = iOut.getImpl()->emitter;
+	emitter << core::yaml::BeginMap;
+	emitter << core::yaml::Key << "Entity" << core::yaml::Value << iEntity.getUUID();
+	for (const auto* desc: iComponents) desc->serialize(iEntity, iOut);
+	emitter << core::yaml::EndMap;
 }
 
 /**

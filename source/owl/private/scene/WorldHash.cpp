@@ -15,9 +15,9 @@
 #include "physics/PhysicCommand.h"
 #include "scene/Entity.h"
 #include "scene/Scene.h"
-#include "scene/SceneSerializer.h"
 #include "scene/component/ID.h"
 #include "scene/component/PhysicBody.h"
+#include "scene/component/componentsSerialization.h"
 
 #include <algorithm>
 #include <bit>
@@ -84,11 +84,12 @@ auto hashWorld(const Scene& iScene, const uint32_t iSubspace) -> uint64_t {
 	for (const auto view = iScene.view<component::ID>(); const auto handle: view)
 		entities.emplace_back(static_cast<uint64_t>(view.get<component::ID>(handle).id), handle);
 	std::ranges::sort(entities);
+	const auto components = component::getPresentComponents(iScene);
 	for (const auto& handle: entities | std::views::values) {
 		const Entity entity{handle, scene};
 		if (!all && iScene.getSubspaceOf(entity) != iSubspace)
 			continue;
-		SceneSerializer::serializeEntity(entity, state);
+		component::serializeEntity(entity, components, state);
 		if (entity.hasComponent<component::PhysicBody>()) {
 			const auto snapshot = physics::PhysicCommand::getSnapshot(entity);
 			hash.add(snapshot.linearVelocity.x());

@@ -88,6 +88,8 @@ struct OWL_API ComponentDescriptor {
 	 *  the component references no entity.
 	 */
 	std::function<void(Entity& ioEntity, const std::unordered_map<core::UUID, core::UUID>& iRemap)> remapEntityRefs;
+	/// Whether any entity of a registry has the component; set for those of the engine, the others are asked each time.
+	std::function<bool(const entt::registry& iRegistry)> hasAny;
 	/// Optional inspector body drawn by the editor for a game component; returns true when it edited something.
 	std::function<bool(Entity& ioEntity)> inspect;
 };
@@ -201,7 +203,7 @@ public:
 	/**
 	 * @brief
 	 *  Register a component from its descriptor.
-	 * @param[in] iDescriptor The descriptor (every function but `inspect` must be set).
+	 * @param[in] iDescriptor The descriptor (every function but `inspect`, `remapEntityRefs` and `hasAny` must be set).
 	 * @return False when the descriptor is incomplete or its key or name is already registered.
 	 */
 	static auto registerDescriptor(ComponentDescriptor iDescriptor) -> bool;

@@ -839,13 +839,17 @@ public:
 
 	// Static and kinematic bodies with an `anchor` ride on it: moved with its frame, the kinematic ones at its speed.
 	void followAnchors(scene::Scene& ioScene, const double iSeconds, const bool iWarped) {
-		const auto& registry = scene::RegistryAccess::get(ioScene);
+		const auto* const physicBodies =
+				std::as_const(scene::RegistryAccess::get(ioScene)).storage<scene::component::PhysicBody>();
 		const math::vec3d origin = ioScene.getWorldOrigin();
 		for (const auto& tracked: synced) {
-			const auto* physicBody = registry.try_get<scene::component::PhysicBody>(tracked.entity);
-			if (physicBody == nullptr || !tracked.space || physicBody->body.anchor == core::UUID{0} ||
+			const auto* physicBody = tracked.space && physicBodies != nullptr && physicBodies->contains(tracked.entity)
+											 ? &physicBodies->get(tracked.entity)
+											 : nullptr;
+			if (physicBody == nullptr || physicBody->body.anchor == core::UUID{0} ||
 				physicBody->body.type == scene::SceneBody::BodyType::Dynamic) {
-				anchored.erase(tracked.entity);
+				if (!anchored.empty())
+					anchored.erase(tracked.entity);
 				continue;
 			}
 			const auto& body = physicBody->body;

@@ -17,7 +17,9 @@
 #include <scene/Scene.h>
 #include <scene/SceneSerializer.h>
 #include <scene/component/components.h>
+#include <scene/component/componentsSerialization.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <tuple>
@@ -157,6 +159,22 @@ TEST_F(ComponentRegistryTest, DescriptorAddsAndRemoves) {
 	desc->remove(entity);
 	EXPECT_FALSE(desc->has(entity));
 	desc->remove(entity);
+}
+
+TEST_F(ComponentRegistryTest, APassAsksOnlyForTheEngineComponentsOfTheScene) {
+	Scene scene;
+	auto entity = scene.createEntity("e");
+	entity.addComponent<component::CircleRenderer>();
+	const auto isAsked = [&scene](const std::string& iKey) -> bool {
+		return std::ranges::contains(component::getPresentComponents(scene), iKey, &ComponentDescriptor::key);
+	};
+	EXPECT_TRUE(isAsked(component::Transform::key()));
+	EXPECT_TRUE(isAsked(component::CircleRenderer::key()));
+	EXPECT_FALSE(isAsked(component::Planet::key()));
+	// A game component may say it is there by other means than the registry.
+	EXPECT_TRUE(isAsked(Score::key()));
+	entity.removeComponent<component::CircleRenderer>();
+	EXPECT_FALSE(isAsked(component::CircleRenderer::key()));
 }
 
 TEST(ComponentRegistry, TraitsComeFromTheComponentDeclaration) {

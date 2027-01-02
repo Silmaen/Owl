@@ -703,10 +703,11 @@ void closeSceneDocument(core::YamlEmitter& ioEmitter) { ioEmitter << core::yaml:
 
 void SceneSerializer::serialize(const core::Serializer& ioOut) const {
 	openSceneDocument(*mp_scene, m_kind, ioOut);
+	const auto components = component::getPresentComponents(*mp_scene);
 	for (const auto& entity: mp_scene->getAllEntities()) {
 		if (!entity)
 			continue;
-		serializeEntity(entity, ioOut);
+		component::serializeEntity(entity, components, ioOut);
 	}
 	closeSceneDocument(ioOut.getImpl()->emitter);
 }

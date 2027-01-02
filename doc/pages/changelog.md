@@ -366,6 +366,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Saves, scene files and world hashes ask each entity only for the engine components some entity of the scene has, so a new component type no longer slows them down.
+- A physics step no longer looks for an anchor on the 2D bodies, and costs less on the others when nothing is anchored.
 - `msaaSamples` is ignored while the temporal anti-aliasing is on, so the 3D layers are not smoothed twice.
 - The snapshot of a save shares the entities of a large scene between the threads (`SaveManager`), so an autosave holds the frame for less time; the file is the same.
 - `physics.read_exposed_areas` and `AeroSurface` measure a new direction faster: each triangle is prepared once and drawn only where it shows; the areas are the same.
