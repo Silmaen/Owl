@@ -465,6 +465,35 @@ TEST(LuaBindings, entityParticles) {
 	core::Log::invalidate();
 }
 
+// A field set while the emitter runs keeps its particles, a refused value too.
+TEST(LuaBindings, entityFieldKeepsTheParticlesInFlight) {
+	core::Log::init(core::Log::Level::Off);
+	app::EngineContext context;
+	auto scn = mkShared<scene::Scene>();
+	scn->setEngineContext(&context);
+	auto smoke = scn->createEntity("Smoke");
+	smoke.addComponent<scene::component::ParticleEmitter>();
+	const std::string script = "function on_create() played = entity.particles_play(entity_id) end\n"
+							   "function on_update()\n"
+							   "  set = entity.set_field(entity_id, 'ParticleEmitter', 'velocity', {3, 0, 1})\n"
+							   "  refused = entity.set_field(entity_id, 'ParticleEmitter', 'rate', 'fast') == false\n"
+							   "end\n";
+	const std::vector<uint8_t> data(script.begin(), script.end());
+	const ScriptInstance inst;
+	inst.setScene(scn.get());
+	ASSERT_TRUE(inst.createFromBuffer(data, "particles_kept_test", static_cast<uint64_t>(smoke.getUUID())));
+	inst.onCreate();
+	const auto system = smoke.getComponent<scene::component::ParticleEmitter>().m_slot.system;
+	ASSERT_NE(system, nullptr);
+	inst.onUpdate(0.016f);
+	EXPECT_TRUE(inst.getPropertyBool("set").value_or(false));
+	EXPECT_TRUE(inst.getPropertyBool("refused").value_or(false));
+	const auto& emitter = smoke.getComponent<scene::component::ParticleEmitter>();
+	EXPECT_EQ(emitter.m_slot.system, system);
+	EXPECT_FLOAT_EQ(emitter.settings.velocity.x(), 3.f);
+	core::Log::invalidate();
+}
+
 TEST(LuaBindings, entityTintReachesAParticleEmitter) {
 	core::Log::init(core::Log::Level::Off);
 	auto scn = mkShared<scene::Scene>();

@@ -1024,6 +1024,22 @@ private:
 	 *  End the frame of the shadow counters: the main view joins the render targets drawn before it.
 	 */
 	void endShadowStatistics();
+
+	/**
+	 * @brief
+	 *  Get the camera of what is drawn or placed after the temporal resolve: the one of the frame, without its jitter.
+	 * @return The camera; only valid while a frame is recorded or drawn.
+	 */
+	[[nodiscard]] auto getSteadyCamera() const -> const renderer::Camera& {
+		return mp_unjitteredCamera != nullptr ? *mp_unjitteredCamera : *mp_renderCamera;
+	}
+
+	/**
+	 * @brief
+	 *  Get the samples the 3D layers of the frame are drawn with: one when the temporal anti-aliasing smooths them.
+	 * @return The samples per pixel.
+	 */
+	[[nodiscard]] auto getFrameSamples() const -> uint32_t;
 	/**
 	 * @brief
 	 *  Add the temporal resolve of a jittered frame, after its depth effects.

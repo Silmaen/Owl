@@ -6,7 +6,7 @@
 struct OutlineParams {
 	float4 color; // rgb colour of the line, a its opacity.
 	float4 frame; // xy: frame size in pixels, z: line width in pixels, w: opacity of the hidden edges.
-	int4 flags;   // x: 1 when texture 1 holds the scene depth.
+	int4 flags;   // x: 1 when texture 1 holds the scene depth, y: pixels it may be off the mask (a jittered frame).
 };
 
 [[vk::binding(0)]]
@@ -50,6 +50,20 @@ float maskAt(float2 pixel) {
 	return gTextures[0].SampleLevel((floor(pixel) + 0.5f) / gParams.frame.xy, 0.0f).r;
 }
 
+float sceneAt(float2 pixel) {
+	return gTextures[1].SampleLevel((floor(pixel) + 0.5f) / gParams.frame.xy, 0.0f).r;
+}
+
+// Depth of the scene at a pixel; the farthest around it when the scene depth may be off the mask.
+float coverAt(float2 pixel) {
+	float scene = sceneAt(pixel);
+	if (gParams.flags.y == 0)
+		return scene;
+	float reach = float(gParams.flags.y);
+	scene = min(scene, min(sceneAt(pixel + float2(reach, 0.0f)), sceneAt(pixel - float2(reach, 0.0f))));
+	return min(scene, min(sceneAt(pixel + float2(0.0f, reach)), sceneAt(pixel - float2(0.0f, reach))));
+}
+
 [shader("fragment")]
 FragmentOutput fragmentMain(VertexOutput input) {
 	FragmentOutput output;
@@ -77,8 +91,7 @@ FragmentOutput fragmentMain(VertexOutput input) {
 				continue;
 			float visible = 1.0f;
 			if (gParams.flags.x != 0) {
-				float scene = gTextures[1].SampleLevel((floor(neighbour) + 0.5f) / gParams.frame.xy, 0.0f).r;
-				visible = depth >= scene * 0.9995f ? 1.0f : gParams.frame.w;
+				visible = depth >= coverAt(neighbour) * 0.9995f ? 1.0f : gParams.frame.w;
 			}
 			strength = max(strength, visible);
 		}

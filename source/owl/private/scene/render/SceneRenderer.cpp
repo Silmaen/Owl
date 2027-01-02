@@ -489,6 +489,10 @@ auto SceneRenderer::usesTemporalAntiAliasing(const renderer::Camera& iCamera) co
 		   !m_drawingRenderTarget && dynamic_cast<const renderer::IsometricCamera*>(&iCamera) == nullptr;
 }
 
+auto SceneRenderer::getFrameSamples() const -> uint32_t {
+	return mp_unjitteredCamera != nullptr ? 1u : rendering().getQuality().clamped().msaaSamples;
+}
+
 auto SceneRenderer::recordTemporalResolve(renderer::RenderGraph& ioGraph, const renderer::RenderGraph::Resource iColor,
 										  const renderer::RenderGraph::Resource iSceneColor,
 										  const math::vec2ui& iFrameSize) -> renderer::RenderGraph::Resource {
@@ -651,14 +655,14 @@ auto SceneRenderer::projectToViewport(const Entity& iEntity, const math::vec3& i
 							   ? stack.findByName(iEntity.getComponent<component::RendererTag>().rendererName)
 							   : stack.getDefaultLayer();
 	if (layer != nullptr)
-		return layer->projectToViewport(*mp_renderCamera, iViewport, iWorld);
-	return renderer::projectToViewport(mp_renderCamera->getViewProjection(), iViewport, iWorld);
+		return layer->projectToViewport(getSteadyCamera(), iViewport, iWorld);
+	return renderer::projectToViewport(getSteadyCamera().getViewProjection(), iViewport, iWorld);
 }
 
 auto SceneRenderer::projectionView(const Entity& iCamera) const -> std::optional<ProjectionView> {
 	// In the frame being drawn (the HUD pass), its own camera: the editor one in the editor viewport.
 	if (!iCamera && mp_renderCamera != nullptr && !m_drawingRenderTarget)
-		return ProjectionView{.camera = *mp_renderCamera,
+		return ProjectionView{.camera = getSteadyCamera(),
 							  .origin = getViewOrigin(),
 							  .viewport = m_scene.m_viewportSize};
 	const Entity camera = iCamera ? iCamera : m_scene.getPrimaryCamera();
@@ -939,7 +943,7 @@ void SceneRenderer::renderWithStack(const renderer::Camera& iCamera) {
 			[this](const Graph::PassContext&) -> void {
 				if (m_drawingRenderTarget)
 					return;
-				renderOverlays(*mp_renderCamera);
+				renderOverlays(getSteadyCamera());
 				if (m_scene.status != Scene::Status::Editing || m_scene.m_editorHudVisible)
 					ui::HudPass::render(m_scene, m_scene.m_viewportSize, m_scene.status == Scene::Status::Editing);
 				renderToast();
@@ -1633,7 +1637,7 @@ void SceneRenderer::recordWorldPasses(renderer::RenderGraph& ioGraph,
 												.editorMode = editorMode,
 												.pixelArt = layer->getPixelArt().isActive(),
 												.renderScale = quality.renderScale,
-												.msaaSamples = quality.clamped().msaaSamples,
+												.msaaSamples = getFrameSamples(),
 												.effectDepth = m_softParticleDepth.isValid(),
 												.particles = type == "RendererParticles"});
 		// Consecutive layers at the render scale share one reduced target, composited before the next other layer.
@@ -1804,7 +1808,7 @@ auto SceneRenderer::selectEffectDepth(const bool iEditorMode) const -> EffectDep
 										   .editorMode = iEditorMode,
 										   .pixelArt = layer->getPixelArt().isActive(),
 										   .renderScale = quality.renderScale,
-										   .msaaSamples = quality.clamped().msaaSamples,
+										   .msaaSamples = getFrameSamples(),
 										   .effectDepth = false,
 										   .particles = false});
 		if (pass == WorldPass::PixelArt || pass == WorldPass::Msaa)
@@ -2259,7 +2263,7 @@ void SceneRenderer::renderMultisampledLayer(const size_t iIndex, const renderer:
 											const renderer::RenderGraph::Resource iSceneDepth,
 											const renderer::RenderGraph::PassContext& iContext) {
 	auto& device = rendering().getDevice();
-	const uint32_t samples = rendering().getQuality().clamped().msaaSamples;
+	const uint32_t samples = getFrameSamples();
 	const math::vec2ui size = iContext.getSize();
 	if (!m_msaaTarget || m_msaaTarget->getSpecification().size != size || m_msaaSamples != samples) {
 		m_msaaSamples = samples;

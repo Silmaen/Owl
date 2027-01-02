@@ -13,9 +13,11 @@
 #include "core/Serializer.h"
 #include "core/SerializerImpl.h"
 #include "core/YamlEmitter.h"
+#include "renderer/ParticleSystem.h"
 #include "scene/ComponentRegistry.h"
 #include "scene/Scene.h"
 #include "scene/SceneSerializer.h"
+#include "scene/component/ParticleEmitter.h"
 #include "scene/component/Planet.h"
 #include "scene/component/UiStyleYaml.h"
 
@@ -288,11 +290,24 @@ void overrideStyle(const core::YamlRef& iFields, const std::string_view iCompone
 		for (const auto field: iWritten) mark("Box", field.getKey());
 }
 
-void readComponent(const scene::ComponentDescriptor& iDesc, const scene::Entity& iEntity, const core::YamlNode& iNode) {
+// The particles in flight of an emitter, null for another component.
+auto particlesOf(const scene::ComponentDescriptor& iDesc, const scene::Entity& iEntity)
+		-> shared<renderer::ParticleSystem> {
+	if (iDesc.key != scene::component::ParticleEmitter::key() ||
+		!iEntity.hasComponent<scene::component::ParticleEmitter>())
+		return nullptr;
+	return iEntity.getComponent<scene::component::ParticleEmitter>().m_slot.system;
+}
+
+// Reads the component anew; an emitter takes back the particles it had in flight.
+void readComponent(const scene::ComponentDescriptor& iDesc, const scene::Entity& iEntity, const core::YamlNode& iNode,
+				   const shared<renderer::ParticleSystem>& iParticles) {
 	const core::Serializer scratch;
 	scratch.getImpl()->node = iNode;
 	scene::Entity entity = iEntity;
 	iDesc.deserialize(entity, scratch);
+	if (iParticles != nullptr)
+		entity.getComponent<scene::component::ParticleEmitter>().m_slot.system = iParticles;
 	// A new ground builds off the frame, as the typed fields of a planet do.
 	if (iDesc.key == scene::component::Planet::key() && entity.hasComponent<scene::component::Planet>())
 		entity.getComponent<scene::component::Planet>().requestSurface(
@@ -342,6 +357,7 @@ auto setComponentYamlField(lua_State* iState, const int iValueIndex, const scene
 	if (before.empty())
 		return false;
 	const auto keys = splitPath(iPath);
+	const auto particles = particlesOf(*desc, iEntity);
 	try {
 		core::YamlDocument document{before};
 		const auto fields = document.getEditableRoot()[desc->key];
@@ -351,7 +367,7 @@ auto setComponentYamlField(lua_State* iState, const int iValueIndex, const scene
 		if (!target || !writeValue(iState, iValueIndex, *target, 0))
 			return false;
 		overrideStyle(fields, desc->key, keys, target->view());
-		readComponent(*desc, iEntity, document.getRoot()[desc->key]);
+		readComponent(*desc, iEntity, document.getRoot()[desc->key], particles);
 		const auto written = scene::SceneSerializer::serializeComponentToString(iEntity, desc->key);
 		// The field reads back what was written, or is left out of the file (its default) after a change.
 		const core::YamlDocument after{written};
@@ -363,7 +379,7 @@ auto setComponentYamlField(lua_State* iState, const int iValueIndex, const scene
 		OWL_CORE_DEBUG("Script: The field '{}' of '{}' refuses the value: {}.", iPath, iComponent, error.what())
 	}
 	const core::YamlDocument original{before};
-	readComponent(*desc, iEntity, original.getRoot()[desc->key]);
+	readComponent(*desc, iEntity, original.getRoot()[desc->key], particles);
 	return false;
 }
 

@@ -1374,7 +1374,9 @@ Render targets, the editor viewport and an `IsometricCamera` keep their plain im
 - **Jitter.** `SceneRenderer::renderView` draws the frame with a copy of the camera whose projection moves every clip
   position by a sub-pixel offset (`clip.xy += jitter * clip.w`, `TemporalAntiAliasing::jitterProjection`): the
   Halton (2, 3) sequence over 8 frames (`getJitter`), in pixels of the target the 3D layers are drawn in (the reduced
-  one at a render scale). The motion blur and the resolve reproject with the projection without jitter.
+  one at a render scale). The motion blur and the resolve reproject with the projection without jitter; what comes
+  after the resolve (outlines, highlights, what the HUD places over the world) uses that one too. The 3D layers are
+  then drawn with one sample: `msaaSamples` waits for the option to be off.
 - **Resolve.** `TemporalAntiAliasing::recordResolve` runs after the depth effects (depth of field, motion blur, lens
   flares), before the exposure, the bloom and the encode (`engine_assets/shaders/post_process/temporal_aa.slang`). Each pixel finds where its
   surface was in the previous frame from the nearest depth around it and `getReprojection` (the camera offset between

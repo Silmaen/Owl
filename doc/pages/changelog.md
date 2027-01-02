@@ -365,6 +365,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `msaaSamples` is ignored while the temporal anti-aliasing is on, so the 3D layers are not smoothed twice.
 - The snapshot of a save shares the entities of a large scene between the threads (`SaveManager`), so an autosave holds the frame for less time; the file is the same.
 - `physics.read_exposed_areas` and `AeroSurface` measure a new direction faster: each triangle is prepared once and drawn only where it shows; the areas are the same.
 - Planets sharing one surface also share its relief map, across scenes too: it is baked and uploaded once, up to 134 MB of GPU memory saved for each other planet ([Planets](planets.md)).
@@ -496,6 +497,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Closing a WebSocket transport while it still connects ends the connection instead of waiting for ever.
 - Identifiers drawn on several threads at once, as when assets are scanned, no longer share one random generator.
 - The watchdog of the scripts reads the cancel flag of a job only once it is fully written.
+- Outlines, highlights and the HUD elements placed over the world stand still under the temporal anti-aliasing.
+- Setting a field of a `ParticleEmitter` from a script keeps its particles in flight, so smoke can follow the wind.
 - A mesh preview made after another was removed no longer lands on an existing one and shows in its picture.
 - Owl Nest: the wheel scrolls the HUD of a game played in the viewport, as in an exported game, and zooms the isometric view.
 - Lua `entity.get_field` / `set_field` read and write the fields held in double precision (`Spin` `angle` and `period`, `Planet` `radius`) without rounding them to a `float`, and give nil for the `Spin` of an entity without one ([Scripting](scripting.md)).

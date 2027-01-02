@@ -12,6 +12,8 @@
 #include "math/vectors.h"
 #include "renderer/gpu/Texture.h"
 
+#include <cstdint>
+
 namespace owl::renderer {
 class Renderer;
 
@@ -33,6 +35,8 @@ struct OutlineInputs {
 	float width = 2.f;
 	/// Size of the frame, in pixels.
 	math::vec2ui frameSize{1, 1};
+	/// Pixels the scene depth may be off the mask (a jittered frame), 0 when both line up.
+	uint32_t depthReach = 0;
 };
 
 /**

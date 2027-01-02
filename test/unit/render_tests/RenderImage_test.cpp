@@ -314,6 +314,39 @@ TEST_P(FollowedCraft, convergesLikeAStillOne) {
 #endif
 }
 
+// The outline is drawn after the temporal resolve: it stands still from one frame to the next, whatever their jitter.
+namespace {
+class SteadyOutline : public testing::TestWithParam<std::string> {};
+}// namespace
+
+TEST_P(SteadyOutline, standsStillUnderTheJitter) {
+#ifndef OWL_RUNNER_EXECUTABLE
+	GTEST_SKIP() << "OwlRunner is not built (OWL_BUILD_NEST=OFF).";
+#else
+	if (GetParam() == "vulkan" && !exists(getVulkanIcd()))
+		GTEST_SKIP() << "lavapipe not found (" << getVulkanIcd() << "); set OWL_RENDER_TESTS_VK_ICD.";
+	if (getEnv("DISPLAY").empty() && getEnv("WAYLAND_DISPLAY").empty())
+		GTEST_SKIP() << "No display: run the render tests under xvfb-run (ctest does it when xvfb-run exists).";
+	const auto scene = test::getTestAssetsPath("render_tests") / "scenes" / "outline.owl";
+	const auto folder = getOutputDir();
+	std::filesystem::create_directories(folder);
+	const auto capture = [&](const uint32_t iWarmup) -> renderer::DecodedImage {
+		return captureScene(scene, "OWL_TEMPORAL_AA=1 ", GetParam(), g_captureSize, iWarmup,
+							folder / std::format("steady_outline_{}.{}.png", iWarmup, GetParam()));
+	};
+	const auto first = capture(40);
+	const auto second = capture(41);
+	ASSERT_TRUE(first.valid && second.valid);
+	ASSERT_EQ(first.pixels.size(), second.pixels.size());
+	const auto result = compareImages(g_captureSize, second.pixels, first.pixels, {.channel = 24, .ratio = 0.0001});
+	EXPECT_TRUE(result.match) << std::format("{} pixels differ, largest {}", result.differingPixels,
+											 result.maxDifference);
+#endif
+}
+
+INSTANTIATE_TEST_SUITE_P(TemporalAntiAliasing, SteadyOutline, testing::Values("vulkan", "opengl"),
+						 [](const testing::TestParamInfo<std::string>& iInfo) -> std::string { return iInfo.param; });
+
 INSTANTIATE_TEST_SUITE_P(TemporalAntiAliasing, FollowedCraft, testing::Values("vulkan", "opengl"),
 						 [](const testing::TestParamInfo<std::string>& iInfo) -> std::string { return iInfo.param; });
 

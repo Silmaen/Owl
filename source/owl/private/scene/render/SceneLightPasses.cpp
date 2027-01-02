@@ -1357,6 +1357,11 @@ void SceneRenderer::recordOutlinePasses(renderer::RenderGraph& ioGraph, const re
 	}
 	if (drawn.empty())
 		return;
+	// The mask goes without the jitter of the frame, which the depth of the scene keeps: up to one drawn pixel apart.
+	const uint32_t depthReach =
+			mp_unjitteredCamera == nullptr
+					? 0u
+					: static_cast<uint32_t>(std::ceil(1.f / rendering().getQuality().clamped().renderScale));
 	// The depth of the scene colour hides the line behind what stands in front.
 	const Graph::Resource depth = Graph::getDepth(iSceneColor);
 	for (const auto& [rootHandle, color]: drawn) {
@@ -1365,7 +1370,7 @@ void SceneRenderer::recordOutlinePasses(renderer::RenderGraph& ioGraph, const re
 				"outline mask", [mask](Graph::PassBuilder& ioBuilder) -> void { ioBuilder.write(mask); },
 				[this, rootHandle](const Graph::PassContext&) -> void {
 					m_meshFilterRoot = rootHandle;
-					renderShadowCasters(*mp_renderCamera, true);
+					renderShadowCasters(getSteadyCamera(), true);
 					m_meshFilterRoot = entt::null;
 				});
 		ioGraph.addPass(
@@ -1375,11 +1380,12 @@ void SceneRenderer::recordOutlinePasses(renderer::RenderGraph& ioGraph, const re
 					ioBuilder.read(depth);
 					ioBuilder.write(iTarget);
 				},
-				[this, mask, depth, color](const Graph::PassContext& iContext) -> void {
+				[this, mask, depth, color, depthReach](const Graph::PassContext& iContext) -> void {
 					rendering().getOutline().draw({.mask = iContext.getTexture(mask),
 												   .sceneDepth = iContext.getTexture(depth),
 												   .color = color,
-												   .frameSize = iContext.getSize()});
+												   .frameSize = iContext.getSize(),
+												   .depthReach = depthReach});
 				});
 	}
 }

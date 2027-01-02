@@ -35,7 +35,7 @@ struct OutlineUbo {
 	math::vec4 color{1.f, 0.8f, 0.35f, 1.f};
 	// xy: frame size in pixels, z: line width in pixels, w: opacity of the hidden edges.
 	math::vec4 frame{1.f, 1.f, 2.f, 0.35f};
-	// x: 1 when the scene depth is bound.
+	// x: 1 when the scene depth is bound, y: pixels the scene depth may be off the mask.
 	std::array<int32_t, 4> flags{0, 0, 0, 0};
 };
 
@@ -113,7 +113,7 @@ void OutlinePass::draw(const OutlineInputs& iInputs) {
 	params.frame = math::vec4{static_cast<float>(std::max(iInputs.frameSize.x(), 1u)),
 							  static_cast<float>(std::max(iInputs.frameSize.y(), 1u)),
 							  std::clamp(iInputs.width, 1.f, 8.f), std::clamp(iInputs.hiddenOpacity, 0.f, 1.f)};
-	params.flags = {iInputs.sceneDepth ? 1 : 0, 0, 0, 0};
+	params.flags = {iInputs.sceneDepth ? 1 : 0, static_cast<int32_t>(std::min(iInputs.depthReach, 16u)), 0, 0};
 	mp_data->uniformBuffer->setData(&params, sizeof(OutlineUbo), 0);
 	const std::array textures{iInputs.mask, iInputs.sceneDepth ? iInputs.sceneDepth : iInputs.mask};
 	m_renderer.getDevice().bindTextures(textures);
